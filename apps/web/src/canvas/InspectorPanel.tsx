@@ -75,6 +75,7 @@ import {
   type Geometry,
   type Layout,
   type Node as LayerNode,
+  type Page,
   type Padding,
   type Paint,
   type PreviewResult,
@@ -100,7 +101,11 @@ import { IconSection } from "./IconSection.tsx";
 import { MultiSelectionInspector } from "./MultiSelectionInspector.tsx";
 import { ExportSection } from "../export/rows/ExportSection.tsx";
 import type { ExportFiles } from "../export/rows/useRowExport.ts";
-import { ArrangeControls, TurnButtons, type ArrangeHandler } from "./ArrangeControls.tsx";
+import { Button } from "../components/Button.tsx";
+import { ArrangeControls, TurnButtons, type ArrangeHandler, type ArrangeTools } from "./ArrangeControls.tsx";
+import { RepeatFields } from "./RepeatFields.tsx";
+import { gapInLines, type TidyBox } from "./tidy.ts";
+import { turnedBounds } from "./turnedBox.ts";
 import { IconChoice, type IconChoiceItem } from "./IconChoice.tsx";
 import { InspectorSection } from "./InspectorSection.tsx";
 import { VariableFields } from "./VariableFields.tsx";
@@ -133,7 +138,7 @@ import { withoutRunStyles } from "./textParagraphCommand.ts";
 import { ProjectFontNotice } from "./ProjectFontNotice.tsx";
 import { OpacityField } from "./OpacityField.tsx";
 import { TextCompositionInspector } from "./TextCompositionInspector.tsx";
-import { selectionBlock } from "./selection.ts";
+import { selectionBlock, topmostIds } from "./selection.ts";
 import { ownSidesOfSelection, resetOwnSizeCommand } from "./componentCommand.ts";
 import { nextLayoutGridId, validateLayoutGridForFrame } from "./layoutGrid.ts";
 import { GridCard, GRID_KINDS, NewFrameGrids, type GridKind } from "./GridFields.tsx";
@@ -154,7 +159,7 @@ import { colorOffers } from "./colorMatch.ts";
 import { NumberField } from "../components/NumberField.tsx";
 import { numberProblem } from "../components/numberProblem.ts";
 import { useStateOf } from "../components/useStateOf.ts";
-import { GeometryNumberField } from "./GeometryNumberField.tsx";
+import { GeometryNumberField, SpacingNumberField } from "./GeometryNumberField.tsx";
 import { isLaidOut, shownGeometry } from "./shownGeometry.ts";
 import type { Asset } from "../components/AssetPanel.tsx";
 import { GifInspector } from "./GifInspector.tsx";
@@ -185,6 +190,14 @@ export interface InspectorPanelProps {
   onArrange?: ArrangeHandler;
   /** Selects the instances of a component; for another page, opens that page. */
   onSelectInstances?: (pageId: string, ids: string[]) => void;
+  /** V5-F08: the chosen layer the others are aligned to; none: the selection. */
+  alignTo?: string | null;
+  onAlignToChange?: (id: string | null) => void;
+  /** V5-F08: the chosen layer closes around its content, or fills the layer it is in. */
+  onFitFill?: (how: "fit" | "fill") => void;
+  /** V5-F08: the chosen layer repeated into columns and rows. */
+  onRepeat?: (columns: number, rows: number, gap: number) => void;
+  onArrangeByLinks?: () => void;
   /** V5-F08: the guide chosen on the canvas. */
   guide?: GuideRef | null;
   onGuideChange?: (guide: GuideRef | null) => void;
@@ -248,6 +261,34 @@ function HiddenHelps() {
   );
 }
 
+/** V5-F08: what the arrange tools of several layers show: the layers, and the spacing when they are one line. */
+function arrangeTools(
+  page: Page,
+  selection: readonly string[],
+  sceneNodes: readonly SceneBox[] | null | undefined,
+  alignTo: string | null,
+  onAlignTo: (id: string | null) => void,
+): ArrangeTools {
+  const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
+  const scene = new Map((sceneNodes ?? []).map((box) => [box.id, box]));
+  const layers = topmostIds(page, selection).flatMap((id) => byId.get(id) ?? []);
+  // The spacing is that of each parent's layers among themselves.
+  const groups = new Map<string | null, TidyBox[]>();
+  for (const node of layers.filter((item) => !isLaidOut(page, item) && !isAnchored(item))) {
+    const parent = node.parent_id?.value ?? null;
+    const box = { id: node.id.value, ...turnedBounds(scene.get(node.id.value) ?? node.geometry) };
+    const group = groups.get(parent);
+    if (group) group.push(box);
+    else groups.set(parent, [box]);
+  }
+  return {
+    alignTo,
+    layers: layers.map((node) => ({ id: node.id.value, name: node.name })),
+    onAlignTo,
+    line: gapInLines([...groups.values()]),
+  };
+}
+
 type InspectorTab = "design" | "prototype" | "code";
 const TABS: readonly InspectorTab[] = ["design", "prototype", "code"];
 
@@ -269,6 +310,11 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
   onReplaceInstancePicture,
   onArrange,
   onSelectInstances,
+  alignTo,
+  onAlignToChange,
+  onFitFill,
+  onRepeat,
+  onArrangeByLinks,
   guide,
   onGuideChange,
   exportFiles,
@@ -536,19 +582,19 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
     [document, node, nodeId, onPreview, pageId],
   );
 
+  /** A gap or padding that a token says is let go by `withHandDetach`, where every edit passes, after the width range. */
   const commitLayout = React.useCallback(
     (nextLayout: Layout): boolean => {
       if (!nodeId || !editable) return false;
-      return apply(
-        setLayoutCommand({
-          document,
-          pageId,
-          id: nodeId,
-          layout: nextLayout,
-        }),
-      );
+      return apply(setLayoutCommand({ document, pageId, id: nodeId, layout: nextLayout }));
     },
     [apply, document, editable, nodeId, pageId],
+  );
+
+  /** The gap and padding as they are drawn, where a token may say otherwise than the layer. */
+  const drawnLayout = React.useCallback(
+    () => (node && node.layout.kind !== "none" ? (resolveNodeLayout(document, node, effectiveArtworkTheme(document)) as Exclude<Layout, { kind: "none" }>) : null),
+    [document, node],
   );
 
   const setLayoutKind = React.useCallback(
@@ -652,12 +698,13 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
         reportError(t("inspector.error.padding"));
         return false;
       }
-      return commitLayout({
-        ...node.layout,
-        padding: { ...node.layout.padding, [side]: parsed },
-      });
+      const drawn = drawnLayout()!;
+      const same = parsed === node.layout.padding[side] && parsed === drawn.padding[side];
+      // Without its token the other sides stay as they are drawn.
+      const others = node.token_bindings?.padding && !same ? drawn.padding : node.layout.padding;
+      return commitLayout({ ...node.layout, padding: { ...others, [side]: parsed } });
     },
-    [commitLayout, node, reportError, t],
+    [commitLayout, drawnLayout, node, reportError, t],
   );
 
   const setLayoutAlign = React.useCallback(
@@ -857,6 +904,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
                 revision={document.manifest.revision}
                 onArrange={onArrange}
                 count={selection.length}
+                tools={onAlignToChange ? arrangeTools(page, selection, projectedNodes, alignTo ?? null, onAlignToChange) : undefined}
                 blocked={page.nodes.filter((item) => selection.includes(item.id.value)).every((item) => isLaidOut(page, item)) ? t("inspector.placedByLayout") : null}
               >
                 {fields}
@@ -1016,6 +1064,12 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
   const ownSizeStatic =
     ownSides !== null && source?.layout.kind === "none" &&
     !source.children.some((childId) => template?.nodes.some((child) => child.id.value === childId.value && child.placement));
+  // V5-F08: what a double click on a side does, as buttons.
+  const fits = Boolean(onFitFill) && node.kind !== "instance" && (node.kind === "text" || node.layout.kind !== "none" || node.children.length > 0);
+  const fills = Boolean(onFitFill) && node.parent_id !== null;
+  const repeats = Boolean(onRepeat) && !laidOut;
+  // Repeat is for every layer a layout does not place; the size buttons for the layers that have a position and a size here.
+  const sizeButtons = (isShapely || node.kind === "image" || node.kind === "instance") && (fits || fills);
   const positionAndSize = (
     <InspectorSection id="position" title={t("inspector.geometryGroup")} open>
       {onArrange ? (
@@ -1331,7 +1385,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
       <div className="lh-inspector" data-selection-id={node.id.value} data-selection-ids={node.id.value}>
         {selectionLine}
         {header}
-        <PrototypeInspector document={document} page={page} node={node} disabled={disabled} apply={apply} />
+        <PrototypeInspector document={document} page={page} node={node} disabled={disabled} apply={apply} onArrange={onArrangeByLinks} />
         {statusLine}
       </div>
     );
@@ -1658,13 +1712,16 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
                 <div className="lh-inspector-grid">
               <div className="lh-inspector-field" data-short="" title={t("inspector.gap")}>
                 {node.layout.kind === "column" ? <MoveVertical size={14} aria-hidden="true" /> : <MoveHorizontal size={14} aria-hidden="true" />}
-                <NumberField
+                <SpacingNumberField
                   key={`${nodeId}-layout-gap`}
+                  pageId={pageId}
+                  nodeId={nodeId!}
+                  of={(layout) => layout.gap}
                   id={`${idPrefix}-layout-gap`}
                   label={t("inspector.gap")}
                   min={0}
                   max={MAX_COORDINATE}
-                  value={node.layout.gap}
+                  value={drawnLayout()!.gap}
                   onCommit={(value) => setLayoutGap(value)}
                   onInvalid={() => reportError(t("inspector.error.gap"))}
                   onRevert={() => setStatus(null)}
@@ -1674,8 +1731,11 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
               {(node.layout.kind === "wrap" || node.layout.kind === "grid") && (
               <div className="lh-inspector-field" data-short="" title={t("inspector.rowGap")}>
                 <MoveVertical size={14} aria-hidden="true" />
-                <NumberField
+                <SpacingNumberField
                   key={`${nodeId}-layout-row-gap`}
+                  pageId={pageId}
+                  nodeId={nodeId!}
+                  of={(layout) => ("row_gap" in layout ? layout.row_gap : 0)}
                   id={`${idPrefix}-layout-row-gap`}
                   label={t("inspector.rowGap")}
                   min={0}
@@ -1700,13 +1760,16 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
                   ["left", "inspector.padLeft", "←"],
                 ] as const).map(([side, labelKey, short]) => (
                   <div className="lh-inspector-field" data-short={short} title={t(labelKey)} key={side}>
-                    <NumberField
+                    <SpacingNumberField
                       key={`${nodeId}-pad-${side}`}
+                      pageId={pageId}
+                      nodeId={nodeId!}
+                      of={(layout) => layout.padding[side]}
                       id={`${idPrefix}-pad-${side}`}
                       label={t(labelKey)}
                       min={0}
                       max={MAX_COORDINATE}
-                      value={(node.layout as Exclude<Layout, { kind: "none" }>).padding[side]}
+                      value={drawnLayout()!.padding[side]}
                       onCommit={(value) => setLayoutPadding(side, value)}
                       onInvalid={() => reportError(t("inspector.error.padding"))}
                       onRevert={() => setStatus(null)}
@@ -1864,6 +1927,18 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
           diagnostics={rendererDiagnostics}
         />
       )}
+      {/* Below the fields used most, and folded: they are on the first screen without scrolling. */}
+      {sizeButtons || repeats ? (
+        <InspectorSection id="repeat" title={t(!sizeButtons ? "repeat.heading" : repeats ? "fitFill.headingRepeat" : "fitFill.heading")} open={false}>
+          {sizeButtons ? (
+            <div className="lh-inspector-fit">
+              {fits ? <Button variant="ghost" size="compact" disabled={disabled} onClick={() => onFitFill!("fit")}>{t("fitFill.fitContent")}</Button> : null}
+              {fills ? <Button variant="ghost" size="compact" disabled={disabled} onClick={() => onFitFill!("fill")}>{t("fitFill.fillParent")}</Button> : null}
+            </div>
+          ) : null}
+          {repeats ? <RepeatFields key={node.id.value} onRepeat={onRepeat!} disabled={disabled} /> : null}
+        </InspectorSection>
+      ) : null}
       <GridSpanInspector document={document} node={node} disabled={disabled} apply={apply} onInvalid={reportError} />
       <PlacementInspector document={document} node={node} disabled={disabled} apply={apply} onInvalid={reportError} projectedNodes={projectedNodes} />
       <ModeFields document={document} page={page} node={node} disabled={disabled} idPrefix={idPrefix} apply={apply} />

@@ -1,0 +1,73 @@
+// V5-F08, 0.4.7: where the handles for the gap and padding of an auto layout stand, and what a drag of one writes.
+import { describe, expect, it } from "vitest";
+import type { Layout } from "@layouthero/core";
+import { layoutHandles, layoutAfter, type LayoutHandle } from "./layoutHandles.ts";
+
+const padding = { top: 16, right: 16, bottom: 16, left: 16 };
+const ROW: Layout = { kind: "row", gap: 24, padding, align: "start" };
+const rect = (x: number, y: number, width = 80, height = 40) => ({ x, y, width, height });
+const SIZE = { width: 320, height: 200 };
+const CHILDREN = [rect(16, 16), rect(120, 16), rect(224, 16)];
+
+const byKey = (handles: LayoutHandle[], key: string) => handles.find((handle) => handle.key === key)!;
+
+describe("layoutHandles", () => {
+  it("puts one on each side, at least 12 px inside it, and one in each gap", () => {
+    const handles = layoutHandles(ROW, SIZE, CHILDREN, 1);
+    expect(handles.map((handle) => handle.key)).toEqual(["top", "right", "bottom", "left", "gap-0-0", "gap-0-1"]);
+    expect([byKey(handles, "top").x, byKey(handles, "top").y]).toEqual([160, 12]);
+    expect([byKey(handles, "right").x, byKey(handles, "right").y]).toEqual([308, 100]);
+    // The middle of the first gap, between the two layers beside it.
+    expect([byKey(handles, "gap-0-0").x, byKey(handles, "gap-0-0").y]).toEqual([108, 36]);
+  });
+
+  it("stays 12 screen px inside at another zoom, and goes in with a large padding", () => {
+    expect(byKey(layoutHandles(ROW, SIZE, CHILDREN, 2), "top").y).toBe(8);
+    expect(byKey(layoutHandles({ ...ROW, padding: { ...padding, top: 60 } }, SIZE, CHILDREN, 1), "top").y).toBe(30);
+  });
+
+  it("has them in the gaps of a column, and between the rows of a grid too", () => {
+    const column = layoutHandles({ ...ROW, kind: "column" }, SIZE, [rect(16, 16), rect(16, 80)], 1);
+    expect(column.filter((handle) => handle.kind === "gap").map((handle) => [handle.key, handle.x, handle.y])).toEqual([["gap-0-0", 56, 68]]);
+    const grid = layoutHandles(
+      { kind: "grid", columns: 2, gap: 24, row_gap: 10, padding, align: "start" },
+      SIZE,
+      [rect(16, 16), rect(120, 16), rect(16, 66), rect(120, 66)],
+      1,
+    );
+    expect(grid.filter((handle) => handle.kind === "gap").map((handle) => handle.key)).toEqual(["gap-0-0", "gap-1-0", "row-0"]);
+    expect([byKey(grid, "row-0").x, byKey(grid, "row-0").y]).toEqual([108, 61]);
+  });
+});
+
+describe("layoutAfter", () => {
+  const handles = layoutHandles(ROW, SIZE, CHILDREN, 1);
+  const after = (key: string, dx: number, dy: number, keys = { shift: false, alt: false }, layout: Layout = ROW) =>
+    layoutAfter(layout, byKey(handles, key), { x: dx, y: dy }, keys) as Extract<Layout, { kind: "row" }>;
+
+  it("grows a padding as its handle goes in, and not below zero", () => {
+    expect(after("top", 0, 8).padding).toEqual({ ...padding, top: 24 });
+    expect(after("right", -8, 0).padding).toEqual({ ...padding, right: 24 });
+    expect(after("left", -40, 0).padding.left).toBe(0);
+  });
+
+  it("changes both sides of the axis with Shift, and all four with Alt", () => {
+    expect(after("top", 0, 8, { shift: true, alt: false }).padding).toEqual({ ...padding, top: 24, bottom: 24 });
+    expect(after("left", 8, 0, { shift: false, alt: true }).padding).toEqual({ top: 24, right: 24, bottom: 24, left: 24 });
+  });
+
+  it("keeps the bar of a gap under the pointer", () => {
+    // The second bar has one gap and a half before it.
+    expect(after("gap-0-0", 6, 0).gap).toBe(36);
+    expect(after("gap-0-1", 6, 0).gap).toBe(28);
+    expect(after("gap-0-0", -60, 0).gap).toBe(0);
+  });
+
+  it("writes whole px, and leaves a typed fraction alone until the drag has made a px", () => {
+    expect(after("gap-0-1", 5, 0).gap).toBe(27);
+    expect(after("top", 0, 3.4).padding.top).toBe(19);
+    const typed = { ...ROW, gap: 12.5 } as Layout;
+    expect(after("gap-0-0", 0.2, 0, undefined, typed).gap).toBe(12.5);
+    expect(after("gap-0-0", 1, 0, undefined, typed).gap).toBe(15);
+  });
+});

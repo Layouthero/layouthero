@@ -1,5 +1,5 @@
 import * as React from "react";
-import type { Document, Geometry } from "@layouthero/core";
+import { effectiveArtworkTheme, resolveNodeLayout, type Document, type Geometry, type Layout } from "@layouthero/core";
 import { shownGeometry } from "./shownGeometry.ts";
 import type { SceneBox } from "./types.ts";
 
@@ -57,6 +57,22 @@ export function useLiveGeometry(pageId: string | null, ids: readonly string[], f
     const now = ids.map((id) => page.nodes.find((node) => node.id.value === id)?.geometry[field]);
     if (now.every((value, index) => value === stored[index]) || now.includes(undefined)) return undefined;
     return now.every((value) => value === now[0]) ? now[0] : null;
+  };
+  return React.useSyncExternalStore(picture.subscribe, read, read);
+}
+
+type AutoLayout = Exclude<Layout, { kind: "none" }>;
+
+/** A gap or a padding of the layer in the picture: undefined while it is the one that the layer shows at rest. */
+export function useLiveSpacing(pageId: string | null, id: string, of: (layout: AutoLayout) => number, resting: number): number | undefined {
+  const picture = React.useContext(LivePictureContext);
+  const read = () => {
+    const document = picture.read();
+    const node = document?.manifest.pages.find((page) => page.id.value === pageId)?.nodes.find((item) => item.id.value === id);
+    if (!document || !node) return undefined;
+    const layout = resolveNodeLayout(document, node, effectiveArtworkTheme(document));
+    const now = layout.kind === "none" ? resting : of(layout);
+    return now === resting ? undefined : now;
   };
   return React.useSyncExternalStore(picture.subscribe, read, read);
 }

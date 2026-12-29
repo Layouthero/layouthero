@@ -127,10 +127,15 @@ import { translateNow } from "../i18n/index.ts";
 import { collectVisibleLayoutGrids } from "./layoutGrid.ts";
 import { collectGuideLines } from "./guideLines.ts";
 import { useGuideTool } from "./guideTool.tsx";
+import { useSpacingTool } from "./spacingTool.tsx";
+import { fitOrFill, sidesAt, type Axes } from "./fitFill.ts";
+import { linkArrangeCommand } from "./linkArrange.ts";
+import { repeatCommand } from "./duplicate.ts";
 import { findGuide, type GuideRef } from "./guideEdit.ts";
 import { getViewPreferences, newFrameGrids, setViewPreferences, useViewPreferences } from "./viewPreferences.ts";
 import { GuideOverlay, LayoutGridOverlays, turnStyle } from "./GridOverlays.tsx";
-import { canvasSnapTargets } from "./canvasSnapTargets.ts";
+import { canvasSnapTargets, siblingBoxes } from "./canvasSnapTargets.ts";
+import { byStart, equalMarks, equalSnap, neighborsOn } from "./equalSpacing.ts";
 import { Rulers } from "./Rulers.tsx";
 import { PrototypeOverlay } from "./prototypeOverlay.tsx";
 import { FrameNames, frameNamesRoom, visibleRoots } from "./FrameNames.tsx";
@@ -242,6 +247,8 @@ interface MoveDrop {
   copyOf: (sourceId: string) => string | undefined;
   /** The drag has crossed a frame on a large page: its layers stay on top of the page in the picture. */
   loose?: boolean;
+  /** The layers of the parent the drag is in, for the equal distances; kept while the parent, the view and Alt are the same. */
+  siblings?: { parentId: string | null; camera: Camera; copying: boolean; sorted: ReturnType<typeof byStart> };
 }
 
 type PointerGesture =
@@ -475,6 +482,12 @@ export interface CanvasActions {
   leaveSheet: () => void;
   /** Draws the page as these operations would leave it, without an edit; null draws the document again. */
   live: (operations: readonly Operation[] | null) => void;
+  /** V5-F08: the chosen layer closes around its content, or fills the layer it is in. */
+  fitFill: (how: "fit" | "fill") => void;
+  /** The frames that links connect, in columns (V5-F08). */
+  arrangeByLinks: () => void;
+  /** V5-F08: the chosen layer repeated into columns and rows, 0.4.7. */
+  repeatLayer: (columns: number, rows: number, gap: number) => void;
 }
 
 export interface CanvasViewportProps {
@@ -496,6 +509,8 @@ export interface CanvasViewportProps {
   /** V5-F08: the chosen guide, when the owner of the viewport shows it elsewhere too. */
   guide?: GuideRef | null;
   onGuideChange?: (guide: GuideRef | null) => void;
+  /** V5-F08: the chosen layer the others are aligned to; none: the selection. */
+  alignTo?: string | null;
   onPreview?: (batch: CanvasBatch) => CommandResult<PreviewResult>;
   onStatus?: (message: string) => void;
   loadRenderer?: (signal?: AbortSignal) => Promise<RustRenderer>;
@@ -561,6 +576,7 @@ const VIEWPORT_COMMAND_IDS: ReadonlySet<string> = new Set([
   "nudge-left", "nudge-right", "nudge-up", "nudge-down",
   "nudge-left-big", "nudge-right-big", "nudge-up-big", "nudge-down-big",
   ...ARRANGE_COMMANDS.map((command) => command.id),
+  "hug-content", "fill-parent", "arrange-by-links",
 ]);
 
 function titleWithBinding(title: string, binding: string | null): string {
@@ -582,6 +598,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   onDrawCjk,
   guide: guideProp,
   onGuideChange,
+  alignTo,
   onPreview: onPreviewProp,
   onStatus,
   loadRenderer = loadCanvasRenderer,
@@ -1026,9 +1043,11 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   );
 
   const cancelGuideRef = React.useRef<() => void>(() => {});
+  const cancelSpacingRef = React.useRef<() => void>(() => {});
 
   const cancelInteractions = React.useCallback(() => {
     cancelGuideRef.current();
+    cancelSpacingRef.current();
     frameQueue.cancel();
     endLive(true);
     panRef.current = null;
@@ -1039,6 +1058,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     setDragPreview(null);
     setAltDuplicating(false);
     setSnapGuides([]);
+    setSnapGaps([]);
     setDropHint(null);
   }, [endLive, frameQueue, setDraft]);
 
@@ -2323,6 +2343,28 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   }
 
   const panning = tool === "hand" || spaceDown;
+
+  // V5-F08: the handles for gap, padding and even spacing (see spacingTool.tsx).
+  const spacingTool = useSpacingTool({
+    document,
+    page,
+    pageId,
+    selection,
+    sceneNodes: activeScene?.nodes ?? null,
+    camera,
+    viewRef,
+    shown: tool === "select" && !panning && !editLocked && inlineEdit === null && pathEdit.editingId === null && networkEdit.editingId === null && dragPreview === null,
+    whole: () => pixelSnapEnabledRef.current,
+    onCommand,
+    showLive,
+    endLive,
+    onPreviewBoxes: (boxes) => {
+      if (!boxes) setDragPreview(null);
+      else previewBoxes(boxes, { ...unionBounds([...boxes.values()]), rotation: 0 });
+    },
+    report,
+  });
+  cancelSpacingRef.current = spacingTool.cancel;
   const viewClass = [
     "lh-canvas-view",
     panning ? "lh-canvas-view--hand" : "",
@@ -2400,7 +2442,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     // The widths and the zoom float over the upper edge: a chip under them is not seen.
     const view = visibleWorldRect(camera, viewSize);
     const bar = Math.min((touch ? 66 : 44) / camera.zoom, view.height);
-    return chipInView(chipFree, chipBox, camera.zoom, { ...view, y: view.y + bar, height: view.height - bar }, chipRoots, chipOnPictures);
+    return chipInView(chipFree, chipBox, camera.zoom, { ...view, y: view.y + bar, height: view.height - bar }, chipRoots, chipOnPictures, spacingTool.middles.map(({ x, y }) => screenToWorld(camera, x, y)));
   })();
   const chipOff = typeof chipAt === "string" ? null : chipAt;
   /** The corners of the one selected layer, as they are drawn: a token may give their radius. */
@@ -2493,6 +2535,74 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       if (selection.includes(node.id.value)) return !(node.kind === "frame" && node.parent_id === null);
     }
     return false;
+  };
+
+  /** Whether the layer lies in the other one, at any depth. */
+  const liesIn = (id: string, outer: string): boolean => {
+    const byId = new Map(page!.nodes.map((node) => [node.id.value, node]));
+    for (let node = byId.get(id)?.parent_id; node; node = byId.get(node.value)?.parent_id) if (node.value === outer) return true;
+    return false;
+  };
+
+  /**
+   * V5-F08: the side of the one chosen layer under the pointer. A click there keeps the layer chosen, so that the
+   * second click of a double click still means it; a layer inside it is pressed as ever.
+   */
+  const sideZone = (world: { x: number; y: number }): { id: string; axes: Axes } | null => {
+    if (selection.length !== 1 || !page || !shownScene || pathEdit.editingId !== null || networkEdit.editingId !== null) return null;
+    const id = selection[0]!;
+    const box = shownScene.nodes.find((node) => node.id === id);
+    if (!box || !selectionBlock(page, id).ok) return null;
+    const at = uprightPoint(box, world.x, world.y);
+    const axes = sidesAt({ x: at.x - box.x, y: at.y - box.y }, box, camera.zoom);
+    if (!axes) return null;
+    // Outside the layer a press on another one means that one, unless it holds this layer or lies under all of it.
+    const under = topmostSelectable(page, hitSceneNodes, world.x, world.y).id;
+    if (under && under !== id && !liesIn(id, under)) {
+      const below = shownScene.nodes.find((node) => node.id === under);
+      const covers = below && below.x <= box.x && below.y <= box.y && below.x + below.width >= box.x + box.width && below.y + below.height >= box.y + box.height;
+      if (!covers) return null;
+    }
+    return { id, axes };
+  };
+
+  const fitFillLayer = (how: "auto" | "fit" | "fill", id: string | undefined, axes: Axes) => {
+    if (!id) {
+      report(t("fitFill.one"));
+      return;
+    }
+    const built = fitOrFill({ document, pageId, id, how, axes, sceneNodes: activeScene?.nodes ?? null });
+    if (!built.ok) {
+      report(built.message);
+      return;
+    }
+    const applied = built.batch.operations.length > 0 ? onCommand(built.batch) : null;
+    report(applied && !applied.ok ? commandErrorText(applied.error) : built.message);
+  };
+
+  const arrangeByLinks = () => {
+    const built = linkArrangeCommand({ document, pageId, sceneNodes: activeScene?.nodes ?? null, whole: pixelSnapEnabledRef.current });
+    if (!built.ok) {
+      report(built.message);
+      return;
+    }
+    const applied = built.batch.operations.length > 0 ? onCommand(built.batch) : null;
+    report(applied && !applied.ok ? commandErrorText(applied.error) : built.message);
+  };
+
+  const repeatLayer = (columns: number, rows: number, gap: number) => {
+    const id = selection.length === 1 ? selection[0] : undefined;
+    if (!id) {
+      report(t("fitFill.one"));
+      return;
+    }
+    const built = repeatCommand({ document, pageId, id, columns, rows, gap, sceneNodes: activeScene?.nodes ?? null, whole: pixelSnapEnabledRef.current });
+    if (!built.ok) {
+      report(built.message);
+      return;
+    }
+    const applied = onCommand(built.batch);
+    report(applied.ok ? built.message : commandErrorText(applied.error));
   };
 
   const beginMoveGesture = (
@@ -2678,7 +2788,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       gestureRef.current = { kind: "turn", ...press, base: selection.length === 1 ? rotationForNode(selection[0]!) : 0, click: clickBelow };
       return;
     }
+    if (spacingTool.onPointerDown(event)) return;
     if (tool === "select" && !event.altKey && !takesChosenLayer(world) && guideTool.onGuideDown(event)) return;
+    const zone = tool === "select" && !event.shiftKey ? sideZone(world) : null;
     if (event.altKey) {
       // UX06, P1-B-08: a drag copies the selection, or the layer under the pointer; a click selects deeper.
       const { id } = topmostSelectable(page, hitNodes, world.x, world.y);
@@ -2686,8 +2798,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         selectDeeper();
         listHits();
       };
-      if (id) beginMoveGesture(event, world, id, draggedFrom(id), dig);
-      else dig();
+      if (id) beginMoveGesture(event, world, id, draggedFrom(id), zone ? () => {} : dig);
+      else if (!zone) dig();
       return;
     }
     const strokeHit = outlineMode
@@ -2697,6 +2809,11 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       ? { id: strokeHit.id, blockedId: null, reason: null }
       : topmostSelectable(page, hitSceneNodes, world.x, world.y);
     if (hit.blockedId) listHits();
+    if (zone && hit.id !== zone.id) {
+      // A drag from here still takes what is under the pointer; a click leaves the choice as it is.
+      if (hit.id) beginMoveGesture(event, world, hit.id, draggedFrom(hit.id), () => {});
+      return;
+    }
     if (hit.id) {
       const id = hit.id;
       const select = () => {
@@ -2777,15 +2894,31 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     };
     let guides: SnapGuide[] = [];
     let targets: SnapBox[] = [];
+    let marks: Measurement[] = [];
     // An auto layout gives the layer its place, so there is nothing to line it up with.
     if (parent === undefined || first === undefined || (to === drop.from && !placedByParent(parent, first)) || parent.layout.kind === "none") {
-      if (snapEnabledRef.current) targets = canvasSnapTargets(document, page, nodes, drop.tops, snapHelps());
+      // With Alt held the dragged layers stay where they were and a copy moves, so they count like any other layer.
+      const copying = Boolean(gesture.lastAltKey);
+      const excluded = copying ? [] : drop.tops;
+      if (snapEnabledRef.current) targets = canvasSnapTargets(document, page, nodes, excluded, snapHelps());
+      let beside: ReturnType<typeof byStart> | null = null;
+      if (snapEnabledRef.current && !free) {
+        if (drop.siblings?.parentId !== parentId || drop.siblings.camera !== camera || drop.siblings.copying !== copying) {
+          const view = viewRef.current?.getBoundingClientRect();
+          const seen = view && view.width >= 2 && view.height >= 2 ? visibleWorldRect(camera, view) : null;
+          drop.siblings = { parentId, camera, copying, sorted: byStart(siblingBoxes(page, nodes, parentId, excluded, seen)) };
+        }
+        beside = drop.siblings.sorted;
+      }
+      const whole = pixelSnapEnabledRef.current;
       const snapped = snapMoveRect(box, targets, camera.zoom, {
         disabled: free,
-        pixelSnap: pixelSnapEnabledRef.current,
+        pixelSnap: whole,
+        ...(beside ? { equal: (axis, moved, threshold) => equalSnap(moved, neighborsOn(axis, moved, beside[axis]), axis, threshold, whole) } : {}),
       });
       box = held ? { ...snapped.rect, [held]: start[held] } : snapped.rect;
       guides = snapped.guides.filter((guide) => guide.axis !== held);
+      if (beside) marks = (["x", "y"] as const).flatMap((axis) => equalMarks(box, neighborsOn(axis, box, beside[axis]), axis, whole));
     }
     const [dx, dy] = [box.x - start.x, box.y - start.y];
     if (to !== drop.from && page.nodes.length > LIVE_PARENT_LAYERS) drop.loose = true;
@@ -2802,7 +2935,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       floating: floating && drop.loose ? "always" : floating,
       ...(gesture.lastAltKey ? { finder: drop.copying, copyOf: drop.copyOf } : { finder: drop.moving }),
     });
-    return { dx, dy, box, guides, targets, result, drop };
+    return { dx, dy, box, guides, targets, marks, result, drop };
   };
 
   const showMove = (gesture: Extract<PointerGesture, { kind: "move" }>) => {
@@ -2819,6 +2952,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     if (!result.ok || !rect) {
       setDragPreview(null);
       setSnapGuides([]);
+      setSnapGaps([]);
       setDropHint(null);
       showLive([]);
       if (!result.ok) report(result.message);
@@ -2828,7 +2962,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     setDragPreview({ nodeId: gesture.nodeId, rect, others: Object.fromEntries(moved) });
     setAltDuplicating(Boolean(gesture.lastAltKey));
     setSnapGuides(outcome.guides);
-    setSnapGaps(guideGaps(outcome.box, outcome.guides, outcome.targets));
+    // The distance to a neighbor on a guide may be one of the equal ones; it is shown once.
+    const spans = new Set(outcome.marks.map((mark) => `${mark.axis}:${mark.from[mark.axis]}:${mark.to[mark.axis]}`));
+    const onGuides = guideGaps(outcome.box, outcome.guides, outcome.targets).filter((gap) => !spans.has(`${gap.axis}:${gap.from[gap.axis]}:${gap.to[gap.axis]}`));
+    setSnapGaps([...onGuides, ...outcome.marks]);
     setDropHint(result.target === null && result.line === null ? null : { target: result.target, line: result.line });
     showLive(result.batch.operations);
   };
@@ -3075,6 +3212,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     }
 
     if (guideTool.onPointerMove(event)) return;
+    if (spacingTool.onPointerMove(event)) return;
     if (pathTool) {
       pathTool.onPointerMove(event);
       return;
@@ -3164,6 +3302,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     }
 
     if (guideTool.onPointerUp(event)) return;
+    if (spacingTool.onPointerUp(event)) return;
     if (pathTool) {
       pathTool.onPointerUp(event);
       return;
@@ -3180,6 +3319,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     if (currentDraft) {
       setDraft(null);
       setSnapGuides([]);
+      setSnapGaps([]);
       setDropHint(null);
       const snapped = drawnPoint(world, isSnapOverride(event));
       const clicked = Math.hypot(event.clientX - currentDraft.startClientX, event.clientY - currentDraft.startClientY) < DRAG_THRESHOLD_PX;
@@ -3207,6 +3347,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     setDragPreview(null);
     setAltDuplicating(false);
     setSnapGuides([]);
+    setSnapGaps([]);
     setDropHint(null);
     setMarquee(null);
 
@@ -3324,8 +3465,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     if (page) runHierarchy(stackCommand({ document, pageId, selection, move }));
   };
 
-  const arrangeSelection = (action: ArrangeAction) => {
-    const built = buildArrange({ document, pageId, selection, sceneNodes: activeScene?.nodes ?? null, action });
+  const arrangeSelection = (asked: ArrangeAction) => {
+    // The shortcuts and the buttons of the inspector align to the chosen layer alike.
+    const action: ArrangeAction = asked.kind === "align" && alignTo ? { ...asked, to: alignTo } : asked;
+    const built = buildArrange({ document, pageId, selection, sceneNodes: activeScene?.nodes ?? null, action, whole: pixelSnapEnabledRef.current });
     if (!built.ok) {
       report(built.message);
       return { ok: false, message: built.message };
@@ -3429,6 +3572,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       setSpaceDown(true);
       return;
     }
+    if (spacingTool.onKeyDown(event)) return;
     if (guideTool.onKeyDown(event)) return;
     if (pathTool?.onKeyDown(event)) return;
     if (slice.onKeyDown(event)) return;
@@ -3545,6 +3689,16 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     if (networkEdit.onDoubleClick(event)) return;
     const rect = event.currentTarget.getBoundingClientRect();
     const world = screenToWorld(camera, event.clientX - rect.left, event.clientY - rect.top);
+    const zone = sideZone(world);
+    // On a drawn shape the double click opens its points: its outline runs along the sides of its box.
+    const drawn = zone && !event.altKey && topmostSelectable(page, hitSceneNodes, world.x, world.y).id === zone.id
+      ? page.nodes.find((item) => item.id.value === zone.id)
+      : undefined;
+    if (zone && !(drawn && (pathEdit.canEdit(drawn) || networkEdit.canEdit(drawn)))) {
+      // With Alt the layer always fills its parent.
+      fitFillLayer(event.altKey ? "fill" : "auto", zone.id, zone.axes);
+      return;
+    }
     const hit = topmostSelectable(page, hitSceneNodes, world.x, world.y);
     if (hit.id) {
       const node = page.nodes.find((item) => item.id.value === hit.id);
@@ -3974,6 +4128,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         setPreviewWidth: setPreviewWidthTo,
         swapPaint,
         arrange: arrangeSelection,
+        fitFill: (how) => fitFillLayer(how, selection.length === 1 ? selection[0] : undefined, { x: true, y: true }),
+        arrangeByLinks,
         focusLayers: () => undefined,
         focusInspector: () => undefined,
       },
@@ -4029,6 +4185,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     swapPaint,
     focus: () => viewRef.current?.focus(),
     arrange: arrangeSelection,
+    fitFill: (how) => fitFillLayer(how, selection.length === 1 ? selection[0] : undefined, { x: true, y: true }),
+    repeatLayer,
+    arrangeByLinks,
     insert: insertLayer,
     drop: dropLayers,
     insertIcon,
@@ -4062,6 +4221,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     if (!bindCommands) return;
     bindCommands({
       arrange: (action) => canvasActionsRef.current?.arrange(action) ?? { ok: false, message: "" },
+      fitFill: (how) => canvasActionsRef.current?.fitFill(how),
+      repeatLayer: (columns, rows, gap) => canvasActionsRef.current?.repeatLayer(columns, rows, gap),
+      arrangeByLinks: () => canvasActionsRef.current?.arrangeByLinks(),
       insert: (batch, size, name) => (canvasActionsRef.current ? canvasActionsRef.current.insert(batch, size, name) : ""),
       drop: (layers, at, animatedHashes) => canvasActionsRef.current?.drop(layers, at, animatedHashes) ?? null,
       insertIcon: (drawing, at) => (canvasActionsRef.current ? canvasActionsRef.current.insertIcon(drawing, at) : ""),
@@ -4301,6 +4463,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           const view = event.currentTarget.getBoundingClientRect();
           if (!event.nativeEvent.relatedTarget && event.clientX > view.left && event.clientX < view.right && event.clientY > view.top && event.clientY < view.bottom) return;
           pointerOverRef.current = null;
+          spacingTool.onPointerLeave();
           setOverSelected(false);
           setMeasureTargetId(null);
         }}
@@ -4678,7 +4841,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
               />
             );
           })}
-          {[...measurements, ...(snapGuides.length > 0 ? snapGaps : [])].map((m, index) => {
+          {[...measurements, ...snapGaps].map((m, index) => {
             const a = worldToScreen(camera, m.from.x, m.from.y);
             const b = worldToScreen(camera, m.to.x, m.to.y);
             const horizontal = m.axis === "x";
@@ -4702,6 +4865,22 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
               </div>
             );
           })}
+          {alignTo && tool !== "slice" && selectionBoxes.length > 1
+            ? selectionBoxes.filter((box) => box.id === alignTo).map((box) => {
+                const origin = worldToScreen(camera, box.rect.x, box.rect.y);
+                return (
+                  <div
+                    key="align-to"
+                    className="lh-canvas-align-to"
+                    data-testid="canvas-align-to"
+                    aria-hidden="true"
+                    style={{ left: origin.x, top: origin.y, width: box.rect.width * camera.zoom, height: box.rect.height * camera.zoom, transform: box.rotation !== 0 ? `rotate(${box.rotation}deg)` : undefined }}
+                  />
+                );
+              })
+            : null}
+          {/* Before the chosen layers: their handles that resize, turn and round then win where the two meet. */}
+          {spacingTool.overlay}
           {/* With the area tool the handles on the canvas are the area's: the layers keep their selection unmarked. */}
           {(tool === "slice" ? [] : [...selectionBoxes, ...(commonBox ? [{ id: null, rect: commonBox, rotation: commonBox.rotation, interactive: commonInteractive }] : [])]).map((box) => {
             const origin = worldToScreen(camera, box.rect.x, box.rect.y);
@@ -4740,7 +4919,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
                     className={`lh-canvas-handle lh-canvas-handle--${handle}`}
                   />
                 ))}
-                {held && roundCorners && !writing && (dragPreview ? dragPreview.radii !== undefined : overSelected)
+                {held && roundCorners && !writing && !spacingTool.dragging && (dragPreview ? dragPreview.radii !== undefined : overSelected)
                   ? roundingHandles(box.rect.width, box.rect.height, camera.zoom, dragPreview?.radii ?? roundCorners.radii).map(({ corner, x, y }) => (
                       <span key={`round-${corner}`} data-round={corner} className="lh-canvas-round" style={{ left: x, top: y }} />
                     ))

@@ -13,7 +13,7 @@ Handing work over and daily edits take less time. One small version after anothe
 - [x] Files on your computer (0.4.4)
 - [x] Moving GIFs (0.4.5)
 - [x] Guides and grids (0.4.6)
-- [ ] **Spacing.** See and even out the space between layers.
+- [x] Spacing (0.4.7)
 - [ ] **Work on many layers.** Select layers that match, change them together, and copy a look from one to another.
 
 ## Next

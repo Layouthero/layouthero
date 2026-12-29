@@ -46,10 +46,12 @@ export interface PrototypeInspectorProps {
   disabled: boolean;
   /** Runs preview + apply and reports errors itself. Returns true when applied. */
   apply: (built: NodeCommandResult) => boolean;
+  /** Arranges the frames of the page by the links between them (V5-F08). */
+  onArrange?: () => void;
 }
 
 /** Links of the selected layer, "Set as start screen" on a frame. Every edit is one validated command. */
-export const PrototypeInspector: React.FC<PrototypeInspectorProps> = ({ document, page, node, disabled, apply }) => {
+export const PrototypeInspector: React.FC<PrototypeInspectorProps> = ({ document, page, node, disabled, apply, onArrange }) => {
   const { t, locale } = useI18n();
   const idPrefix = React.useId();
   const frames = page.nodes.filter((item) => item.kind === "frame");
@@ -581,6 +583,11 @@ export const PrototypeInspector: React.FC<PrototypeInspectorProps> = ({ document
           <Plus size={14} aria-hidden="true" /> {t("proto.add")}
         </button>
       )}
+      {onArrange && (page.prototype?.links.length ?? 0) > 0 ? (
+        <button type="button" className="lh-inspector-button" disabled={disabled} onClick={onArrange} data-testid="prototype-arrange">
+          {t("arrange.byLinks")}
+        </button>
+      ) : null}
     </section>
   );
 };

@@ -996,6 +996,43 @@
   gap: var(--space-1, 4px);
 }
 
+/* V5-F08: align to, spacing and tidy up, under the arrange buttons. */
+.lh-arrange-tools {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2, 8px);
+}
+
+.lh-arrange-to {
+  font-size: var(--type-label-size, 12px);
+  color: var(--muted, #58637b);
+}
+
+.lh-arrange-spacing {
+  display: flex;
+  gap: var(--space-2, 8px);
+}
+
+.lh-arrange-spacing > .lh-inspector-input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.lh-arrange-tidy {
+  grid-column: 1 / -1;
+}
+
+/* The layer the others are aligned to: a second, wider outline around it. */
+.lh-canvas-align-to {
+  position: absolute;
+  box-sizing: content-box;
+  margin: -4px 0 0 -4px;
+  padding: 0;
+  border: 4px double var(--accent, #6445eb);
+  pointer-events: none;
+}
+
 .lh-edit-audit {
   display: flex;
   flex-direction: column;
@@ -3114,3 +3151,33 @@
     min-height: var(--touch-target, 44px);
   }
 }
+
+/* V5-F08: the handles for gap, padding and even spacing. A handle reaches further than what is drawn of it. */
+.lh-canvas-space { position: absolute; box-sizing: border-box; pointer-events: auto; }
+.lh-canvas-space::after { content: ""; position: absolute; top: 50%; left: 50%; translate: -50% -50%; box-sizing: border-box; border: 1px solid #fff; border-radius: 2px; background: var(--accent, #5849d5); pointer-events: none; }
+.lh-canvas-space[data-space-axis="x"] { width: 12px; height: 24px; cursor: ew-resize; }
+.lh-canvas-space[data-space-axis="x"]::after { width: 5px; height: 18px; }
+.lh-canvas-space[data-space-axis="y"] { width: 24px; height: 12px; cursor: ns-resize; }
+.lh-canvas-space[data-space-axis="y"]::after { width: 18px; height: 5px; }
+/* A narrow gap has no room for a bar: a line on the boundary. */
+.lh-canvas-space--narrow[data-space-axis="x"] { width: 10px; }
+.lh-canvas-space--narrow[data-space-axis="x"]::after { width: 2px; height: 100%; border: 0; border-radius: 0; }
+.lh-canvas-space--narrow[data-space-axis="y"] { height: 10px; }
+.lh-canvas-space--narrow[data-space-axis="y"]::after { width: 100%; height: 2px; border: 0; border-radius: 0; }
+.lh-canvas-space--swap { width: 14px; height: 14px; cursor: grab; }
+.lh-canvas-space--swap::after { width: 10px; height: 10px; border-radius: 50%; }
+.lh-canvas-space-chip { z-index: 5; position: absolute; translate: 10px 10px; padding: 1px 6px; border-radius: 4px; background: var(--accent, #5849d5); color: #fff; font-size: 11px; font-variant-numeric: tabular-nums; pointer-events: none; }
+.lh-canvas-space-field { z-index: 5; position: absolute; translate: -50% -50%; width: 68px; height: 28px; box-sizing: border-box; padding: 0 6px; border: 2px solid var(--accent, #5849d5); border-radius: 6px; background: var(--panel); color: var(--text); font: inherit; text-align: center; pointer-events: auto; }
+.lh-canvas-space--repeat { width: 18px; height: 18px; cursor: nwse-resize; }
+/* Four squares: what the handle makes. */
+.lh-canvas-space--repeat::after { width: 14px; height: 14px; border: 0; border-radius: 0; background: linear-gradient(var(--accent, #5849d5) 0 0) 0 0 / 6px 6px, linear-gradient(var(--accent, #5849d5) 0 0) 100% 0 / 6px 6px, linear-gradient(var(--accent, #5849d5) 0 0) 0 100% / 6px 6px, linear-gradient(var(--accent, #5849d5) 0 0) 100% 100% / 6px 6px; background-repeat: no-repeat; filter: drop-shadow(0 0 1px #fff); }
+.lh-canvas-repeat-copy { position: absolute; box-sizing: border-box; border: 1px dashed var(--accent, #5849d5); pointer-events: none; }
+/* A finger has the same values as fields in the inspector; handles this small would only be in its way. */
+@media (pointer: coarse) { .lh-canvas-space { display: none; } }
+
+/* V5-F08: fit, fill and repeat in the inspector. */
+.lh-inspector-fit { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.lh-inspector-fit > * { flex: 1 1 auto; }
+.lh-repeat { display: grid; gap: 6px; }
+.lh-repeat-field { display: grid; grid-template-columns: minmax(0, 1fr) 88px; align-items: center; gap: 8px; }
+@media (pointer: coarse) { .lh-repeat .lh-inspector-input { min-height: var(--touch-target, 44px); } }

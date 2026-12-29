@@ -35,6 +35,8 @@ export interface SnapOptions {
   disabled?: boolean;
   /** Snap moved/resized/created edges to document pixel boundaries without altering off-mode decimals. */
   pixelSnap?: boolean;
+  /** The move along one axis that makes distances equal (equalSpacing.ts); only for moves. */
+  equal?: (axis: "x" | "y", moved: Rect, thresholdWorld: number) => { delta: number } | null;
 }
 
 interface TargetLine {
@@ -60,6 +62,15 @@ interface CandidateLine {
 interface AxisSnapMatch {
   delta: number;
   guide: SnapGuide;
+  rank: number;
+}
+
+/** An equal distance attracts after a guide and a layer's edge that are as near, before a grid line and a middle. */
+function preferEqual(line: AxisSnapMatch | null, equal: { delta: number } | null): equal is { delta: number } {
+  if (!equal) return false;
+  if (!line) return true;
+  const [near, far] = [Math.abs(equal.delta), Math.abs(line.delta)];
+  return near < far - 1e-6 || (near <= far + 1e-6 && line.rank > LAYER_RANK);
 }
 
 function roundSnapValue(value: number): number {
@@ -199,6 +210,7 @@ function findBestAxisSnap(
   return {
     delta: bestDelta,
     guide: { axis, value: bestTarget.value, from, to },
+    rank: bestRank,
   };
 }
 
@@ -299,7 +311,7 @@ export function snapMoveRect(
   options?: SnapOptions,
 ): SnapResult {
   const pixelSnap = Boolean(options?.pixelSnap);
-  if (options?.disabled || (targets.length === 0 && !pixelSnap)) {
+  if (options?.disabled || (targets.length === 0 && !pixelSnap && !options?.equal)) {
     return { rect: candidate, guides: [] };
   }
   const threshold = thresholdWorldFor(zoom, options);
@@ -318,11 +330,15 @@ export function snapMoveRect(
           threshold,
         )
       : null;
-  const nextX = xMatch
-    ? roundSnapValue(candidate.x + xMatch.delta)
-    : pixelSnap
-      ? snapMoveEdgeToPixel(candidate.x, candidate.width)
-      : candidate.x;
+  const xEqual = options?.equal?.("x", candidate, threshold) ?? null;
+  const xByEqual = preferEqual(xMatch, xEqual);
+  const nextX = xByEqual
+    ? roundSnapValue(candidate.x + xEqual.delta)
+    : xMatch
+      ? roundSnapValue(candidate.x + xMatch.delta)
+      : pixelSnap
+        ? snapMoveEdgeToPixel(candidate.x, candidate.width)
+        : candidate.x;
 
   const yMatch =
     yLines.length > 0
@@ -335,21 +351,25 @@ export function snapMoveRect(
           threshold,
         )
       : null;
-  const nextY = yMatch
-    ? roundSnapValue(candidate.y + yMatch.delta)
-    : pixelSnap
-      ? snapMoveEdgeToPixel(candidate.y, candidate.height)
-      : candidate.y;
+  const yEqual = options?.equal?.("y", { ...candidate, x: nextX }, threshold) ?? null;
+  const yByEqual = preferEqual(yMatch, yEqual);
+  const nextY = yByEqual
+    ? roundSnapValue(candidate.y + yEqual.delta)
+    : yMatch
+      ? roundSnapValue(candidate.y + yMatch.delta)
+      : pixelSnap
+        ? snapMoveEdgeToPixel(candidate.y, candidate.height)
+        : candidate.y;
 
   const guides: SnapGuide[] = [];
-  if (xMatch) {
+  if (xMatch && !xByEqual) {
     guides.push({
       ...xMatch.guide,
       from: Math.min(xMatch.guide.from, nextY),
       to: Math.max(xMatch.guide.to, nextY + candidate.height),
     });
   }
-  if (yMatch) {
+  if (yMatch && !yByEqual) {
     guides.push({
       ...yMatch.guide,
       from: Math.min(yMatch.guide.from, nextX),

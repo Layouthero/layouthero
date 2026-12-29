@@ -13,10 +13,10 @@ const POLISH = /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/;
 const ALLOWED: Record<string, [number, string]> = {
   "a11y/screenReaderGate.ts": [2, "developer tool, not product UI"],
   "canvas/MultiSelectionInspector.tsx": [1, "comment inside JSX"],
-  "canvas/arrangeCommands.ts": [10, "search keywords in both languages"],
+  "canvas/arrangeCommands.ts": [12, "search keywords in both languages"],
   "canvas/componentMatrix.ts": [1, "sample content of the state matrix"],
   "canvas/variantSetEdits.ts": [2, "Polish names of looks, matched against values by guessStates"],
-  "editor/commands.ts": [31, "search keywords in both languages"],
+  "editor/commands.ts": [34, "search keywords in both languages"],
   "i18n/engineMessages.ts": [2, "matches the engine's Polish sentence"],
   "kits/exampleBrief.ts": [26, "content of the plans of the examples, each text next to its English form"],
   "kits/examples.ts": [108, "content of the example documents, each text next to its English form"],

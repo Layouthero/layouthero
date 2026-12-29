@@ -14,7 +14,9 @@ export interface ArrangeCommandSpec {
     | "arrange.distributeHorizontal"
     | "arrange.distributeVertical"
     | "arrange.rotateCcw"
-    | "arrange.rotateCw";
+    | "arrange.rotateCw"
+    | "arrange.tidy"
+    | "arrange.pack";
   shortcut: string;
   keywords: string;
   action: ArrangeAction;
@@ -29,6 +31,8 @@ export const ARRANGE_COMMANDS: readonly ArrangeCommandSpec[] = [
   { id: "align-bottom", label: "arrange.alignBottom", shortcut: "Alt+S", keywords: "align wyrównaj bottom dołu", action: { kind: "align", mode: "bottom" } },
   { id: "distribute-horizontal", label: "arrange.distributeHorizontal", shortcut: "Alt+Shift+H", keywords: "distribute rozłóż poziomo odstępy", action: { kind: "distribute", axis: "horizontal" } },
   { id: "distribute-vertical", label: "arrange.distributeVertical", shortcut: "Alt+Shift+V", keywords: "distribute rozłóż pionowo odstępy", action: { kind: "distribute", axis: "vertical" } },
+  { id: "tidy-up", label: "arrange.tidy", shortcut: "Alt+Shift+T", keywords: "tidy grid rows columns uporządkuj siatka", action: { kind: "tidy" } },
+  { id: "pack-layers", label: "arrange.pack", shortcut: "Alt+Shift+P", keywords: "pack spacing together ściśnij odstęp", action: { kind: "space", gap: 0 } },
   { id: "rotate-ccw", label: "arrange.rotateCcw", shortcut: "Alt+Shift+ArrowLeft", keywords: "rotate obróć lewo 90", action: { kind: "rotate", degrees: -90 } },
   { id: "rotate-cw", label: "arrange.rotateCw", shortcut: "Alt+Shift+ArrowRight", keywords: "rotate obróć prawo 90", action: { kind: "rotate", degrees: 90 } },
 ];
