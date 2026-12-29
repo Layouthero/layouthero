@@ -2,7 +2,7 @@ import { unexpectedErrorText } from "../i18n/commandErrors.ts";
 import * as React from "react";
 import { flushSync } from "react-dom";
 import { Maximize, Minus, Plus, SquareDashedMousePointer } from "lucide-react";
-import { pluralLayers, useI18n } from "../i18n/index.ts";
+import { pluralLayers, useI18n, type Locale } from "../i18n/index.ts";
 import { layerKindText } from "../i18n/layerKind.ts";
 import { formatLocaleNumber } from "../i18n/format.ts";
 import { ariaShortcut, buildEditorCommands, defaultShortcutFor, formatShortcut, isMacPlatform } from "../editor/commands.ts";
@@ -72,6 +72,12 @@ import { draggedRadius, hasCorners, radiiWith, roundingHandles, type Corner } fr
 import { buildRadiiCommand, DEFAULT_CORNERS } from "./surfaceEdit.ts";
 import { onFontKept, unionBounds } from "@layouthero/renderer";
 import { withFittedGroups } from "./groupFit.ts";
+import { resizeLayers } from "./keyResize.ts";
+import { createKeyStep } from "./keyStep.ts";
+import { nudgeLayers, type KeyMoveResult } from "./nudge.ts";
+import { frameToShow, jumpCamera, readingOrder } from "./frameOrder.ts";
+import { useZoomTool } from "./zoomTool.tsx";
+import { ZoomMenu, type ZoomMenuItem } from "./ZoomMenu.tsx";
 import { resizeOperations, scaledRect, settledTurn, turnOperations, turnedBy, turnedRect, type TurnedRect } from "./scaleLayers.ts";
 import { pastePlace, type PastePlace, type PasteRequest } from "./pastePlace.ts";
 import { copyIds, duplicateSelectionCommand, type DuplicateMemory } from "./duplicate.ts";
@@ -160,8 +166,7 @@ import {
   type PixelPreviewScale,
 } from "./pixelPreview.ts";
 import { PointerFrameQueue } from "./frameQueue.ts";
-import { dropCommand, withinLimit } from "./dropCommand.ts";
-import { shiftPlacement } from "./hierarchyCommand.ts";
+import { dropCommand } from "./dropCommand.ts";
 import { dropFinder, drawnBoxes, placedByParent, type DropFinder, type PageLine } from "./dropTarget.ts";
 import { previewDocument } from "./previewDocument.ts";
 import { LivePictureContext } from "./livePicture.ts";
@@ -432,12 +437,18 @@ export interface CanvasActions {
   /** Hide or lock the selection, or show or unlock it when all of it is hidden or locked. */
   toggleFlag: (field: "locked" | "visible") => void;
   zoomToActualSize: () => void;
+  /** A217/A216: a zoom around the middle of the view, the field for a value of one's own, and the next or previous frame. */
+  zoomTo: (zoom: number) => void;
+  openZoomValue: () => void;
+  showFrame: (step: 1 | -1) => void;
   /** Move the selection in the paint order of its parent (one undoable transaction). */
   stackSelection: (move: StackMove) => void;
   /** UX09: registry commands that used to be canvas-only keys. */
   duplicate: () => void;
   /** Move the (multi-)selection as ONE transaction. */
-  nudge: (dx: number, dy: number) => void;
+  /** `held`: the rest of a key held down, which belongs to the undo step of its first press. */
+  nudge: (dx: number, dy: number, held?: boolean) => void;
+  resize: (dw: number, dh: number, held?: boolean) => void;
   toggleOutline: () => void;
   togglePixelSnap: () => void;
   /** V5-F08: show or hide all grids, or the guides, on this computer. */
@@ -567,14 +578,23 @@ const textFaces = (document: Document, node: Node) => ({
 const sameRanges = (a: readonly StyledRange[], b: readonly StyledRange[]): boolean => JSON.stringify(a) === JSON.stringify(b);
 const sameItems = (a: readonly TextListItem[], b: readonly TextListItem[]): boolean => JSON.stringify(a) === JSON.stringify(b);
 
+/** A side in the size chip: up to two decimals, so that a step of half a pixel shows. */
+function chipSide(value: number, locale: Locale): string {
+  const rounded = Math.round(value * 100) / 100;
+  return Number.isInteger(rounded) ? String(rounded) : formatLocaleNumber(rounded, locale);
+}
+
 /** Registry commands a chrome-less viewport handles itself. */
 const VIEWPORT_COMMAND_IDS: ReadonlySet<string> = new Set([
   "select", "frame", "rect", "ellipse", "line", "text", "hand", "pen",
   "duplicate", "delete", "outline", "pixel-snap", "swap-paint",
   "preview-320", "preview-390", "preview-768", "preview-1440",
   "zoom-in", "zoom-out", "fit-page", "fit-selection",
+  "zoom-tool", "zoom-50", "zoom-100", "zoom-200", "zoom-value", "next-frame", "previous-frame",
   "nudge-left", "nudge-right", "nudge-up", "nudge-down",
   "nudge-left-big", "nudge-right-big", "nudge-up-big", "nudge-down-big",
+  "resize-narrower", "resize-wider", "resize-shorter", "resize-taller",
+  "resize-narrower-big", "resize-wider-big", "resize-shorter-big", "resize-taller-big",
   ...ARRANGE_COMMANDS.map((command) => command.id),
   "hug-content", "fill-parent", "arrange-by-links",
 ]);
@@ -1044,10 +1064,12 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
   const cancelGuideRef = React.useRef<() => void>(() => {});
   const cancelSpacingRef = React.useRef<() => void>(() => {});
+  const cancelZoomRef = React.useRef<() => boolean>(() => false);
 
   const cancelInteractions = React.useCallback(() => {
     cancelGuideRef.current();
     cancelSpacingRef.current();
+    cancelZoomRef.current();
     frameQueue.cancel();
     endLive(true);
     panRef.current = null;
@@ -2338,6 +2360,21 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     );
   }, [document, onCommand, onPreview, onSelectionChange, page, pageId, report, selection, t]);
 
+  const [zoomMenuOpen, setZoomMenuOpen] = React.useState(false);
+  const zoomTool = useZoomTool({
+    tool,
+    onToolChange,
+    viewRef,
+    camera,
+    setCamera,
+    covered: () => coveredByTools(),
+    viewSize: () => getLiveViewSize(),
+    moved: () => {
+      userMovedRef.current = true;
+    },
+  });
+  cancelZoomRef.current = zoomTool.cancel;
+
   if (!page || !surface) {
     return <p role="alert">{t("viewport.pageMissing", { pageId })}</p>;
   }
@@ -2373,6 +2410,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     tool === "ellipse" && !panning ? "lh-canvas-view--ellipse" : "",
     tool === "text" && !panning ? "lh-canvas-view--text" : "",
     tool === "slice" && !panning ? "lh-canvas-view--rect" : "",
+    tool === "zoom" && !panning ? (altHeld ? "lh-canvas-view--zoom lh-canvas-view--zoom-out" : "lh-canvas-view--zoom") : "",
     pathTool && !panning ? "lh-canvas-view--pen" : "",
     page.canvas_color ? "lh-canvas-view--colored" : "",
     loading ? "lh-canvas-view--loading" : "",
@@ -2685,6 +2723,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       return;
     }
     if (loading) return;
+    if (zoomTool.onPointerDown(event)) return;
     const world = pointFromEvent(event);
     if (guideTool.onRulerDown(event)) return;
     if (pathTool) {
@@ -3211,6 +3250,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       return;
     }
 
+    if (zoomTool.onPointerMove(event)) return;
     if (guideTool.onPointerMove(event)) return;
     if (spacingTool.onPointerMove(event)) return;
     if (pathTool) {
@@ -3301,6 +3341,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       return;
     }
 
+    if (zoomTool.onPointerUp(event)) return;
     if (guideTool.onPointerUp(event)) return;
     if (spacingTool.onPointerUp(event)) return;
     if (pathTool) {
@@ -3579,6 +3620,11 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     if (tool === "select" && pathEdit.onKeyDown(event)) return;
     if (tool === "select" && networkEdit.onKeyDown(event)) return;
     if (event.key === "Escape") {
+      if (zoomTool.cancel()) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
       if (draftRef.current || gestureRef.current || panRef.current) {
         event.preventDefault();
         event.stopPropagation();
@@ -3953,6 +3999,43 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     setCamera((current) => zoomAtPoint(current, sx, sy, nextZoomStep(current.zoom, direction)));
   };
 
+  const zoomTo = (zoom: number) => {
+    const live = getLiveViewSize();
+    userMovedRef.current = true;
+    setCamera((current) => zoomAtPoint(current, live.width / 2, live.height / 2, zoom));
+  };
+
+  /** A218: the next or previous frame in reading order is chosen and brought to the middle. */
+  const showFrame = (step: 1 | -1) => {
+    // Looked up once: `boundsForIds` for each frame reads every layer of the page again.
+    const drawn = activeScene ? byId(activeScene.nodes) : null;
+    const frames = readingOrder(
+      visibleRoots(page).flatMap((node) => {
+        if (node.kind !== "frame") return [];
+        const seen = drawn?.get(node.id.value);
+        return [{ id: node.id.value, name: node.name, box: seen ? turnedBounds(seen) : node.geometry }];
+      }),
+    );
+    let current = page.nodes.find((node) => node.id.value === selection[0]);
+    while (current?.parent_id) {
+      const parent: string = current.parent_id.value;
+      current = page.nodes.find((node) => node.id.value === parent);
+    }
+    const live = getLiveViewSize();
+    const covered = coveredByTools(true);
+    const middle = screenToWorld(camera, live.width / 2, covered.top + (live.height - covered.top - covered.bottom) / 2);
+    const next = frameToShow(frames, current?.id.value ?? null, step, middle);
+    if (!next) {
+      report(t("viewport.report.noFrames"));
+      return;
+    }
+    const frame = frames[next.at - 1]!;
+    userMovedRef.current = true;
+    onSelectionChange([next.id]);
+    setCamera(jumpCamera(camera, live, frame.box, FIT_PADDING, covered));
+    report(t("viewport.report.frameShown", { name: frame.name, at: next.at, count: frames.length }));
+  };
+
   const setPreviewWidthTo = (width: number) => {
     setEffectivePreviewWidth(width);
     onPreviewWidthChange?.(width);
@@ -4014,85 +4097,19 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     report(applied.ok ? t("viewport.report.swapped") : applied.error.message);
   };
 
-  const nudgeSelection = (dx: number, dy: number) => {
+  const [keyStep] = React.useState(createKeyStep);
+  const sendKeyEdit = (what: "move" | "resize", held: boolean, { batch, message }: KeyMoveResult) => {
+    const applied = keyStep.apply(`${what} ${selection.join(" ")}`, held, batch, onCommand);
+    report(applied && !applied.ok ? applied.error.message : message);
+  };
+  const nudgeSelection = (dx: number, dy: number, held = false) => {
     if (!page || selection.length === 0 || (dx === 0 && dy === 0)) return;
-    const targets = topmostIds(page, selection);
-    const operations: CanvasBatch["operations"] = [];
-    let expected = document.manifest.revision;
-    let single: { name: string } | null = null;
-    let moved = 0;
-    let held: string | null = null;
-    let heldBySlot: string | null = null;
-    for (const id of targets) {
-      const block = selectionBlock(page, id);
-      if (!block.ok) {
-        report(describeSelectionBlock(page, id, block.reason));
-        return;
-      }
-      const node = page.nodes.find((item) => item.id.value === id);
-      if (!node) return;
-      // Its parent puts it in its place: its own X and Y do nothing, so nothing is written for it.
-      if (placedByParent(node.parent_id ? page.nodes.find((item) => item.id.value === node.parent_id!.value) : undefined, node)) {
-        held ??= node.name;
-        continue;
-      }
-      // Slot content is placed by its slot frame's layout, not by its own X and Y.
-      const parent = node.parent_id ? page.nodes.find((item) => item.id.value === node.parent_id!.value) : undefined;
-      if (parent?.kind === "instance" && parent.component_ref && !node.placement) {
-        const component = document.components.find((item) => item.id.value === parent.component_ref!.value);
-        const slot = node.slot !== undefined
-          ? component?.slots?.find((item) => item.id === node.slot)
-          : component?.slots?.[0];
-        const host = slot?.id !== undefined && component ? component.nodes.find((item) => item.id.value === slot.node_id.value) : undefined;
-        if (host && host.layout.kind !== "none") {
-          heldBySlot ??= node.name;
-          continue;
-        }
-      }
-      moved += 1;
-      single = { name: node.name };
-      if (node.placement) {
-        // As a drag does: a pinned layer keeps its sides, and its distances change.
-        const placement = shiftPlacement(node.placement, dx, dy);
-        if (!withinLimit(placement)) {
-          report(t("cmd.frame.frameGeometryExceedsTheCoordinate"));
-          return;
-        }
-        operations.push({ kind: "SetPlacement", id: node.id, placement });
-        continue;
-      }
-      const built = updateNodeCommand({
-        document,
-        pageId,
-        id,
-        patch: { geometry: { ...node.geometry, x: node.geometry.x + dx, y: node.geometry.y + dy } },
-      });
-      if (!built.ok) {
-        report(built.message);
-        return;
-      }
-      expected = built.batch.expected_revision;
-      operations.push(...built.batch.operations);
-    }
-    if (operations.length === 0) {
-      if (heldBySlot !== null) report(t("viewport.report.heldBySlot", { name: heldBySlot }));
-      else if (held !== null) report(t("viewport.report.heldByLayout", { name: held }));
-      return;
-    }
-    const applied = onCommand({ expected_revision: expected, operations });
-    if (!applied.ok) {
-      report(applied.error.message);
-      return;
-    }
-    const way = [
-      ...(dx !== 0 ? [t(dx > 0 ? "viewport.way.right" : "viewport.way.left", { n: formatLocaleNumber(Math.abs(dx), locale) })] : []),
-      ...(dy !== 0 ? [t(dy > 0 ? "viewport.way.down" : "viewport.way.up", { n: formatLocaleNumber(Math.abs(dy), locale) })] : []),
-    ].join(", ");
-    report(
-      moved === 1 && single
-        ? t("viewport.report.nudged", { name: single.name, way })
-        : t("viewport.report.nudgedMany", { count: moved, way }),
-    );
+    sendKeyEdit("move", held, nudgeLayers({ document, page, selection, dx, dy, locale }));
+  };
+  const resizeSelection = (dw: number, dh: number, held = false) => {
+    if (!page || selection.length === 0 || (dw === 0 && dh === 0)) return;
+    // The picture on the screen, also while the next one is being drawn.
+    sendKeyEdit("resize", held, resizeLayers({ document, page, sceneNodes: shownScene?.nodes ?? null, selection, dw, dh, locale }));
   };
 
   // UX09 fallback dispatcher for a viewport mounted WITHOUT editor chrome (same registry).
@@ -4121,8 +4138,14 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         zoomOut: () => zoomStep("out", true),
         fitPage: fitPageAsked,
         fitSelection,
+        zoomToActualSize: () => zoomTo(1),
+        zoomTo,
+        openZoomValue: () => setZoomMenuOpen(true),
+        showFrame,
         duplicate: duplicateSelection,
-        nudge: nudgeSelection,
+        // Read when the key runs: a waiting step may just have changed the layers.
+        nudge: (dx, dy) => nudgeRef.current(dx, dy),
+        resize: (dw, dh) => resizeRef.current(dw, dh),
         toggleOutline: toggleOutlineMode,
         togglePixelSnap,
         setPreviewWidth: setPreviewWidthTo,
@@ -4139,7 +4162,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   if (fallbackDispatcherRef.current === null) {
     fallbackDispatcherRef.current = createKeyDispatcher({
       getCommands: () => fallbackLatestRef.current(),
-      applyNudge: (dx, dy) => nudgeRef.current(dx, dy),
+      applyNudge: (dx, dy) => flushSync(() => nudgeRef.current(dx, dy, true)),
+      applyResize: (dw, dh) => flushSync(() => resizeRef.current(dw, dh, true)),
       notify: () => undefined,
       only: VIEWPORT_COMMAND_IDS,
     });
@@ -4147,6 +4171,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   const fallbackDispatcher = fallbackDispatcherRef.current;
   const nudgeRef = React.useRef(nudgeSelection);
   nudgeRef.current = nudgeSelection;
+  const resizeRef = React.useRef(resizeSelection);
+  resizeRef.current = resizeSelection;
   /** Registry binding shown in tooltips (UX09). */
   const keymapPref = useKeymap();
   const bindingText = (id: string): string | null =>
@@ -4166,16 +4192,16 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     frameSelection,
     autoLayoutSelection,
     toggleFlag,
-    zoomToActualSize: () => {
-      const live = getLiveViewSize();
-      userMovedRef.current = true;
-      setCamera((current) => zoomAtPoint(current, live.width / 2, live.height / 2, 1));
-    },
+    zoomToActualSize: () => zoomTo(1),
+    zoomTo,
+    openZoomValue: () => setZoomMenuOpen(true),
+    showFrame,
     stackSelection,
     duplicate: duplicateSelection,
-    nudge: (dx, dy) => {
-      if (!slice.nudge(dx, dy)) nudgeSelection(dx, dy);
+    nudge: (dx, dy, held) => {
+      if (!slice.nudge(dx, dy)) nudgeSelection(dx, dy, held);
     },
+    resize: resizeSelection,
     toggleOutline: toggleOutlineMode,
     togglePixelSnap,
     toggleGrids,
@@ -4240,8 +4266,12 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       autoLayoutSelection: () => canvasActionsRef.current?.autoLayoutSelection(),
       toggleFlag: (field) => canvasActionsRef.current?.toggleFlag(field),
       zoomToActualSize: () => canvasActionsRef.current?.zoomToActualSize(),
+      zoomTo: (zoom) => canvasActionsRef.current?.zoomTo(zoom),
+      openZoomValue: () => canvasActionsRef.current?.openZoomValue(),
+      showFrame: (step) => canvasActionsRef.current?.showFrame(step),
       duplicate: () => canvasActionsRef.current?.duplicate(),
-      nudge: (dx, dy) => canvasActionsRef.current?.nudge(dx, dy),
+      nudge: (dx, dy, held) => canvasActionsRef.current?.nudge(dx, dy, held),
+      resize: (dw, dh, held) => canvasActionsRef.current?.resize(dw, dh, held),
       toggleOutline: () => canvasActionsRef.current?.toggleOutline(),
       togglePixelSnap: () => canvasActionsRef.current?.togglePixelSnap(),
       toggleGrids: () => canvasActionsRef.current?.toggleGrids(),
@@ -4312,8 +4342,20 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   }, [page, selection, t]);
 
   const glyphNote = activeScene ? <MissingGlyphNotice page={page} diagnostics={activeScene.diagnostics} onShow={showLayer} document={document} onDrawEmoji={onDrawEmoji} onDrawCjk={onDrawCjk} /> : null;
-  const zoomPercent = String(Math.round(camera.zoom * 100));
-  const zoomText = t("viewport.zoom", { percent: Number(zoomPercent) });
+  const zoomItem = (id: string, label: string, onSelect: () => void, more?: Partial<ZoomMenuItem>): ZoomMenuItem => ({ id, label, shortcut: bindingText(id), onSelect, ...more });
+  const zoomItems: ZoomMenuItem[] = [
+    zoomItem("zoom-50", "50%", () => zoomTo(0.5)),
+    zoomItem("zoom-100", "100%", () => zoomTo(1)),
+    zoomItem("zoom-200", "200%", () => zoomTo(2)),
+    zoomItem("fit-page", t("viewport.fitPage"), fitPageAsked, { separatorBefore: true }),
+    zoomItem("fit-selection", t("viewport.fitSelection"), fitSelection, { disabled: fitSelectionDisabledReason }),
+    zoomItem("next-frame", t("command.nextFrame"), () => showFrame(1), { separatorBefore: true }),
+    zoomItem("previous-frame", t("command.previousFrame"), () => showFrame(-1)),
+    zoomItem("zoom-tool", t("command.zoomTool"), () => {
+      onToolChange("zoom");
+      viewRef.current?.focus();
+    }, { separatorBefore: true }),
+  ];
   return (
     <div className="lh-canvas-root" dir="ltr" data-project-geometry="true">
       {/* The document keeps its own direction; the bar over it belongs to the application. */}
@@ -4325,10 +4367,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
             <Minus size={15} aria-hidden="true" />
             <span className="lh-sr-only">{t("viewport.zoomOut")}</span>
           </button>
-          <span className="lh-canvas-zoom" title={zoomText}>
-            <span className="lh-sr-only">{zoomText.slice(0, zoomText.indexOf(zoomPercent))}</span>
-            {`${zoomPercent}%`}
-          </span>
+          <ZoomMenu zoom={camera.zoom} open={zoomMenuOpen} onOpenChange={setZoomMenuOpen} onZoom={zoomTo} items={zoomItems} />
           <button type="button" className="lh-button lh-button--ghost lh-button--compact lh-tool" onClick={() => zoomStep("in")}>
             <Plus size={15} aria-hidden="true" />
             <span className="lh-sr-only">{t("viewport.zoomIn")}</span>
@@ -4407,7 +4446,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         style={page.canvas_color ? { backgroundColor: hexOf(page.canvas_color) } : undefined}
         role="application"
         aria-label={t("viewport.canvasAria")}
-        aria-keyshortcuts="1 2 3 4 5 6 7 8 9 0 V F R O L Shift+O Shift+X T H P + - ArrowUp ArrowDown ArrowLeft ArrowRight Delete Backspace Escape"
+        aria-keyshortcuts="1 2 3 4 5 6 7 8 9 0 V F R O L Shift+O Shift+X T H P Z N Shift+N + - ArrowUp ArrowDown ArrowLeft ArrowRight Delete Backspace Escape"
         aria-describedby={`${selectionSummaryId} ${statusId}`}
         tabIndex={0}
         data-camera={`${camera.x.toFixed(1)},${camera.y.toFixed(1)},${camera.zoom.toFixed(3)}`}
@@ -4434,6 +4473,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         // Before the handles and the tools, which may keep the press to themselves.
         onPointerDownCapture={() => {
           workedRef.current = true;
+          // A held key that sent no keyup (a Mac, with Cmd) ends here, before the press changes the selection.
+          fallbackDispatcher.flush();
           // A press may choose other layers before the browser moves the focus, and the field would go with its
           // layer: a field of the inspector takes what was typed into it first.
           const typing = window.document.activeElement;
@@ -4931,7 +4972,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
                     data-live={changing ? "" : undefined} data-testid="selection-chip"
                     aria-hidden="true"
                   >
-                    {dragPreview?.radii ? t("viewport.chip.radius", { radius: dragPreview.radii.every((radius) => radius === dragPreview.radii![0]) ? dragPreview.radii[0] : dragPreview.radii.join(" · ") }) : turning ? `${formatLocaleNumber(Math.round(box.rotation * 10) / 10, locale)}°` : `${Math.round(box.rect.width)} × ${Math.round(box.rect.height)}`}
+                    {dragPreview?.radii ? t("viewport.chip.radius", { radius: dragPreview.radii.every((radius) => radius === dragPreview.radii![0]) ? dragPreview.radii[0] : dragPreview.radii.join(" · ") }) : turning ? `${formatLocaleNumber(Math.round(box.rotation * 10) / 10, locale)}°` : `${chipSide(box.rect.width, locale)} × ${chipSide(box.rect.height, locale)}`}
                   </span>
                 ) : null}
               </div>
@@ -4972,6 +5013,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
             onPreview={onPreview}
             report={report}
           />
+          {zoomTool.overlay}
           {marqueeRect ? (
             <div
               className={`lh-canvas-marquee lh-canvas-marquee--${marqueeMode}`}

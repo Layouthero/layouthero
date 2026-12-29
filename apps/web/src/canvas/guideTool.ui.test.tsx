@@ -161,9 +161,10 @@ describe("V5-F08: a guide dragged from a ruler", () => {
     };
     const mine = await dragged([5, 700], [900, 700]); // a vertical guide
     const theirs = await dragged([900, 5], [900, 700]); // a horizontal one
-    const guides = [mine, theirs].map((document) => document.manifest.pages[0]!.guides![0]!);
-    expect(guides.map((g) => [g.axis, g.position])).toEqual([["x", 900], ["y", 700]]);
-    expect(guides[0]!.id.value).not.toBe(guides[1]!.id.value);
+    // A merge keeps guides with different ids (the merge tests of the two copies); here each gets its own.
+    const both = [mine, theirs].flatMap((document) => document.manifest.pages[0]!.guides ?? []);
+    expect(both.map((g) => [g.axis, g.position])).toEqual([["x", 900], ["y", 700]]);
+    expect(new Set(both.map((g) => g.id.value)).size).toBe(2);
   });
 
   it("shows where it will stand and marks the frame that will get it", async () => {

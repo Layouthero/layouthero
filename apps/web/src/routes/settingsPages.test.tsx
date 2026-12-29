@@ -86,7 +86,7 @@ describe("settings", () => {
   it("a group of shortcuts stands whole in one column under its heading", () => {
     open("/settings/preferences", <SettingsPreferences />);
     const columns = [...screen.getByRole("group", { name: pl["prefs.keys.listAria"] }).children];
-    expect(columns.map((column) => [...column.querySelectorAll("h3")].map((h) => h.textContent))).toEqual([["Narzędzia", "Warstwy i układ"], ["Edycja", "Widok"]]);
+    expect(columns.map((column) => [...column.querySelectorAll("h3")].map((h) => h.textContent))).toEqual([["Narzędzia", "Warstwy i układ", "Strzałki"], ["Widok", "Edycja"]]);
     const sizes = columns.map((column) => column.querySelectorAll("li").length);
     expect(Math.abs(sizes[0]! - sizes[1]!)).toBeLessThan(8);
     for (const section of document.querySelectorAll(".lh-keymap-groups section")) {

@@ -11,6 +11,7 @@ import { guideLine, type GuideLine } from "./guideLines.ts";
 import { RULER_SIZE } from "./Rulers.tsx";
 import type { TurnedBox } from "./turnedBox.ts";
 import type { Camera, CanvasBatch } from "./types.ts";
+import { getNudgeSnapshot } from "../preferences.ts";
 
 export interface GuideToolOptions {
   page: Page | null;
@@ -279,9 +280,9 @@ export function useGuideTool(options: GuideToolOptions) {
     const horizontal = event.key === "ArrowLeft" || event.key === "ArrowRight";
     // An arrow along the line would move nothing.
     if (horizontal !== (found.guide.axis === "x")) return taken();
-    const step = (event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 1) * (event.shiftKey ? 10 : 1);
+    const step = (event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 1) * getNudgeSnapshot()[event.shiftKey ? "big" : "small"];
     const held = nudgeRef.current && sameGuide(nudgeRef.current.ref, ref) ? nudgeRef.current : null;
-    const position = (held?.position ?? found.guide.position) + step;
+    const position = Math.round(((held?.position ?? found.guide.position) + step) * 1000) / 1000;
     nudgeRef.current = { ref, from: found.guide.position, position, key: event.key };
     setDraft({ of: ref, line: lineAt(found.guide, ref.owner, position), chip: null });
     return taken();

@@ -13,7 +13,7 @@ import { parseId, type PrototypeLink } from "@layouthero/core";
 import { boxDocument, boxNode } from "../export/layoutBoxes.test.util.ts";
 import { cutOffByNextPage, importFile, nodesOf, pack, select, startRealApp, storedWhen, withScreen, type RealApp, type StoredDocument } from "../test/realApp.ts";
 
-const OUT = process.env.V5F08_WRITE === "1" ? path.resolve("../../docs/production-plan/evidence/V5-F08") : null;
+const OUT = process.env.SHOTS ?? (process.env.V5F08_WRITE === "1" ? path.resolve("../../docs/production-plan/evidence/V5-F08") : null);
 
 let app: RealApp;
 beforeAll(async () => {

@@ -7,12 +7,13 @@ import { formatShortcut, KEYMAP_ENTRIES, needsNoSelection, stripBindingHint } fr
 import { CANVAS_GESTURES, heldKeys } from "../editor/helpShortcuts.ts";
 import { resolveBinding } from "../editor/keymap.ts";
 import { keymapGroup } from "../editor/keymapGroups.ts";
-import { useKeymap } from "../preferences.ts";
+import { useKeymap, useNudge } from "../preferences.ts";
 import type { TutorialStatus } from "../tutorial";
 import { resetOnboardingHints } from "./OnboardingHints";
 import { SourceLink } from "./SourceLink";
 import { NoticesLink } from "./NoticesLink";
 import { TechnicalDetails } from "./TechnicalDetails.tsx";
+import { formatLocaleNumber } from "../i18n/format.ts";
 import { translateNow, useI18n } from "../i18n/index.ts";
 import { currentBuildIdentity, currentBuildVersion } from "../product/buildIdentity";
 
@@ -54,16 +55,17 @@ function tutorialActionLabel(status: HelpTutorialControls["status"]): string {
 }
 
 export const HelpDrawer: React.FC<HelpDrawerProps> = ({ isOpen, onClose, triggerRef, tutorial, onReportProblem }) => {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const buildIdentity = currentBuildIdentity();
   const buildIdentityText =
     buildIdentity.identity === "official"
       ? t("build.identity.official")
       : t("build.identity.unofficial");
   const keymap = useKeymap();
+  const steps = useNudge();
   /** Every command with a key, with the keys this person has. The arrows are one row, with the mouse. */
   const commands = (group: ReturnType<typeof keymapGroup>) =>
-    KEYMAP_ENTRIES.filter((entry) => keymapGroup(entry.id) === group && !entry.id.startsWith("nudge-")).flatMap((entry) => {
+    KEYMAP_ENTRIES.filter((entry) => keymapGroup(entry.id) === group).flatMap((entry) => {
       const binding = resolveBinding(entry.id, entry.defaultShortcut, keymap);
       const keys = formatShortcut(binding);
       const label = stripBindingHint(t(entry.label));
@@ -73,7 +75,7 @@ export const HelpDrawer: React.FC<HelpDrawerProps> = ({ isOpen, onClose, trigger
   const held = heldKeys();
   const groups = [
     { id: "tools", title: t("prefs.keys.group.tools"), rows: commands("tools") },
-    { id: "canvas", title: t("help.group.canvas"), rows: CANVAS_GESTURES.map((id) => ({ id, name: t(`help.gesture.${id}`), keys: t(`help.gesture.${id}.how`, held) })) },
+    { id: "canvas", title: t("help.group.canvas"), rows: CANVAS_GESTURES.map((id) => ({ id, name: t(`help.gesture.${id}`, { small: formatLocaleNumber(steps.small, locale), big: formatLocaleNumber(steps.big, locale) }), keys: t(`help.gesture.${id}.how`, held) })) },
     { id: "layers", title: t("prefs.keys.group.layers"), rows: commands("layers") },
     { id: "edit", title: t("prefs.keys.group.edit"), rows: commands("edit") },
     { id: "view", title: t("prefs.keys.group.view"), rows: commands("view") },

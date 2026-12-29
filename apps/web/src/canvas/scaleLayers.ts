@@ -33,7 +33,7 @@ export function scaledRect(rect: TurnedRect, from: Rect, to: Rect): Rect {
 }
 
 /** The edit for a new size and place in the parent. A side that is set by hand no longer hugs or fills. */
-function sizeOperation(node: Node, shown: { width: number; height: number }, rect: Rect): Operation | null {
+export function sizeOperation(node: Node, shown: { width: number; height: number }, rect: Rect): Operation | null {
   const old = node.geometry;
   const mode: Node["size_mode"] = [
     rect.width !== round(shown.width) ? "fixed" : node.size_mode[0],

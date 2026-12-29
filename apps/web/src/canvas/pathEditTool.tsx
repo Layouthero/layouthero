@@ -9,10 +9,9 @@ import type { ApplyResult, CommandResult, CubicCurve, Document, Node, Page, Prev
 import { useI18n } from "../i18n/index.ts";
 import { screenToWorld, worldToScreen } from "./camera.ts";
 import { drawSnapTargets, eventSnapState, renderGuideLines, snapDrawPoint } from "./drawSnap.tsx";
+import { createKeyStep } from "./keyStep.ts";
 import {
   EDIT_HIT_RADIUS_PX,
-  EDIT_NUDGE,
-  EDIT_NUDGE_SHIFT,
   EDIT_SEGMENT_TOLERANCE_PX,
   EDIT_TOUCH_RADIUS_PX,
   EDIT_TOUCH_SEGMENT_PX,
@@ -37,6 +36,7 @@ import { worldToLocalRect } from "./selection.ts";
 import type { SnapGuide } from "./snap.ts";
 import { buildSurfaceCommand, cloneSurface } from "./surfaceEdit.ts";
 import type { Camera, CanvasBatch, Rect, SceneBox } from "./types.ts";
+import { getNudgeSnapshot } from "../preferences.ts";
 
 export interface PathEditOptions {
   /** True while the Select tool is active. */
@@ -86,6 +86,8 @@ export interface PathEditTool {
     metaKey: boolean;
     altKey: boolean;
     shiftKey: boolean;
+    /** True for all but the first press of a key held down. */
+    repeat?: boolean;
     preventDefault: () => void;
     stopPropagation: () => void;
   }) => boolean;
@@ -197,7 +199,9 @@ export function usePathEdit(options: PathEditOptions): PathEditTool {
   };
 
   /** One UpdateNode batch for the path: new curves, and the box only when the path outgrew it. */
-  const commit = (worldCurves: CubicCurve[], nextSelected: number | null, message: (revision: number) => string): boolean => {
+  const [keyStep] = React.useState(createKeyStep);
+  /** `key` names what an arrow moves, so that a held one is one step of undo. */
+  const commit = (worldCurves: CubicCurve[], nextSelected: number | null, message: (revision: number) => string, key?: { of: string; held: boolean }): boolean => {
     const o = optionsRef.current;
     const cur = currentRef.current;
     if (!cur || !o.page) return false;
@@ -229,7 +233,7 @@ export function usePathEdit(options: PathEditOptions): PathEditTool {
         return false;
       }
     }
-    const applied = o.onCommand(batch);
+    const applied = key ? keyStep.apply(key.of, key.held, batch, o.onCommand)! : o.onCommand(batch);
     if (!applied.ok) {
       o.report(applied.error.message);
       return false;
@@ -239,11 +243,11 @@ export function usePathEdit(options: PathEditOptions): PathEditTool {
     return true;
   };
 
-  const commitAnchors = (anchors: PenAnchor[], index: number, kind: "moved" | "handle") => {
+  const commitAnchors = (anchors: PenAnchor[], index: number, kind: "moved" | "handle", key?: { of: string; held: boolean }) => {
     const cur = currentRef.current;
     if (!cur) return;
     const curves = curvesFromAnchors(anchors, cur.model.closed, cur.model.ids);
-    commit(curves, index, (revision) => tRef.current(kind === "moved" ? "pathEdit.report.moved" : "pathEdit.report.handle", { n: index + 1, revision }));
+    commit(curves, index, (revision) => tRef.current(kind === "moved" ? "pathEdit.report.moved" : "pathEdit.report.handle", { n: index + 1, revision }), key);
   };
 
   const snapFor = (event: EditPointerEvent, raw: { x: number; y: number }, origin: { x: number; y: number } | null) => {
@@ -469,8 +473,8 @@ export function usePathEdit(options: PathEditOptions): PathEditTool {
     const dir = arrows[event.key];
     if (dir) {
       if (sel === null) return false; // no anchor selected: the arrow keys keep nudging the layer
-      const amount = event.shiftKey ? EDIT_NUDGE_SHIFT : EDIT_NUDGE;
-      commitAnchors(nudgeAnchor(cur.model.anchors, sel, dir[0] * amount, dir[1] * amount), sel, "moved");
+      const amount = getNudgeSnapshot()[event.shiftKey ? "big" : "small"];
+      commitAnchors(nudgeAnchor(cur.model.anchors, sel, dir[0] * amount, dir[1] * amount), sel, "moved", { of: `${cur.node.id.value} ${sel}`, held: event.repeat === true });
       return consume();
     }
     return false;

@@ -3496,6 +3496,12 @@ body.dark .lh-editor-dialog { box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55); }
 .lh-settings .lh-setting-row-control > .lh-button.lh-button--ghost:disabled { background: none; border-color: var(--line); color: var(--muted); opacity: 1; }
 @container settings-card (min-width: 520px) { .lh-settings-section .lh-setting-row { grid-template-columns: minmax(0, 1fr) auto; } }
 
+/* F232: the two steps of the arrow keys, each with its name above, at the head of their group. */
+.lh-nudge-steps { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); padding-block: var(--space-2) var(--space-3); }
+.lh-setting-card .lh-nudge-steps p { flex: 1 0 100%; margin: 0; }
+.lh-setting-card .lh-nudge-steps .lh-nudge-problem { order: 1; }
+.lh-nudge-step { display: grid; gap: 4px; font-size: var(--type-body-size); color: var(--muted); }
+.lh-nudge-step .lh-inspector-input { width: 120px; min-height: var(--touch-target, 32px); }
 .lh-setting-row-text { flex: 1 1 260px; min-width: 0; }
 .lh-setting-row-text :is(h3, h4, h5) { font-size: var(--type-body-size); font-weight: 650; margin: 0 0 2px; color: var(--text); }
 .lh-setting-row-text p { margin: 0; font-size: var(--type-body-size); color: var(--muted); }
@@ -3531,6 +3537,11 @@ body.dark .lh-editor-dialog { box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55); }
 .lh-settings-section--keys .lh-keymap-foot { margin: var(--space-3) -16px -14px; border-top: 1px solid var(--line); }
 .lh-keymap-groups > div { display: grid; gap: var(--space-1); }
 .lh-keymap-groups summary { display: flex; align-items: center; min-height: 36px; cursor: pointer; }
+/* Five closed groups take the height four took with a gap between them, so the card stays level with its neighbor. */
+@media (pointer: fine) {
+  .lh-keymap-groups > div { gap: 0; }
+  .lh-keymap-groups summary { min-height: 32px; }
+}
 .lh-keymap-groups summary > h3 { margin: 0; font-size: var(--type-body-size); font-weight: 600; }
 .lh-keymap-count { margin-inline-start: auto; color: var(--muted); font-size: var(--type-label-size); }
 .lh-keymap-groups ul { list-style: none; margin: 0; padding: 0; }
@@ -5664,6 +5675,19 @@ div.lh-reading-note > ul { display: grid; gap: 1px; margin: 0; padding: 0; list-
 .lh-design .lh-canvas-topbar .lh-segmented { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 2px; }
 .lh-design .lh-canvas-topbar .lh-button { min-height: 26px; padding: 3px 8px; font-size: 12px; }
 .lh-design .lh-canvas-zoom-group .lh-canvas-zoom { min-width: 0; white-space: nowrap; }
+/* V5-F08: the percent of the zoom is a button, and this is what is behind it. */
+.lh-design .lh-canvas-zoom-group .lh-button.lh-canvas-zoom { min-height: 26px; padding: 0 3px; font-weight: 400; }
+.lh-zoom-menu { position: fixed; z-index: 330; box-sizing: border-box; width: 232px; max-width: calc(100vw - 8px); max-height: calc(100dvh - 8px); overflow-y: auto; overscroll-behavior: contain; padding: 6px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); }
+.lh-zoom-menu-value { display: flex; align-items: flex-end; gap: 6px; padding: 2px 8px 6px; font-size: 13px; }
+.lh-zoom-menu-value label { flex: 1; min-width: 0; display: grid; gap: 4px; font-size: var(--type-label-size); color: var(--muted); }
+.lh-zoom-menu-value input { box-sizing: border-box; width: 100%; }
+.lh-zoom-menu-value > span { padding-bottom: 7px; color: var(--muted); }
+@media (hover: hover) and (pointer: fine) { .lh-zoom-menu .lh-menu-item { min-height: 28px; padding-block: 4px; } }
+@media (pointer: coarse) {
+  .lh-zoom-menu :is(.lh-menu-item, input, .lh-zoom-menu-value button) { min-height: var(--touch-target, 44px); }
+  .lh-zoom-menu-value > span { padding-bottom: 12px; }
+  .lh-design .lh-canvas-zoom-group .lh-button.lh-canvas-zoom { min-height: var(--touch-target, 44px); min-width: var(--touch-target, 44px); }
+}
 .lh-design .lh-tool-pill { width: max-content; }
 .lh-design .lh-tool-pill .lh-tool.lh-button:is([aria-pressed="true"], .lh-tool--on) { background: var(--primary); border-color: var(--primary-edge); color: var(--on-primary); }
 .lh-design .lh-canvas-zoom-group { padding: 2px; }
@@ -5827,7 +5851,7 @@ div.lh-reading-note > ul { display: grid; gap: 1px; margin: 0; padding: 0; list-
   .lh-design:has(#lh-ai-dock) .lh-width-all > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 /* Beside the assistant the canvas of a small window has room for one row of tools without gaps. */
-@media (min-width: 1000px) and (max-width: 1100px) and (pointer: fine) { .lh-design .lh-tool-pill { gap: 0; } .lh-design .lh-tool-pill .lh-tool.lh-button { width: 28px; } }
+@media (min-width: 1000px) and (max-width: 1100px) and (pointer: fine) { .lh-design .lh-tool-pill { gap: 0; } .lh-design .lh-tool-pill .lh-tool.lh-button { width: 26px; } }
 /* With a mouse on a window as narrow as a phone the tools and the commands share one row: the fourteen buttons take its width. */
 @media (max-width: 420px) and (pointer: fine) { .lh-design .lh-tool-pill .lh-tool.lh-button { width: clamp(24px, calc((100vw - 30px) / 14), 32px); min-width: 0; padding: 0; } }
 /* Where twelve buttons for a finger have no room, the shapes share one button and everything stays in one row. */

@@ -7,7 +7,7 @@ import { assetDataUrl } from "../canvas/assetLayers.ts";
 import { primeProjectFontMetrics } from "../canvas/textParagraphCommand.ts";
 import { layerKindText } from "../i18n/layerKind.ts";
 import { createPortal } from "react-dom";
-import { Circle, Columns3, Command, Crop, Ellipsis, Eye, Frame, Hand, Layers, LibraryBig, Monitor, MonitorSmartphone, MousePointer2, PanelLeftOpen, PanelRightOpen, PenTool, SlidersHorizontal, Slash, Smartphone, Sparkles, Square, SquarePlus, Type } from "lucide-react";
+import { Circle, Columns3, Command, Crop, Ellipsis, Eye, Frame, Hand, Layers, LibraryBig, Monitor, MonitorSmartphone, MousePointer2, PanelLeftOpen, PanelRightOpen, PenTool, SlidersHorizontal, Slash, Smartphone, Sparkles, Square, SquarePlus, Type, ZoomIn } from "lucide-react";
 import { getLocaleSnapshot, translateCount, translateNow, useI18n } from "../i18n/index.ts";
 import { linksMadeDangling } from "../canvas/danglingLinks.ts";
 import { commandErrorText, localizeCommandResult } from "../i18n/commandErrors.ts";
@@ -149,7 +149,7 @@ const TOUCH_PHONE_QUERY = "(max-width: 600px) and (pointer: coarse)";
 /** Where the widths of the page and the zoom do not fit beside each other as rows of buttons. */
 const NARROW_CANVAS_QUERY = "(max-width: 600px), (min-width: 1000px) and (max-width: 1100px) and (pointer: coarse)";
 const TOUCH_TABLET_QUERY = "(min-width: 1000px) and (max-width: 1100px) and (pointer: coarse)";
-type ToolKey = "command.select" | "command.frame" | "command.rect" | "command.ellipse" | "command.line" | "command.text" | "command.hand" | "command.pen" | "insert.title" | "command.slice";
+type ToolKey = "command.select" | "command.frame" | "command.rect" | "command.ellipse" | "command.line" | "command.text" | "command.hand" | "command.pen" | "insert.title" | "command.slice" | "command.zoomTool";
 /** The tools that draw one thing each; where the row is short they share one button. */
 const DRAWING_TOOLS = [
   { id: "rect", key: "command.rect", Icon: Square },
@@ -1290,6 +1290,8 @@ export const Design: React.FC<DesignProps> = ({
     commandId: string,
     key: ToolKey,
     Icon: typeof MousePointer2,
+    /** What a press chooses; the tool itself unless said otherwise. */
+    chooses: CanvasTool = id,
   ) => {
     const label = toolLabel(commandId, key);
     return (
@@ -1301,7 +1303,7 @@ export const Design: React.FC<DesignProps> = ({
         disabled={!canEdit}
         aria-pressed={canEdit ? tool === id : undefined}
         title={label}
-        onClick={() => setTool(id)}
+        onClick={() => setTool(chooses)}
       >
         <Icon size={16} aria-hidden="true" />
         <span className="lh-sr-only">{label}</span>
@@ -1395,6 +1397,8 @@ export const Design: React.FC<DesignProps> = ({
     />
   );
 
+  /** A narrow row, or one of finger-sized buttons, has no room for one more: there the tool is in the menu of the zoom. */
+  const shortRow = narrowCanvas || touchPhone || touchTablet;
   const toolPill = (
     <div className="lh-tool-pill" role="group" aria-label={t("design.tools.aria")}>
       {toolButton("select", "select", "command.select", MousePointer2)}
@@ -1404,7 +1408,9 @@ export const Design: React.FC<DesignProps> = ({
         ? DRAWING_TOOLS.slice(sharedTools.length).map(({ id, key, Icon }) => toolButton(id, id, key, Icon))
         : DRAWING_TOOLS.map(({ id, key, Icon }) => toolButton(id, id, key, Icon))}
       {toolButton("text", "text", "command.text", Type)}
-      {toolButton("hand", "hand", "command.hand", Hand)}
+      {/* While the zoom tool is on, a short row shows it where the hand was: seen, and put away with one press. */}
+      {shortRow && tool === "zoom" ? toolButton("zoom", "zoom-tool", "command.zoomTool", ZoomIn, "select") : toolButton("hand", "hand", "command.hand", Hand)}
+      {shortRow ? null : toolButton("zoom", "zoom-tool", "command.zoomTool", ZoomIn)}
       {canEdit && hasPage ? (
         <Button
           variant="ghost"

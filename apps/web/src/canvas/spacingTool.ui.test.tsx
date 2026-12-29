@@ -365,3 +365,22 @@ describe("V5-F08: the handle that makes a grid", () => {
     expect(keys()).toEqual([]);
   });
 });
+
+describe("P2-B-02: the pointer that did not leave the canvas", () => {
+  const rounds = () => window.document.querySelectorAll("[data-round]").length;
+
+  it("keeps the corner handles when a drag ends and the browser says the pointer left, though it is still there", async () => {
+    const view = await open([free("a", 0, 0, 200)].map((item) => ({ ...item, geometry: { ...item.geometry, height: 100 } })), ["a"]);
+    over(view, 100, 50);
+    expect(rounds()).toBe(4);
+    // WebKit says this after it releases a captured pointer: gone to nothing, from a point inside the canvas.
+    fireEvent.pointerOut(view, { pointerId: 1, clientX: 100, clientY: 50, relatedTarget: null });
+    expect(rounds()).toBe(4);
+    // Onto something that lies over the canvas, and out of the window, it has left.
+    fireEvent.pointerOut(view, { pointerId: 1, clientX: 100, clientY: 50, relatedTarget: window.document.body });
+    expect(rounds()).toBe(0);
+    over(view, 100, 50);
+    fireEvent.pointerOut(view, { pointerId: 1, clientX: -5, clientY: 50, relatedTarget: null });
+    expect(rounds()).toBe(0);
+  });
+});

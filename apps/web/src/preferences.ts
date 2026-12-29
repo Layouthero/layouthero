@@ -1,5 +1,6 @@
 import * as React from "react";
 import { DEFAULT_KEYMAP, sanitizeKeymap, type KeymapPreference } from "./editor/keymap.ts";
+import { DEFAULT_NUDGE, isDefaultNudge, sanitizeNudge, type NudgeSteps } from "./editor/nudgeSteps.ts";
 
 export type ThemePreference = "light" | "dark" | "system";
 export type DensityPreference = "compact" | "comfortable";
@@ -107,7 +108,7 @@ function parseStoredPreferences(raw: Record<string, unknown> | null): {
   return {
     preferences: { theme, density },
     needsPersist: raw === null || !themeValid || !densityValid || Object.keys(raw).some(
-      (key) => key !== "theme" && key !== "density" && key !== "layout" && key !== "keymap" && key !== "aiProfiles" && key !== "mcpServers" && key !== "canvasView",
+      (key) => key !== "theme" && key !== "density" && key !== "layout" && key !== "keymap" && key !== "aiProfiles" && key !== "mcpServers" && key !== "canvasView" && key !== "nudge",
     ),
     missingTheme: !themeValid,
   };
@@ -190,6 +191,7 @@ export function nextDensityPreference(current: DensityPreference): DensityPrefer
 export function resetPreferencesCacheForTests(): void {
   cachedPreferences = null;
   cachedKeymap = null;
+  cachedNudge = null;
 }
 
 /**
@@ -223,6 +225,29 @@ export function setKeymap(next: KeymapPreference): KeymapPreference {
 
 export function useKeymap(): KeymapPreference {
   return React.useSyncExternalStore(subscribePreferences, getKeymapSnapshot, () => DEFAULT_KEYMAP);
+}
+
+/** F232: the steps of the arrow keys, in the same stored object (`nudge`). The default is stored as an absent field. */
+let cachedNudge: NudgeSteps | null = null;
+
+export function getNudgeSnapshot(): NudgeSteps {
+  if (cachedNudge === null) cachedNudge = sanitizeNudge(readRawObject(PREFERENCES_STORAGE_KEY)?.nudge);
+  return cachedNudge;
+}
+
+export function setNudge(next: NudgeSteps): NudgeSteps {
+  const clean = sanitizeNudge(next);
+  const merged: Record<string, unknown> = { ...(readRawObject(PREFERENCES_STORAGE_KEY) ?? {}) };
+  if (isDefaultNudge(clean)) delete merged.nudge;
+  else merged.nudge = clean;
+  safeStorageSet(PREFERENCES_STORAGE_KEY, JSON.stringify(merged));
+  cachedNudge = clean;
+  emitPreferencesChange();
+  return cachedNudge;
+}
+
+export function useNudge(): NudgeSteps {
+  return React.useSyncExternalStore(subscribePreferences, getNudgeSnapshot, () => DEFAULT_NUDGE);
 }
 
 export function usePreferences(): AppPreferences {

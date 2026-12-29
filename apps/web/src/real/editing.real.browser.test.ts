@@ -96,7 +96,7 @@ describe("editing on the real path", () => {
       await over(550, 350);
       expect(await handles.count()).toBe(0); // at rest nothing lies on the design
       await over(250, 200);
-      expect(await handles.count()).toBe(4);
+      await expect.poll(() => handles.count()).toBe(4);
 
       // The radius follows the pointer, and so does the picture, before anything is stored.
       expect(close((await coloursAt(page, [[103, 103]]))[0]!, RED)).toBe(true);

@@ -1,5 +1,5 @@
 import * as React from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { Command, Clock, Redo2, Undo2 } from "lucide-react";
 import type { CanvasActions } from "../canvas/CanvasViewport.tsx";
 import type { CanvasTool } from "../canvas/types.ts";
@@ -199,6 +199,7 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
       fitSelection: () => canvasActions.current?.fitSelection(),
       duplicate: () => canvasActions.current?.duplicate(),
       nudge: (dx, dy) => canvasActions.current?.nudge(dx, dy),
+      resize: (dw, dh) => canvasActions.current?.resize(dw, dh),
       toggleOutline: () => canvasActions.current?.toggleOutline(),
       toggleGrids: () => canvasActions.current?.toggleGrids(),
       toggleGuides: () => canvasActions.current?.toggleGuides(),
@@ -233,6 +234,9 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
       editComponent: onEditComponent,
       toggleFlag: (field) => canvasActions.current?.toggleFlag(field),
       zoomToActualSize: () => canvasActions.current?.zoomToActualSize(),
+      zoomTo: (zoom) => canvasActions.current?.zoomTo(zoom),
+      openZoomValue: () => canvasActions.current?.openZoomValue(),
+      showFrame: (step) => canvasActions.current?.showFrame(step),
       surface: surfaceActions?.run,
       toggleLeftPanel: layoutActions?.toggleLeftPanel,
       toggleRightPanel: layoutActions?.toggleRightPanel,
@@ -249,7 +253,9 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
   if (dispatcherRef.current === null) {
     dispatcherRef.current = createKeyDispatcher({
       getCommands: () => commandsRef.current,
-      applyNudge: (dx, dy) => canvasActions.current?.nudge(dx, dy),
+      // Drawn before the next command reads the document: a waiting step is applied just before another key runs.
+      applyNudge: (dx, dy) => flushSync(() => canvasActions.current?.nudge(dx, dy, true)),
+      applyResize: (dw, dh) => flushSync(() => canvasActions.current?.resize(dw, dh, true)),
       typeDigit: (digit, repeat) => {
         if (!opacityRef.current) return false;
         // A held key types its digit once.
@@ -268,10 +274,13 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
     };
     window.addEventListener("keydown", onKey);
     window.addEventListener("keyup", dispatcher.onKeyUp);
+    // A press may choose other layers: what still waits of a held key goes to the ones chosen until now.
+    window.addEventListener("pointerdown", dispatcher.flush, true);
     window.addEventListener("blur", dispatcher.flush);
     return () => {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("keyup", dispatcher.onKeyUp);
+      window.removeEventListener("pointerdown", dispatcher.flush, true);
       window.removeEventListener("blur", dispatcher.flush);
     };
   }, []);

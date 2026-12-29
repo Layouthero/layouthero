@@ -1739,6 +1739,8 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
       reorder(row, event.key === "ArrowUp" ? -1 : 1);
       return;
     }
+    // Cmd or Ctrl and the arrows resize what is chosen (the editor's keys): the tree does not move as well.
+    if ((event.ctrlKey || event.metaKey) && event.key.startsWith("Arrow")) return;
     if (event.key === "ArrowDown") {
       event.preventDefault();
       setActiveId(rows[Math.min(rows.length - 1, activeIndex + 1)]!.id);

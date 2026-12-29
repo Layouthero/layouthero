@@ -2484,6 +2484,23 @@ export class DocumentStore {
     return { ok: true, value: deepClone(result) };
   }
 
+  /**
+   * Apply a batch as more of the last undo step, the one that goes back to `stepStart`: a key held down is one step.
+   * Where the last step is another one, the batch is a step of its own. The history keeps its shape: one entry fewer.
+   */
+  applyToStep(batch: Batch, stepStart: Revision): CommandResult<ApplyResult> {
+    const before = this.past.slice();
+    const step = before[before.length - 1];
+    const result = this.applyBatch(batch);
+    // A batch with a key of its own can be asked for again and must keep its own place.
+    if (!result.ok || batch.idempotency_key !== undefined || step?.target_revision !== stepStart) return result;
+    const known = new Set(step.changed_ids.map((id) => id.value));
+    const added = result.value.changed_ids.filter((id) => !known.has(id.value));
+    // Entries are shared with whoever saves them: a new one, never a write into the old one.
+    this.past = [...before.slice(0, -1), { ...step, changed_ids: [...step.changed_ids, ...added] }];
+    return { ok: true, value: { ...result.value, undo_ref: stepStart } };
+  }
+
   /// Preview a batch without mutating the store. Returns proposed revision, changed IDs, and diff.
   previewBatch(batch: Batch, actorOverride?: Actor): CommandResult<PreviewResult> {
     const actor = deepClone(actorOverride ?? batch.actor ?? this.defaultActor);

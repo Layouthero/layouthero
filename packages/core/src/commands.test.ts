@@ -1917,3 +1917,53 @@ describe("DocumentStore commands (M1-03)", () => {
     expect(toJson(store.getDocument())).toBe(before);
   });
 });
+
+describe("a batch applied to the step before it (a key held down)", () => {
+  const two = () => {
+    const [a, b] = [makeRect("a"), makeRect("b")];
+    return { a, b, document: makeDocument([makePage("page-1", [a, b], ["a", "b"])]) };
+  };
+  const rename = (store: DocumentStore, id: Node["id"], name: string) => ({
+    expected_revision: store.getRevision(),
+    operations: [{ kind: "UpdateNode" as const, id, patch: { name } }],
+  });
+  const names = (store: DocumentStore) => store.getDocument().manifest.pages[0]!.nodes.map((node) => node.name);
+
+  it("is undone and redone with it, and the history keeps the shape it is stored in", () => {
+    const { a, b, document } = two();
+    const store = new DocumentStore({ document });
+    const first = store.applyBatch(rename(store, a.id, "one"));
+    const rest = store.applyToStep(rename(store, b.id, "two"), 1);
+    expect(first.ok && rest.ok && rest.value).toMatchObject({ revision: 3, undo_ref: 1 });
+
+    const { past } = store.exportHistory();
+    expect(past.map((entry) => Object.keys(entry).sort())).toEqual([["changed_ids", "document", "idempotency_key", "target_revision"]]);
+    expect(past[0]!.changed_ids).toEqual([a.id, b.id]);
+
+    const reopened = new DocumentStore({ document: store.getDocument(), history: store.exportHistory() });
+    expect(reopened.undo().ok).toBe(true);
+    expect(names(reopened)).toEqual(["rect-a", "rect-b"]);
+    expect(reopened.redo().ok).toBe(true);
+    expect(names(reopened)).toEqual(["one", "two"]);
+  });
+
+  it("is a step of its own where the last step is another one", () => {
+    const { a, b, document } = two();
+    const store = new DocumentStore({ document });
+    store.applyBatch(rename(store, a.id, "one"));
+    store.applyBatch(rename(store, a.id, "between"));
+    expect(store.applyToStep(rename(store, b.id, "two"), 1).ok).toBe(true);
+    expect(store.getHistorySnapshot().past.map((entry) => entry.target_revision)).toEqual([1, 2, 3]);
+  });
+
+  it("changes nothing where the batch is refused, and keeps an entry the full history has no room for", () => {
+    const { a, b, document } = two();
+    const store = new DocumentStore({ document, maxHistoryEntries: 2 });
+    store.applyBatch(rename(store, a.id, "zero"));
+    store.applyBatch(rename(store, a.id, "one"));
+    const stale = store.applyToStep({ ...rename(store, b.id, "two"), expected_revision: 1 }, 2);
+    expect(stale.ok).toBe(false);
+    expect(store.applyToStep(rename(store, b.id, "two"), 2).ok).toBe(true);
+    expect(store.getHistorySnapshot().past.map((entry) => entry.target_revision)).toEqual([1, 2]);
+  });
+});

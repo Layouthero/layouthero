@@ -2,7 +2,7 @@ import * as React from "react";
 import { RotateCcw, Search, X } from "lucide-react";
 import { Button } from "../components/Button.tsx";
 import { useI18n } from "../i18n/index.ts";
-import { setKeymap, useKeymap } from "../preferences.ts";
+import { setKeymap, useKeymap, useNudge } from "../preferences.ts";
 import {
   KEYMAP_ENTRIES,
   checkRebind,
@@ -19,17 +19,20 @@ import {
   withOverride,
   type SelectableKeymapProfile,
 } from "./keymap.ts";
+import { NudgeSettings } from "./NudgeSettings.tsx";
 import { keymapGroup, type KeymapGroup } from "./keymapGroups.ts";
 
 type Notice = { kind: "ok" | "error"; text: string };
 
 /** The two columns of the list, about equally long. A group is never split between them. */
-const KEYMAP_COLUMNS: ReadonlyArray<readonly KeymapGroup[]> = [["tools", "layers"], ["edit", "view"]];
+const KEYMAP_COLUMNS: ReadonlyArray<readonly KeymapGroup[]> = [["tools", "layers", "arrows"], ["view", "edit"]];
 
 /** UX09: device-level keymap settings (profile LayoutHero Default + Custom overrides). */
 export const KeymapSettings: React.FC = () => {
   const { t } = useI18n();
   const keymap = useKeymap();
+  // The labels of the arrow keys name the chosen steps.
+  useNudge();
   const [capturing, setCapturing] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<Notice | null>(null);
   const [query, setQuery] = React.useState("");
@@ -39,7 +42,7 @@ export const KeymapSettings: React.FC = () => {
 
   const rows = KEYMAP_ENTRIES.map((entry) => {
     const binding = resolveBinding(entry.id, entry.defaultShortcut, keymap);
-    const label = stripBindingHint(t(entry.label));
+    const label = stripBindingHint(t(entry.label, entry.labelParams?.()));
     return {
       ...entry,
       /** Binding in the active profile's own table; overrides are measured against it. */
@@ -188,6 +191,7 @@ export const KeymapSettings: React.FC = () => {
                     {changedIn(list) > 0 ? t("prefs.keys.changed", { count: changedIn(list) }) : list.length}
                   </span>
                 </summary>
+                {group === "arrows" ? <NudgeSettings /> : null}
                 <ul>
                   {list.map((row) => {
                     const isCapturing = capturing === row.id;

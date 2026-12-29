@@ -361,7 +361,7 @@ describe("Preferences", () => {
       await quiet(page);
       await shot(page, `preferences-${name.replaceAll(" ", "-")}`, true);
       const groups = page.locator(".lh-keymap-groups details");
-      expect(await groups.count()).toBe(4);
+      expect(await groups.count()).toBe(5);
       expect(await page.locator(".lh-keymap-groups details[open]").count()).toBe(0);
       if (options.viewport.width >= 1280) {
         const [look1, keys, developer] = [await box(page.locator(".lh-settings-list > .lh-setting-card").first()), await box(page.locator(".lh-settings-section--keys")), await box(page.getByTestId("prefs-developer"))];

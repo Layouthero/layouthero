@@ -581,3 +581,19 @@ describe("H5 Ctrl+click on macOS opens the context menu instead of toggling sele
     }
   });
 });
+
+describe("Cmd or Ctrl and the arrows in the layer tree", () => {
+  it("are left to the editor, which resizes what is chosen: the tree does not move as well", () => {
+    harness();
+    tree().focus();
+    fireEvent.click(row("r2"));
+    const active = tree().getAttribute("aria-activedescendant");
+    for (const key of ["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"]) {
+      for (const mods of [{ ctrlKey: true }, { metaKey: true }, { ctrlKey: true, shiftKey: true }]) {
+        // False when the tree takes the key: the editor then leaves it.
+        expect(fireEvent.keyDown(tree(), { key, ...mods }), key).toBe(true);
+        expect(tree().getAttribute("aria-activedescendant"), key).toBe(active);
+      }
+    }
+  });
+});

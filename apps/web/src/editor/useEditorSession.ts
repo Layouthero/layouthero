@@ -325,6 +325,9 @@ export function useEditorSession(
     (batch: CanvasBatch): CommandResult<ApplyResult> => {
       beforeChange();
       const previous = snapshotView(store.getSnapshot());
+      // More of the step before (a key held down): its row in the history stands for the whole of it.
+      const top = batch.join_step === undefined ? undefined : store.getHistorySnapshot().past.at(-1);
+      const step = top?.target_revision === batch.join_step ? top : undefined;
       // The first emoji a person types or pastes is drawn in color (`text.emoji.1`), and the first Japanese or
       // Korean letters with their font (`text.cjk.1`), in the same undo step.
       const operations = operationsWithCjkSwitch(previous, operationsWithEmojiSwitch(previous, batch.operations), navigator.languages ?? []);
@@ -338,17 +341,21 @@ export function useEditorSession(
         return result;
       }
       const document = snapshotView(store.getSnapshot());
-      setHistory((current) =>
-        appendHistory(current, {
+      const changed = step ? store.getHistorySnapshot().past.at(-1)!.changed_ids : result.value.changed_ids;
+      setHistory((current) => {
+        const last = current.at(-1);
+        // The state between the press and the rest of it can no longer be gone back to; a named one stays listed.
+        const rows = step && last?.revision === batch.expected_revision && !last.name ? current.slice(0, -1) : current;
+        return appendHistory(rows, {
           revision: result.value.revision,
           kind: "edit",
           label: labelForOperations(batch.operations),
-          change: summarizeChange(previous, document, result.value.changed_ids),
+          change: summarizeChange(step?.document ?? previous, document, changed),
           at: document.manifest.updated_at,
           name: null,
           nodeCount: countNodes(document),
-        }),
-      );
+        });
+      });
       setConflict(null);
       setNotice(null);
       publishDocument(document, {

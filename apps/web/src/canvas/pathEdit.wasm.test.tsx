@@ -427,6 +427,18 @@ withWasm("D64b path edit mode on the canvas", () => {
     near(worldCurves(store)[0]!.p0.x, 101);
   }, 120_000);
 
+  it("a held arrow on an anchor is one undo step", async () => {
+    mockCanvas();
+    const store = new DocumentStore({ document: makeDocument() });
+    await enterAndCalibrate(store);
+    key("]");
+    key("ArrowRight");
+    for (let i = 0; i < 3; i += 1) key("ArrowRight", { repeat: true });
+    near(worldCurves(store)[0]!.p0.x, 104);
+    undo(store);
+    near(worldCurves(store)[0]!.p0.x, 100);
+  }, 120_000);
+
   it("Escape cancels a drag first, then leaves edit mode; Tab is never trapped", async () => {
     mockCanvas();
     const store = new DocumentStore({ document: makeDocument() });
