@@ -1143,12 +1143,24 @@ describe("M1-09.02 multi-selection common geometry inspector", () => {
     expect(ancestorBlocked.ok).toBe(false);
     if (!ancestorBlocked.ok) expect(ancestorBlocked.message).toMatch(/zablokowaną warstwą nadrzędną/);
 
-    const { command, preview, unmount } = renderMultiInspector(doc, ["rect-a", "locked-rect"]);
+    // V5-F11: the inspector changes the rest of a selection and counts what it leaves out; with nothing left it
+    // refuses with the reason.
+    const none = renderMultiInspector(doc, ["locked-rect", "hidden-rect"]);
     expect(screen.getByLabelText("X")).toBeDisabled();
     expect(screen.getByText("Edycja niedostępna: Locked Rect jest zablokowana.")).toBeInTheDocument();
-    expect(preview).not.toHaveBeenCalled();
-    expect(command).not.toHaveBeenCalled();
-    unmount();
+    expect(none.preview).not.toHaveBeenCalled();
+    expect(none.command).not.toHaveBeenCalled();
+    none.unmount();
+
+    const part = renderMultiInspector(doc, ["rect-a", "locked-rect", "hidden-rect"]);
+    expect(part.container.querySelector('[data-selection-left-out="2"]')).not.toBeNull();
+    typeAndCommit(screen.getByLabelText("X"), "25");
+    expect(part.command).toHaveBeenCalledTimes(1);
+    expect(part.command.mock.calls[0]![0].operations.map((operation) => (operation as { id: { value: string } }).id.value)).toEqual(["rect-a"]);
+    for (const id of ["locked-rect", "hidden-rect"]) {
+      expect(storeNode(part.store, id).geometry).toEqual(doc.manifest.pages[0]!.nodes.find((item) => item.id.value === id)!.geometry);
+    }
+    part.unmount();
 
     const missing = renderMultiInspector(doc, ["rect-a", "missing-node"]);
     expect(screen.queryByLabelText("X")).not.toBeInTheDocument();

@@ -18,18 +18,22 @@ import type { Document } from "@layouthero/core";
 const tokens = new WeakMap<object, number>();
 let nextToken = 1;
 
-/** Process-unique number of this document object. Stable for the object's lifetime. */
-export function documentToken(document: Document): number {
-  let token = tokens.get(document);
+/** Process-unique number of an object. Stable for the object's lifetime. */
+function objectToken(value: object): number {
+  let token = tokens.get(value);
   if (token === undefined) {
     token = nextToken;
     nextToken += 1;
-    tokens.set(document, token);
+    tokens.set(value, token);
   }
   return token;
 }
 
-/** Cache key of `document` shown on page `pageId`. */
-export function sceneKeyOf(document: Document, pageId: string): string {
-  return `${document.manifest.document_id.value}\u0000${document.manifest.revision}\u0000${documentToken(document)}\u0000${pageId}`;
+/** Process-unique number of this document object. */
+export const documentToken = (document: Document): number => objectToken(document);
+
+/** Cache key of `document` shown on page `pageId`; `view` when only a part of the page is drawn. */
+export function sceneKeyOf(document: Document, pageId: string, view?: object | null): string {
+  const key = `${document.manifest.document_id.value}\u0000${document.manifest.revision}\u0000${documentToken(document)}\u0000${pageId}`;
+  return view ? `${key}\u0000${objectToken(view)}` : key;
 }

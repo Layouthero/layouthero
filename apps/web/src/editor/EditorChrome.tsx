@@ -16,6 +16,7 @@ import type { CanvasBatch } from "../canvas/types.ts";
 import type { EditorSession } from "./useEditorSession.ts";
 import type { ClipboardCommandActions } from "./useClipboard.tsx";
 import type { SelectionSurfaceController } from "../canvas/useSelectionSurface.ts";
+import type { SmartSelection } from "../canvas/useSmartSelection.ts";
 import { useI18n } from "../i18n/index.ts";
 
 export interface EditorChromeProps {
@@ -35,6 +36,10 @@ export interface EditorChromeProps {
   /** Opens the number, text and on/off tokens of the library. */
   onTokenValues?: (() => void) | undefined;
   onFocusInspector?: () => void;
+  /** V5-F11: the commands that choose other layers from the chosen ones. */
+  smartSelection?: SmartSelection;
+  /** V5-F11: "Show only selection", and whether it is on. */
+  showOnly?: { on: boolean; toggle: () => void };
   /** ED28/ED29 mask and boolean actions on the selection. */
   surfaceActions?: SelectionSurfaceController;
   /** UX05: whether a selected layer is a group (enables Ungroup). */
@@ -122,6 +127,8 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
   onFocusLayers,
   onTokenValues,
   onFocusInspector,
+  smartSelection,
+  showOnly,
   surfaceActions,
   selectionHasGroup,
   selectionFlags,
@@ -178,6 +185,9 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
       selectionFlags,
       selectionIsInstance,
       componentSource,
+      showingOnly: showOnly?.on,
+      // Asked only while the list is open: it reads every chosen layer.
+      selectionUnavailable: paletteOpen ? smartSelection?.unavailable() : undefined,
     },
     {
       setTool: onTool,
@@ -238,6 +248,8 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
       openZoomValue: () => canvasActions.current?.openZoomValue(),
       showFrame: (step) => canvasActions.current?.showFrame(step),
       surface: surfaceActions?.run,
+      select: smartSelection?.run,
+      showOnly: showOnly?.toggle,
       toggleLeftPanel: layoutActions?.toggleLeftPanel,
       toggleRightPanel: layoutActions?.toggleRightPanel,
       toggleFocus: layoutActions?.toggleFocus,
@@ -247,7 +259,7 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
     keymap,
   );
   commandsRef.current = commands;
-  const allCommands = windowCommands ? [...commands, ...windowCommands] : commands;
+  const allCommands = [...commands, ...(windowCommands ?? []), ...(paletteOpen ? (smartSelection?.choices() ?? []) : [])];
 
   const dispatcherRef = React.useRef<KeyDispatcher | null>(null);
   if (dispatcherRef.current === null) {
@@ -368,7 +380,7 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
       {editor?.notice && !paletteOpen && !historyOpen ? (
         <Notice key={`${editor.noticeLevel}:${editor.notice}`} level={editor.noticeLevel} onClose={editor.dismissNotice} action={editor.noticeAction}>{editor.notice}</Notice>
       ) : null}
-      {canvasMenu ? <CanvasMenu opener={canvasMenu} commands={allCommands} selected={selectionCount} focusCanvas={() => canvasActions.current?.focus()} detach={detach} /> : null}
+      {canvasMenu ? <CanvasMenu opener={canvasMenu} commands={allCommands} selected={selectionCount} selectionMenu={smartSelection?.menu} focusCanvas={() => canvasActions.current?.focus()} detach={detach} /> : null}
       <CommandPalette open={paletteOpen} commands={allCommands} selected={selectionCount} findComponents={findComponents} onClose={() => setPaletteOpen(false)} />
       {editor ? (
         <HistoryDialog

@@ -227,6 +227,49 @@ describe("installed fonts of this computer", () => {
     });
   });
 
+  it("keeps every row of the list where it is while the samples are drawn", { timeout: 120_000 }, async () => {
+    await inContext({}, async (page, context) => {
+      const names = Array.from({ length: 24 }, (_, index) => `Box Row ${String.fromCharCode(65 + index)}`);
+      const base64 = fs.readFileSync(boxFont("box-regular.ttf")).toString("base64");
+      await context.addInitScript(standInScript, names.map((family, index) => ({ family, style: "Regular", postscriptName: `BoxRow-${index}`, base64 })));
+      const id = await importFile(page, app.base, await pack(design("-rows")));
+      await page.goto(`${app.base}/p/${id}/design/page-1`);
+      // Every second family is drawn by a face with wide letters and tall lines, the others by the font of the app.
+      await page.evaluate(
+        async ([families, data]) => {
+          const bytes = Uint8Array.from(atob(data), (letter) => letter.charCodeAt(0));
+          for (const family of families) document.fonts.add(await new FontFace(family, bytes, { ascentOverride: "160%", descentOverride: "90%", sizeAdjust: "170%" } as FontFaceDescriptors).load());
+        },
+        [names.filter((_, index) => index % 2 === 1), base64] as const,
+      );
+      for (const width of [1440, 390]) {
+        await openInstalled(page, "en");
+        await page.setViewportSize({ width, height: 844 });
+        const list = dialog(page).getByRole("list", { name: "Installed fonts" });
+        await list.waitFor();
+        const rows = () =>
+          list.evaluate((element) => ({
+            heights: [...new Set([...element.querySelectorAll("li")].map((row) => Math.round(row.getBoundingClientRect().height * 10) / 10))],
+            drawn: [...element.querySelectorAll<HTMLElement>(".lh-fonts-sample")].filter((sample) => sample.style.fontFamily).length,
+          }));
+        await expect.poll(async () => (await rows()).drawn).toBeGreaterThan(1);
+        const seen = [(await rows()).heights];
+        for (const name of [names[11]!, names[23]!]) {
+          const row = list.getByRole("button", { name: new RegExp(`^${name}\\b`) });
+          await row.scrollIntoViewIfNeeded();
+          await expect.poll(() => row.locator(".lh-fonts-sample").evaluate((sample: HTMLElement) => sample.style.fontFamily)).toContain(name);
+          seen.push((await rows()).heights);
+        }
+        await shot(page, `${width}-en-light-installed-rows`);
+        expect(seen, `at ${width} px every row has one height, drawn or not`).toEqual([seen[0], seen[0], seen[0]]);
+        expect(seen[0]).toHaveLength(1);
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.keyboard.press("Escape");
+        await dialog(page).waitFor({ state: "detached" });
+      }
+    });
+  });
+
   it("adds a stand-in font, refuses one that forbids embedding, and says so in both languages", { timeout: 600_000 }, async () => {
     /** List, licence and refusal pictures, with the picker open at the current width. */
     const installedShots = async (page: Page, locale: Locale, width: number, colorScheme: string) => {

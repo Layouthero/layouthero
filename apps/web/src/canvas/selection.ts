@@ -1,6 +1,7 @@
 import { clipsContent } from "@layouthero/core";
 import type { Node, Page } from "@layouthero/core";
 import { getLocaleSnapshot, translate, type Locale, type MessageKey } from "../i18n/index.ts";
+import { byId } from "./byId.ts";
 import { unionBounds } from "./camera.ts";
 import { hitShapeContains } from "./hitShape.ts";
 import { boxShowsAt, rectInParent, turnedBounds, turnedCorners, uprightPoint } from "./turnedBox.ts";
@@ -18,7 +19,8 @@ export type SelectBlock =
   | { ok: false; reason: SelectBlockReason };
 
 export function selectionBlock(page: Page, nodeId: string): SelectBlock {
-  return selectionBlockIn(new Map(page.nodes.map((node) => [node.id.value, node])), nodeId);
+  // The index is made once for the list of layers: callers ask this for each of thousands of chosen layers.
+  return selectionBlockIn(byId(page.nodes), nodeId);
 }
 
 /**

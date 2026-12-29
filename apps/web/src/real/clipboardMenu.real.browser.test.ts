@@ -247,7 +247,7 @@ describe("P2-B-02 commands that were missing", () => {
       // On the bare page the menu is that of the page.
       await page.mouse.click(...(await pointAt(page, 360, 200)), { button: "right" });
       await menu.waitFor();
-      expect(await menu.getByRole("menuitem").allInnerTexts()).toHaveLength(4);
+      expect((await menu.getByRole("menuitem").allInnerTexts()).map((text) => text.split("\n")[0])).toEqual(["Paste", "Paste in place", "Select all", "Select…", "Fit page"]);
     }));
 
   it("cuts and pastes from the menu of a row in the layer list", T, () =>

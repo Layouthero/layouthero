@@ -1362,14 +1362,41 @@ function idExistsInDocument(doc: Document, id: Id): boolean {
   return false;
 }
 
+/**
+ * Where each layer stands in a list of layers, while a batch of many operations is staged: an edit of thousands of
+ * layers looks every one of them up, several times. A place is checked against the layer that stands there, and any
+ * other answer is searched for, so the list may change under it.
+ */
+const places = new WeakMap<readonly Node[], ReadonlyMap<string, number>>();
+
+/** From this many operations on, finding the layers one by one costs more than listing all of them once. */
+const MANY_OPERATIONS = 32;
+
+function withPlaces<T>(doc: Document, operations: readonly Operation[], stage: () => T): T {
+  if (operations.length < MANY_OPERATIONS) return stage();
+  const lists = [...doc.manifest.pages, ...doc.components].map((owner) => owner.nodes);
+  for (const nodes of lists) places.set(nodes, new Map(nodes.map((node, at) => [node.id.value, at])));
+  try {
+    return stage();
+  } finally {
+    for (const nodes of lists) places.delete(nodes);
+  }
+}
+
+/** The position of the layer in the list; -1 when it is not there. */
+function placeOf(nodes: readonly Node[], id: string): number {
+  const at = places.get(nodes)?.get(id);
+  return at !== undefined && nodes[at]?.id.value === id ? at : nodes.findIndex((n) => n.id.value === id);
+}
+
 function findNodeContainer(doc: Document, id: Id): ContainerLoc | undefined {
   for (let i = 0; i < doc.manifest.pages.length; i++) {
-    if (doc.manifest.pages[i]!.nodes.some((n) => n.id.value === id.value)) {
+    if (placeOf(doc.manifest.pages[i]!.nodes, id.value) >= 0) {
       return { kind: "page", index: i };
     }
   }
   for (let i = 0; i < doc.components.length; i++) {
-    if (doc.components[i]!.nodes.some((n) => n.id.value === id.value)) {
+    if (placeOf(doc.components[i]!.nodes, id.value) >= 0) {
       return { kind: "component", index: i };
     }
   }
@@ -1383,7 +1410,8 @@ function getContainerNodes(doc: Document, loc: ContainerLoc): Node[] {
 }
 
 function findNodeInContainer(doc: Document, loc: ContainerLoc, id: Id): Node | undefined {
-  return getContainerNodes(doc, loc).find((n) => n.id.value === id.value);
+  const nodes = getContainerNodes(doc, loc);
+  return nodes[placeOf(nodes, id.value)];
 }
 
 function ensureAncestorsUnlocked(doc: Document, loc: ContainerLoc, id: Id): CommandError | null {
@@ -3000,7 +3028,8 @@ export class DocumentStore {
       let found = false;
       for (let pi = 0; pi < pages.length && !found; pi += 1) {
         const page = pages[pi]!;
-        const ni = page.nodes.findIndex((n) => n.id.value === id);
+        // In the list as it was: a page copied for an earlier layer has the same order.
+        const ni = placeOf(doc.manifest.pages[pi]!.nodes, id);
         if (ni < 0) continue;
         found = true;
         const old = page.nodes[ni]!;
@@ -3023,9 +3052,8 @@ export class DocumentStore {
     const next: Document = { ...doc, manifest: { ...doc.manifest, pages } };
     const changedIds: Id[] = [];
     const batchDeleted = new Set<string>();
-    for (const op of operations) {
-      if (this.applyOperation(next, op, changedIds, batchDeleted)) return null;
-    }
+    const refused = withPlaces(next, operations, () => operations.some((op) => this.applyOperation(next, op, changedIds, batchDeleted) !== null));
+    if (refused) return null;
 
     let bytes = this.currentWireBytes();
     for (let i = 0; i < after.length; i += 1) {
@@ -3040,19 +3068,21 @@ export class DocumentStore {
     operations: Operation[]
   ): CommandResult<{ next: Document; changedIds: Id[]; wireBytes?: number; edits?: StagedNodeEdit[] }> {
     if (this.validationMode === "incremental") {
-      const fast = this.stagePropertyBatch(operations);
+      const fast = withPlaces(this.currentDoc, operations, () => this.stagePropertyBatch(operations));
       if (fast) return { ok: true, value: fast };
     }
     const next = deepClone(this.currentDoc);
     const changedIds: Id[] = [];
     const batchDeleted = new Set(this.deletedIds);
 
-    for (const op of operations) {
-      const opErr = this.applyOperation(next, op, changedIds, batchDeleted);
-      if (opErr) {
-        return { ok: false, error: opErr };
+    const opErr = withPlaces(next, operations, () => {
+      for (const op of operations) {
+        const refused = this.applyOperation(next, op, changedIds, batchDeleted);
+        if (refused) return refused;
       }
-    }
+      return null;
+    });
+    if (opErr) return { ok: false, error: opErr };
     for (const page of next.manifest.pages) syncOwnFrameTargets(page);
     // A change of a layer of a component is a change of the default of a property that drives it.
     for (const component of next.components) {

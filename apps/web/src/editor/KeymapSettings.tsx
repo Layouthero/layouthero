@@ -119,7 +119,9 @@ export const KeymapSettings: React.FC = () => {
     .map((column) => column.map((group) => ({ group, rows: shown.filter((row) => keymapGroup(row.id) === group) })).filter((entry) => entry.rows.length > 0))
     .filter((column) => column.length > 0);
 
-  const changedIn = (list: typeof rows) => list.filter((row) => row.binding !== row.defaultShortcut).length;
+  // A command can be without its key because the person gave that key to another one: only what they set is a change.
+  const isChanged = (row: (typeof rows)[number]) => keymap.profile !== "default" && Object.prototype.hasOwnProperty.call(keymap.overrides, row.id);
+  const changedIn = (list: typeof rows) => list.filter(isChanged).length;
 
   return (
     <article className="lh-setting-card" data-testid="keymap-settings">
@@ -195,7 +197,7 @@ export const KeymapSettings: React.FC = () => {
                 <ul>
                   {list.map((row) => {
                     const isCapturing = capturing === row.id;
-                    const changed = row.binding !== row.defaultShortcut;
+                    const changed = isChanged(row);
                     return (
                       <li key={row.id} data-command-id={row.id} data-changed={changed || undefined}>
                         <span className="lh-keymap-name">{row.name}</span>

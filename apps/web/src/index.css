@@ -1839,6 +1839,9 @@ input[type="radio"]:checked { border: 5px solid var(--primary); }
 .lh-fonts-samples { display: grid; gap: var(--space-3); margin: 0; list-style: none; }
 .lh-fonts-samples li { display: grid; gap: var(--space-1); min-width: 0; }
 .lh-fonts-sample { font-size: 22px; line-height: 1.35; overflow-wrap: anywhere; }
+/* In the list of families the sample is one line of a fixed height: a row that grew when its letters came would push the
+   next one under the pointer. */
+.lh-fonts-family .lh-fonts-sample { height: 1.5em; overflow: hidden; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
 /* With samples under it, the list of files gives them room. */
 .lh-fonts-faces:has(~ .lh-fonts-samples) { max-height: 16dvh; }
 .lh-fonts-samples.lh-fonts-scroll { max-height: 24dvh; }
@@ -4214,7 +4217,8 @@ h2.lh-page-bar-label {
 .lh-drawer--sheet .lh-drawer-content:has(.lh-page-sections-first) { scroll-padding-bottom: 0; }
 @media (pointer: coarse) { :is(.lh-design-panel-scroll, .lh-drawer-content):has(.lh-layer-filter) { scroll-padding-top: 68px; } }
 .lh-layer-filter-icon { position: absolute; inset-inline-start: 9px; top: 50%; translate: 0 -50%; color: var(--muted); pointer-events: none; }
-.lh-layer-filter .lh-layer-filter-input { padding-inline-start: 29px; }
+/* Three buttons stand beside the field: at 1024 px its hint needs the room of the padding. */
+.lh-layer-filter .lh-layer-filter-input { padding-inline: 26px 4px; }
 .lh-layer-flag { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .lh-layer-actions { flex: none; margin-inline-start: auto; gap: 0; }
 /* The pictures of the two buttons are narrower than the buttons: at the edge of the row and over the gap they take less of the name. */
@@ -4286,7 +4290,20 @@ h2.lh-page-bar-label {
   color: var(--text);
   font-size: var(--type-label-size);
 }
+/* V5-F11: the kinds the list can be narrowed to, under their button. */
+.lh-layer-kinds { flex: none; }
+.lh-layer-kinds > summary { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 28px; height: 28px; border: 1px solid transparent; border-radius: var(--radius-control); color: var(--muted); cursor: pointer; list-style: none; }
+.lh-layer-kinds > summary:hover, .lh-layer-kinds[open] > summary { background: var(--hover); color: var(--text); }
+.lh-layer-kinds > summary[data-on] { background: var(--selection); color: var(--selected-ink); }
+.lh-layer-kinds > summary::-webkit-details-marker { display: none; }
+.lh-layer-kinds > summary::before { content: none; }
+.lh-layer-kinds-list { position: absolute; z-index: 3; inset-inline-end: 0; top: calc(100% + 4px); display: flex; flex-direction: column; min-width: 180px; margin: 0; padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel); box-shadow: var(--shadow); }
+.lh-layer-kinds-list label { display: flex; align-items: center; gap: var(--space-2); min-height: 28px; padding-inline: var(--space-2); border-radius: 6px; cursor: pointer; }
+.lh-layer-kinds-list label:hover { background: var(--hover); }
+.lh-layer-filter-line { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 @media (pointer: coarse) {
+  .lh-layer-kinds > summary { width: var(--touch-target, 44px); height: var(--touch-target, 44px); }
+  .lh-layer-kinds-list label, .lh-layer-filter-line .lh-button { min-height: var(--touch-target, 44px); }
   .lh-layer-filter > .lh-layer-tool.lh-button, .lh-layer-help > summary { width: var(--touch-target); height: var(--touch-target); }
   .lh-layer-filter .lh-layer-filter-input { padding-inline: 26px 2px; }
   /* What it says is about keys; the field takes its place. */
@@ -7016,3 +7033,23 @@ p.lh-icons-name { display: flex; flex-direction: column; gap: var(--space-1); }
   .lh-picture-settings .lh-picture-formats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .lh-picture-stage { height: min(260px, 36dvh); }
 }
+/* V5-F11: "Show only selection" is on. */
+.lh-focus-banner { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-1) var(--space-3); border-bottom: 1px solid var(--line); background: var(--panel); color: var(--text); font-size: 12.5px; }
+/* Over the canvas it floats in the top bar, between the widths and the zoom; where they leave no room it takes a line of its own. */
+.lh-canvas-topbar > .lh-focus-banner { flex: 0 0 auto; min-width: 0; max-width: 100%; border: 1px solid var(--line); border-radius: var(--radius); }
+@media (max-width: 600px) {
+  /* The bar of a phone is one line that scrolls; with this line in it, it wraps, so that the way out is on the screen. */
+  .lh-canvas-topbar:has(> .lh-focus-banner) { flex-wrap: wrap; overflow-x: visible; }
+  .lh-canvas-topbar > .lh-focus-banner { order: 1; flex-basis: 100%; }
+  /* While a sheet is up the bar is put away, but what says that layers are hidden stays. */
+  .lh-route:has(.lh-drawer--sheet) .lh-canvas-topbar:has(> .lh-focus-banner) { display: flex; }
+  .lh-route:has(.lh-drawer--sheet) .lh-canvas-topbar:has(> .lh-focus-banner) > :not(.lh-focus-banner) { display: none; }
+}
+.lh-focus-banner-words { display: flex; flex-direction: column; min-width: 0; }
+.lh-focus-banner-changed { color: var(--muted); }
+.lh-focus-banner-changed:empty { display: none; }
+.lh-focus-banner-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The list of layers is narrow: the name of what is shown takes a second line there. */
+.lh-focus-banner:not(.lh-canvas-topbar > *) .lh-focus-banner-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+.lh-focus-banner-leave.lh-button { flex: none; }
+@media (pointer: coarse) { .lh-focus-banner-leave.lh-button { min-height: var(--touch-target, 44px); } }

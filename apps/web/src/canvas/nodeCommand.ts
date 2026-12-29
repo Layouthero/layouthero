@@ -20,7 +20,8 @@ import type { CanvasBatch } from "./types.ts";
 import { validateGeometry } from "./frameCommand.ts";
 import { validateLayoutGridForFrame } from "./layoutGrid.ts";
 import { validateBaselineGridForFrame } from "./baselineGrid.ts";
-import { describeSelectionBlock, selectionBlock } from "./selection.ts";
+import { describeSelectionBlock, selectionBlockIn } from "./selection.ts";
+import { byId } from "./byId.ts";
 import { translateNow } from "../i18n/index.ts";
 
 export type NodeCommandResult =
@@ -51,9 +52,7 @@ export function geometryFieldBlockReason(
   if (!supportsInspectorGeometry(node.kind)) {
     return translateNow("cmd.node.doesNotSupportGeometryEditing", { name: node.name, kind: node.kind });
   }
-  const parent = node.parent_id
-    ? page.nodes.find((candidate) => candidate.id.value === node.parent_id?.value)
-    : undefined;
+  const parent = node.parent_id ? findNodeOnPage(page, node.parent_id.value) : undefined;
   if (!parent || parent.layout.kind === "none") return null;
   if (field === "x" || field === "y") {
     return translateNow("cmd.node.isPositionedByItsParent", { name: node.name, kind: parent.layout.kind });
@@ -62,7 +61,8 @@ export function geometryFieldBlockReason(
 }
 
 function findNodeOnPage(page: Page, id: string): Node | undefined {
-  return page.nodes.find((node) => node.id.value === id);
+  // By index: an edit of thousands of layers asks this for each of them.
+  return byId(page.nodes).get(id);
 }
 
 function findPage(document: Document, pageId: string): Page | undefined {
@@ -265,7 +265,7 @@ export function updateNodesGeometryCommand(input: {
     if (!node) {
       return { ok: false, message: translateNow("cmd.node.nodeIsNotOnThis", { id }) };
     }
-    const block = selectionBlock(page, id);
+    const block = selectionBlockIn(byId(page.nodes), id);
     if (!block.ok) {
       return {
         ok: false,

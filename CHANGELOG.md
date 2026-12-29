@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.9, pre-alpha, 2026-12-29
+
+- **Select the same**: choose all layers with the same color, fill, stroke, font, component or token, from the command list.
+- **Across screens**: select a title in one screen and choose its counterparts in the others, then change all their words at once.
+- **Keys**: parent, children, siblings, next and previous sibling, invert and matching layers.
+- **Many layers at once**: locked and hidden layers stay as they are, the rest change, and one undo restores them.
+- **Filter by kind**: show only texts, frames, pictures, components and other kinds in the layer list.
+- **Show only selection**: hide the rest of the page while you work. Nothing about it is saved in the file.
+- Fixed: in the list of the fonts installed on your computer a row keeps its height when its sample is drawn. Before, the rows moved while you scrolled and a click could miss the font you meant.
+
 ## 0.4.8, pre-alpha, 2026-12-29
 
 - **Zoom to a value**: click the percent and type any zoom from 10 to 800 %.

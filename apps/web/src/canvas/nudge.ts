@@ -2,6 +2,7 @@
 import { MAX_COORDINATE, type Document, type Operation, type Page } from "@layouthero/core";
 import { formatLocaleNumber } from "../i18n/format.ts";
 import { translateNow, type Locale } from "../i18n/index.ts";
+import { splitChangeable, withLeftOut } from "./changeable.ts";
 import { shiftPlacement } from "./hierarchyCommand.ts";
 import { updateNodeCommand } from "./nodeCommand.ts";
 import { describeSelectionBlock, selectionBlock, topmostIds } from "./selection.ts";
@@ -25,15 +26,19 @@ export function nudgeLayers(input: {
 }): KeyMoveResult {
   const { document, page, locale } = input;
   const [dx, dy] = [round(input.dx), round(input.dy)];
-  const targets = topmostIds(page, [...input.selection]);
+  // V5-F11: locked and hidden layers stay, the others move, and the message counts them.
+  const chosen = topmostIds(page, [...input.selection]);
+  const { ids: targets, leftOut: held } = splitChangeable(page, chosen);
+  if (targets.length === 0) {
+    const block = chosen[0] === undefined ? undefined : selectionBlock(page, chosen[0]);
+    return nothing(block && !block.ok ? describeSelectionBlock(page, chosen[0]!, block.reason) : "");
+  }
   const operations: Operation[] = [];
   const moved: string[] = [];
   /** Layers whose auto layout gives them their place: an X or Y written there is never read. */
   const laidOut: string[] = [];
   const heldBySlot: string[] = [];
   for (const id of targets) {
-    const block = selectionBlock(page, id);
-    if (!block.ok) return nothing(describeSelectionBlock(page, id, block.reason));
     const node = page.nodes.find((item) => item.id.value === id)!;
     if (isLaidOut(page, node)) {
       laidOut.push(node.name);
@@ -73,8 +78,8 @@ export function nudgeLayers(input: {
   const leftOut = laidOut.length > 0 ? translateNow("arrange.layoutLeftOut", { count: laidOut.length }) : "";
   const slotNotice = heldBySlot.length ? translateNow("viewport.report.heldBySlot", { name: heldBySlot.join(", ") }) : "";
   if (moved.length === 0) {
-    const layoutNotice = targets.length === 1 && laidOut[0] ? translateNow("viewport.report.heldByLayout", { name: laidOut[0] }) : leftOut;
-    return nothing([layoutNotice, slotNotice].filter(Boolean).join(" "));
+    const layoutNotice = chosen.length === 1 && laidOut[0] ? translateNow("viewport.report.heldByLayout", { name: laidOut[0] }) : leftOut;
+    return nothing(withLeftOut(locale, [layoutNotice, slotNotice].filter(Boolean).join(" "), held.length));
   }
   const way = [
     ...(dx !== 0 ? [translateNow(dx > 0 ? "viewport.way.right" : "viewport.way.left", { n: formatLocaleNumber(Math.abs(dx), locale) })] : []),
@@ -84,5 +89,5 @@ export function nudgeLayers(input: {
     moved.length === 1
       ? translateNow("viewport.report.nudged", { name: moved[0]!, way })
       : translateNow("viewport.report.nudgedMany", { count: moved.length, way });
-  return { batch: { expected_revision: document.manifest.revision, operations }, message: [what, leftOut, slotNotice].filter(Boolean).join(" ") };
+  return { batch: { expected_revision: document.manifest.revision, operations }, message: withLeftOut(locale, [what, leftOut, slotNotice].filter(Boolean).join(" "), held.length) };
 }

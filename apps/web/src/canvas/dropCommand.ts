@@ -10,6 +10,7 @@ import { copySubtree } from "./duplicate.ts";
 import { placedByParent, type DropFinder, type PageLine } from "./dropTarget.ts";
 import { validateGeometry } from "./frameCommand.ts";
 import { ChildOrder, findPage, makeWorld, parentRect, round, shiftPlacement, worldRect } from "./hierarchyCommand.ts";
+import { splitChangeable } from "./changeable.ts";
 import { describeSelectionBlock, paintOrder, selectionBlock, topmostIds } from "./selection.ts";
 import { rectInParent } from "./turnedBox.ts";
 import type { CanvasBatch, SceneBox } from "./types.ts";
@@ -44,6 +45,8 @@ export type DropResult =
       batch: CanvasBatch;
       /** The moved layers, or their copies. */
       selection: string[];
+      /** How many of the dragged layers are locked or hidden and stayed. */
+      leftOut: number;
       /** The frame that took the layers in when it is not the one they came from. */
       newParent: { id: string | null; name: string } | null;
       /** The frame that shows itself as the target, and the place in it. */
@@ -62,8 +65,10 @@ export function dropCommand(input: DropInput): DropResult {
   const world = makeWorld(page, input.sceneNodes);
   const tops = new Set(topmostIds(page, [...new Set(input.ids)].filter((id) => world.byId.has(id))));
   if (tops.size === 0) return { ok: false, message: translateNow("cmd.node.noLayersSelected") };
-  const order = paintOrder(page).filter((id) => tops.has(id));
-  for (const id of order) {
+  // V5-F11: locked and hidden layers stay where they are, and the drag takes the others.
+  const { ids: order, leftOut } = splitChangeable(page, paintOrder(page).filter((id) => tops.has(id)));
+  if (order.length === 0) {
+    const id = [...tops][0]!;
     const block = selectionBlock(page, id);
     if (!block.ok) return { ok: false, message: describeSelectionBlock(page, id, block.reason) };
   }
@@ -169,6 +174,7 @@ export function dropCommand(input: DropInput): DropResult {
     ok: true,
     batch: { expected_revision: document.manifest.revision, operations },
     selection,
+    leftOut: leftOut.length,
     newParent: entered ? { id: input.to, name } : null,
     target: entered ? input.to : flowParent,
     line,

@@ -197,7 +197,7 @@ export function resolveBinding(id: string, defaultShortcut: string | null, keyma
 }
 
 /** The commands whose default key came with a later release. */
-const TAKEN_LATER = /^(slice|toggle-grids|tidy-up|pack-layers|zoom-tool|next-frame|previous-frame|resize-.+)$/;
+const TAKEN_LATER = /^(slice|toggle-grids|tidy-up|pack-layers|zoom-tool|next-frame|previous-frame|resize-.+|select-(?!all$).+|show-only)$/;
 
 /** Keys the layer tree and other composite widgets consume themselves. */
 const WIDGET_LOCAL_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "Enter", " ", "l", "L", "h", "H"]);
