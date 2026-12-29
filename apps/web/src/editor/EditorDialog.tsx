@@ -23,6 +23,8 @@ export const EditorDialog: React.FC<EditorDialogProps> = ({ open, title, onClose
     const previous = document.activeElement;
     const dialog = dialogRef.current;
     dialog?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+    // A window with nothing to fill in takes the keyboard itself: otherwise Escape and Tab stay behind it.
+    if (dialog && !dialog.contains(document.activeElement)) dialog.focus();
 
     const trap = (event: KeyboardEvent) => {
       if (!dialog) return;

@@ -5596,6 +5596,21 @@ function keyIsLocked(owner: Component, key: string): boolean {
   return parsed.ok && lookKeySpellings(owner, parsed.targetNodeId.value, parsed.propName).some((same) => owner.locked_overrides!.includes(same));
 }
 
+/** Whether the component of an instance has locked a key the instance already holds: another value of it is refused. */
+export function ownValueLocked(doc: Document, instance: Node, key: string): boolean {
+  const component = componentsInUse(doc).find((item) => item.id.value === instance.component_ref?.value);
+  return component !== undefined && overrideLockedError(doc, component, { ...instance.overrides, [key]: undefined }, key, instance.overrides[key]) !== null;
+}
+
+/** Whether `SetOverride` refuses a changed value of a key this instance already holds. */
+export function ownValueRefused(doc: Document, instance: Node, key: string): boolean {
+  const components = componentsInUse(doc);
+  const component = components.find((item) => item.id.value === instance.component_ref?.value);
+  return !component
+    || !validateOverrideEntry(component, key, instance.overrides[key], doc.tokens, components, instance.overrides, doc.styles).ok
+    || ownValueLocked(doc, instance, key);
+}
+
 /** A lock refuses a new value of its key; a value already there, and a property, still work.
  * A nested key is judged by the lock of the component the path ends at, on its final key.
  * `prior` is the values the instance already holds; null when the instance is new. */

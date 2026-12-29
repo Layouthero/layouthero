@@ -17,6 +17,7 @@ import {
   type ApplyResult,
   type CommandResult,
   type Document,
+  type Rgba,
   type Node,
   type PreviewResult,
   createId,
@@ -93,6 +94,7 @@ import { useEditAudit } from "../editor/useEditAudit.ts";
 import { WidthViews } from "../canvas/WidthViews.tsx";
 import { SYNC_WIDTHS, widthForRange } from "../canvas/widthViews.ts";
 import { BatchRenameDialog } from "../canvas/BatchRenameDialog.tsx";
+import { ReplaceColorDialog } from "../canvas/ReplaceColorDialog.tsx";
 import { FindReplaceDialog } from "../canvas/FindReplaceDialog.tsx";
 import { MoveToPageDialog } from "../editor/PageDialogs.tsx";
 import { setArtworkThemeCommand } from "../canvas/tokenCommand.ts";
@@ -310,6 +312,8 @@ export const Design: React.FC<DesignProps> = ({
   const [wantedSection, setWantedSection] = React.useState<"values" | null>(null);
   /** V5-F14: the layers the export window is open for. */
   const [pictureLayers, setPictureLayers] = React.useState<string[] | null>(null);
+  /** The window that changes one color everywhere; `color` null: the person chooses it there. */
+  const [replaceColor, setReplaceColor] = React.useState<{ color: Rgba | null } | null>(null);
   const [moveIds, setMoveIds] = React.useState<readonly string[] | null>(null);
   const [previewWidthState, setPreviewWidthState] = React.useState(previewWidth);
   // M2-05: which width range is being edited and what is shown over the canvas. View state only.
@@ -1684,6 +1688,7 @@ export const Design: React.FC<DesignProps> = ({
           ...(hasPage && onCommand && !safeMode ? [windowCommand("icons", t("library.tab.icons"), icons.show)] : []),
           windowCommand("batch-rename", t("design.renameText"), () => setRenameOpen(true)),
           windowCommand("find-replace", t("design.findText"), () => setFindOpen(true)),
+          windowCommand("replace-color", t("design.replaceColor"), () => setReplaceColor({ color: null })),
           windowCommand("export-project", t("design.export"), handleExportLhproj),
           windowCommand("see-all-components", t("complib.viewAll"), openComponentsView),
           ...(pageActions
@@ -1712,6 +1717,7 @@ export const Design: React.FC<DesignProps> = ({
           { ...menuItem("import"), separatorBefore: true },
           menuItem("assets"),
           menuItem("find-replace"),
+          menuItem("replace-color"),
           ...(onNavigate ? appItems(t, onNavigate) : []),
         ]
       : [];
@@ -2029,6 +2035,7 @@ export const Design: React.FC<DesignProps> = ({
                         onSeeAllComponents={openComponentsView}
                         sceneNodes={projectedNodes}
                         onInsert={insertOnCanvas}
+                        onReplaceColor={(color) => setReplaceColor({ color })}
                         loadRenderer={loadRenderer}
                         assetUrls={assetUrls}
                         editorHost={desktop && !rightHidden && !assistantBeside ? tokenEditorHost : ownHost}
@@ -2339,6 +2346,10 @@ export const Design: React.FC<DesignProps> = ({
                         if (fault === null) closePanel();
                         return fault;
                       }}
+                      onReplaceColor={(color) => {
+                        closePanel();
+                        setReplaceColor({ color });
+                      }}
                       loadRenderer={loadRenderer}
                       assetUrls={assetUrls}
                       editorHost={ownHost}
@@ -2445,6 +2456,16 @@ export const Design: React.FC<DesignProps> = ({
               editor?.notify?.(message, "done");
             }}
           />
+          <ReplaceColorDialog
+            open={replaceColor !== null}
+            color={replaceColor?.color}
+            document={document}
+            onCommand={onCommand!}
+            onClose={() => setReplaceColor(null)}
+            onStatus={(message) => {
+              editor?.notify?.(message, "done");
+            }}
+          />
           <FindReplaceDialog
             open={findOpen}
             document={document}
@@ -2453,6 +2474,10 @@ export const Design: React.FC<DesignProps> = ({
             onCommand={onCommand!}
             onPreview={onPreview}
             onClose={() => setFindOpen(false)}
+            onReplaceColor={() => {
+              setFindOpen(false);
+              setReplaceColor({ color: null });
+            }}
             onStatus={(message) => editor?.notify?.(message)}
           />
         </>

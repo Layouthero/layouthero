@@ -147,6 +147,7 @@ describe("Forma stage 5 Design workspace chrome", () => {
       "Importuj…",
       "Zasoby…",
       "Znajdź i zamień…",
+      "Zamień kolor…",
     ]);
     for (const name of ["Ciemna grafika", "Ukryj panel warstw", "Ukryj panel inspektora", "Tryb skupienia", "Przywróć domyślny układ paneli"]) {
       expect(viewSwitch(name), name).toBeInTheDocument();

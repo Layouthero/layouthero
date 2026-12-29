@@ -1,16 +1,21 @@
-// V5-F11 (A175): the tool for a change that reaches across a file. The plan is made here by the core's own
-// planner, so an agent sends a rule and not hundreds of commands, and gets every new name back. What
+// V5-F11 (A175, C100): the tools for changes that reach across a file. The plan is made here by the core's own
+// planners, so an agent sends a rule and not hundreds of commands, and gets every place or new name back. What
 // follows is an ordinary proposal: the same limit of operations, the same approval by a person, one undo step.
 import {
+  documentColors,
+  planColorChange,
   planRenames,
   renameIssue,
   renameRule,
+  similarColors,
   withheldLayerIds,
   MAX_RENAME_PATTERN,
+  type ColorPlace,
   type DocumentStore,
   type Operation,
   type RenameIssue,
   type RenameRule,
+  type Rgba,
 } from "@layouthero/core";
 import type { ProposalEngine } from "@layouthero/proposal";
 import { proposeOperations } from "./proposeOperations";
@@ -19,8 +24,35 @@ import type { BuildDocumentWideToolsOptions, McpTool } from "./types";
 
 /** As many operations as one proposal holds (`ProposalEngine`). */
 const MAX_PROPOSED = 500;
-/** As many of the layers left as an answer lists. */
+/** As many places of one kind of list as an answer holds. */
 const LISTED = 200;
+
+const HEX = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i;
+
+function readColor(value: unknown, name: string): Rgba {
+  const found = typeof value === "string" ? HEX.exec(value) : null;
+  if (!found) throw new Error(`INVALID_COLOR: "${name}" must be written as #RRGGBB or #RRGGBBAA`);
+  const rgb = Number.parseInt(found[1]!, 16);
+  return { r: rgb >> 16, g: (rgb >> 8) & 255, b: rgb & 255, a: found[2] ? Number.parseInt(found[2], 16) : 255 };
+}
+
+const writeColor = ({ r, g, b, a }: Rgba): string =>
+  `#${[r, g, b, ...(a === 255 ? [] : [a])].map((part) => part.toString(16).padStart(2, "0")).join("")}`.toUpperCase();
+
+const countBy = <T>(items: readonly T[], key: (item: T) => string): Record<string, number> => {
+  const counts: Record<string, number> = {};
+  for (const item of items) counts[key(item)] = (counts[key(item)] ?? 0) + 1;
+  return counts;
+};
+
+/** A place in words an agent can use. The layers of a library release are not named: nothing can be done to them. */
+const told = (place: ColorPlace & { reason?: string }) => ({
+  kind: place.kind,
+  where: place.where,
+  holder: place.holderName,
+  ...(place.nodeId && place.reason !== "library" ? { node_id: place.nodeId, node_name: place.nodeName } : {}),
+  ...(place.reason ? { reason: place.reason } : {}),
+});
 
 const RULE_ISSUES: Record<RenameIssue, string> = {
   empty: "the pattern is empty",
@@ -62,6 +94,63 @@ export function buildDocumentWideTools(store: DocumentStore, engine: ProposalEng
   };
 
   return [
+    {
+      name: "colors",
+      version: "1.0.0",
+      description: "List the colors the file uses, the most used first; with `like`, also the ones close to that color (read-only)",
+      inputSchema: {
+        type: "object",
+        properties: { like: { type: "string" } },
+        required: [],
+        additionalProperties: false,
+      },
+      requiredScope: "preview",
+      handler: async (args) => {
+        const used = documentColors(store.getDocument(), excluded());
+        const write = (list: typeof used) => list.slice(0, LISTED).map((entry) => ({ color: writeColor(entry.color), places: entry.places }));
+        return {
+          revision: store.getRevision(),
+          color_count: used.length,
+          colors: write(used),
+          ...(args.like !== undefined ? { similar: write(similarColors(used, readColor(args.like, "like"))) } : {}),
+          ...withholding(store.getDocument(), options).notice,
+        };
+      },
+    },
+    {
+      name: "change_color",
+      version: "1.0.0",
+      description:
+        "Propose changing one exact color everywhere (#RRGGBB or #RRGGBBAA): fills, gradient stops, strokes, shadows, text, components, instances, saved styles, page canvases, and the tokens you name in `variables`. Names every place and what is left unchanged",
+      inputSchema: {
+        type: "object",
+        properties: { from: { type: "string" }, to: { type: "string" }, variables: { type: "array" }, brief: { type: "string" } },
+        required: ["from", "to"],
+        additionalProperties: false,
+      },
+      requiredScope: "preview",
+      handler: async (args) => {
+        const from = readColor(args.from, "from");
+        const to = readColor(args.to, "to");
+        const variables = Array.isArray(args.variables) ? args.variables.filter((id): id is string => typeof id === "string") : [];
+        const plan = planColorChange(store.getDocument(), { from, to, variables, excluded: excluded() });
+        return {
+          from: writeColor(from),
+          to: writeColor(to),
+          place_count: plan.places.length,
+          by_kind: countBy(plan.places, (place) => place.kind),
+          by_where: countBy(plan.places, (place) => place.where),
+          places: plan.places.slice(0, LISTED).map(told),
+          left_count: plan.left.length,
+          left: plan.left.slice(0, LISTED).map(told),
+          truncated: plan.places.length > LISTED || plan.left.length > LISTED,
+          variables: plan.variables.map((variable) => ({ ...variable, changes: variables.includes(variable.id) })),
+          // How many withheld places have this color is not told: asking color by color would find theirs.
+          ...withholding(store.getDocument(), options).notice,
+          ...proposal(plan.operations, args.brief, "Nothing that may be changed has this color.", "A person can make this change in the editor."),
+        };
+      },
+    },
     {
       name: "rename_layers",
       version: "1.0.0",

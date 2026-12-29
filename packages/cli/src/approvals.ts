@@ -238,6 +238,7 @@ export function connectApprovals(tools: McpTool[], options: ServeApprovalOptions
 
   const wrap: Record<string, (inner: McpTool["handler"]) => McpTool["handler"]> = {
     propose: requested,
+    change_color: requested,
     rename_layers: requested,
     apply: (inner) => async (args, session) => {
       const id = String(args.proposal_id);

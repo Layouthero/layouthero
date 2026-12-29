@@ -81,6 +81,7 @@ const COMMAND_ICONS: Readonly<Record<string, LucideIcon>> = {
   "rename-project": TextCursorInput,
   "batch-rename": TextCursorInput,
   "find-replace": Replace,
+  "replace-color": PaintBucket,
   "export-project": Download,
   cut: Scissors,
   "copy-style": Paintbrush,

@@ -126,11 +126,21 @@ describe("a person approves an agent's proposal", () => {
   });
 });
 
-describe("changes across the file wait for the same approval (A175)", () => {
-  it("a rename by pattern is shown to the person and saved once approved", async () => {
+describe("changes across the file wait for the same approval (A175, C100)", () => {
+  it("a color changed everywhere and a rename by pattern are shown to the person and saved once approved", async () => {
     const document = makeDoc();
+    document.manifest.pages[0]!.nodes[0] = { ...rect("n-1"), paint: { kind: "solid", r: 200, g: 30, b: 40, a: 255 } } as never;
     fs.writeFileSync(file, JSON.stringify(document));
     await call("reload", {});
+
+    expect(await call("change_color", { from: "#000001", to: "#000000" })).toMatchObject({ proposed: false });
+    const colored = await call("change_color", { from: "#C81E28", to: "#00FF00", brief: "brand" });
+    expect((await apply(colored.proposal_id)).error).toMatch(/APPROVAL_REQUIRED/);
+    const first = person();
+    await first.run("approve", colored.proposal_id);
+    expect(first.lines.join("\n")).toContain('~ change layer "Card n-1" (n-1) on page "Home"');
+    expect(await apply(colored.proposal_id)).toMatchObject({ status: "applied" });
+    expect(JSON.parse(fs.readFileSync(file, "utf-8")).manifest.pages[0].nodes[0].paint).toMatchObject({ r: 0, g: 255, b: 0 });
 
     const renamed = await call("rename_layers", { mode: "replace", find: "Card (.+)", replace: "Tile $1", regex: true });
     const second = person();
@@ -160,7 +170,7 @@ describe("changes across the file wait for the same approval (A175)", () => {
 describe("an agent cannot approve itself", () => {
   it("has no approving tool, and invented ids, scopes or identities do not help", async () => {
     const tools = JSON.parse((await agent.server.handleRequest(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" })))!);
-    expect(tools.result.tools.map((tool: { name: string }) => tool.name).sort()).toEqual(["apply", "audit", "export_all", "export_assets", "export_picture", "icons", "inspect", "missing_fonts", "propose", "read", "reject", "reload", "rename_layers", "replace_fonts", "undo", "values"]);
+    expect(tools.result.tools.map((tool: { name: string }) => tool.name).sort()).toEqual(["apply", "audit", "change_color", "colors", "export_all", "export_assets", "export_picture", "icons", "inspect", "missing_fonts", "propose", "read", "reject", "reload", "rename_layers", "replace_fonts", "undo", "values"]);
     const id = await propose();
     for (const extra of [{ approval_id: id }, { approval_id: "id-1" }, { approved: true, actor_id: "owner-1", scope: "owner" }]) {
       expect((await apply(id, extra)).error).toMatch(/APPROVAL_(REQUIRED|DENIED)/);

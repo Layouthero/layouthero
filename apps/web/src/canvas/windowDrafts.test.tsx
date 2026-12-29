@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import * as React from "react";
 import { BatchRenameDialog } from "./BatchRenameDialog.tsx";
+import { ReplaceColorDialog } from "./ReplaceColorDialog.tsx";
 import { MoveToPageDialog } from "../editor/PageDialogs.tsx";
 import { pageActionDocument } from "./pageActions.fixture.ts";
 
@@ -27,6 +28,7 @@ const nothing = () => {};
 
 describe("a window of 0.4.11 that opens again", () => {
   const document = pageActionDocument();
+  document.manifest.pages[0]!.nodes[0]!.paint = { kind: "solid", r: 200, g: 30, b: 40, a: 255 };
   const apply = () => ({ ok: false as const, error: { code: "VALIDATION" as const, message: "" } });
 
   it("rename starts at its scope again", () => {
@@ -36,6 +38,20 @@ describe("a window of 0.4.11 that opens again", () => {
       () => value("Zakres"),
     );
     expect(frames[0]).toBe("selection");
+  });
+
+  it("replace color has no new color yet", () => {
+    const frames = reopened(
+      (open) => <ReplaceColorDialog open={open} document={document} onCommand={apply} onClose={nothing} />,
+      () => {
+        const field = screen.getByLabelText("Nowy kolor", { selector: "input" });
+        fireEvent.focus(field);
+        fireEvent.change(field, { target: { value: "#00ff00" } });
+        fireEvent.blur(field);
+      },
+      () => value("Nowy kolor"),
+    );
+    expect(frames[0]?.toLowerCase()).not.toContain("00ff00");
   });
 
   it("move to page starts at the first other page", () => {

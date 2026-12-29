@@ -661,7 +661,7 @@ async function publishDirAtomic(staging: string, target: string): Promise<void> 
 }
 
 /** Tools that propose or save: they answer only while the file is still the one the server read. */
-const ASSERTS_FILE = new Set(["propose", "rename_layers", "apply"]);
+const ASSERTS_FILE = new Set(["propose", "change_color", "rename_layers", "apply"]);
 
 /** How long a regular expression of a client may run before it is stopped. */
 const PATTERN_TIME_MS = 2_000;

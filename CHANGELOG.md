@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.13, pre-alpha, 2026-12-29
+
+- **Replace a color**: change one color everywhere in one step, after seeing where it is and what stays. One undo brings it back.
+- **For agents**: one color changed everywhere. You see every place before you approve it.
+
+Projects open as before, and no project needs a newer version because of these.
+
 ## 0.4.12, pre-alpha, 2026-12-29
 
 - **Rename many layers**: find and replace in names, or change their letter case, on one page or all of them. You see every new name before anything changes.
