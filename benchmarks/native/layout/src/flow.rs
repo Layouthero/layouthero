@@ -47,7 +47,12 @@ impl LayoutEngine {
             line_w += width;
             line_h = f32::max(line_h, height);
         }
-        let height = if let Some(inner) = definite_inner_width(node, available_outer) {
+        let inner = definite_inner_width(node, available_outer).or_else(|| {
+            hug_inner_bounds(node)
+                .map(|(_, largest)| largest)
+                .filter(|largest| line_w > *largest)
+        });
+        let height = if let Some(inner) = inner {
             self.wrap_flow(node, inner).content_h
         } else {
             line_h
@@ -63,7 +68,15 @@ impl LayoutEngine {
         let cols = grid_columns(&node.layout);
         let (gap, row_gap) = flow_gaps(&node.layout);
         let inner = definite_inner_width(node, available_outer);
-        let track = self.grid_track(node, cols, gap, inner);
+        let mut track = self.grid_track(node, cols, gap, inner);
+        if let Some((least, largest)) = hug_inner_bounds(node).filter(|_| inner.is_none()) {
+            // The minimum and the maximum of the grid change its columns, and so the lines of its texts.
+            let content = track * cols as f32 + gap * cols.saturating_sub(1) as f32;
+            if content < least || content > largest {
+                let bounded = super::clamp_f32(content, least, largest);
+                track = self.grid_track(node, cols, gap, Some(bounded));
+            }
+        }
         let cells = self.grid_cells(node, cols);
         let rows = cells.last().map_or(0, |cell| cell.row + 1);
         let mut row_h = vec![0.0_f32; rows];
@@ -151,7 +164,7 @@ impl LayoutEngine {
             for (slot, &(index, _)) in line.iter().enumerate() {
                 let child = self.nodes.get(&node.children[index]).cloned().unwrap();
                 if child.size_mode.1 == SizeMode::Fill {
-                    line_h = f32::max(line_h, child.min.1);
+                    line_h = f32::max(line_h, self.content_height(&child, widths[slot]));
                 } else {
                     heights[slot] = self.child_block_height(&child, widths[slot]);
                     line_h = f32::max(line_h, heights[slot]);
@@ -216,7 +229,7 @@ impl LayoutEngine {
             let child = self.nodes.get(&node.children[index]).cloned().unwrap();
             if child.size_mode.1 == SizeMode::Fill {
                 let row = cells[index].row;
-                row_h[row] = f32::max(row_h[row], child.min.1);
+                row_h[row] = f32::max(row_h[row], self.content_height(&child, widths[index]));
             }
         }
         for index in 0..n {
@@ -305,7 +318,8 @@ impl LayoutEngine {
         let (_, _, min_h, max_h) = axis_bounds(child);
         match child.size_mode.1 {
             SizeMode::Fixed => super::clamp_f32(child.geometry.height, min_h, max_h),
-            SizeMode::Fill => min_h,
+            // A layer that fills a line or a cell makes it at least as high as its own content.
+            SizeMode::Fill => self.content_height(child, allocated_w),
             SizeMode::Hug => match &child.layout {
                 Layout::Wrap { .. } => {
                     let (pt, pr, pb, pl) = super::padding_of(&child.layout);
@@ -326,6 +340,24 @@ impl LayoutEngine {
                 ),
             },
         }
+    }
+
+    /// The height of the content of a layer and its padding at `width`, as if its height followed
+    /// the content.
+    fn content_height(&mut self, child: &LayoutNode, width: f32) -> f32 {
+        let mut hug = child.clone();
+        hug.size_mode.1 = SizeMode::Hug;
+        hug.size_mode.0 = SizeMode::Fill;
+        let (_, _, min, max) = axis_bounds(child);
+        let (top, right, bottom, left) = super::padding_of(&hug.layout);
+        let inner = (width - left - right).max(0.0);
+        let view = self.flow_view(&hug);
+        let height = match &view.layout {
+            Layout::Wrap { .. } => self.wrap_flow(&view, inner).content_h + top + bottom,
+            Layout::Grid { .. } => self.grid_flow(&view, inner).content_h + top + bottom,
+            _ => self.measure_value(&view, Some(width)).height,
+        };
+        super::clamp_f32(height, min, max)
     }
 
     fn grid_track(
@@ -441,6 +473,14 @@ fn definite_inner_width(node: &LayoutNode, available_outer: Option<f32>) -> Opti
     }
 }
 
+/// The least and the largest room between the paddings of a node whose width follows its content.
+fn hug_inner_bounds(node: &LayoutNode) -> Option<(f32, f32)> {
+    let (_pt, pr, _pb, pl) = super::padding_of(&node.layout);
+    let (min_w, max_w, _, _) = axis_bounds(node);
+    (node.size_mode.0 == SizeMode::Hug)
+        .then(|| ((min_w - pl - pr).max(0.0), (max_w - pl - pr).max(0.0)))
+}
+
 fn grid_columns(layout: &Layout) -> usize {
     match layout {
         Layout::Grid { columns, .. } => {
@@ -472,5 +512,213 @@ fn cross_offset(align: Alignment, container: f32, child: f32) -> f32 {
         Alignment::Center => (container - child).max(0.0) / 2.0,
         Alignment::End => (container - child).max(0.0),
         _ => 0.0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use lh_core::{Id, Node};
+
+    use crate::{LayoutEngine, run_layout};
+
+    /// A tree written as `[id, parent, kind, node fields]`, the first one being the root.
+    fn tree(rows: &[(&str, &str, serde_json::Value)]) -> Vec<(Node, Option<Id>)> {
+        rows.iter()
+            .map(|(id, parent, over)| {
+                let children: Vec<&str> = rows
+                    .iter()
+                    .filter(|(_, of, _)| of == id)
+                    .map(|(child, _, _)| *child)
+                    .collect();
+                let mut node = serde_json::json!({
+                    "id": id, "kind": if children.is_empty() { "rect" } else { "frame" }, "name": id, "parent_id": null, "children": children,
+                    "visible": true, "locked": false,
+                    "geometry": {"x": 0.0, "y": 0.0, "width": 10.0, "height": 10.0, "rotation": 0.0},
+                    "layout": "none", "size_mode": ["fixed", "fixed"], "min": [0.0, 0.0], "max": [4000.0, 4000.0],
+                    "paint": "none", "asset_ref": null, "component_ref": null, "overrides": {}, "semantic_role": null
+                });
+                for (key, value) in over.as_object().unwrap() {
+                    node[key] = value.clone();
+                }
+                (
+                    serde_json::from_value(node).unwrap(),
+                    (!parent.is_empty()).then(|| Id::parse(parent).unwrap()),
+                )
+            })
+            .collect()
+    }
+
+    fn engine_of(nodes: &[(Node, Option<Id>)]) -> LayoutEngine {
+        let mut engine = LayoutEngine::new(1000.0, 1000.0);
+        for (node, parent) in nodes {
+            engine.add_node(node, parent.clone());
+        }
+        engine
+    }
+
+    /// `(x, y, width, height)` of a layer.
+    fn box_of(nodes: &[(Node, Option<Id>)], id: &str) -> (f32, f32, f32, f32) {
+        let result = run_layout(&mut engine_of(nodes), &[nodes[0].0.id.clone()], None);
+        let found = result.nodes[&Id::parse(id).unwrap()].box_;
+        (found.x, found.y, found.width, found.height)
+    }
+
+    fn sized(width: f32, height: f32) -> serde_json::Value {
+        serde_json::json!({"x": 0.0, "y": 0.0, "width": width, "height": height, "rotation": 0.0})
+    }
+
+    fn flow(kind: &str, extra: serde_json::Value) -> serde_json::Value {
+        let mut layout = serde_json::json!({"gap": 0.0, "padding": {"top": 0.0, "right": 0.0, "bottom": 0.0, "left": 0.0}, "align": "start"});
+        for (key, value) in extra.as_object().unwrap() {
+            layout[key] = value.clone();
+        }
+        serde_json::json!({ kind: layout })
+    }
+
+    #[test]
+    fn a_wrapping_frame_that_hugs_up_to_a_maximum_is_as_high_as_its_lines_for_its_parent() {
+        let nodes = tree(&[
+            (
+                "card",
+                "",
+                serde_json::json!({"layout": flow("column", serde_json::json!({})), "size_mode": ["hug", "hug"]}),
+            ),
+            (
+                "tags",
+                "card",
+                serde_json::json!({"layout": flow("wrap", serde_json::json!({"row_gap": 6.0})), "size_mode": ["hug", "hug"], "max": [100.0, 4000.0]}),
+            ),
+            (
+                "a",
+                "tags",
+                serde_json::json!({"geometry": sized(60.0, 20.0)}),
+            ),
+            (
+                "b",
+                "tags",
+                serde_json::json!({"geometry": sized(60.0, 20.0)}),
+            ),
+        ]);
+        assert_eq!(box_of(&nodes, "b"), (0.0, 26.0, 60.0, 20.0));
+        assert_eq!(box_of(&nodes, "tags"), (0.0, 0.0, 100.0, 46.0));
+        assert_eq!(box_of(&nodes, "card"), (0.0, 0.0, 100.0, 46.0));
+    }
+
+    /// The same for a text, in a card, a row and a grid.
+    #[test]
+    fn a_text_that_hugs_up_to_a_maximum_is_as_high_as_its_lines_for_its_parent() {
+        for (kind, extra) in [
+            ("column", serde_json::json!({})),
+            ("row", serde_json::json!({})),
+            ("grid", serde_json::json!({"columns": 1, "row_gap": 0.0})),
+        ] {
+            let nodes = tree(&[
+                (
+                    "card",
+                    "",
+                    serde_json::json!({"layout": flow(kind, extra), "size_mode": ["hug", "hug"]}),
+                ),
+                (
+                    "words",
+                    "card",
+                    serde_json::json!({"kind": "text", "size_mode": ["hug", "hug"], "max": [100.0, 4000.0],
+                        "text": {"characters": "columns of a grid wrap here", "font_size": 14.0, "line_height": 18.0, "font_id": "inter-regular-4.0"}}),
+                ),
+            ]);
+            let (_, _, width, height) = box_of(&nodes, "words");
+            assert!(
+                width <= 100.0 && height >= 36.0,
+                "{kind}: {width} x {height}"
+            );
+            assert_eq!(box_of(&nodes, "card").3, height, "{kind}");
+        }
+    }
+
+    /// The columns of a grid that hugs grow to its minimum, and a text in them has fewer lines.
+    #[test]
+    fn a_grid_that_hugs_is_measured_with_the_columns_of_its_minimum_and_maximum() {
+        for (min, max) in [(0.0, 60.0), (300.0, 4000.0), (0.0, 4000.0)] {
+            let nodes = tree(&[
+                (
+                    "card",
+                    "",
+                    serde_json::json!({"layout": flow("column", serde_json::json!({})), "size_mode": ["hug", "hug"]}),
+                ),
+                (
+                    "grid",
+                    "card",
+                    serde_json::json!({"layout": flow("grid", serde_json::json!({"columns": 2, "row_gap": 0.0, "align": "justify"})),
+                        "size_mode": ["hug", "hug"], "min": [min, 0.0], "max": [max, 4000.0]}),
+                ),
+                (
+                    "words",
+                    "grid",
+                    serde_json::json!({"kind": "text", "size_mode": ["fixed", "hug"], "geometry": sized(50.0, 10.0),
+                        "text": {"characters": "columns of a grid", "font_size": 14.0, "line_height": 18.0, "font_id": "inter-regular-4.0"}}),
+                ),
+            ]);
+            let height = box_of(&nodes, "words").3;
+            assert_eq!(box_of(&nodes, "grid").3, height, "{min} {max}");
+            assert_eq!(box_of(&nodes, "card").3, height, "{min} {max}");
+        }
+    }
+
+    /// A row of a grid and a line of a wrapping frame make room for a filled layer's own content.
+    #[test]
+    fn a_filled_layer_is_never_lower_than_its_content_in_a_grid_or_a_line() {
+        for (kind, extra) in [
+            ("grid", serde_json::json!({"columns": 2, "row_gap": 0.0})),
+            ("wrap", serde_json::json!({"row_gap": 0.0})),
+        ] {
+            let nodes = tree(&[
+                (
+                    "all",
+                    "",
+                    serde_json::json!({"layout": flow(kind, extra), "geometry": sized(200.0, 300.0)}),
+                ),
+                (
+                    "card",
+                    "all",
+                    serde_json::json!({"layout": flow("column", serde_json::json!({})), "size_mode": ["fixed", "fill"], "geometry": sized(100.0, 5.0)}),
+                ),
+                (
+                    "in",
+                    "card",
+                    serde_json::json!({"geometry": sized(50.0, 40.0)}),
+                ),
+                (
+                    "low",
+                    "all",
+                    serde_json::json!({"size_mode": ["fixed", "fill"], "geometry": sized(100.0, 7.0)}),
+                ),
+                (
+                    "next",
+                    "all",
+                    serde_json::json!({"geometry": sized(100.0, 20.0)}),
+                ),
+            ]);
+            assert_eq!(box_of(&nodes, "card").3, 40.0, "{kind}");
+            assert_eq!(box_of(&nodes, "low").3, 40.0, "{kind}");
+            assert_eq!(box_of(&nodes, "next").1, 40.0, "{kind}");
+
+            // Changing the content alone gives what a fresh layout gives.
+            let mut engine = engine_of(&nodes);
+            let root = [nodes[0].0.id.clone()];
+            run_layout(&mut engine, &root, None);
+            let mut changed = nodes.clone();
+            changed[2].0.geometry.height = 90.0;
+            engine.update_node(&changed[2].0, changed[2].1.clone());
+            let dirty = HashSet::from([changed[2].0.id.clone()]);
+            let quick = run_layout(&mut engine, &root, Some(&dirty));
+            let fresh = run_layout(&mut engine_of(&changed), &root, None);
+            assert_eq!(quick.nodes, fresh.nodes, "{kind}");
+            assert_eq!(
+                quick.nodes[&Id::parse("next").unwrap()].box_.y,
+                90.0,
+                "{kind}"
+            );
+        }
     }
 }

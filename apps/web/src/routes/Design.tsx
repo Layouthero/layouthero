@@ -2319,7 +2319,6 @@ export const Design: React.FC<DesignProps> = ({
             pageId={pageId}
             selection={selection}
             onCommand={onCommand!}
-            onPreview={onPreview}
             onClose={() => setRenameOpen(false)}
             onStatus={(message) => {
               setEditNotice(message);

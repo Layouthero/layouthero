@@ -3886,6 +3886,7 @@ h2.lh-page-bar-label {
 .lh-page-row > .lh-page-tab { flex: 1; min-width: 0; }
 .lh-page-row > .lh-menu > .lh-page-icon-btn.lh-button { border-color: transparent; background: none; color: inherit; }
 [dir="rtl"] .lh-page-tab-name { text-align: right; }
+@media (pointer: coarse) { .lh-editor-dialog :is(label > select, label:has(> input[type="checkbox"], > input[type="radio"])) { min-height: var(--touch-target, 44px); } }
 
 /* Canvas column */
 .lh-design-canvas {

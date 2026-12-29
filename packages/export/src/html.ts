@@ -445,7 +445,7 @@ function nodeStyle(
   }
   Object.assign(
     style,
-    anchored ? anchoredItemCss(node) : flow ? flowItemCss(node, parent!) : absoluteItemCss(node),
+    anchored ? anchoredItemCss(node) : flow ? flowItemCss(node, parent!, document) : absoluteItemCss(node),
     containerCss(node),
   );
 

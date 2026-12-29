@@ -736,6 +736,16 @@ impl LayoutEngine {
             }
         };
 
+        let m = self.measure_value(&node, available_outer);
+        if available_outer.is_none() {
+            self.set_measure(&node.id, m);
+        }
+        m
+    }
+
+    /// The size of `node`, its flow children listed. Nothing is cached for the node itself, so a
+    /// copy with another size mode can be measured.
+    fn measure_value(&mut self, node: &LayoutNode, available_outer: Option<f32>) -> Measure {
         let (child_width, child_height) = match &node.layout {
             Layout::Row { gap, .. } => {
                 let (_pt, pr, _pb, pl) = padding_of(&node.layout);
@@ -835,11 +845,23 @@ impl LayoutEngine {
                 }
                 (cw, ch)
             }
-            Layout::Wrap { gap, .. } => self.wrap_measure_content(&node, *gap, available_outer),
-            Layout::Grid { .. } => self.grid_measure_content(&node, available_outer),
+            Layout::Wrap { gap, .. } => self.wrap_measure_content(node, *gap, available_outer),
+            Layout::Grid { .. } => self.grid_measure_content(node, available_outer),
             Layout::None if node.kind == NodeKind::Text => {
-                match self.measure_text_node_cached(&node, available_outer) {
-                    Some(metrics) => (metrics.width, metrics.height),
+                match self.measure_text_node_cached(node, available_outer) {
+                    Some(metrics) => {
+                        // A text that follows its letters breaks at its maximum, and is as high as its lines then.
+                        let max_w = node.max.0.max(node.min.0);
+                        let broken = (available_outer.is_none()
+                            && node.size_mode.0 == SizeMode::Hug
+                            && metrics.width > max_w)
+                            .then(|| self.measure_text_node_cached(node, Some(max_w)))
+                            .flatten();
+                        (
+                            metrics.width,
+                            broken.map_or(metrics.height, |broken| broken.height),
+                        )
+                    }
                     None => (0.0, 0.0),
                 }
             }
@@ -862,16 +884,12 @@ impl LayoutEngine {
             SizeMode::Fill => clamp_f32(node.min.1, node.min.1, max_h),
         };
 
-        let m = Measure {
+        Measure {
             width: w,
             height: h,
             min_width: node.min.0,
             min_height: node.min.1,
-        };
-        if available_outer.is_none() {
-            self.set_measure(&node.id, m);
         }
-        m
     }
 
     fn set_measure(&mut self, id: &Id, m: Measure) {

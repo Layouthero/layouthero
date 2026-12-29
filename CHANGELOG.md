@@ -9,6 +9,14 @@
 - **One undo for a held arrow**: however long you hold the key.
 - **Your own arrow steps**: set the small and the big step in the keyboard settings.
 - **Your keys stay yours**: a new shortcut never takes a key you gave to another command.
+- Fixed: the window that renames layers keeps the layers and the page it was opened for, also when they change under it.
+- Fixed, touch screens: the lists and check boxes of editor windows are as high as a finger needs.
+- Fixed, export: in a grid of a fixed or limited height, cards could lie over each other on the page. They keep the height they have in the editor.
+- Fixed, export: a layer set to Fill with a maximum stood at the start of a centered or end-aligned row or column. It now follows the alignment.
+- Fixed, export: layers set to Fill share the room equally, also when their padding or their minimums differ.
+- Fixed, export: a justified grid that hugs its content could be 0 px wide on the page.
+- Fixed: a frame counts every line of a text, a wrapping frame or a grid that hugs its content up to a maximum. Before, it could be one line too low.
+- Fixed: in a grid and in a wrapping frame, a layer with its height set to Fill is at least as high as its own content. Before, it could shrink to 0 px or let its content stick out.
 
 ## 0.4.7, pre-alpha, 2026-12-29
 
