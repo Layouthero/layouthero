@@ -5,11 +5,10 @@ import { useI18n } from "../i18n/index.ts";
 import {
   findReplaceCommand,
   planFindReplace,
-  type BlockedMatch,
   type FindField,
   type FindScope,
 } from "./findReplace.ts";
-import { describeSelectionBlock } from "./selection.ts";
+import { whyLayerStays } from "./selection.ts";
 import type { CanvasBatch } from "./types.ts";
 
 export interface FindReplaceDialogProps {
@@ -101,13 +100,7 @@ export const FindReplaceDialog: React.FC<FindReplaceDialogProps> = ({
       setError(result.error.message);
       return;
     }
-    const message = built.recalculated
-      ? t("findReplace.msg.recalculated", {
-          planRevision: built.plan.revision,
-          count: built.replacedCount,
-          revision: result.value.revision,
-        })
-      : t("findReplace.msg.replaced", { count: built.replacedCount, revision: result.value.revision });
+    const message = t(built.recalculated ? "findReplace.msg.recalculated" : "findReplace.msg.replaced", { count: built.replacedCount });
     setError(null);
     setStatus(message);
     onStatus?.(message);
@@ -123,10 +116,6 @@ export const FindReplaceDialog: React.FC<FindReplaceDialogProps> = ({
       </span>
     </span>
   );
-  const blockedText = (match: BlockedMatch) => {
-    const page = document.manifest.pages.find((item) => item.id.value === match.pageId);
-    return page ? describeSelectionBlock(page, match.nodeId, match.reason) : match.reason;
-  };
 
   return (
     <EditorDialog open={open} title={t("findReplace.title")} onClose={onClose}>
@@ -213,7 +202,7 @@ export const FindReplaceDialog: React.FC<FindReplaceDialogProps> = ({
             {plan.blocked.map((match) => (
               <li key={`${match.pageId}-${match.nodeId}-${match.field}`}>
                 {row(match)}
-                <span className="lh-change-blocked">{blockedText(match)}</span>
+                <span className="lh-change-blocked">{whyLayerStays(match.reason)}</span>
               </li>
             ))}
           </ul>

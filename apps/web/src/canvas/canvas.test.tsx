@@ -264,7 +264,7 @@ describe("selection respects hidden and locked ancestors", () => {
     expect(hit.reason).toBe("locked-ancestor");
     expect(selectionBlock(page, "child")).toEqual({ ok: false, reason: "locked-ancestor" });
     expect(describeSelectionBlock(page, "child", "locked-ancestor")).toBe(
-      "Child znajduje się pod zablokowaną warstwą nadrzędną.",
+      "Warstwa Child jest w zablokowanej warstwie.",
     );
     expect(selectionBlock(page, "mid").ok).toBe(false);
     expect(selectionBlock(page, "ghost")).toEqual({ ok: false, reason: "hidden" });
@@ -457,7 +457,7 @@ describe("Design canvas on the fixture", () => {
 
     fireEvent.keyDown(tree, { key: "ArrowDown" });
     fireEvent.keyDown(tree, { key: "Enter" });
-    expect(screen.getByText("Badge jest zablokowana.")).toBeInTheDocument();
+    expect(screen.getByText("Warstwa Badge jest zablokowana.")).toBeInTheDocument();
     expect(screen.getByRole("treeitem", { name: /Badge/ })).toHaveAttribute("aria-selected", "false");
     expect(screen.getByRole("treeitem", { name: /Card/ })).toHaveAttribute("aria-selected", "true");
 
@@ -1141,13 +1141,13 @@ describe("M1-09.02 multi-selection common geometry inspector", () => {
       value: 40,
     });
     expect(ancestorBlocked.ok).toBe(false);
-    if (!ancestorBlocked.ok) expect(ancestorBlocked.message).toMatch(/zablokowaną warstwą nadrzędną/);
+    if (!ancestorBlocked.ok) expect(ancestorBlocked.message).toMatch(/w zablokowanej warstwie/);
 
     // V5-F11: the inspector changes the rest of a selection and counts what it leaves out; with nothing left it
     // refuses with the reason.
     const none = renderMultiInspector(doc, ["locked-rect", "hidden-rect"]);
     expect(screen.getByLabelText("X")).toBeDisabled();
-    expect(screen.getByText("Edycja niedostępna: Locked Rect jest zablokowana.")).toBeInTheDocument();
+    expect(screen.getByText("Edycja niedostępna: Warstwa Locked Rect jest zablokowana.")).toBeInTheDocument();
     expect(none.preview).not.toHaveBeenCalled();
     expect(none.command).not.toHaveBeenCalled();
     none.unmount();
@@ -2785,7 +2785,7 @@ describe("M1-09.01 layer filter and keyboard reorder", () => {
     expect(onPreview).not.toHaveBeenCalled();
     expect(onCommand).not.toHaveBeenCalled();
     expect(cardChildren(store)).toEqual(["leaf-alpha", "leaf-mid", "leaf-zeta"]);
-    expect(screen.getByText("Alpha Match znajduje się pod zablokowaną warstwą nadrzędną.")).toBeInTheDocument();
+    expect(screen.getByText("Warstwa Alpha Match jest w zablokowanej warstwie.")).toBeInTheDocument();
     expect(tree).toHaveFocus();
   });
 });
@@ -3125,10 +3125,10 @@ describe("M1-09.03 inline text editing on canvas", () => {
     );
 
     const cases = [
-      { id: "locked-text", message: "Locked Text jest zablokowana." },
-      { id: "hidden-text", message: "Hidden Text jest ukryta." },
-      { id: "child-text", message: "Child Text znajduje się pod zablokowaną warstwą nadrzędną." },
-      { id: "hidden-child", message: "Hidden Child znajduje się pod ukrytą warstwą nadrzędną." },
+      { id: "locked-text", message: "Warstwa Locked Text jest zablokowana." },
+      { id: "hidden-text", message: "Warstwa Hidden Text jest ukryta." },
+      { id: "child-text", message: "Warstwa Child Text jest w zablokowanej warstwie." },
+      { id: "hidden-child", message: "Warstwa Hidden Child jest w ukrytej warstwie." },
     ];
     for (const item of cases) {
       const store = new DocumentStore({ document });
@@ -3181,7 +3181,7 @@ describe("M1-09.03 inline text editing on canvas", () => {
     mockViewRect(pointerView);
     fireEvent.doubleClick(pointerView, { clientX: 640, clientY: 415 });
     expect(screen.queryByLabelText(/Edytuj tekst/)).not.toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("Locked Text jest zablokowana.");
+    expect(screen.getByRole("status")).toHaveTextContent("Warstwa Locked Text jest zablokowana.");
     expect(pointerPreviews).not.toHaveBeenCalled();
     expect(pointerCommands).not.toHaveBeenCalled();
     pointerRender.unmount();
@@ -3238,7 +3238,7 @@ describe("M1-09.03 inline text editing on canvas", () => {
     expect(editCommands).not.toHaveBeenCalled();
     expect(editStore.getRevision()).toBe(8);
     expect(storeNode(editStore, textId).text?.characters).toBe("Start");
-    expect(screen.getByRole("status")).toHaveTextContent("Nagłówek jest zablokowana.");
+    expect(screen.getByRole("status")).toHaveTextContent("Warstwa Nagłówek jest zablokowana.");
     expect(editTextarea).toHaveValue("Nie zapisuj");
     fireEvent.keyDown(editTextarea, { key: "Escape" });
     expect(screen.queryByLabelText(/Edytuj tekst/)).not.toBeInTheDocument();
@@ -3492,7 +3492,7 @@ describe("M1-09.03 inline text editing on canvas", () => {
     expect(commands).not.toHaveBeenCalled();
     expect(storeNode(store, textId).text?.characters).toBe("Start");
     const notice = screen.getByTestId("refused-text");
-    expect(notice).toHaveTextContent("Nie zapisano tekstu warstwy Nagłówek. Nagłówek jest zablokowana.");
+    expect(notice).toHaveTextContent("Nie zapisano tekstu warstwy Nagłówek. Warstwa Nagłówek jest zablokowana.");
     expect(within(notice).getByLabelText("Niezapisany tekst")).toHaveValue("Sketch under lock");
     expect(within(notice).queryByRole("button", { name: "Wróć do edycji" })).not.toBeInTheDocument();
 

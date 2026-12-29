@@ -1,4 +1,5 @@
 import * as React from "react";
+import { useSaid } from "../components/saidAt.ts";
 import {
   AlignCenterHorizontal,
   AlignCenterVertical,
@@ -104,9 +105,13 @@ export const ArrangeControls: React.FC<{
 }> = ({ onArrange, revision, disabled, count, blocked, tools, children }) => {
   const { t } = useI18n();
   const id = React.useId();
-  const [status, setStatus] = React.useState<{ ok: boolean; message: string } | null>(null);
+  const [status, setStatus] = useSaid<{ ok: boolean; message: string } | null>(null, null, revision);
   // A refusal is about the document as it was; after any later change (a shortcut, say) it is stale.
-  React.useEffect(() => setStatus((previous) => (previous?.ok ? previous : null)), [revision]);
+  const refused = status?.ok === false;
+  React.useEffect(() => {
+    if (refused) setStatus(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revision]);
   const run = (action: ArrangeAction): boolean => {
     const result = onArrange(action);
     setStatus(result ?? null);

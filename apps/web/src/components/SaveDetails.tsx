@@ -48,7 +48,7 @@ export const SaveDetails: React.FC<{ children: React.ReactNode }> = ({ children 
       >
         <Info size={14} aria-hidden="true" />
       </button>
-      <span id={panelId} className="lh-save-details-panel" role="group" aria-label={t("statusbar.saveDetails")} hidden={!open}>
+      <span id={panelId} className="lh-save-details-panel" role="group" tabIndex={-1} aria-label={t("statusbar.saveDetails")} hidden={!open}>
         {children}
       </span>
     </span>

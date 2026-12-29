@@ -1754,9 +1754,10 @@ describe("project route history, shortcuts and conflicts", () => {
       fireEvent.click(screen.getByRole("button", { name: "Cofnij" }));
       expect(screen.queryByRole("treeitem", { name: /Ramka 1, ramka/i })).not.toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Cofnij" }));
+      // The undo took the open page away: the page seen before it opens, by its own address.
       await waitFor(() => {
         expect(screen.getByTestId("route-location").textContent).toBe(
-          `/p/${reopened.value.projectId}/design/overview`,
+          `/p/${reopened.value.projectId}/design/${commands.getDocument().manifest.pages[0]!.id.value}`,
         );
       });
       expect(commands.getDocument().manifest.pages).toHaveLength(1);
@@ -2279,8 +2280,7 @@ describe("project route history, shortcuts and conflicts", () => {
       expect(pagesAfterLastDelete[0]!.name).toBe("Strona 1");
       expect(pagesAfterLastDelete[0]!.nodes).toHaveLength(0);
       expect(screen.getByRole("button", { name: "Strona 1" })).toHaveAttribute("aria-current", "page");
-      const pageBar = screen.getByRole("region", { name: "Strony projektu" });
-      expect(within(pageBar).getByText(/utworzono bezpieczną pustą stronę/i)).toBeInTheDocument();
+      expect(await screen.findAllByText(/utworzono bezpieczną pustą stronę \(Strona 1\)/i)).toHaveLength(1);
 
       // Undo restores Strona 2.
       fireEvent.click(screen.getByRole("button", { name: "Cofnij" }));

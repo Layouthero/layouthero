@@ -1,5 +1,6 @@
 import { unexpectedErrorText } from "../i18n/commandErrors.ts";
 import * as React from "react";
+import { useSaid } from "../components/saidAt.ts";
 import { flushSync } from "react-dom";
 import { Maximize, Minus, Plus, SquareDashedMousePointer } from "lucide-react";
 import { pluralLayers, useI18n, type Locale } from "../i18n/index.ts";
@@ -807,7 +808,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   /** The frame that takes the dragged or drawn layer in, and the place in its auto layout. */
   const dropFinderRef = React.useRef<{ page: Page; nodes: readonly SceneBox[] | undefined; size: Rect | undefined; finder: DropFinder } | null>(null);
   const [dropHint, setDropHint] = React.useState<{ target: string | null; line: PageLine | null } | null>(null);
-  const [status, setStatus] = React.useState(() => translateNow("viewport.statusInitial"));
+  const [status, setStatus] = useSaid(() => translateNow("viewport.statusInitial"), "", document.manifest.revision);
   const [rendererError, setRendererError] = React.useState<string | null>(null);
   /** Bumped by "Try again": the effect below then loads a fresh renderer (and so a fresh RendererSync). */
   const [rendererAttempt, setRendererAttempt] = React.useState(0);
@@ -1030,7 +1031,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       setStatus(message);
       onStatus?.(message);
     },
-    [onStatus],
+    [onStatus, setStatus],
   );
 
   const setDraft = React.useCallback((next: Draft | null) => {
@@ -3527,7 +3528,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       report(!built.ok ? built.message : applied && !applied.ok ? applied.error.message : "");
       return;
     }
-    const name = split.ids.length === 1 ? page.nodes.find((node) => node.id.value === split.ids[0])!.name : t("cmd.stack.layers", { count: split.ids.length });
+    const name = split.ids.length === 1 ? page.nodes.find((node) => node.id.value === split.ids[0])!.name : pluralLayers(split.ids.length, locale);
     if (field === "locked") report(t(value ? "layers.lockedDone" : "layers.unlockedDone", { name }));
     else report(withLeftOut(locale, t(value ? "layers.shownDone" : "layers.hiddenDone", { name }), split.leftOut.length));
   };

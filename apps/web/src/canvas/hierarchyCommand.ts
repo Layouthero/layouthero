@@ -324,7 +324,7 @@ export function groupSelectionCommand(input: {
   });
 
   const layoutPlaced = hasAutoLayout(parentId === null ? undefined : world.byId.get(parentId));
-  const base = translateNow(isGroup ? "cmd.hier.grouped" : "cmd.hier.framed", { count: order.length, name: group.name });
+  const base = translateNow(isGroup ? "cmd.hier.grouped" : laidOut ? "cmd.hier.laidOut" : "cmd.hier.framed", { count: order.length, name: group.name });
   return {
     ok: true,
     batch: batchOf(input.document, cleaned),

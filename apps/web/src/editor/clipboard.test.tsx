@@ -516,6 +516,11 @@ describe("editor clipboard wiring (ED01–ED05)", () => {
     try {
       await runPaletteCommand("Wklej");
       expect(await screen.findByText(/Przeglądarka nie dała dostępu do schowka. Naciśnij Ctrl\+V/)).toBeInTheDocument();
+      // Each command says what helps it: the key alone pastes a layer, not in place and not a style.
+      await runPaletteCommand("Wklej w miejscu");
+      expect(await screen.findByText(/Skopiuj warstwy jeszcze raz w tym oknie/)).toBeInTheDocument();
+      await runPaletteCommand("Wklej styl");
+      expect(await screen.findByText(/naciśnij Ctrl\+V, a potem wklej styl jeszcze raz/)).toBeInTheDocument();
       allowTextSystemClipboard("");
       await runPaletteCommand("Wklej");
       expect(await screen.findByText("Schowek jest pusty.")).toBeInTheDocument();

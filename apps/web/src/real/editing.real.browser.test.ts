@@ -287,6 +287,8 @@ describe("editing on the real path", () => {
 
       const names = async () => (await nodes(page, id)).map((node) => node.name);
       const oldNames = await names();
+      const canvasHeight = async () => (await page.locator(".lh-canvas-view").boundingBox())!.height;
+      const roomBefore = await canvasHeight();
       await select(page, "Zdanie A", "Zdanie B", "Lone");
       // For several layers the command stands in their menu.
       await canvasOf(page).focus();
@@ -306,7 +308,8 @@ describe("editing on the real path", () => {
       await rename.getByLabel("Zero padding").fill("2");
       await rename.getByRole("button", { name: "Apply rename" }).click();
       await storedWhen(page, id, (all) => ["Card-08", "Card-09", "Card-10"].every((name) => all.some((node) => node.name === name)), "three new names");
-      if (await rename.isVisible()) await page.keyboard.press("Escape");
+      await page.getByText("Renamed 3 layers.", { exact: true }).waitFor();
+      expect(await canvasHeight(), "the message takes no room from the canvas").toBe(roomBefore);
       await undo(page);
       await until(names, (all) => JSON.stringify(all) === JSON.stringify(oldNames), "one undo brings all names back");
 
@@ -322,6 +325,8 @@ describe("editing on the real path", () => {
       const replaced = nodesOf(await storedWhen(page, id, (all) => JSON.stringify(all).includes("Zielony pies"), "replaced"));
       expect(replaced.filter((node) => node.kind === "text").map((node) => (node.text as { characters: string }).characters)).toEqual(["Zielony kot", "Zielony pies, Zielony koń", "Żółty zamek"]);
       expect(styles(replaced)).toEqual(beforeStyles);
+      await page.getByText("Replaced 3 matches.", { exact: true }).waitFor();
+      expect(await canvasHeight(), "the message takes no room from the canvas").toBe(roomBefore);
     }));
 
   it("M1-08.02, ED11, ED12: selecting by click, Shift, area and depth on the real scene; locked layers stay put", T, () =>
@@ -650,6 +655,68 @@ describe("editing on the real path", () => {
       await until(async () => (await storedProject(page, id)).document.manifest.pages, (all) => all.length === 1 && all[0]!.nodes.length === 0, "an empty safe page");
       await draw(page, "r", [60, 60], [120, 120]);
       await storedWhen(page, id, (all) => all.length === 1, "the empty page can be used");
+    }));
+
+  it("a page deleted while it is open opens the next one and says so; an undo that takes the open page away opens the page seen before", T, () =>
+    inContext(async (page) => {
+      const pageOf = (name: string) => [layer("rect", name, [0, 0, 50, 50], { rgb: [1, 1, 1] })];
+      const id = await open(page, documentOf("PagesLeft", [pageOf("One"), pageOf("Two"), pageOf("Three"), pageOf("Four")]));
+      const bar = page.getByLabel("Project pages");
+      const pageIds = (await storedProject(page, id)).document.manifest.pages.map((item) => item.id.value);
+      const pageNames = async () => (await storedProject(page, id)).document.manifest.pages.map((item) => item.name);
+      const isOpen = async (name: string, pageId?: string) => {
+        await until(() => layerNames(page), (names) => names.join() === name, `${name || "the empty page"} is open`);
+        if (pageId) await until(async () => page.url(), (url) => url.endsWith(`/design/${pageId}`), `the address of ${name}`);
+      };
+      const press = async (name: string) => {
+        const button = page.getByRole("button", { name, exact: true }).first();
+        if (!(await button.isVisible())) await page.getByRole("button", { name: "Active page actions" }).first().click();
+        await (await page.getByRole("menuitem", { name, exact: true }).count() ? page.getByRole("menuitem", { name, exact: true }) : button).first().click();
+      };
+      const wrong = page.getByText("This page is not in the project", { exact: false });
+      const back = async () => { await canvasOf(page).focus(); await page.keyboard.press("ControlOrMeta+z"); };
+      const go = async (name: string) => bar.getByRole("button", { name, exact: true }).first().click();
+
+      await go("Page 2");
+      await isOpen("Two", pageIds[1]);
+      await press("Delete page");
+      await page.getByText("Deleted page Page 2.", { exact: true }).first().waitFor();
+      await isOpen("Three", pageIds[2]);
+      await until(pageNames, (names) => names.join() === "Page 1,Page 3,Page 4", "page two is gone");
+      expect(await wrong.count()).toBe(0);
+      await back();
+      await until(pageNames, (names) => names.join() === "Page 1,Page 2,Page 3,Page 4", "page two is back");
+      await isOpen("Three", pageIds[2]);
+
+      // The last page of the list: its neighbor before it.
+      await go("Page 4");
+      await isOpen("Four", pageIds[3]);
+      await press("Delete page");
+      await isOpen("Three", pageIds[2]);
+
+      // A new page that an undo takes away: the page seen before, with the words of the undo.
+      await go("Page 1");
+      await isOpen("One", pageIds[0]);
+      await page.getByRole("button", { name: "New page" }).first().click();
+      await isOpen("");
+      await back();
+      await isOpen("One", pageIds[0]);
+      await page.waitForTimeout(500);
+      expect(await wrong.count()).toBe(0);
+      expect(await page.getByRole("tree", { name: "Layers" }).getByRole("treeitem", { name: /^One,/ }).count()).toBe(1);
+
+      // The same when the undo comes before the new page was drawn.
+      await page.getByRole("button", { name: "New page" }).first().click();
+      await until(async () => page.url(), (url) => !url.endsWith(pageIds[0]!), "the new page is open");
+      await back();
+      await isOpen("One", pageIds[0]);
+      expect(await wrong.count()).toBe(0);
+
+      // An address of a page that was never here still says so.
+      await saved(page);
+      await page.goto(page.url().replace(/[^/]*$/, "no-such-page"));
+      await wrong.first().waitFor();
+      await isOpen("One");
     }));
 
   it("PF14: the last of 5,000 layers by keyboard, with few rows in the page; collapsing moves the focus to the parent", T, () =>

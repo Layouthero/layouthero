@@ -20,6 +20,8 @@ describe("counts in English", () => {
     expect(translate("en", "layers.deleted", { count: 1 })).toBe("Deleted 1 layer.");
     expect(translate("en", "layers.deleted", { count: 2 })).toBe("Deleted 2 layers.");
     expect(translate("en", "layers.deleted", { count: 0 })).toBe("Deleted 0 layers.");
+    expect(translate("en", "batchRename.msg.renamed", { count: 1 })).toBe("Renamed 1 layer.");
+    expect(translate("en", "findReplace.msg.replaced", { count: 2 })).toBe("Replaced 2 matches.");
     expect(translate("en", "layers.deleted", { count: "\u20681\u2069" })).toBe("Deleted \u20681\u2069 layer.");
     expect(translate("en", "cmd.hier.ungrouped", { count: 1, children: 3 })).toBe("Ungrouped 1 group, 3 layers.");
     expect(translate("en", "instMay.keep", { count: 1 })).toBe("1 instance has changed this. It keeps it.");
@@ -33,6 +35,10 @@ describe("counts in English", () => {
         expect(one !== more && one!.length > 0 && more!.length > 0, `${key}: ${form}`).toBe(true);
       }
     }
+  });
+
+  it("write no ending in brackets, as in layer(s)", () => {
+    expect(Object.entries(en).filter(([, text]) => /[a-z]\((?:s|es)\)/.test(text)).map(([key]) => key)).toEqual([]);
   });
 
   it("leave no count with only a plural behind it", () => {

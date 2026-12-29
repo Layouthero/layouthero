@@ -51,7 +51,9 @@ export interface UseSelectionSurfaceOptions {
 export function useSelectionSurface(options: UseSelectionSurfaceOptions): SelectionSurfaceController {
   const { document, pageId, selection, canEdit, onCommand, onPreview, sceneNodes, onSelectionChange } = options;
   const { t } = useI18n();
-  const [result, setResult] = React.useState<SelectionSurfaceResult | null>(null);
+  const [last, setResult] = React.useState<(SelectionSurfaceResult & { revision?: number }) | null>(null);
+  // Said about the document that the action made: an undo or the next edit takes the words away.
+  const result = last?.revision !== undefined && (document?.manifest.revision ?? 0) > last.revision ? null : last;
   const selectionKey = selection.join("\u0000");
   /** The selection that the last action itself made: its outcome stays on the screen. */
   const madeRef = React.useRef<string | null>(null);
@@ -96,7 +98,7 @@ export function useSelectionSurface(options: UseSelectionSurfaceOptions): Select
         madeRef.current = built.selection.join("\u0000");
         onSelectionChange(built.selection);
       }
-      setResult({ ok: true, message: t(DONE[id]) });
+      setResult({ ok: true, message: t(DONE[id]), revision: applied.value.revision });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [document, pageId, selectionKey, onCommand, onPreview, sceneNodes, onSelectionChange, t],

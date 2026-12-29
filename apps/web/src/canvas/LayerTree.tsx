@@ -1,4 +1,5 @@
 import * as React from "react";
+import { useSaid } from "../components/saidAt.ts";
 import { ChevronsDownUp, ChevronsUpDown, CircleHelp, ListFilter, Plus, Search } from "lucide-react";
 import { boundTokenId, type ApplyResult, type CommandResult, type Document, type Page, type PreviewResult } from "@layouthero/core";
 import { Button } from "../components/Button.tsx";
@@ -260,7 +261,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
   const [expanded, setExpanded] = React.useState<Record<string, boolean>>({});
   const [query, setQuery] = useStateOf(pageId, "");
   const [activeId, setActiveId] = React.useState<string | null>(null);
-  const [status, setStatus] = React.useState("");
+  const [status, setStatus] = useSaid("", "", document.manifest.revision);
   /** A plain selection is announced, but the highlighted row already shows it. */
   const [statusSeen, setStatusSeen] = React.useState(true);
   const sectionHintId = React.useId();
@@ -1905,7 +1906,8 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
           ref={kindsRef}
           className="lh-layer-kinds"
           onBlur={(event) => {
-            // A press on a label moves the focus to nothing on some systems; only a focus elsewhere closes the list.
+            // Only a focus elsewhere closes the list. A press on a word of it must keep the focus in it (`tabIndex`
+            // below): closing the list in the middle of a press ends the tab in Chromium 140.
             if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
           }}
           onKeyDown={(event) => {
@@ -1918,7 +1920,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
           <summary aria-label={t("layers.kinds")} title={t("layers.kinds")} data-on={kinds.size > 0 || undefined}>
             <ListFilter size={15} aria-hidden="true" />
           </summary>
-          <fieldset className="lh-layer-kinds-list">
+          <fieldset className="lh-layer-kinds-list" tabIndex={-1}>
             <legend className="lh-sr-only">{t("layers.kinds")}</legend>
             {LAYER_KINDS.map((kind) => (
               <label key={kind}>
@@ -1942,7 +1944,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
           <summary aria-label={t("layers.helpSummary")} title={t("layers.helpSummary")}>
             <CircleHelp size={15} aria-hidden="true" />
           </summary>
-          <p id={`${baseId}-hint`} className="lh-layer-hint">
+          <p id={`${baseId}-hint`} className="lh-layer-hint" tabIndex={-1}>
             {t("layers.reorderHint")} {onCommand ? t("layers.reparentHint") : null} {t("layers.actionsHint")}
           </p>
         </details>
