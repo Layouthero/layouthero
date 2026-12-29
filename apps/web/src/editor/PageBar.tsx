@@ -42,7 +42,6 @@ export const PageBar: React.FC<PageBarProps> = ({
   const [renaming, setRenaming] = React.useState(false);
   const [draftName, setDraftName] = React.useState(activePage?.name ?? "");
   const [error, setError] = React.useState<string | null>(null);
-  const [notice, setNotice] = React.useState<string | null>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
   const inputId = React.useId();
   const errorId = React.useId();
@@ -60,14 +59,14 @@ export const PageBar: React.FC<PageBarProps> = ({
   }, [renaming]);
 
   const reportError = (message: string) => {
-    setError(message);
-    onNotify?.(message, "error");
+    // Said once: beside the name that is typed, else where the editor says everything.
+    if (renaming || !onNotify) setError(message);
+    else onNotify(message, "error");
   };
 
   const handleCreate = () => {
     if (!canEdit) return;
     setError(null);
-    setNotice(null);
     const built = createPageCommand({ document });
     if (!built.ok) {
       reportError(built.message);
@@ -86,7 +85,6 @@ export const PageBar: React.FC<PageBarProps> = ({
     const nextIndex = activeIndex + delta;
     if (nextIndex < 0 || nextIndex >= pages.length) return;
     setError(null);
-    setNotice(null);
     const built = reorderPageCommand({
       document,
       pageId: activePage.id.value,
@@ -104,14 +102,12 @@ export const PageBar: React.FC<PageBarProps> = ({
     }
     onSelectPage(activePage.id.value);
     const msg = t("pagebar.moved", { name: activePage.name, position: nextIndex + 1 });
-    setNotice(msg);
     onNotify?.(msg);
   };
 
   const handleDelete = () => {
     if (!canEdit || !activePage) return;
     setError(null);
-    setNotice(null);
     const built = deletePageCommand({ document, pageId: activePage.id.value });
     if (!built.ok) {
       reportError(built.message);
@@ -126,7 +122,6 @@ export const PageBar: React.FC<PageBarProps> = ({
     const msg = built.replacedWithSafeEmptyPage
       ? t("pagebar.deletedLast")
       : t("pagebar.deleted", { name: activePage.name });
-    setNotice(msg);
     onNotify?.(msg);
   };
 
@@ -346,10 +341,6 @@ export const PageBar: React.FC<PageBarProps> = ({
       {error ? (
         <p id={errorId} className="lh-page-error" role="alert">
           {error}
-        </p>
-      ) : notice ? (
-        <p className="lh-page-notice" role="status">
-          {notice}
         </p>
       ) : null}
     </section>

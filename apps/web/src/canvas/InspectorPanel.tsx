@@ -1,4 +1,5 @@
 import * as React from "react";
+import { useSaid } from "../components/saidAt.ts";
 import { layerKindText } from "../i18n/layerKind.ts";
 import {
   ALargeSmall,
@@ -328,7 +329,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
   // target the previous layer (or the new one with the previous layer's draft).
   const nodeId: string | null = selection.length === 1 ? selection[0]! : null;
 
-  const [status, setStatus] = React.useState<InspectorStatus | null>(null);
+  const [status, setStatus] = useSaid<InspectorStatus | null>(null, null, document.manifest.revision);
   const reportError = React.useCallback(
     (message: string) => {
       setStatus({ text: message, isError: true });

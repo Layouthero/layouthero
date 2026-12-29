@@ -466,6 +466,21 @@ describe("files on the real path", () => {
       await second.waitForTimeout(1_500);
       expect(await storedProject(page, id)).toEqual(winner);
 
+      // Nor does the history; its refusal is one line, and the canvas keeps its room.
+      const canvasHeight = async () => (await second.locator(".lh-canvas-view").boundingBox())!.height;
+      const roomBefore = await canvasHeight();
+      await second.getByRole("button", { name: /^History/ }).first().click();
+      const history = second.getByRole("dialog", { name: "History" });
+      await history.locator(".lh-history-entry").nth(1).click();
+      await history.getByRole("button", { name: "Restore the selected point" }).click();
+      await second.keyboard.press("Escape");
+      const refusal = second.locator(".lh-editor-alert");
+      await refusal.waitFor();
+      if (process.env.LH_SHOTS) await second.screenshot({ path: `${process.env.LH_SHOTS}/refusal.png` });
+      expect((await refusal.boundingBox())!.height, "the refusal is one short line").toBeLessThanOrEqual(60);
+      expect(await canvasHeight()).toBeGreaterThan(roomBefore - 70);
+      expect(await storedProject(page, id)).toEqual(winner);
+
       await second.getByTestId("conflict-save-copy").first().click();
       const copy = await until(async () => (await readDb(page)).projects!.find((row) => row.projectId !== id), Boolean, "the copy");
       expect(nodesOf(JSON.parse(copy!.documentJson as string))[0]!.name).toBe("From tab two again");

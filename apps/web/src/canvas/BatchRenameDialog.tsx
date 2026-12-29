@@ -5,7 +5,7 @@ import type { ApplyResult, CommandResult, Document } from "@layouthero/core";
 import { EditorDialog } from "../editor/EditorDialog.tsx";
 import { useI18n } from "../i18n/index.ts";
 import { planRename, renameLayersCommand, type RenameScope } from "./rename.ts";
-import { describeSelectionBlock } from "./selection.ts";
+import { whyLayerStays } from "./selection.ts";
 import type { CanvasBatch } from "./types.ts";
 
 export interface BatchRenameDialogProps {
@@ -50,7 +50,6 @@ export const BatchRenameDialog: React.FC<BatchRenameDialogProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [open, document, openedPage, scope, selection, pattern, startIndexText, paddingText],
   );
-  const page = document.manifest.pages.find((item) => item.id.value === openedPage) ?? null;
 
   const apply = () => {
     const built = renameLayersCommand({
@@ -73,7 +72,7 @@ export const BatchRenameDialog: React.FC<BatchRenameDialogProps> = ({
       setError(result.error.message);
       return;
     }
-    const message = t("batchRename.msg.renamed", { count: built.changedCount, revision: result.value.revision });
+    const message = t("batchRename.msg.renamed", { count: built.changedCount });
     setError(null);
     setStatus(message);
     onStatus?.(message);
@@ -129,9 +128,7 @@ export const BatchRenameDialog: React.FC<BatchRenameDialogProps> = ({
                   {entry.after === null ? (
                     <span className="lh-change-blocked">
                       {entry.blockedReason
-                        ? page
-                          ? describeSelectionBlock(page, entry.id, entry.blockedReason)
-                          : entry.blockedReason
+                        ? whyLayerStays(entry.blockedReason)
                         : t("batchRename.blockedWord")}
                     </span>
                   ) : (

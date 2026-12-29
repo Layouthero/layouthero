@@ -24,12 +24,12 @@ const first = page.nodes[0]!;
 
 describe("stage 4: messages from .ts files follow the locale", () => {
   it("describeSelectionBlock", () => {
-    expect(describeSelectionBlock(page, first.id.value, "locked")).toBe(`${first.name} jest zablokowana.`);
+    expect(describeSelectionBlock(page, first.id.value, "locked")).toBe(`Warstwa ${first.name} jest zablokowana.`);
     setLocale("en");
     expect(describeSelectionBlock(page, first.id.value, "hidden-ancestor")).toBe(
-      `${first.name} is under a hidden ancestor.`,
+      `${first.name} is inside a hidden layer.`,
     );
-    expect(describeSelectionBlock(page, "nope", "missing", "pl")).toBe("nope nie ma na tej stronie.");
+    expect(describeSelectionBlock(page, "nope", "missing", "pl")).toBe("Warstwy nope nie ma na tej stronie.");
   });
 
   it("storageEstimateText and byte formatting", () => {

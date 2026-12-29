@@ -1536,13 +1536,6 @@ input[type="radio"]:checked { border: 5px solid var(--primary); }
   font-size: var(--type-label-size);
 }
 
-.lh-page-notice {
-  flex-basis: 100%;
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--type-label-size);
-}
-
 .lh-design-workspace {
   display: grid;
   grid-template-columns: minmax(0, min(var(--left-most, 100vw), var(--lh-left-w, var(--desktop-layers)))) minmax(0, 1fr) minmax(0, var(--lh-right-w, var(--desktop-inspector)));
@@ -2089,6 +2082,8 @@ input[type="radio"]:checked { border: 5px solid var(--primary); }
   flex-basis: 100%;
   margin: 0;
 }
+/* The editor is a column: there a basis of 100% would be its height and would leave the canvas half of the window. */
+.lh-design > .lh-editor-alert { flex: none; }
 
 .lh-editor-backdrop {
   position: fixed;

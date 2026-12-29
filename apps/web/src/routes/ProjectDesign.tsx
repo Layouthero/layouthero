@@ -93,10 +93,23 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
 
   const pages = document.manifest.pages;
   const requestedNodeId = new URLSearchParams(location.search).get("node");
-  const page = routePage === "overview"
+  const routed = routePage === "overview"
     ? pages[0]
     : pages.find((entry) => entry.id.value === routePage);
+  // The open page can leave the project while it is shown: deleted here, by an undo of the step that added it, or by an
+  // agent. That is no wrong address. The page asked for opens, else the one seen before, else its neighbor.
+  const visited = React.useRef<{ ids: string[]; index: number; next: string | null }>({ ids: [], index: 0, next: null });
+  // Asked for but never shown counts too: a copy that an undo took away before it opened. So does the way back of the
+  // browser to a page that was here a while ago.
+  const left = !routed && routePage !== undefined && [...visited.current.ids, visited.current.next].includes(routePage);
+  const existing = (id: string | null | undefined) => pages.find((entry) => entry.id.value === id);
+  const page = routed ?? (left
+    ? existing(visited.current.next) ??
+      existing(visited.current.ids.findLast((id) => existing(id))) ??
+      pages[Math.min(visited.current.index, pages.length - 1)]
+    : undefined);
   const missingPage = !page && pages.length > 0;
+  const pageAfterLeft = left ? page?.id.value : undefined;
   const projectId = project.opened.projectId;
 
   // "Open file…" imports (or finds) a project: go to it once.
@@ -105,6 +118,18 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
     navigate(`/p/${encodeURIComponent(editor.diskOpenedProjectId)}/design`);
   }, [editor.diskOpenedProjectId, projectId, navigate]);
   const pageKey = page?.id.value ?? null;
+
+  const routedIndex = routed ? pages.indexOf(routed) : -1;
+  React.useEffect(() => {
+    const id = pages[routedIndex]?.id.value;
+    if (id === undefined) return;
+    // What was asked for is kept until it is shown: the document changes before the address does.
+    const { ids, next } = visited.current;
+    visited.current = { ids: ids.at(-1) === id ? ids : [...ids.filter((entry) => entry !== id), id], index: routedIndex, next: next === id ? null : next };
+  }, [pages, routedIndex]);
+  React.useEffect(() => {
+    if (pageAfterLeft) navigate(`/p/${projectId}/design/${pageAfterLeft}`, { replace: true });
+  }, [navigate, pageAfterLeft, projectId]);
 
   React.useEffect(() => {
     if (!missingPage) return;
@@ -204,7 +229,10 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
   const selectPage = (nextPageId: string) => {
     // The page list lives in Design, which remounts per page: ask it to restore focus to the active row.
     pagesFocusRequest.current = true;
-    navigate(`/p/${project.opened.projectId}/design/${nextPageId}`);
+    visited.current.next = nextPageId;
+    // The address of a page that has just been deleted is not kept for the way back.
+    const gone = routePage !== "overview" && !snapshotView(commands.getSnapshot()).manifest.pages.some((entry) => entry.id.value === routePage);
+    navigate(`/p/${project.opened.projectId}/design/${nextPageId}`, { replace: gone });
     window.setTimeout(() => {
       pagesFocusRequest.current = false;
     }, 500);

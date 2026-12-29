@@ -60,7 +60,10 @@ export function commandErrorText(error: { code?: string; details?: unknown; mess
     push?: unknown;
     detach?: unknown;
     slot_problem?: SlotProblem;
+    locked_name?: unknown;
   };
+  // A layer that nobody chose, above or inside the chosen one, is named.
+  if (error.code === "LOCKED" && typeof details.locked_name === "string") return translateNow("cmdErr.LOCKED.other", { name: details.locked_name });
   if (error.code === "VALIDATION" && details.detach === "too-large") return translateNow("cmdErr.detach.tooLarge");
   // A push refused before anything happens says why, in words.
   if (error.code === "VALIDATION" && typeof details.push === "string" && ["pinned", "source-waiting", "variant-rule", "locked-source", "nothing-to-push", "kept"].includes(details.push)) {

@@ -46,6 +46,13 @@ function run(selection: string[], action: ArrangeAction, whole = true): string {
 
 beforeEach(() => setLocale("en"));
 
+it("says that the canvas is not ready while nothing is drawn yet, and still turns a layer", () => {
+  open([rect("a", 0, 0), rect("b", 130, 6)]);
+  const asked = (action: ArrangeAction) => buildArrange({ document: store.getDocument(), pageId: page().id.value, selection: ["a", "b"], sceneNodes: null, action });
+  expect(asked({ kind: "align", mode: "right" })).toEqual({ ok: false, message: "The canvas is not ready yet. Try again in a moment." });
+  expect(asked({ kind: "rotate", degrees: 90 }).ok).toBe(true);
+});
+
 describe("tidy up", () => {
   const scattered = () => [rect("a", 0, 0), rect("b", 130, 6), rect("c", 3, 95), rect("d", 118, 90)];
 

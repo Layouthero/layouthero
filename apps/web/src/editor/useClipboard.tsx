@@ -279,8 +279,8 @@ const pasteLabels = () => ({ copy: tr("clip.name.copy"), text: tr("clip.name.tex
 const refusedText = (): string => tr("clip.refused", { keys: formatShortcut("Mod+V") ?? "" });
 
 /** Nothing was read: because the browser refused it, or because there was nothing. */
-const sayNothingRead = (to: Pick<EditorClipboardOptions, "notify">, read: { state: string } | null | undefined, nothing: string): void =>
-  read?.state === "refused" ? to.notify(refusedText(), "error") : to.notify(nothing);
+const sayNothingRead = (to: Pick<EditorClipboardOptions, "notify">, read: { state: string } | null | undefined, nothing: string, refused = refusedText()): void =>
+  read?.state === "refused" ? to.notify(refused, "error") : to.notify(nothing);
 
 /** What was pasted in a form the project can keep, and what a person should know about it, in the words of the import. */
 interface PastedItem {
@@ -825,7 +825,7 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
         });
         return;
       }
-      sayNothingRead(opts, read, tr("clip.noInPlace"));
+      sayNothingRead(opts, read, tr("clip.noInPlace"), tr("clip.refusedInPlace"));
     };
     if (!pasteAfterCopy("in-place", now)) void now();
   }, [executeStructuralPaste, pasteAfterCopy]);
@@ -877,7 +877,7 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
         }
       }
       if (!style) {
-        sayNothingRead(opts, refused ? { state: "refused" } : null, tr("clip.noStyle"));
+        sayNothingRead(opts, refused ? { state: "refused" } : null, tr("clip.noStyle"), tr("clip.refusedStyle", { keys: formatShortcut("Mod+V") ?? "" }));
         return;
       }
       if (opts.selection.length === 0) {

@@ -8,6 +8,16 @@
 - **Many layers at once**: locked and hidden layers stay as they are, the rest change, and one undo restores them.
 - **Filter by kind**: show only texts, frames, pictures, components and other kinds in the layer list.
 - **Show only selection**: hide the rest of the page while you work. Nothing about it is saved in the file.
+- Fixed: after "Rename layers", "Find & replace…" and a refused restore from the history, a message took up to half of the editor window and stayed there. The canvas keeps its room now, and the messages say "1 layer" or "3 layers" without a version number.
+- Fixed: a page deleted while it is open is named in the message, and the next page opens. Before, the message said that the page is not in the project and the first page opened. The same now holds for an undo that takes the open page away: the page seen before opens.
+- Fixed, Polish: messages about a locked or hidden layer begin with "Warstwa", so they are right for every name. The lists of "Rename layers" and "Find & replace…" no longer write the name of a layer that stays twice.
+- Fixed: in browsers built on Chromium, a click on the text of "Layer list shortcuts" could end the tab. In others it closed the list.
+- Fixed: what the editor said about a step, such as "Layers deleted: 1.", goes when the step is undone or something else is changed. Before, it stayed under a layer that was back, and "Mask created." stood beside "Undone".
+- Fixed: when a locked layer inside or above the chosen one stops an edit, the message gives its name.
+- Fixed: "Area from selection" says which area it added, and "Add auto layout" on several layers says that it added one.
+- Fixed: after a page is deleted or moved, the message about it stands once, not twice.
+- Fixed: when the browser gives no access to the clipboard, "Paste in place" and "Paste style" say what helps each of them. Before, both named the shortcut of a plain paste.
+- Fixed: aligning a layer in the moment after a project is opened says that the canvas is not ready yet. Before, it said that the layer is not on the canvas.
 - Fixed: in the list of the fonts installed on your computer a row keeps its height when its sample is drawn. Before, the rows moved while you scrolled and a click could miss the font you meant.
 
 ## 0.4.8, pre-alpha, 2026-12-29

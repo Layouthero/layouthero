@@ -115,7 +115,9 @@ export function buildArrange(input: {
   }
 
   if (action.kind === "distribute" && nodes.length < 3) return fail("arrange.needThree");
-  const scene = new Map((input.sceneNodes ?? []).map((box) => [box.id, box]));
+  // Straight after a project is opened the engine is still on its way, and no layer has a place yet.
+  if (!input.sceneNodes) return fail("arrange.notReady");
+  const scene = new Map(input.sceneNodes.map((box) => [box.id, box]));
   /** Writes where each layer now covers the page, as moves of its own geometry. */
   const moveTo = (from: readonly BoundsItem[], to: ReadonlyMap<string, { x: number; y: number }>) => {
     for (const item of from) {

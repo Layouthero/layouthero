@@ -233,7 +233,6 @@ describe("ED07 batch rename UI", () => {
       "Card-10",
     ]);
     expect(store.getRevision()).toBe(2);
-    expect(screen.getByText(/Zmieniono nazwy warstw: 3/)).toBeInTheDocument();
 
     expect(store.undo({ expected_revision: store.getRevision() }).ok).toBe(true);
     expect(store.getDocument().manifest.pages[0]!.nodes.map((node) => node.name)).toEqual(["A", "B", "C"]);
@@ -313,7 +312,7 @@ describe("ED08 find and replace UI", () => {
     const replaceable = within(dialog).getByRole("list", { name: "Dopasowania do zamiany" });
     expect(replaceable).toHaveTextContent("One tekstHello world → Cześć world");
     const blocked = within(dialog).getByRole("list", { name: "Dopasowania zablokowane" });
-    expect(blocked).toHaveTextContent("Four tekstFour jest zablokowana.");
+    expect(blocked).toHaveTextContent("Four tekstbez zmian, warstwa jest zablokowana");
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Zamień wszystko" }));
     expect(screen.queryByRole("dialog", { name: "Znajdź i zamień" })).not.toBeInTheDocument();
@@ -328,7 +327,6 @@ describe("ED08 find and replace UI", () => {
     expect(nodes.find((node) => node.id.value === "t3")?.text?.characters).toBe("Say Cześć");
     expect(nodes.find((node) => node.id.value === "t4")?.text?.characters).toBe("Hello locked");
     expect(store.getRevision()).toBe(2);
-    expect(screen.getByText(/Zamieniono dopasowań: 3/)).toBeInTheDocument();
     expect(store.undo({ expected_revision: store.getRevision() }).ok).toBe(true);
     expect(store.getDocument().manifest.pages[0]!.nodes.find((node) => node.id.value === "t1")?.text?.characters).toBe(
       "Hello world",

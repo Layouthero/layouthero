@@ -1,4 +1,5 @@
 import * as React from "react";
+import { useSaid } from "../components/saidAt.ts";
 import { flushSync } from "react-dom";
 import { ChevronRight, CircleCheck, Moon, Plus, Sun, TriangleAlert } from "lucide-react";
 import { formatLocaleNumber } from "../i18n/format.ts";
@@ -173,7 +174,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     setSection("icons");
     iconsShown?.();
   }, [iconsWanted, iconsShown]);
-  const [status, setStatus] = React.useState<{ text: string; isError: boolean } | null>(null);
+  const [status, setStatus] = useSaid<{ text: string; isError: boolean } | null>(null, null, document.manifest.revision);
   const [selectedTokenId, setSelectedTokenId] = React.useState<string | null>(null);
   const [valueEditId, setValueEditId] = React.useState<string | null>(null);
   /** The list of all tokens opens the form of whatever kind was pressed; this says which one is up. */

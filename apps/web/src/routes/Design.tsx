@@ -39,6 +39,7 @@ import {
 import { Button } from "../components/Button";
 import { ColourSourceContext } from "../components/ColourField.tsx";
 import { LiveEditContext, type LiveEdit } from "../components/liveEdit.ts";
+import { LiveRevisionContext } from "../components/saidAt.ts";
 import { GradientEditContext, type GradientTarget } from "../canvas/gradientTarget.ts";
 import { createLivePicture, LivePictureContext } from "../canvas/livePicture.ts";
 import { Drawer } from "../components/Drawer";
@@ -298,7 +299,6 @@ export const Design: React.FC<DesignProps> = ({
   const [wantedSection, setWantedSection] = React.useState<"values" | null>(null);
   /** V5-F14: the layers the export window is open for. */
   const [pictureLayers, setPictureLayers] = React.useState<string[] | null>(null);
-  const [editNotice, setEditNotice] = React.useState<string | null>(null);
   const [previewWidthState, setPreviewWidthState] = React.useState(previewWidth);
   // M2-05: which width range is being edited and what is shown over the canvas. View state only.
   const [widthRangeId, setWidthRangeId] = React.useState<string | null>(null);
@@ -323,6 +323,14 @@ export const Design: React.FC<DesignProps> = ({
   // Every edit made here keeps the groups as large as what lies in them.
   const fitGroups = React.useRef({ document, storedDocument, projectedNodes });
   fitGroups.current = { document, storedDocument, projectedNodes };
+  /** What the last action said, with the revision it said it about: an undo or a later edit takes it out of the status bar. */
+  const [canvasStatus, setCanvasStatus] = React.useState<{ text: string; revision: number } | null>(null);
+  const liveRevision = React.useRef(0);
+  React.useLayoutEffect(() => {
+    liveRevision.current = storedDocument?.manifest.revision ?? 0;
+  }, [storedDocument]);
+  const sayStatus = React.useCallback((text: string) => setCanvasStatus({ text, revision: liveRevision.current }), []);
+  const shownStatus = canvasStatus && (storedDocument?.manifest.revision ?? 0) <= canvasStatus.revision ? canvasStatus.text : "";
   /** True while a field shows an edit that is not let go yet: its commands are only drawn (see LiveEditContext). */
   const onlyShown = React.useRef(false);
   const onCommand = React.useMemo(
@@ -340,6 +348,7 @@ export const Design: React.FC<DesignProps> = ({
             ? linksMadeDangling(before, before.manifest.pages.find((p) => deletedIds.some((id) => p.nodes.some((n) => n.id.value === id)))?.id.value ?? "", deletedIds)
             : null;
           const result = onEdit(edit.batch);
+          if (result.ok) liveRevision.current = result.value.revision;
           if (result.ok && dangling) {
             notifyAsset.current?.(translateCount(getLocaleSnapshot(), "links.dangling", dangling.count), "info", {
               label: translateNow("links.dangling.show"),
@@ -559,7 +568,7 @@ export const Design: React.FC<DesignProps> = ({
     if (!applied.ok) return { ok: false, error: applied.error.message };
     const lost = diagnostics.filter((entry) => entry.kind === "warning").map((entry) => `${file.name}: ${entry.message}`);
     if (lost.length > 0) editor?.notify?.(lost.join(" "), "info");
-    setCanvasStatus(t("surface.image.replaced", { name: node.name, file: file.name }));
+    sayStatus(t("surface.image.replaced", { name: node.name, file: file.name }));
     return { ok: true };
   };
 
@@ -584,7 +593,7 @@ export const Design: React.FC<DesignProps> = ({
     if (!applied.ok) return { ok: false, error: applied.error.message };
     const lost = diagnostics.filter((entry) => entry.kind === "warning").map((entry) => `${file.name}: ${entry.message}`);
     if (lost.length > 0) editor?.notify?.(lost.join(" "), "info");
-    setCanvasStatus(t("surface.image.replaced", { name: key, file: file.name }));
+    sayStatus(t("surface.image.replaced", { name: key, file: file.name }));
     return { ok: true };
   };
 
@@ -786,7 +795,6 @@ export const Design: React.FC<DesignProps> = ({
   // The bar of this view is a part of the header, so the canvas gets the whole height below it.
   const headerSlots = React.useContext(HeaderSlotsContext);
   const statusSlot = React.useContext(StatusBarSlotContext);
-  const [canvasStatus, setCanvasStatus] = React.useState<string | null>(null);
   /** UX09: toolbar tool labels show the ACTIVE binding from the registry. */
   const toolLabel = (id: string, key: ToolKey) =>
     labelWithBinding(t(key), resolveBinding(id, defaultShortcutFor(id), keymap));
@@ -1104,6 +1112,7 @@ export const Design: React.FC<DesignProps> = ({
     const built = createExportAreaCommand({ document, pageId, name, rect });
     if (!built.ok) return;
     if (!onCommand(built.batch as CanvasBatch).ok) return;
+    sayStatus(t("slice.report.created", { name, ...rect }));
     setTool("slice");
     setSliceArea(built.areaId);
     closePanel();
@@ -1697,6 +1706,7 @@ export const Design: React.FC<DesignProps> = ({
   return (
     <LivePictureContext.Provider value={livePicture}>
     <LiveEditContext.Provider value={liveEdit}>
+    <LiveRevisionContext.Provider value={liveRevision}>
     <GradientEditContext.Provider value={gradientEditing}>
       <ColourSourceContext.Provider value={document ?? null}>
       <ComponentSourceContext.Provider value={sourceActions}>
@@ -1752,7 +1762,7 @@ export const Design: React.FC<DesignProps> = ({
         </div>
       )}
       {fileLine ? fileStatus : null}
-      {statusSlot && canvasStatus ? createPortal(<span className="lh-statusbar-hint" aria-hidden="true">{canvasStatus}</span>, statusSlot) : null}
+      {statusSlot && shownStatus ? createPortal(<span className="lh-statusbar-hint" aria-hidden="true">{shownStatus}</span>, statusSlot) : null}
       <EditorChrome
         editor={editor ?? null}
         canEdit={canEdit}
@@ -2053,7 +2063,7 @@ export const Design: React.FC<DesignProps> = ({
                     </Button>
                   ) : null
                 }
-                onStatus={setCanvasStatus}
+                onStatus={sayStatus}
                 onRescueExport={onDownloadRecovery}
                 overlaySaysLoading={showEmptyCard}
                 overlay={
@@ -2168,7 +2178,7 @@ export const Design: React.FC<DesignProps> = ({
                     onReplacePicture={(nodeId, file) => replacePicture(nodeId, file, true)}
                     onReplaceInstancePicture={(instanceId, key, file) => replaceInstancePicture(instanceId, key, file)}
                     exportFiles={() => picturedFiles(document!, pageId!, assetUrls)}
-                    onStatus={setCanvasStatus}
+                    onStatus={sayStatus}
                     {...widthTarget}
                   />
                 </IconSwapContext.Provider>
@@ -2327,7 +2337,7 @@ export const Design: React.FC<DesignProps> = ({
                     onReplacePicture={(nodeId, file) => replacePicture(nodeId, file, true)}
                     onReplaceInstancePicture={(instanceId, key, file) => replaceInstancePicture(instanceId, key, file)}
                     exportFiles={() => picturedFiles(document!, pageId!, assetUrls)}
-                    onStatus={setCanvasStatus}
+                    onStatus={sayStatus}
                     {...widthTarget}
                   />
                 </IconSwapContext.Provider>
@@ -2355,10 +2365,7 @@ export const Design: React.FC<DesignProps> = ({
             selection={selection}
             onCommand={onCommand!}
             onClose={() => setRenameOpen(false)}
-            onStatus={(message) => {
-              setEditNotice(message);
-              editor?.notify?.(message);
-            }}
+            onStatus={(message) => editor?.notify?.(message)}
           />
           <FindReplaceDialog
             open={findOpen}
@@ -2368,14 +2375,10 @@ export const Design: React.FC<DesignProps> = ({
             onCommand={onCommand!}
             onPreview={onPreview}
             onClose={() => setFindOpen(false)}
-            onStatus={(message) => {
-              setEditNotice(message);
-              editor?.notify?.(message);
-            }}
+            onStatus={(message) => editor?.notify?.(message)}
           />
         </>
       ) : null}
-      {editNotice ? <p className="lh-editor-note" role="status">{editNotice}</p> : null}
       {clipboard.dialog}
       {pictureLayers && document && pageId ? (
         <PictureExportDialog
@@ -2469,6 +2472,7 @@ export const Design: React.FC<DesignProps> = ({
       </ComponentSourceContext.Provider>
       </ColourSourceContext.Provider>
     </GradientEditContext.Provider>
+    </LiveRevisionContext.Provider>
     </LiveEditContext.Provider>
     </LivePictureContext.Provider>
   );

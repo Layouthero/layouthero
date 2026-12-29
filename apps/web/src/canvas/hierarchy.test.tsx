@@ -251,7 +251,7 @@ describe("UX05 group / ungroup commands", () => {
     const empty = run([]);
     expect(empty).toMatchObject({ ok: false });
     expect(run(["lr"])).toMatchObject({ ok: false, message: expect.stringContaining("zablokowana") });
-    expect(run(["r2", "lc"])).toMatchObject({ ok: false, message: expect.stringContaining("zablokowaną") });
+    expect(run(["r2", "lc"])).toMatchObject({ ok: false, message: expect.stringContaining("w zablokowanej warstwie") });
     expect(run(["r2", "other"])).toMatchObject({ ok: false, message: expect.stringContaining("nie ma na tej stronie") });
     expect(snapshot(page())).toBe(before);
     const doc = store.getDocument();
@@ -548,7 +548,7 @@ describe("UX05 layer tree keyboard reparent, lock and hide", () => {
     expect(screen.getByRole("status").textContent).toContain("jest zablokowana");
     fireEvent.click(row("lc"));
     expect(onSelect).not.toHaveBeenCalled();
-    expect(screen.getByRole("status").textContent).toContain("zablokowaną warstwą nadrzędną");
+    expect(screen.getByRole("status").textContent).toContain("w zablokowanej warstwie");
   });
 });
 

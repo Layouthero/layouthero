@@ -225,7 +225,7 @@ describe("GO05 — Screen readers K10", () => {
     // Attempt to select locked node -> refused with status announcement and selection preserved
     fireEvent.keyDown(tree, { key: "ArrowUp" });
     fireEvent.keyDown(tree, { key: "Enter" });
-    expect(screen.getByText("Locked Badge jest zablokowana.")).toBeInTheDocument();
+    expect(screen.getByText("Warstwa Locked Badge jest zablokowana.")).toBeInTheDocument();
     expect(screen.getByRole("treeitem", { name: /Locked Badge, prostokąt, zablokowana/ })).toHaveAttribute(
       "aria-selected",
       "false",

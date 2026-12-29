@@ -3,6 +3,7 @@ import { StyleFields } from "./StyleFields.tsx";
 import { storedDocumentOf } from "./boundValues.ts";
 import { bindFieldCommand } from "./variableEdits.ts";
 import * as React from "react";
+import { useSaid } from "../components/saidAt.ts";
 import { Minus } from "lucide-react";
 import { effectiveArtworkTheme, MAX_COORDINATE } from "@layouthero/core";
 import type {
@@ -124,7 +125,7 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
   const page = document.manifest.pages.find((item) => item.id.value === pageId);
   const uniqueIds = React.useMemo(() => [...new Set(selection)], [selection]);
   const selectionKey = `${pageId}|${uniqueIds.join("|")}`;
-  const [status, setStatus] = React.useState<MultiSelectionStatus | null>(null);
+  const [status, setStatus] = useSaid<MultiSelectionStatus | null>(null, null, document.manifest.revision);
   const [errorField, setErrorField] = React.useState<MultiGeometryField | null>(null);
 
   React.useEffect(() => {

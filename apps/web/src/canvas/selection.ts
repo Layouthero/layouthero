@@ -72,6 +72,19 @@ export function describeSelectionBlock(
   return translate(locale, SELECTION_BLOCK_KEYS[reason], { name });
 }
 
+const STAYS_KEYS: Record<SelectBlockReason, MessageKey> = {
+  hidden: "selection.stays.hidden",
+  locked: "selection.stays.locked",
+  "hidden-ancestor": "selection.stays.hiddenAncestor",
+  "locked-ancestor": "selection.stays.lockedAncestor",
+  missing: "selection.stays.missing",
+};
+
+/** Why a layer stays as it is, in a list where its name stands before. */
+export function whyLayerStays(reason: SelectBlockReason, locale: Locale = getLocaleSnapshot()): string {
+  return translate(locale, STAYS_KEYS[reason]);
+}
+
 /** Document paint order: parent, then children, following root order. */
 export function paintOrder(page: Page): string[] {
   const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
