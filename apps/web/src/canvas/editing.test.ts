@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   DocumentStore,
   PINNED_FONT_ID,
+  planRenames,
+  renameIssue,
+  renameRule,
   toJson,
   type Document,
   type Node,
@@ -10,7 +13,7 @@ import {
 import { applyCanvasCommand } from "./connectCanvas.ts";
 import { updateNodeCommand } from "./nodeCommand.ts";
 import { duplicateSelectionCommand, inferDuplicateOffset, rememberDuplicate } from "./duplicate.ts";
-import { planRename, renameLayersCommand, renderRenamePattern } from "./rename.ts";
+import { renamePages, renameSources, type RenameScope } from "./rename.ts";
 import { findReplaceCommand, planFindReplace, replaceMatches } from "./findReplace.ts";
 import {
   deepHitStack,
@@ -281,21 +284,17 @@ describe("ED07 batch rename", () => {
     return makePage("page-1", "Page", nodes);
   }
 
+  const plan = (document: Document, scope: RenameScope, selection: string[], pattern: string, start = 1) =>
+    planRenames(document, { pages: renamePages(document, "page-1", scope, selection), name: renameRule({ kind: "number", pattern, start, padding: 2 }) });
+  const batch = (document: Document, planned: ReturnType<typeof plan>) => ({ expected_revision: document.manifest.revision, operations: planned.operations });
+
   it("names three layers Card-08..Card-10 in tree order and undoes in one step", () => {
     const page = threeLayers();
     const store = new DocumentStore({ document: makeDocument([page]) });
     // Selection order is intentionally different from tree order.
-    const command = renameLayersCommand({
-      document: store.getDocument(),
-      pageId: "page-1",
-      scope: "selection",
-      selection: ["c", "a", "b"],
-      options: { pattern: "Card-{n}", startIndex: 8, padding: 2 },
-    });
-    expect(command.ok).toBe(true);
-    if (!command.ok) return;
-    expect(command.batch.operations).toHaveLength(3);
-    const applied = applyCanvasCommand(store, command.batch);
+    const planned = plan(store.getDocument(), "selection", ["c", "a", "b"], "Card-{n}", 8);
+    expect(planned.operations).toHaveLength(3);
+    const applied = applyCanvasCommand(store, batch(store.getDocument(), planned));
     expect(applied.ok).toBe(true);
     expect(applied.ok && applied.value.revision).toBe(2);
     expect(store.getDocument().manifest.pages[0]!.nodes.map((node) => node.name)).toEqual([
@@ -306,57 +305,32 @@ describe("ED07 batch rename", () => {
     const undone = store.undo({ expected_revision: store.getRevision() });
     expect(undone.ok).toBe(true);
     expect(store.getDocument().manifest.pages[0]!.nodes.map((node) => node.name)).toEqual(["A", "B", "C"]);
-    expect(renderRenamePattern("{name}-{n}", 7, 3, "Row")).toBe("Row-007");
   });
 
-  it("keeps every old name on empty result, invalid pattern or cancel-like no-op", () => {
+  it("keeps every old name on empty selection, invalid pattern or cancel-like no-op", () => {
     const page = threeLayers();
     page.nodes[1]!.locked = true;
     const store = new DocumentStore({ document: makeDocument([page]) });
     const revision = store.getRevision();
     const names = () => store.getDocument().manifest.pages[0]!.nodes.map((node) => node.name);
 
-    const empty = renameLayersCommand({
-      document: store.getDocument(),
-      pageId: "page-1",
-      scope: "selection",
-      selection: [],
-      options: { pattern: "Card-{n}", startIndex: 8, padding: 2 },
-    });
-    expect(empty.ok).toBe(false);
-    expect(names()).toEqual(["A", "B", "C"]);
-
-    const invalid = planRename({
-      document: store.getDocument(),
-      pageId: "page-1",
-      scope: "page",
-      options: { pattern: "No placeholder", startIndex: 1, padding: 2 },
-    });
-    expect(invalid.ok).toBe(false);
-
-    const unchanged = renameLayersCommand({
-      document: store.getDocument(),
-      pageId: "page-1",
-      scope: "page",
-      options: { pattern: "{name}", startIndex: 1, padding: 2 },
-    });
-    expect(unchanged.ok).toBe(false);
-    expect(names()).toEqual(["A", "B", "C"]);
-
+    expect(plan(store.getDocument(), "selection", [], "Card-{n}").operations).toEqual([]);
+    expect(renameIssue({ kind: "number", pattern: "No placeholder" })).toBe("no_number");
+    expect(plan(store.getDocument(), "page", [], "{name}{n}", 1).changed).toBe(2);
     // Locked layer stays blocked and keeps its name while others rename.
-    const partial = renameLayersCommand({
-      document: store.getDocument(),
-      pageId: "page-1",
-      scope: "page",
-      options: { pattern: "Card-{n}", startIndex: 8, padding: 2 },
-    });
-    expect(partial.ok).toBe(true);
-    if (!partial.ok) return;
-    expect(partial.blockedCount).toBe(1);
-    expect(partial.changedCount).toBe(2);
-    expect(partial.entries.find((entry) => entry.id === "b")?.blockedReason).toBe("locked");
+    const partial = plan(store.getDocument(), "page", [], "Card-{n}", 8);
+    expect([partial.left, partial.changed]).toEqual([1, 2]);
+    expect(partial.entries.find((entry) => entry.nodeId === "b")?.left).toBe("locked");
     expect(store.getRevision()).toBe(revision);
     expect(names()).toEqual(["A", "B", "C"]);
+  });
+
+  it("takes the names of every page for the whole file, each once", () => {
+    const second = makePage("page-2", "Other", [makeNode("d", null, [], { name: "A" }), makeNode("e", null, [], { name: "E" })]);
+    const document = makeDocument([threeLayers(), second]);
+    const pages = renamePages(document, "page-1", "file", []);
+    expect(renameSources(document, pages)).toEqual(["A", "B", "C", "E"]);
+    expect(planRenames(document, { pages, name: renameRule({ kind: "case", to: "lower" }) }).changed).toBe(5);
   });
 });
 

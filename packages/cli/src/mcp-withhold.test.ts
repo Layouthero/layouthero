@@ -101,7 +101,6 @@ function withVariables(): Document {
   if (!made.ok) throw new Error(made.error.message);
   return store.getDocument();
 }
-
 describe("mcp serve leaves withheld layers out", () => {
   it("answers every read tool with nothing of them, and says how many there are", async () => {
     const served = await serve();
@@ -112,7 +111,7 @@ describe("mcp serve leaves withheld layers out", () => {
     // "icons" searches the built-in sets and otherwise proposes; it has its own case below.
     // `export_picture` reads too, but answers with a picture: mcp-picture-withheld.test.ts covers what it shows.
     // `export_all` and `export_assets` answer with files: exportAllSvg.test.ts and exportAssets.test.ts compare them.
-    expect(listed).toEqual([...reading, "apply", "export_all", "export_assets", "export_picture", "icons", "missing_fonts", "propose", "reject", "replace_fonts", "undo", "values"].sort());
+    expect(listed).toEqual([...reading, "apply", "export_all", "export_assets", "export_picture", "icons", "missing_fonts", "propose", "reject", "rename_layers", "replace_fonts", "undo", "values"].sort());
     for (const name of ["export_all", "export_assets"]) {
       const answer = await served.server.handleRequest(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: { list_only: true } } }));
       toldNone(answer!, [...SECRETS_OF_HIDDEN, ...SECRETS_OF_PRIVATE]);
@@ -166,6 +165,22 @@ describe("mcp serve leaves withheld layers out", () => {
     // The person's flag opens the hidden one.
     const open = await call(await serve(true), "propose", { operations: [recolour("zz-hidden")] });
     expect(open.error).toBeUndefined();
+  });
+
+  it("says nothing of them when the names change across the file", async () => {
+    const served = await serve();
+    const secrets = [...SECRETS_OF_HIDDEN, ...SECRETS_OF_PRIVATE];
+    const renamed = await call(served, "rename_layers", { mode: "case", to: "upper" });
+    expect(renamed.error).toBeUndefined();
+    expect(renamed.data.withheld).toBe("8 layers withheld");
+    toldNone(renamed.text.toLowerCase(), secrets.map((secret) => secret.toLowerCase()));
+    for (const id of ["zz-private", "zz-hidden"]) expect((await call(served, "rename_layers", { mode: "case", to: "upper", ids: [id] })).error).toContain(`Node ${id} not found`);
+    // The hidden layers keep their names.
+    const names = () => served.store.getDocument().manifest.pages[0]!.nodes.filter((node) => [...HIDDEN, ...PRIVATE].some((l) => l.id === node.id.value)).map((node) => node.name);
+    const before = names();
+    const approval = served.approvals.createApproval(1, renamed.data.operations_digest);
+    expect((await call(served, "apply", { proposal_id: renamed.data.proposal_id, actor_id: "x", approval_id: approval.id })).error).toBeUndefined();
+    expect(names()).toEqual(before);
   });
 
   it("leaves withheld layers out of what it says about a change that reaches them", async () => {

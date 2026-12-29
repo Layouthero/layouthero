@@ -78,17 +78,7 @@ export {
   type DuplicateMemory,
   type DuplicateOffset,
 } from "./duplicate.ts";
-export {
-  planRename,
-  renameLayersCommand,
-  renderRenamePattern,
-  validateRenameOptions,
-  type RenameCommandResult,
-  type RenameEntry,
-  type RenameOptions,
-  type RenamePlan,
-  type RenameScope,
-} from "./rename.ts";
+export { renamePages, renameSources, type RenameScope } from "./rename.ts";
 export {
   countMatches,
   findReplaceCommand,

@@ -1,5 +1,6 @@
 import * as React from "react";
 import { useSaid } from "../components/saidAt.ts";
+import { useHeldWhilePressed } from "../components/useHeldWhilePressed.ts";
 import { layerKindText } from "../i18n/layerKind.ts";
 import { ALargeSmall, AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalJustifyCenter, AlignHorizontalJustifyEnd, AlignHorizontalJustifyStart, AlignHorizontalSpaceBetween, AlignStartHorizontal, AlignStartVertical, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, AlignVerticalSpaceBetween, ArrowDown, ArrowDownToLine, ArrowRight, ArrowUp, ArrowUpToLine, Columns3, Eye, EyeOff, LayoutGrid, Lock, LockOpen, Minus, MoveHorizontal, MoveVertical, SquareDashed, SquareRoundCorner, StretchVertical, Trash2, Unlink, WrapText, Copy } from "lucide-react";
 import { formatLocaleNumber } from "../i18n/format.ts";
@@ -298,6 +299,8 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
   const nodeId: string | null = selection.length === 1 ? selection[0]! : null;
 
   const [status, setStatus] = useSaid<InspectorStatus | null>(null, null, document.manifest.revision);
+  // It stands above the fields: it neither comes nor goes under a pressed pointer.
+  const said = useHeldWhilePressed(status, nodeId);
   const reportError = React.useCallback(
     (message: string) => {
       setStatus({ text: message, isError: true });
@@ -1259,13 +1262,13 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
       )}
     </>
   );
-  const statusLine = status ? (
+  const statusLine = said ? (
     <p
       // What went well is seen in the field itself; a screen reader hears it.
-      className={status.isError ? "lh-inspector-status lh-inspector-status--error" : "lh-sr-only"}
-      role={status.isError ? "alert" : "status"}
+      className={said.isError ? "lh-inspector-status lh-inspector-status--error" : "lh-sr-only"}
+      role={said.isError ? "alert" : "status"}
     >
-      {status.text}
+      {said.text}
     </p>
   ) : null;
 

@@ -1,9 +1,9 @@
 // V5-F11: what reads the selection after a command chose thousands of layers. A search that is fast is no use when
 // each change then looks up every chosen layer in the whole page.
 import { describe, expect, it } from "vitest";
-import { DocumentStore, FORMAT_VERSION, parseId, type Document, type Node, type NodeKind, type Page } from "@layouthero/core";
+import { DocumentStore, FORMAT_VERSION, parseId, planRenames, renameRule, type Document, type Node, type NodeKind, type Page } from "@layouthero/core";
 import { geometryFieldBlockReason, MULTI_GEOMETRY_FIELDS, setFlagCommand, updateNodesGeometryCommand } from "./nodeCommand.ts";
-import { planRename } from "./rename.ts";
+import { renamePages } from "./rename.ts";
 import { selectionBlock } from "./selection.ts";
 import { selectionSurfaceAvailability } from "./selectionSurface.ts";
 
@@ -70,6 +70,8 @@ describe("5,000 layers chosen in a page of 10,000", () => {
   });
 
   it("plans a rename of all of them within 100 ms", () => {
-    expect(timed(() => planRename({ document, pageId: "page-1", scope: "selection", selection: chosen, options: { pattern: "Layer {n}", startIndex: 1, padding: 0 } }))).toBeLessThan(100);
+    let changed = 0;
+    expect(timed(() => (changed = planRenames(document, { pages: renamePages(document, "page-1", "selection", chosen), name: renameRule({ kind: "number", pattern: "Layer {n}", start: 1, padding: 0 }) }).changed))).toBeLessThan(100);
+    expect(changed).toBe(5_000);
   });
 });

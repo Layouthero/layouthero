@@ -18,7 +18,8 @@ Handing work over and daily edits take less time. One small version after anothe
 - [x] Select what matches (0.4.9)
 - [x] Copy a look (0.4.10)
 - [x] Pages (0.4.11)
-- [ ] **Names and colors.** Rename many layers at once, change one color everywhere, and check a design against its own design system.
+- [x] Names (0.4.12)
+- [ ] **Colors and a design check.** Change one color everywhere, and check a design against its own design system.
 
 ## Next
 
