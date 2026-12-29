@@ -691,14 +691,24 @@ function QualityAuditPanel({
   const layerPages = React.useMemo(() => layerPageIndex(document), [document]);
   const firstPageId = document.manifest.pages[0]?.id.value ?? null;
   const pageOfNode = (nodeId: string) => layerPages.get(nodeId) ?? firstPageId;
+  // A layer inside a component is on no page: it is named with its component.
+  const componentLayers = React.useMemo(() => {
+    const layers = new Map<string, { name: string; component: string }>();
+    for (const component of document.components) {
+      for (const node of component.nodes) layers.set(node.id.value, { name: node.name.trim(), component: component.name });
+    }
+    return layers;
+  }, [document.components]);
   const layerName = (nodeId: string) => {
     const name = layerNames.get(nodeId);
-    if (name === undefined) return t("review.layer.missing");
-    return name ? onePiece(name) : t("review.layer.unnamed");
+    if (name !== undefined) return name ? onePiece(name) : t("review.layer.unnamed");
+    const inside = componentLayers.get(nodeId);
+    if (!inside) return t("review.layer.missing");
+    return t("assets.usage", { layer: inside.name ? onePiece(inside.name) : t("review.layer.unnamed"), container: onePiece(inside.component) });
   };
   /** Finding text with the id of every known layer replaced by its name. */
   const readableMessage = (message: string) =>
-    namesInText(message, (id) => (layerNames.has(id) ? layerName(id) : undefined));
+    namesInText(message, (id) => (layerNames.has(id) || componentLayers.has(id) ? layerName(id) : undefined));
   // D45 + M6-03.02: stale follows the live store (any source: canvas, undo, import), per scope. A frame
   // whose layers, tokens and components did not change keeps its result; only changed scopes go stale.
   const scopes = React.useMemo<ScopeInfo[]>(() => {
@@ -1099,7 +1109,7 @@ function QualityAuditPanel({
                                     <span className="lh-layer-name" id={nameId}>
                                       {layerName(nodeId)}
                                     </span>
-                                    {inRouter ? (
+                                    {componentLayers.has(nodeId) && !layerNames.has(nodeId) ? null : inRouter ? (
                                       <DesignNodeButton
                                         projectId={projectId}
                                         pageId={pageOfNode(nodeId) ?? ""}

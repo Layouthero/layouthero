@@ -114,6 +114,26 @@ describe("real stdio process round trip", () => {
     expect(reply.result.tools.map((t: any) => t.name).sort()).toEqual(REAL_TOOLS);
   }, 30_000);
 
+  it("answers one message for each line, also when a text in it holds a line separator, and a ping", async () => {
+    const child = spawn(process.execPath, [built, "mcp", "serve", "--file", docFile], { stdio: ["pipe", "pipe", "pipe"] });
+    let out = "";
+    child.stdout.on("data", (chunk) => (out += String(chunk)));
+    const ask = (id: number, method: string, params?: object) => `${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`;
+    const text = ask(1, "tools/call", { name: "rename_layers", arguments: { find: "a\u2028b", replace: "c" } });
+    expect(text).toContain("\u2028");
+    // Cut inside a message, as a pipe does.
+    child.stdin.write(text.slice(0, 40));
+    child.stdin.write(`${text.slice(40)}${JSON.stringify({ jsonrpc: "2.0", method: "notifications/cancelled" })}\n${ask(2, "ping")}${ask(3, "initialize")}`);
+    child.stdin.end();
+    await new Promise((resolve) => child.on("close", resolve));
+    const replies = out.trim().split("\n").map((line) => JSON.parse(line));
+    expect(replies.map((reply) => reply.id)).toEqual([1, 2, 3]);
+    expect(replies[0].error?.message ?? "").not.toContain("Parse error");
+    expect(replies[1].result).toEqual({});
+    const { version } = JSON.parse(fs.readFileSync(path.join(pkgDir, "../../package.json"), "utf8"));
+    expect(replies[2].result.serverInfo).toEqual({ name: "layouthero", version });
+  }, 30_000);
+
   it("registry stdio connect with the node launcher binds the real tools (not an empty server)", async () => {
     const registry = createConnectionRegistry({ stdioLauncher: nodeStdioLauncher });
     const conn = registry.register("stdio", undefined, undefined, { command: process.execPath, args: [built, "mcp", "serve", "--file", docFile] });

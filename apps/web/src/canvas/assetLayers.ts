@@ -1,7 +1,18 @@
 // Image layers (a node of kind `image` with an `asset_ref`). The engine draws them, in their place
 // in the stack; this module finds them and hands the engine their pixels: a thumbnail first, then
 // about the size they are shown at, decoded off the main thread.
-import { applyImageAdjust, documentInUse, type Document, type ImageAdjust, type Node, type Page } from "@layouthero/core";
+import {
+  applyImageAdjust,
+  chosenComponentId,
+  documentInUse,
+  levelValues,
+  overrideProperty,
+  type Component,
+  type Document,
+  type ImageAdjust,
+  type Node,
+  type Page,
+} from "@layouthero/core";
 import { targetForView, type RustRenderer } from "@layouthero/renderer";
 import {
   IMAGE_QUEUE_MIN_EDGE,
@@ -106,17 +117,84 @@ export function documentImageLayerAssets(document: Document): Set<string> {
   return new Set(imageLayerEdges(document).keys());
 }
 
-/** Longest edge, in document px, at which each asset is stored as an image layer. */
+/** The pictures among the values of an instance or of a variant, by the key each stands under. */
+function pictureValues(values: Readonly<Record<string, unknown>>): Array<[key: string, sha256: string]> {
+  return Object.entries(values).flatMap(([key, value]) =>
+    typeof value === "string" && value !== "" && overrideProperty(key) === "asset_ref" ? [[key, value] as [string, string]] : []);
+}
+
+/** Longest edge, in document px, at which each asset is stored as an image layer, or shown by one in an instance. */
 export function imageLayerEdges(document: Document): Map<string, number> {
   const edges = new Map<string, number>();
-  for (const { nodes } of [...document.manifest.pages, ...documentInUse(document).components]) {
+  const put = (sha: string, edge: number) => edges.set(sha, Math.max(edge, edges.get(sha) ?? 0));
+  const edgeOf = (node: Node) => Math.max(node.geometry.width, node.geometry.height);
+  const { components } = documentInUse(document);
+  const templates = new Map<string, number>();
+  for (const { nodes } of [...document.manifest.pages, ...components]) {
     for (const node of nodes) {
-      if (node.kind !== "image" || !node.asset_ref) continue;
-      const edge = Math.max(node.geometry.width, node.geometry.height);
-      edges.set(node.asset_ref, Math.max(edge, edges.get(node.asset_ref) ?? 0));
+      if (node.kind !== "image") continue;
+      templates.set(node.id.value, edgeOf(node));
+      if (node.asset_ref) put(node.asset_ref, edgeOf(node));
     }
   }
+  /** Pictures that stand only in the values of an instance or of a variant. */
+  const given = (values: Readonly<Record<string, unknown>>, edge: number) => {
+    for (const [key, sha] of pictureValues(values)) put(sha, templates.get(key.slice(key.lastIndexOf("/") + 1, -".asset_ref".length)) ?? edge);
+  };
+  for (const { nodes } of [...document.manifest.pages, ...components]) for (const node of nodes) if (node.kind === "instance") given(node.overrides, edgeOf(node));
+  for (const { nodes, root_node_id, variants } of components) {
+    if (!variants?.length) continue;
+    const root = nodes.find((node) => node.id.value === root_node_id.value);
+    for (const variant of variants) given(variant.properties, root ? edgeOf(root) : 0);
+  }
   return edges;
+}
+
+/** An image layer inside an instance, by a path of layer ids, and a picture it shows. */
+interface InstancePicture {
+  path: string;
+  image: Node;
+  sha256: string;
+}
+
+/**
+ * The image layers of a component and of those inside it, with the values of the instance around them. What a variant
+ * shows is listed beside the picture of the layer: which of its rules holds is the engine's to say.
+ */
+function picturesIn(
+  components: ReadonlyMap<string, Component>,
+  id: string,
+  values: Record<string, unknown>,
+  rules: ReadonlyArray<Record<string, unknown>>,
+  chain: readonly string[],
+): InstancePicture[] {
+  const component = components.get(id);
+  if (!component || chain.includes(id)) return [];
+  const all = [...rules, ...(component.variants ?? []).map((variant) => variant.properties)];
+  const at = (from: Record<string, unknown>, layer: string) => `${layer}.asset_ref` in from ? from[`${layer}.asset_ref`] : layer === component.root_node_id.value ? from.asset_ref : undefined;
+  const out: InstancePicture[] = [];
+  for (const node of component.nodes) {
+    const layer = node.id.value;
+    if (node.kind === "image") {
+      const own = at(values, layer);
+      const shown = own === undefined ? [node.asset_ref, ...all.map((rule) => at(rule, layer))] : [own];
+      const pictures = new Set(shown.filter((value): value is string => typeof value === "string" && value !== ""));
+      // Each picture is decoded for itself, so each has a name of its own.
+      [...pictures].forEach((sha256, index) => out.push({ path: index === 0 ? layer : `${layer}#${index}`, image: node, sha256 }));
+    } else if (node.kind === "instance" && node.component_ref) {
+      const inside = (from: Record<string, unknown>, own: Record<string, unknown>) => {
+        const next = levelValues({ ...node, overrides: own as Node["overrides"] }, from);
+        const root = from[`${layer}.asset_ref`];
+        return root === undefined ? next : { ...next, asset_ref: root };
+      };
+      const swapped = component.properties?.some((property) => property.type === "instance") ? chosenComponentId(component, node, values, [...components.values()]) : undefined;
+      const shown = swapped ?? node.component_ref.value;
+      for (const entry of picturesIn(components, shown, inside(values, node.overrides), all.map((rule) => inside(rule, {})), [...chain, id])) {
+        out.push({ ...entry, path: `${layer}/${entry.path}` });
+      }
+    }
+  }
+  return out;
 }
 
 /**
@@ -126,32 +204,26 @@ export function imageLayerEdges(document: Document): Map<string, number> {
  */
 export function collectInstanceImageLayers(document: Document, page: Page, sceneNodes: readonly SceneBox[]): CanvasImageLayer[] {
   const components = new Map(documentInUse(document).components.map((component) => [component.id.value, component]));
-  const within = new Map<string, ReadonlyMap<string, Node>>();
-  /** Image layers of a component, nested components included, by a path of layer ids. */
-  const imagesOf = (id: string, chain: readonly string[]): ReadonlyMap<string, Node> => {
-    const known = within.get(id);
-    if (known) return known;
-    const out = new Map<string, Node>();
-    if (chain.includes(id)) return out;
-    for (const node of components.get(id)?.nodes ?? []) {
-      if (node.kind === "image" && node.asset_ref) out.set(node.id.value, node);
-      else if (node.kind === "instance" && node.component_ref) {
-        for (const [path, image] of imagesOf(node.component_ref.value, [...chain, id])) out.set(`${node.id.value}/${path}`, image);
-      }
-    }
-    within.set(id, out);
-    return out;
+  /** The pictures of a component as it is; most instances change none of them. */
+  const plain = new Map<string, InstancePicture[]>();
+  const picturesOf = (node: Node): InstancePicture[] => {
+    const id = node.component_ref!.value;
+    const changed = Object.entries(node.overrides).some(([key, value]) => overrideProperty(key) === "asset_ref" || (typeof value === "string" && components.has(value)));
+    if (changed) return picturesIn(components, id, node.overrides, [], []);
+    let known = plain.get(id);
+    if (!known) plain.set(id, (known = picturesIn(components, id, {}, [], [])));
+    return known;
   };
   const boxes = new Map(sceneNodes.map((box) => [box.id, box]));
   const layers: CanvasImageLayer[] = [];
   for (const node of page.nodes) {
     const box = node.kind === "instance" && node.component_ref ? boxes.get(node.id.value) : undefined;
     if (!box || box.painted === false) continue;
-    for (const [path, image] of imagesOf(node.component_ref!.value, [])) {
+    for (const { path, image, sha256 } of picturesOf(node)) {
       layers.push({
         nodeId: `${node.id.value}/${path}`,
         name: `${node.name} / ${image.name}`,
-        sha256: image.asset_ref!,
+        sha256,
         x: box.x,
         y: box.y,
         width: Math.max(box.width, image.geometry.width),

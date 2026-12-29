@@ -84,6 +84,7 @@ function layoutCodeToRule(code: string): QualityRuleId | null {
     case "INVALID_CONSTRAINT": return "INVALID_CONSTRAINT";
     case "CHILD_MIN_EXCEEDS_CONTAINER": return "CHILD_MIN_EXCEEDS_CONTAINER";
     case "PADDING_EXCEEDS_SIZE": return "PADDING_EXCEEDS_SIZE";
+    case "GRID_ORDER_DIFFERS": return "GRID_ORDER_DIFFERS";
     default: return null;
   }
 }
@@ -207,6 +208,26 @@ function* checkLayoutOverflowSteps(
           message: widths.length > 0 ? `${message} (${widths.join(", ")} px)` : message,
           evidence,
         });
+      }
+    }
+    // A grid that stands alone has no parent to be judged through, so its own order is checked here.
+    // `analyzeNodeLayoutDiagnostics` only says so when a placed layer is seen out of order.
+    for (const node of page.nodes) {
+      if (node.parent_id || node.layout.kind !== "grid" || !inNodeScope(scope, node.id.value)) continue;
+      const frame = rootFrame(node);
+      for (const view of views) {
+        const diag = analyzeNodeLayoutDiagnostics(frame.document, page.id.value, node.id.value, view ? frame.boxes(view) : null)
+          .find((item) => item.code === "GRID_ORDER_DIFFERS");
+        if (diag) {
+          issues.push({
+            ruleId: "GRID_ORDER_DIFFERS",
+            severity: layoutSeverity(diag.code),
+            nodeId: node.id,
+            message: view ? `${diag.message} (${view.width} px)` : diag.message,
+            evidence,
+          });
+          break;
+        }
       }
     }
     yield;
@@ -387,6 +408,15 @@ function backdropOf(
   return { kind: "color", color: acc, positional, trace };
 }
 
+/** Whether an excluded layer shows under `target`: a judgment of its contrast would tell how light that layer is. */
+function overExcluded(boxes: PaintedBox[], index: number, excluded: ReadonlySet<string> | undefined): boolean {
+  if (!excluded || excluded.size === 0) return false;
+  const target = boxes[index]!;
+  return boxes.slice(0, index).some((below) =>
+    !below.hidden && below.node.kind !== "text" && excluded.has(below.node.id.value) &&
+    (target.ancestors.has(below.node.id.value) || (target.rect !== null && below.rect !== null && turnedOverlap(target.rect, below.rect))));
+}
+
 /** Colors of a gradient between two neighbouring stops that are looked at. */
 const GRADIENT_STEPS = 16;
 
@@ -547,7 +577,7 @@ function contrastEvidence(foreground: ColorValue, backgrounds: ColorValue[], thr
 
 function* checkContrastSteps(
   document: Document,
-  options: Pick<Required<QualityOptions>, "contrastMinRatio" | "maxContrastFailures">,
+  options: Pick<Required<QualityOptions>, "contrastMinRatio" | "maxContrastFailures"> & Pick<QualityOptions, "excluded">,
   evidence: { revision: number; snapshotHash: string },
   issues: QualityIssue[],
   scope?: RuleScopeFilter,
@@ -564,6 +594,7 @@ function* checkContrastSteps(
       if (box.hidden || inactive.has(node.id.value) || !inNodeScope(scope, node.id.value)) continue;
       const paint = resolveNodePaint(document, node, "light");
       if (node.kind === "text") {
+        if (overExcluded(boxes, index, options.excluded)) continue;
         const verdict = judgeText(document, boxes, index, normalMin);
         if (!verdict) continue;
         if (verdict.status === "manual") {
@@ -597,6 +628,7 @@ function* checkContrastSteps(
       if (!meaningful) continue;
       if (hasTextDescendant(boxes, node.id.value)) continue;
       if ((node.surface?.strokes ?? []).some((stroke) => stroke.visible)) continue;
+      if (overExcluded(boxes, index, options.excluded)) continue;
       const centre = box.rect ? { x: box.rect.x + box.rect.width / 2, y: box.rect.y + box.rect.height / 2 } : null;
       const backdrop = backdropOf(document, boxes, index, centre);
       if (box.opacity < 1 || backdrop.kind === "manual") {
@@ -633,7 +665,7 @@ function* checkContrastSteps(
 
 export function checkContrast(
   document: Document,
-  options: Pick<Required<QualityOptions>, "contrastMinRatio" | "maxContrastFailures">,
+  options: Pick<Required<QualityOptions>, "contrastMinRatio" | "maxContrastFailures"> & Pick<QualityOptions, "excluded">,
   evidence: { revision: number; snapshotHash: string },
   scope?: RuleScopeFilter
 ): QualityIssue[] {

@@ -3,6 +3,7 @@
 import * as React from "react";
 import {
   chosenComponentId,
+  keepModes,
   lookKeyEditable,
   lookKeyFor,
   lookKeySpellings,
@@ -38,6 +39,7 @@ import { InstanceWhitelistRow } from "./InstanceWhitelistRow.tsx";
 import { NodeKindIcon, pictureKind } from "./NodeKindIcon.tsx";
 import { directKeys, matchLayer } from "@layouthero/core";
 import type { Asset } from "../components/AssetPanel.tsx";
+import { AssetOptions } from "../components/AssetOptions.tsx";
 
 export interface InstanceLookPanelProps {
   document: Document;
@@ -174,6 +176,8 @@ function pathIn(from: Component, path: string, to: Component): string | null {
 interface GroupPanel {
   idPrefix: string;
   disabled: boolean;
+  /** The one section whose note is said aloud: every section that is off shows and describes it, one says it. */
+  spoken: string | undefined;
   pushKeysFor: (suffixes: readonly string[]) => string[];
   onPushSection: InstanceLookPanelProps["onPushSection"];
 }
@@ -184,7 +188,7 @@ interface GroupPanel {
  */
 const LookGroup: React.FC<{ panel: GroupPanel; id: string; heading: string; off: boolean; push?: readonly string[]; children: React.ReactNode }> = ({ panel, id, heading, off, push, children }) => {
   const { t } = useI18n();
-  const { idPrefix, disabled, onPushSection } = panel;
+  const { idPrefix, disabled, onPushSection, spoken } = panel;
   const pushKeys = push ? panel.pushKeysFor(push) : [];
   return (
     <div className="lh-instance-look-group" data-group={id}>
@@ -196,8 +200,8 @@ const LookGroup: React.FC<{ panel: GroupPanel; id: string; heading: string; off:
           </button>
         ) : null}
       </h3>
-      {off ? <p id={`${idPrefix}-hint-${id}`} className="lh-inspector-hint" role="status">{t("instLook.notAllowed")}</p> : null}
-      <div {...(off ? { "aria-describedby": `${idPrefix}-hint-${id}` } : {})}>{children}</div>
+      {off ? <p id={`${idPrefix}-hint-${id}`} className="lh-inspector-hint" {...(spoken === id ? { role: "status" } : {})}>{t("instLook.notAllowed")}</p> : null}
+      <div {...(off ? { role: "group", "aria-describedby": `${idPrefix}-hint-${id}` } : {})}>{children}</div>
     </div>
   );
 };
@@ -331,7 +335,15 @@ export const InstanceLookPanel: React.FC<InstanceLookPanelProps> = ({
 
   const sections = selectedRow ? lookSectionsForLayer(selectedRow.component, selectedRow.template.id.value) : [];
   const sectionById = (id: string) => sections.find((section) => section.id === id);
-  const drawn = selectedRow?.resolved?.node ?? selectedRow?.template;
+  // The layer as the instance shows it: its color and its text style as a token gives them in the modes of its place.
+  const drawn = React.useMemo(() => {
+    const seen = selectedRow?.resolved;
+    if (!seen) return selectedRow?.template;
+    const { node: own, effective_paint: paint, effective_typography: style } = seen;
+    const shown: Node = { ...own, paint, ...(own.text && style ? { text: { ...own.text, font_size: style.font_size } } : {}) };
+    keepModes(own, shown);
+    return shown;
+  }, [selectedRow?.resolved, selectedRow?.template]);
   const sectionChanged = (suffixes: readonly string[]) =>
     selectedRow !== null && suffixes.some((suffix) => Object.prototype.hasOwnProperty.call(node.overrides, fullKey(selectedRow, suffix)));
   const resetSection = (suffixes: readonly string[]) => {
@@ -367,8 +379,22 @@ export const InstanceLookPanel: React.FC<InstanceLookPanelProps> = ({
     strokes: !paintAllowed || suffixLocked("surface.strokes"),
     shadows: !paintAllowed || suffixLocked("surface.shadows"),
   };
+  // The sections that are off, in the order they stand in: the first says the note aloud.
+  const text = drawn?.kind === "text";
+  const surfaceShown = Boolean(sectionById("fill") || sectionById("stroke") || sectionById("effects"));
+  const spoken = ([
+    ["text", text && !sectionById("text")?.editable],
+    ["text-size", text && !TEXT_SIZE_KEYS.every((key) => (key === "text.language" && !offersLanguage) || mayText(key))],
+    ["fills", surfaceShown && listOff.fills],
+    ["strokes", surfaceShown && listOff.strokes],
+    ["shadows", surfaceShown && listOff.shadows],
+    ["blur", !sectionById("effects")?.editable],
+    ["style", !(text ? sectionById("textStyle") : sectionById("fill"))?.editable],
+    ["picture", drawn?.kind === "image" && !sectionById("picture")?.editable],
+    ["shown", Boolean(sectionById("shown")) && !sectionById("shown")?.editable],
+  ] as const).find(([, off]) => off)?.[0];
   const listHint = (list: "fills" | "strokes" | "shadows") =>
-    listOff[list] ? { id: `${idPrefix}-hint-${list}`, text: t("instLook.notAllowed") } : undefined;
+    listOff[list] ? { id: `${idPrefix}-hint-${list}`, text: t("instLook.notAllowed"), spoken: spoken === list } : undefined;
   /** A changed list stands inside its own section and resets only its own values. */
   const listNote = (suffixes: readonly string[]) => {
     if (!selectedRow || !suffixes.some((suffix) => Object.prototype.hasOwnProperty.call(node.overrides, fullKey(selectedRow, suffix)))) return undefined;
@@ -385,7 +411,7 @@ export const InstanceLookPanel: React.FC<InstanceLookPanelProps> = ({
   /** The keys of this section that this instance has changed, for the push button. */
   const pushKeysFor = (suffixes: readonly string[]): string[] =>
     selectedRow ? heldKeys(selectedRow, suffixes) : [];
-  const ofGroup: GroupPanel = { idPrefix, disabled, pushKeysFor, onPushSection };
+  const ofGroup: GroupPanel = { idPrefix, disabled, spoken, pushKeysFor, onPushSection };
   /** Allow-list values of the chosen layer that no section covers: they stand here, as before. */
   const leftoverKeys = React.useMemo(() => {
     if (!selectedRow) return [] as string[];
@@ -626,7 +652,7 @@ export const InstanceLookPanel: React.FC<InstanceLookPanelProps> = ({
                   {...((drawn.surface?.fills?.length ?? 0) > 0 ? {} : { base: {
                     colour: drawn.paint?.kind === "solid" ? drawn.paint : null,
                     field: (
-                      <div className={listOff.fills ? "lh-surface-off" : undefined}>
+                      <div className={listOff.fills ? "lh-surface-off" : undefined} {...(listOff.fills ? { role: "group", "aria-describedby": `${idPrefix}-hint-fills` } : {})}>
                         <ColourField
                           name={t("instLook.plainColour")}
                           ariaLabel={t("instLook.plainColour")}
@@ -723,9 +749,7 @@ export const InstanceLookPanel: React.FC<InstanceLookPanelProps> = ({
                     }}
                   >
                     <option value="">{t("instLook.inherited")}</option>
-                    {assets.filter((asset) => asset.mime_type.startsWith("image/")).map((asset) => (
-                      <option key={asset.sha256} value={asset.sha256}>{asset.id}</option>
-                    ))}
+                    <AssetOptions document={document} assets={assets} />
                   </select>
                   {onReplacePicture ? (
                     <>

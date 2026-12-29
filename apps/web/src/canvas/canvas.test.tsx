@@ -773,6 +773,18 @@ describe("Design keyboard actions on the fixture", () => {
     expect(store.getRevision()).toBe(8);
   });
 
+  it("does not nudge a single selected node its parent puts in place", () => {
+    // The fixture's card sits in a column frame: the parent puts it in place, so an arrow
+    // writes no X and Y nobody sees (V5-W02, 0.5.0).
+    const { store, commands, render } = harness(loadFixture().document);
+    const before = store.getRevision();
+    render();
+    const view = screen.getByRole("application", { name: "Płótno projektu" });
+    fireEvent.keyDown(view, { key: "ArrowRight" });
+    expect(commands).not.toHaveBeenCalled();
+    expect(store.getRevision()).toBe(before);
+  });
+
   function slotHarness(hostLayout: Node["layout"]) {
     const node = (id: string, parent: string | null, children: string[], over: Partial<Node> = {}): Node => ({
       id: parseId(id), kind: "frame", name: id, parent_id: parent ? parseId(parent) : null,

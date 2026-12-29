@@ -188,6 +188,16 @@ A document with any of these, or with an override or variant property `<layer>.i
 - Limits: 2,000 curves in a drawing, line width 1,000, label 200 characters; `set` 40, `name` 80, `version` 40, `license` 80, `weight` 16 characters.
 - Hit testing picks an icon by its box.
 
+## Grid track sizes (`layout.grid-tracks.1`)
+Optional `column_tracks` and `row_tracks` on a grid layout: lists of `{ kind, value? }`. `kind` is `fr` (a share of what is left; `value` above 0 up to 1000, absent means 1), `px` (`value` required, not negative), `auto` or `hug` (no `value`). `column_tracks` has exactly `columns` entries. `row_tracks` names the first rows, up to 100; rows past them are `hug`. A grid may name rows that hold nothing: that is how a row is added.
+
+Sizing follows CSS Grid with the tracks at the start. The export writes `fr` as `minmax(0, Nfr)`, `px` as `Npx`, `auto` as `auto`, `hug` as `max-content`, and `grid-auto-rows: max-content` for the rows past the named ones. A `hug` track is as large as its largest layer. An `auto` track follows its content and can be narrower when space runs out. An `fr` track gets nothing when nothing is left. A layer placed by size (`fixed`, or `hug` in width) keeps that width; a `fill` layer and every layer of a grid aligned `justify` take the width of their cell and stand at its start.
+
+`gridTracksExport.browser.test.ts` compares 950 made grids in Chromium, Firefox and WebKit with the engine. Where one browser stands alone the engine follows the other two. In a cell of no width Firefox and WebKit give each space of a text a line of its own; the engine does as Chromium and does not.
+
+- Commands: `SetLayout`, and every command that carries a whole layout (`UpdateNode`, `UpdateComponent`, `CreateNode`, `SetWidthOverride`). A command drops `column_tracks` that are all one `fr`, and `row_tracks` that are all `hug` and name no row beyond those the layers fill. A list that does not fit the grid is refused and names the field.
+- Format: `format_version` stays `1`; both keys are omitted when unused. A document that uses them declares `layout.grid-tracks.1`. A grid without them keeps the equal columns and the boxes it had.
+
 ## Per-width overrides (`layout.width-overrides.1`)
 
 - Fields: `manifest.breakpoints[] { id, name, min_width, max_width | null }` (at most 8, half-open `[min, max)`, no overlaps; a gap uses the base values) and `node.width_overrides[] { range_ids, set }` (at most 8 per layer). `set` keys: `visible`, `size_mode`, `size { width?, height? }`, `min`, `max`, `layout`, `placement` (`null` = back in flow), `grid_span` (`null` = one column). Everything else keeps the base value in every range.

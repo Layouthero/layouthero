@@ -9,6 +9,7 @@
 
 use serde::{Deserialize, Deserializer, Serialize};
 
+use crate::grid_place::GridCell;
 use crate::grid_span::GridSpan;
 use crate::placement::Placement;
 use crate::{Id, Layout, MAX_COORDINATE, Node, SizeMode, ValidationError};
@@ -89,6 +90,13 @@ pub struct WidthOverrideSet {
         skip_serializing_if = "Option::is_none"
     )]
     pub grid_span: Option<Option<GridSpan>>,
+    /// `Some(None)` is a layer that flows, one row, aligned as the grid says.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub grid_cell: Option<Option<GridCell>>,
 }
 
 /// Names accepted by `ClearWidthOverride.properties`.
@@ -101,6 +109,7 @@ pub const OVERRIDABLE_PROPERTIES: &[&str] = &[
     "layout",
     "placement",
     "grid_span",
+    "grid_cell",
 ];
 
 impl WidthOverrideSet {
@@ -116,6 +125,9 @@ impl WidthOverrideSet {
             && span.is_some_and(|s| s.columns == 1)
         {
             *span = None;
+        }
+        if let Some(cell) = &mut self.grid_cell {
+            *cell = cell.and_then(GridCell::normalized);
         }
         self
     }
@@ -147,6 +159,9 @@ impl WidthOverrideSet {
         if let Some(span) = self.grid_span {
             node.grid_span = span;
         }
+        if let Some(cell) = self.grid_cell {
+            node.grid_cell = cell;
+        }
     }
 
     /// `patch` on top of `self`; `size` merges per axis.
@@ -167,6 +182,7 @@ impl WidthOverrideSet {
             layout: patch.layout.clone().or_else(|| self.layout.clone()),
             placement: patch.placement.or(self.placement),
             grid_span: patch.grid_span.or(self.grid_span),
+            grid_cell: patch.grid_cell.or(self.grid_cell),
         }
         .normalized()
     }
@@ -183,6 +199,7 @@ impl WidthOverrideSet {
                 "layout" => out.layout = None,
                 "placement" => out.placement = None,
                 "grid_span" => out.grid_span = None,
+                "grid_cell" => out.grid_cell = None,
                 _ => {}
             }
         }

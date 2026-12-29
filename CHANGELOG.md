@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.5.0, pre-alpha, 2026-12-30
+
+- **Grid sizes**: give each column and row of a grid its own size: a share of the space, pixels, its content, or its widest item.
+- **Add and remove**: add, remove and move columns and rows, or type how many rows there are.
+- **On the canvas**: drag a line to resize a column or row, drag its header to move it, double-click a line to take the size back.
+- **Browsers**: Firefox and Safari can place a few combinations of content and share sizes differently from the editor.
+- **Items in cells**: give a layer its own column and row, several rows, and an alignment in its cell.
+- **Layers follow tracks**: adding, removing or moving a track moves placed layers with it, and Review names a grid seen in another order than it is read.
+- **Frame from cells**: frame a rectangle of cells into a new frame that fills them, taking the tracks and gaps of the range. Drag across empty cells, use the arrows, or set the columns and rows in the inspector; layers wholly inside move in with their places kept, and a layer reaching out stays and is named.
+- Fixed: after a button of the inspector that takes itself away, such as "Reset" on a value of an instance or "Reset to text style", the keyboard focus stays in the panel. It was on nothing.
+- Fixed: "Automatic" beside the settings of an underline, in the bar over a text, looks like the other buttons of the app. It had the look of the browser.
+- Fixed: a press in a text after a field of the bar over it, such as the size, puts the caret where you press. The earlier selection came back, so the next letter wrote over it, or the text lost the focus.
+- Fixed: Escape under a slider that is being dragged ends the drag. Moving on and letting go stored a value.
+- Fixed: in the token library the keyboard focus stays in place after "Save", after deleting several tokens and after adding a collection. It was on nothing.
+- Fixed: in Polish the token library writes parts of a number with a comma everywhere, also for gaps, corners and text styles.
+- Fixed: a picture that only an instance has, chosen with "Replace picture" or as a fill, is drawn on the canvas, in the preview and in pictures you export. It showed stripes. The message after "Replace picture" names the layer.
+- Fixed: a tab in a text, such as one pasted from a spreadsheet, is drawn as a space, also in exports. It was an empty box.
+- Fixed: a layer pinned to the middle and larger than its parent stays in the middle in exported code. It stood at the left or top edge.
+- Fixed: the lists of pictures for a fill, a stroke and an instance show the names from the Assets panel. They showed codes such as "asset-3fa9c1d2".
+- Fixed: "Layers inside" of an instance shows the color and the text size a token gives in the mode of its place. It showed the values of the default mode.
+- Fixed: after a mode is renamed in the mode table, saved or not, the keyboard focus is on the button of its menu. It was on nothing.
+- Polish: the check against the design system says "w 1 miejscu", and the note about a layer wider than its grid has no wrong plural.
+- Fixed: `layouthero mcp serve` answers `ping`, tells its version, stays silent on notices, and takes a message whose text holds a line separator (U+2028). It answered such a message with two errors.
+- Fixed: `layouthero mcp approvals` shows a changed color as one value such as `#1E1E1E`, does not say that the layers of a renamed page moved, and lists apart the proposals that no longer fit the document.
+- Fixed: `--help` after a command of `layouthero` gives the help without an error.
+- Fixed: after an agent's change that uses a feature new to the file, such as a saved style, a person can approve the next proposals. Each one was called outdated until the agent loaded the file again.
+- Fixed: `export_picture` draws a design in which an agent has just turned on color emoji or the Japanese, Chinese or Korean font, and says what to name when it gets neither layers nor an export area.
+- Fixed: `layouthero picture`, `export-all`, `export-assets` and `code propose` make the folder of `--out` when it is missing. They ended with a system error.
+- Fixed: the `audit` tool of an agent does not judge the contrast of text or controls over a private or confidential layer. The answer said how light that layer is.
+- Fixed: Review names a layer that stands inside a component, together with its component. It said the layer was removed from the document, and its button led to a page without the layer.
+- Fixed: on a Mac, `layouthero code compare` draws the letters of the design and of the page with the same smoothing. It reported the texts of a correct page as different.
+
+A project with sized columns or rows, or with a layer that takes several rows or has its own cell or alignment in it, needs 0.5.0 or later: older versions refuse to open it and leave the file as it is. Other projects open as before.
+
 ## 0.4.14, pre-alpha, 2026-12-29
 
 - **Check against the design system**: colors, text styles, gaps and padding and corners written by hand where the file has tokens for them, with their places. Link the ticked ones in one step, or accept a value on a page as it is. Fonts, duplicate components and components missing from the library version in use are listed too.

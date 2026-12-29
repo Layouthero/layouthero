@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { Node, Page } from "@layouthero/core";
+import type { Component, Document, Node, Page } from "@layouthero/core";
 import type { ImageAdjust } from "@layouthero/core";
-import { adjustRgbaPixels, assetDataUrl, collectImageLayers } from "./assetLayers.ts";
+import { adjustRgbaPixels, assetDataUrl, collectImageLayers, collectInstanceImageLayers, documentImageLayerAssets, imageLayerEdges } from "./assetLayers.ts";
+import { documentImageFillAssets } from "./imageFills.ts";
 
 function node(
   id: string,
@@ -119,5 +120,52 @@ describe("ED32 image layer adjustment", () => {
     };
     const layers = collectImageLayers(page, null);
     expect(layers.map((l) => [l.nodeId, l.adjust?.exposure ?? null])).toEqual([["a", 1], ["b", null], ["c", null]]);
+  });
+});
+
+describe("pictures that stand only in an instance", () => {
+  const picture = (id: string, asset: string | null, extra: Partial<Node> = {}): Node => node(id, "image", { asset_ref: asset, geometry: { x: 0, y: 0, width: 300, height: 200, rotation: 0 }, ...extra });
+  const component = (id: string, nodes: Node[], extra: Partial<Component> = {}): Component => ({ id: { value: id }, name: id, root_node_id: nodes[0]!.id, nodes, overrides_whitelist: [], ...extra });
+  const instance = (id: string, of: string, overrides: Record<string, unknown> = {}): Node => ({ ...node(id, "instance"), component_ref: { value: of }, overrides: overrides as Node["overrides"] });
+  const documentOf = (nodes: Node[], components: Component[]): Document => ({
+    manifest: { pages: [{ id: { value: "page" }, name: "Page", nodes, ordered_root_ids: nodes.map(({ id }) => id) }] },
+    tokens: [], components,
+  }) as unknown as Document;
+  const shown = (document: Document) => {
+    const page = document.manifest.pages[0]!;
+    const layers = collectInstanceImageLayers(document, page, page.nodes.map(({ id }) => ({ id: id.value, kind: "instance", x: 0, y: 0, width: 10, height: 10, painted: true })));
+    expect(new Set(layers.map(({ nodeId }) => nodeId)).size).toBe(layers.length);
+    return layers.map(({ nodeId, sha256 }) => `${nodeId}=${sha256}`);
+  };
+  const card = component("card", [node("card-root", "frame", { children: [{ value: "photo" }] }), picture("photo", "own")]);
+
+  it("loads the picture an instance has in place of the one of its component", () => {
+    const document = documentOf([instance("a", "card"), instance("b", "card", { "photo.asset_ref": "other" }), instance("c", "card", { "photo.asset_ref": null })], [card]);
+    expect(shown(document)).toEqual(["a/photo=own", "b/photo=other"]);
+    expect([...documentImageLayerAssets(document)].sort()).toEqual(["other", "own"]);
+    expect(imageLayerEdges(document).get("other")).toBe(300);
+  });
+
+  it("follows the picture into a component inside, set there or from outside, and onto a root that is a picture", () => {
+    const shelf = component("shelf", [node("shelf-root", "frame"), instance("left", "card", { "photo.asset_ref": "left" }), instance("logo", "sign")]);
+    const sign = component("sign", [picture("sign-root", null)]);
+    const document = documentOf([instance("a", "shelf"), instance("b", "shelf", { "left/photo.asset_ref": "outer", "logo/sign-root.asset_ref": "mark" }), instance("c", "sign", { asset_ref: "alone" })], [card, shelf, sign]);
+    expect(shown(document)).toEqual(["a/left/photo=left", "b/left/photo=outer", "b/logo/sign-root=mark", "c/sign-root=alone"]);
+    expect([...documentImageLayerAssets(document)].sort()).toEqual(["alone", "left", "mark", "outer", "own"]);
+  });
+
+  it("lists the pictures of the variants beside the one of the layer, and those of a component swapped in", () => {
+    const states = component("states", [node("states-root", "frame"), picture("photo-2", "day")], { variants: [{ combination: { at: "night" }, properties: { "photo-2.asset_ref": "night" } }] });
+    const slot = component("slot", [node("slot-root", "frame"), instance("part", "card")], { properties: [{ id: "swap", name: "Part", type: "instance", default: "card", target: "part.component" }] as Component["properties"] });
+    const document = documentOf([instance("a", "states"), instance("b", "slot", { swap: "states" })], [card, states, slot]);
+    expect(shown(document)).toEqual(["a/photo-2=day", "a/photo-2#1=night", "b/part/photo-2=day", "b/part/photo-2#1=night"]);
+    expect([...documentImageLayerAssets(document)].sort()).toEqual(["day", "night", "own"]);
+  });
+
+  it("finds a picture that only a fill of an instance, a variant or a saved style has", () => {
+    const fill = (asset: string) => [{ id: "f", visible: true, opacity: 1, paint: { kind: "image", asset_ref: asset, status: "ok" } }];
+    const box = component("box", [node("box-root", "rect")], { variants: [{ combination: { at: "hover" }, properties: { "surface.fills": fill("hover") } }] });
+    const document = { ...documentOf([instance("a", "box", { "surface.fills": fill("mine") }), instance("b", "box", { style: "st" })], [box]), styles: [{ id: { value: "st" }, name: "S", kind: "appearance", fills: fill("saved") }] } as unknown as Document;
+    expect([...documentImageFillAssets(document)].sort()).toEqual(["hover", "mine", "saved"]);
   });
 });

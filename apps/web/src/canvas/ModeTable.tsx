@@ -54,6 +54,13 @@ export function ModeTable({ document, collectionId, pageId, run, onClose, onShow
   // Where the focus returns when a mode is not deleted, and whether "Add mode" takes it after one was, or after one was added.
   const askedFrom = React.useRef<HTMLElement | null>(null);
   const focusAdd = React.useRef(false);
+  /** The mode whose name was being written: the button of its menu takes the focus back. */
+  const focusHead = React.useRef<string | null>(null);
+  const stopNaming = () => {
+    if (naming?.mode) focusHead.current = naming.mode;
+    else focusAdd.current = true;
+    setNaming(null);
+  };
   const [picked, setPicked] = React.useState<string | null>(null);
   const [limit, setLimit] = React.useState(ROWS_AT_ONCE);
   const [invalid, setInvalid] = React.useState<string | null>(null);
@@ -84,7 +91,7 @@ export function ModeTable({ document, collectionId, pageId, run, onClose, onShow
     const name = naming?.name.trim();
     if (!naming || !name) return;
     if (naming.mode !== null) {
-      if (change({ modes: modes.map((mode) => (mode.id === naming.mode ? { id: mode.id, name } : mode)) }, t("tokens.modes.changed"))) setNaming(null);
+      if (change({ modes: modes.map((mode) => (mode.id === naming.mode ? { id: mode.id, name } : mode)) }, t("tokens.modes.changed"))) stopNaming();
       return;
     }
     // The first mode that is added makes two: what there is now, and the new one.
@@ -124,7 +131,7 @@ export function ModeTable({ document, collectionId, pageId, run, onClose, onShow
         onKeyDown={(event) => {
           if (event.key !== "Escape") return;
           event.preventDefault();
-          setNaming(null);
+          stopNaming();
         }}
       />
       <button type="submit" className="lh-inspector-button">{t("tokens.modes.save")}</button>
@@ -278,7 +285,14 @@ export function ModeTable({ document, collectionId, pageId, run, onClose, onShow
                   {naming && naming.mode === mode.id ? (
                     nameForm(t("tokens.modes.rename"))
                   ) : (
-                    <span className="lh-mode-head">
+                    <span
+                      className="lh-mode-head"
+                      ref={(element) => {
+                        if (!element || focusHead.current !== mode.id) return;
+                        focusHead.current = null;
+                        element.querySelector("button")?.focus();
+                      }}
+                    >
                       <span dir="auto">{mode.name}</span>
                       {mode.id && mode.id === fallback ? <span className="lh-mode-from">{t("tokens.modes.default")}</span> : null}
                       {mode.id ? (

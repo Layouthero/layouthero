@@ -75,7 +75,7 @@ describe("init", () => {
     expect(await main(["init", plain])).toBe(1);
     expect(errors.join("\n")).toMatch(/not a folder/);
     expect(fs.readFileSync(plain, "utf-8")).toBe("a file");
-    expect(await main(["init", "--help"])).toBe(1);
+    expect(await main(["init", "--help"])).toBe(0);
     expect(fs.existsSync("--help")).toBe(false);
   });
 

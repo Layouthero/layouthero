@@ -146,6 +146,7 @@ const CASES: Record<OperationKind, Operation[]> = {
   SetLayout: [{ kind: "SetLayout", id: id("frame-1"), layout: { kind: "column", gap: 8, padding: { top: 1, right: 1, bottom: 1, left: 1 }, align: "start" } }],
   SetPlacement: [{ kind: "SetPlacement", id: id("rect-1"), placement: { x: { kind: "end", offset: 8 }, y: { kind: "stretch", start: 4, end: 4 } } }],
   SetGridSpan: [{ kind: "SetGridSpan", id: id("rect-1"), grid_span: { columns: 2 } }],
+  SetGridCell: [{ kind: "SetGridCell", id: id("rect-1"), grid_cell: { column: 2, row: 1, justify: "end" } }],
   DefineBreakpoint: [{ kind: "DefineBreakpoint", breakpoint: { id: id("bp-tablet"), name: "Tablet", min_width: 600, max_width: 1024 } }],
   SetWidthOverride: [{ kind: "SetWidthOverride", id: id("rect-1"), range_ids: [id("bp-mobile")], set: { visible: false, size: { width: 40 } } }],
   ClearWidthOverride: [{ kind: "ClearWidthOverride", id: id("frame-1"), range_ids: [id("bp-mobile")], properties: ["visible"] }],
@@ -412,6 +413,23 @@ describe("SetGridSpan and width-override validation", () => {
     }
     expect(batch({ kind: "UpdateBreakpoint", breakpoint: { ...range, id: id("bp-mobile") } }).ok).toBe(false);
     expect(batch({ kind: "DeleteBreakpoint" }).ok).toBe(false);
+  });
+});
+
+describe("SetGridCell validation", () => {
+  const batch = (grid_cell: unknown) =>
+    validateOperationBatch({ schema_version: "1", document_id: "doc-cov", commands: [{ kind: "SetGridCell", id: id("rect-1"), grid_cell }] });
+
+  it("takes a cell, a row span, an alignment and null", () => {
+    for (const cell of [null, { column: 1, row: 1 }, { rows: 3 }, { justify: "stretch", align: "end" }]) {
+      expect(batch(cell).ok, JSON.stringify(cell)).toBe(true);
+    }
+  });
+
+  it("refuses a half cell, a key it does not know and numbers out of range", () => {
+    for (const cell of [undefined, 2, { column: 1 }, { row: 1, column: 13 }, { rows: 0 }, { area: "main" }, { align: "middle" }]) {
+      expect(batch(cell).ok, JSON.stringify(cell)).toBe(false);
+    }
   });
 });
 

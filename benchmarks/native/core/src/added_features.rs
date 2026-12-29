@@ -281,6 +281,12 @@ pub(crate) const ADDED_FEATURES: &[AddedFeature] = &[
         component: paint_fields::no_component_field,
         document: editor_fields::document_uses_page_guides,
     },
+    AddedFeature {
+        name: crate::grid_tracks::GRID_TRACKS_FEATURE,
+        node: crate::grid_tracks::node_uses_grid_tracks,
+        component: crate::grid_tracks::component_uses_grid_tracks,
+        document: |_| false,
+    },
 ];
 
 /// The components of a document, those of releases too.

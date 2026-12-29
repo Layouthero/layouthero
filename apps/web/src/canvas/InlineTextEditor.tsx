@@ -33,7 +33,7 @@ import { worldToScreen } from "./camera.ts";
 import { onFontKept } from "@layouthero/renderer";
 import { ensureCjkFont, ensureEmojiFont } from "./emojiFont.ts";
 import { emojiFamilyOnly, engineFontFamily, withCjkFamily, withEmojiFamily } from "./engineFaces.ts";
-import { RichTextSurface, writeSelection, type EditKind, type PartStyle } from "./RichTextSurface.tsx";
+import { positionAt, RichTextSurface, writeSelection, type EditKind, type PartStyle } from "./RichTextSurface.tsx";
 import { TextStyleBar } from "./TextStyleBar.tsx";
 import { useTextLift } from "./textLift.ts";
 import { readStyled, writeStyled } from "./textClipboard.ts";
@@ -241,6 +241,8 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
   const swappingRef = React.useRef(false);
   // A text that opens with its styles takes the focus like the plain field: without it typing would press canvas shortcuts.
   const takeFocusRef = React.useRef(rich);
+  /** Where a press went down in the plain field while the focus was in the style bar. */
+  const pressRef = React.useRef<{ x: number; y: number } | null>(null);
   const [refusal, setRefusal] = React.useState<FormatRefusal | null>(null);
   const [composing, setComposing] = React.useState(false);
   const composingRef = React.useRef(false);
@@ -471,11 +473,38 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
     const caret = fieldSelection();
     selectionRef.current = caret;
     setSelection(caret);
-    // The focus goes on to the new field only when it was in the old one.
-    takeFocusRef.current = textareaRef.current?.ownerDocument.activeElement === textareaRef.current;
+    // The focus goes on to the new field only when it was in the old one, or was on its way there.
+    takeFocusRef.current = pressRef.current !== null || textareaRef.current?.ownerDocument.activeElement === textareaRef.current;
     swappingRef.current = true;
     richRef.current = true;
     setRich(true);
+  };
+
+  /**
+   * A press in the plain field takes the focus from the style bar, and a value left there is set at that moment: the
+   * first style brings the other field in the middle of the press. It then takes the caret, or what was dragged over.
+   */
+  const pressed = ({ clientX, clientY, currentTarget }: React.MouseEvent<HTMLElement>) => {
+    const document = currentTarget.ownerDocument;
+    pressRef.current = { x: clientX, y: clientY };
+    document.addEventListener(
+      "mouseup",
+      (event) => {
+        const from = pressRef.current;
+        pressRef.current = null;
+        const root = surfaceRef.current;
+        if (!from || !root) return;
+        const { characters } = currentDraft();
+        const start = positionAt(root, characters, from.x, from.y);
+        const end = positionAt(root, characters, event.clientX, event.clientY) ?? start;
+        root.focus();
+        if (start === null || end === null) return;
+        const next = { start: Math.min(start, end), end: Math.max(start, end) };
+        writeSelection(root, characters, next);
+        setSelection(next);
+      },
+      { once: true },
+    );
   };
 
   const asksEmoji = !emoji && !composing && draft.characters !== initialText && hasEmoji(draft.characters);
@@ -559,8 +588,9 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
     const read = readStyled(event.clipboardData, plain);
     // Where paragraphs are not blocks, a forced break is a line feed.
     const pasted = read && !blocks && !read.items ? { ...read, text: read.text.replaceAll(LINE_BREAK, "\n") } : read;
-    // A plain field takes plain letters itself.
-    if (!pasted || (!richRef.current && !pasted.items && (pasted.runs.length === 0 || !faces))) return;
+    // A plain field takes plain letters itself, unless a tab among them comes as a space.
+    const tabs = event.clipboardData.getData("text/plain").includes("\t");
+    if (!pasted || (!richRef.current && !pasted.items && !tabs && (pasted.runs.length === 0 || !faces))) return;
     event.preventDefault();
     const range = fieldSelection();
     // A list is written in the field that shows lists; it takes what a plain field holds before anything is added.
@@ -941,6 +971,7 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
       // button, so without this Cancel would look like leaving the editor.
       onMouseDown={(event) => {
         const target = event.target as HTMLElement;
+        if (target === textareaRef.current && barRef.current?.contains(target.ownerDocument.activeElement)) pressed(event);
         if (target === textareaRef.current || surfaceRef.current?.contains(target)) return;
         // The fields of the style bar take the focus: a list or a colour would not open otherwise.
         if (target.closest("input, select, option")) return;

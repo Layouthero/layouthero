@@ -54,6 +54,19 @@ describe("M4-05 CLI", () => {
     }
   });
 
+  it("gives the help of a command without an error", async () => {
+    const said = vi.spyOn(console, "log").mockImplementation(() => {});
+    const wrong = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      for (const args of [["mcp", "--help"], ["mcp", "approvals", "-h"], ["export", "--help"]]) expect(await main(args), args.join(" ")).toBe(EXIT_SUCCESS);
+      expect(said).toHaveBeenCalled();
+      expect(wrong).not.toHaveBeenCalled();
+    } finally {
+      said.mockRestore();
+      wrong.mockRestore();
+    }
+  });
+
   describe("cmdInit", () => {
     it("returns fatal when no dir provided", async () => {
       const code = await cmdInit([]);

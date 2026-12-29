@@ -37,6 +37,12 @@ export const GridSpanInspector: React.FC<GridSpanInspectorProps> = ({ document, 
   const columns = layout?.kind === "grid" && node.placement == null ? layout.columns : null;
   const span = node.grid_span?.columns ?? 1;
   if (layout?.kind !== "grid" && span === 1) return null;
+  const hint =
+    span > 1 && columns === null
+      ? t("gridSpan.ignored")
+      : columns !== null && span > columns
+        ? t("gridSpan.clamped", { columns: String(columns) })
+        : null;
 
   return (
     <div className="lh-inspector-field" data-testid="grid-span-section">
@@ -53,13 +59,11 @@ export const GridSpanInspector: React.FC<GridSpanInspectorProps> = ({ document, 
         onInvalid={() => onInvalid?.(t("gridSpan.invalid", { max: String(MAX_GRID_COLUMNS) }))}
         disabled={disabled}
       />
-      <p className="lh-inspector-hint" data-testid="grid-span-hint">
-        {span > 1 && columns === null
-          ? t("gridSpan.ignored")
-          : columns !== null && span > columns
-            ? t("gridSpan.clamped", { columns: String(columns) })
-            : t("gridSpan.hint")}
-      </p>
+      {hint ? (
+        <p className="lh-inspector-hint" data-testid="grid-span-hint">
+          {hint}
+        </p>
+      ) : null}
     </div>
   );
 };

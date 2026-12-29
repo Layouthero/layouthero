@@ -37,6 +37,8 @@ fn layout_variant(kind: &str, padding: f32) -> Layout {
             row_gap: 0.0,
             padding: pad,
             align: Alignment::Start,
+            column_tracks: None,
+            row_tracks: None,
         },
         other => panic!("unknown layout variant {other}"),
     }

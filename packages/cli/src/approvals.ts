@@ -10,7 +10,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync
 import { userInfo } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
-import { DocumentStore, canonicalJson, createOwnerActor, type Document, type Operation } from "@layouthero/core";
+import { DocumentStore, canonicalJson, createOwnerActor, withRequiredFeatures, type Document, type Operation } from "@layouthero/core";
 import type { McpTool } from "@layouthero/mcp";
 import type { OneUseApproval, PermissionManager } from "@layouthero/permissions";
 import { ProposalEngine } from "@layouthero/proposal";
@@ -60,7 +60,8 @@ export interface ApprovalDecision {
 }
 
 const sha256 = (text: string): string => createHash("sha256").update(text).digest("hex");
-export const documentDigest = (document: Document): string => sha256(canonicalJson(document));
+/** The server holds a document after a change, the person reads the saved one: only a save writes `required_features`. */
+export const documentDigest = (document: Document): string => sha256(canonicalJson(withRequiredFeatures(document)));
 
 /** From the account database, not from HOME or another variable the program that starts the server sets. */
 const defaultRoot = (): string => join(userInfo().homedir, ".layouthero", "mcp-approvals");
@@ -334,13 +335,22 @@ async function previewLines(request: ApprovalRequest, file: string): Promise<str
   ];
 }
 
-function list(channel: ApprovalChannel, print: (line: string) => void): void {
+async function list(channel: ApprovalChannel, file: string, print: (line: string) => void): Promise<void> {
   const requests = channel.requests().map((request) => ({ request, status: statusOf(channel, request.proposal_id) }));
-  const pending = requests.filter(({ status }) => status === "pending" || status === "expired");
+  const open = requests.filter(({ status }) => status === "pending" || status === "expired");
+  // A file that cannot be read now says nothing about what was proposed for it; `show` gives the reason.
+  const now = open.length > 0 ? await readBase(file).then(documentDigest, () => null) : null;
+  const fits = ({ request }: (typeof open)[number]) => now === null || request.base_digest === now;
+  const pending = open.filter(fits);
+  const outdated = open.filter((entry) => !fits(entry));
   const active = requests.filter(({ status }) => status === "approved");
   print(`Waiting for a decision (${pending.length}):`);
   for (const { request, status } of pending) {
     print(`  ${request.proposal_id}  ${request.operations.length} operation(s), revision ${request.base_revision}, ${safeText(request.created_at)}${status === "expired" ? ", earlier approval expired" : ""}`);
+  }
+  if (outdated.length > 0) {
+    print(`Outdated (${outdated.length}): the document changed after these were made. Ask the agent to reload it and propose again.`);
+    for (const { request } of outdated) print(`  ${request.proposal_id}  ${request.operations.length} operation(s), revision ${request.base_revision}, ${safeText(request.created_at)}`);
   }
   print(`Active approvals (${active.length}):`);
   for (const { request } of active) {
@@ -357,7 +367,7 @@ export async function runApprovals(
 ): Promise<void> {
   const channel = new ApprovalChannel(args.file, root);
   const { print } = terminal;
-  if (args.action === "list") return list(channel, print);
+  if (args.action === "list") return list(channel, args.file, print);
   if (!["show", "approve", "reject", "revoke"].includes(args.action)) throw new Error(`unknown approvals action "${args.action}"`);
   const request = args.proposalId ? channel.request(args.proposalId) : null;
   if (!request) throw new Error(`no such proposal: ${safeText(args.proposalId ?? "(none given)")}`);

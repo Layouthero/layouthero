@@ -54,8 +54,22 @@ function copiedItems(draft: TextDraft, { start, end }: TextSelection): TextListI
     .map((item) => ({ ...item, paragraph: item.paragraph - first.paragraph }));
 }
 
-/** What a paste brings; null: no text. `plain`: without the styles of where it was copied from. */
-export function readStyled(data: DataTransfer, plain: boolean): { text: string; runs: StyledRange[]; items?: TextListItem[] } | null {
+export interface PastedText {
+  text: string;
+  runs: StyledRange[];
+  items?: TextListItem[];
+}
+
+/**
+ * What a paste brings; null: no text. `plain`: without the styles of where it was copied from. A tab, as between
+ * the cells of a spreadsheet, comes as the space it is drawn as: one letter for one, so the ranges stay.
+ */
+export function readStyled(data: DataTransfer, plain: boolean): PastedText | null {
+  const read = readWritten(data, plain);
+  return read && { ...read, text: read.text.replaceAll("\t", " ") };
+}
+
+function readWritten(data: DataTransfer, plain: boolean): PastedText | null {
   const written = data.getData("text/plain").replace(/\r\n?/g, "\n");
   if (!written) return null;
   if (plain) return { text: written, runs: [] };

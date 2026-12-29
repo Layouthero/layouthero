@@ -899,7 +899,7 @@ describe("C6-04 component mapping and scoped Git handoff", () => {
       const preflightDir = path.join(tmpRoot, "preflight");
       const clone = runCommand("git", ["clone", "-q", fixtureRepo, preflightDir], tmpRoot);
       expect(clone.ok).toBe(true);
-      const baseRun = runCommand("node", ["--test", "test/button.test.mjs"], preflightDir);
+      const baseRun = runCommand("node", ["--test", "--test-reporter=tap", "test/button.test.mjs"], preflightDir);
       expect(baseRun.ok).toBe(true);
       const baseSummary = parseNodeTestSummary(baseRun.stdout);
       expect(baseSummary).toMatchObject({ tests: 1, pass: 1, fail: 0 });
@@ -911,7 +911,7 @@ describe("C6-04 component mapping and scoped Git handoff", () => {
 
       const applyPreflight = runCommand("git", ["apply", "--whitespace=nowarn", "-"], preflightDir, proposalDraft.patch);
       expect(applyPreflight.ok, applyPreflight.stderr).toBe(true);
-      const preflightRun = runCommand("node", ["--test", "test/button.test.mjs"], preflightDir);
+      const preflightRun = runCommand("node", ["--test", "--test-reporter=tap", "test/button.test.mjs"], preflightDir);
       expect(preflightRun.ok, `${preflightRun.stdout}\n${preflightRun.stderr}`).toBe(true);
       const preflightSummary = parseNodeTestSummary(preflightRun.stdout);
       expect(preflightSummary).toMatchObject({ tests: 2, pass: 2, fail: 0 });
@@ -970,7 +970,7 @@ describe("C6-04 component mapping and scoped Git handoff", () => {
       expect(localPort.readWorkingFile("test/button.test.mjs")).toBe(TEST_AFTER);
 
       // Real build/test command in the temp repo on the patched branch.
-      const appliedRun = runCommand("node", ["--test", "test/button.test.mjs"], fixtureRepo);
+      const appliedRun = runCommand("node", ["--test", "--test-reporter=tap", "test/button.test.mjs"], fixtureRepo);
       expect(appliedRun.ok, `${appliedRun.stdout}\n${appliedRun.stderr}`).toBe(true);
       const appliedSummary = parseNodeTestSummary(appliedRun.stdout);
       expect(appliedSummary).toMatchObject({ tests: 2, pass: 2, fail: 0 });

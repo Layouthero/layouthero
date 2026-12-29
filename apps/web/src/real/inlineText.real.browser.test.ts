@@ -207,6 +207,55 @@ describe("P0-B-01 text on the canvas survives leaving the editor", () => {
       expect(await revisionOf(page)).toBe(start + 2);
     }));
 
+  it("a press in the text after the style bar puts the caret where it is, with the size left in its field or not", { timeout: 120_000 }, () =>
+    opened(async (page) => {
+      const field = page.locator(".lh-canvas-inline-textarea");
+      const written = () => field.evaluate((element) => (element as HTMLTextAreaElement).value ?? (element as HTMLElement).innerText);
+      const size = page.locator(".lh-text-bar-size");
+      /** Letters `from` to `to`, by keyboard from the start of the text. */
+      const choose = async (from: number, to: number) => {
+        // Home does not move the caret on a Mac.
+        for (let left = 0; left < 16; left += 1) await page.keyboard.press("ArrowLeft");
+        for (let at = 0; at < from; at += 1) await page.keyboard.press("ArrowRight");
+        for (let at = from; at < to; at += 1) await page.keyboard.press("Shift+ArrowRight");
+      };
+      /** A press behind the last letter of the line. */
+      const pressEnd = async () => {
+        const box = (await field.boundingBox())!;
+        await page.mouse.click(box.x + box.width - 2, box.y + box.height / 2);
+      };
+      await typeInto(page, HEADING, "aa bb cc");
+      // The first style of the text: it changes the field in the middle of the press.
+      await choose(3, 5);
+      await size.click();
+      await size.fill("14");
+      await pressEnd();
+      await page.keyboard.type("X");
+      await until(written, (text) => text === "aa bb ccX", "the letter stands at the end, after a size not confirmed");
+      expect(await page.locator(".lh-canvas-inline-rich span").allInnerTexts()).toEqual(["bb"]);
+      // The field shows styles already.
+      for (const how of ["Enter", "nothing", "left"] as const) {
+        const before = await written();
+        await choose(0, 2);
+        await size.click();
+        if (how !== "nothing") await size.fill(how === "Enter" ? "16" : "18");
+        if (how === "Enter") await size.press("Enter");
+        await pressEnd();
+        await page.keyboard.type("Y");
+        await until(written, (text) => text === `${before}Y`, `the letter stands at the end (${how})`);
+        expect(await page.locator(".lh-canvas-inline-rich [data-marked]").count(), "nothing is shown as selected").toBe(0);
+      }
+      // By keyboard the selection is where it was left.
+      await choose(0, 2);
+      await size.click();
+      // `field.focus()` of Playwright leaves the editor first.
+      await field.evaluate((element) => (element as HTMLElement).focus());
+      await page.keyboard.type("Z");
+      await until(written, (text) => text === "Z bb ccXYYY", "what was selected is written over");
+      await page.keyboard.press("ControlOrMeta+Enter");
+      await storedText(page, "Nagłówek", "Z bb ccXYYY");
+    }));
+
   it("a change of the page and of the stage keep the text in its own layer", { timeout: 120_000 }, () =>
     opened(async (page, start) => {
       await typeInto(page, HEADING, TYPED);

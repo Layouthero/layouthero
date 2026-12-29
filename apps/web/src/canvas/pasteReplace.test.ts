@@ -113,6 +113,20 @@ describe("Paste to replace", () => {
     expect(roots.map((id) => [get(id)!.geometry.x, get(id)!.geometry.y])).toEqual([[330, 340], [40, 50]]);
   });
 
+  it("keeps the cell of the place it replaces", () => {
+    const document = design();
+    const page = document.manifest.pages[0]!;
+    page.nodes.find((item) => item.id.value === "one")!.layout = { kind: "grid", columns: 2, gap: 8, row_gap: 8, padding: { top: 0, right: 0, bottom: 0, left: 0 }, align: "start" };
+    const old = page.nodes.find((item) => item.id.value === "old")!;
+    old.grid_cell = { column: 2, row: 1, rows: 2 };
+    old.grid_span = { columns: 1 };
+    const art = page.nodes.find((item) => item.id.value === "art")!;
+    art.grid_cell = { column: 1, row: 1 };
+    const { get, roots } = replace(document, ["art"], ["old"]);
+    expect(get(roots[0]!)!.grid_cell).toEqual({ column: 2, row: 1, rows: 2 });
+    expect(get(roots[0]!)!.grid_span).toEqual({ columns: 1 });
+  });
+
   it("takes pins so that the corner stays, and the grid cell", () => {
     const document = design();
     const old = document.manifest.pages[0]!.nodes.find((item) => item.id.value === "old")!;

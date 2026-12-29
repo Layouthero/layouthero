@@ -2,15 +2,21 @@
 // column, wrap or grid frame lays its visible children out in flow; a `none` frame positions
 // them absolutely from their authored x/y; hidden children take no space.
 import {
+  cellAlignment,
   effectiveArtworkTheme,
   effectiveSpan,
+  isTrackedGrid,
   layoutAxes,
+  nodeUsesGridPlace,
   resolveNodeLayout,
   type Alignment,
   type AxisAnchor,
   type AxisLayout,
+  type CellAlignment,
   type Document,
+  type GridTrack,
   type Layout,
+  type LayoutGrid,
   type Node,
 } from "@layouthero/core";
 
@@ -82,8 +88,116 @@ function padding(layout: FlowLayout): string | null {
   return `${px(p.top)} ${px(p.right)} ${px(p.bottom)} ${px(p.left)}`;
 }
 
-/** Container side: how a frame places its own children. */
-export function containerCss(node: Node): CssMap {
+/** A track as CSS says it. A share starts from nothing, as the equal columns do. */
+function trackSize(track: GridTrack): string {
+  switch (track.kind) {
+    case "px":
+      return px(track.value ?? 0);
+    case "fr":
+      return `minmax(0, ${num(track.value ?? 1)}fr)`;
+    case "hug":
+      return "max-content";
+    default:
+      return "auto";
+  }
+}
+
+const cellGrids = new WeakMap<Document, Set<string>>();
+
+/** Whether a layer of `grid` has a cell, a row span or an alignment of its own, at any width. */
+export function hasGridCells(document: Document, grid: Node): boolean {
+  let found = cellGrids.get(document);
+  if (!found) {
+    const nodes = document.manifest.pages.flatMap((page) => page.nodes);
+    found = new Set(nodes.flatMap((node) => (node.parent_id && nodeUsesGridPlace(node as unknown as Record<string, unknown>) ? [node.parent_id.value] : [])));
+    cellGrids.set(document, found);
+  }
+  return found.has(grid.id.value);
+}
+
+/** The tracks of a grid. Without sizes of its own its columns are equal and its rows are CSS's. */
+function trackCss(node: Node, layout: LayoutGrid): CssMap {
+  const out: CssMap = {
+    gridTemplateColumns: layout.column_tracks
+      ? layout.column_tracks.map(trackSize).join(" ")
+      : `repeat(${layout.columns}, minmax(0, 1fr))`,
+  };
+  if (!isTrackedGrid(layout)) return out;
+  if (layout.row_tracks) {
+    // In a grid that follows its content only up to a maximum, Firefox and newer Safari squeeze an `auto` row to its
+    // minimum, while Chromium and the editor keep it as high as its content.
+    const capped = node.size_mode[1] === "hug" && node.max[1] < NO_LIMIT && !layout.row_tracks.some((track) => track.kind === "fr");
+    out.gridTemplateRows = layout.row_tracks.map((track) => (capped && track.kind === "auto" ? "max-content" : trackSize(track))).join(" ");
+  }
+  // Rows past the named ones are as high as their content, as the editor draws them.
+  out.gridAutoRows = "max-content";
+  return out;
+}
+
+/** A layer's own alignment in its cell. Like the grid's own, it never pushes the layer out at the start. */
+const CELL_ALIGNMENT: Record<Exclude<CellAlignment, "stretch">, string> = { start: "start", center: "safe center", end: "safe end" };
+
+/**
+ * A child of a grid: its cell, its spans and how it stands in the cell. A cell past the last column is
+ * left out, so that the layer flows as in the editor; a span never reaches past the last column.
+ */
+function gridItemCss(node: Node, layout: LayoutGrid): CssMap {
+  const out: CssMap = {};
+  const cell = node.grid_cell ?? {};
+  const [wMode, hMode] = node.size_mode;
+  const column = cell.column !== undefined && cell.row !== undefined && cell.column <= layout.columns ? cell.column : null;
+  // Clamped like the engine; CSS would add implicit columns for a larger span.
+  const span = column === null ? effectiveSpan(node, layout.columns) : Math.min(effectiveSpan(node, layout.columns), layout.columns - column + 1);
+  const rows = cell.rows ?? 1;
+  const line = (start: number | null, count: number) => (start === null ? (count > 1 ? `span ${count}` : null) : count > 1 ? `${start} / span ${count}` : `${start}`);
+  const gridColumn = line(column, span);
+  const gridRow = line(column === null ? null : cell.row!, rows);
+  if (gridColumn) out.gridColumn = gridColumn;
+  if (gridRow) out.gridRow = gridRow;
+  const { justify, align } = cellAlignment(node, layout.align);
+  // A layer that fills its cell across or down has no size of its own to stand with. One with a real maximum
+  // stretches only so far, and a browser then puts it at the start of the cell, while the engine keeps the
+  // alignment: it takes the alignment and a size of 100%, which its minimum and maximum clamp.
+  const filled = (at: CellAlignment, max: number) => ((at === "center" || at === "end") && max < NO_LIMIT ? CELL_ALIGNMENT[at] : null);
+  const across = wMode === "fill" ? filled(justify, node.max[0]) : null;
+  const down = hMode === "fill" ? filled(align, node.max[1]) : null;
+  if (across) {
+    out.justifySelf = across;
+    out.width = "100%";
+  } else if (justify === "stretch" || wMode === "fill") out.justifySelf = "stretch";
+  else {
+    out.width = wMode === "fixed" ? px(node.geometry.width) : "max-content";
+    if (cell.justify) out.justifySelf = CELL_ALIGNMENT[justify];
+  }
+  if (down) {
+    out.alignSelf = down;
+    out.height = "100%";
+  } else if (align === "stretch" || hMode === "fill") out.alignSelf = "stretch";
+  else {
+    if (hMode === "fixed") out.height = px(node.geometry.height);
+    if (cell.align) out.alignSelf = CELL_ALIGNMENT[align];
+  }
+  return out;
+}
+
+/**
+ * The width a layer gives to the equal columns of a justified grid that follows its content. A stretched layer has none
+ * to give on a page, so it is said beside the stretching.
+ */
+function columnWidthCss(node: Node, parent: Node, layout: LayoutGrid): CssMap {
+  if (layout.align !== "justify" || isTrackedGrid(layout) || node.size_mode[0] !== "fixed" || parent.size_mode[0] !== "hug") return {};
+  const own = Math.max(node.min[0], Math.min(node.geometry.width, node.max[0]));
+  const sides = node.layout.kind === "none" ? 0 : node.layout.padding.left + node.layout.padding.right;
+  // The maximum of the grid may leave less than that: then the width only counts for the columns.
+  return parent.max[0] < NO_LIMIT ? { contain: "inline-size", containIntrinsicInlineSize: px(Math.max(0, own - sides)) } : { minWidth: px(own) };
+}
+
+/**
+ * Container side: how a frame places its own children. `cells` says that a layer of this grid has a
+ * cell, a row span or an alignment of its own; its rows are then as high as their content, as the
+ * editor draws them.
+ */
+export function containerCss(node: Node, cells = false): CssMap {
   const layout = node.layout;
   if (!isFlowLayout(layout)) return { display: "block" };
   const out: CssMap = {};
@@ -106,10 +220,10 @@ export function containerCss(node: Node): CssMap {
     out.justifyContent = mainAlign(layout);
   } else {
     out.display = "grid";
-    out.gridTemplateColumns = `repeat(${layout.columns}, minmax(0, 1fr))`;
+    Object.assign(out, trackCss(node, layout));
     // In a grid whose height does not follow its content, or only up to a maximum, a browser may squeeze the rows
     // below their content, so that the layers lie over each other. The editor keeps the rows and the frame cuts them.
-    if (node.size_mode[1] !== "hug" || node.max[1] < NO_LIMIT) out.gridAutoRows = "max-content";
+    if (cells || node.size_mode[1] !== "hug" || node.max[1] < NO_LIMIT) out.gridAutoRows = "max-content";
     out.columnGap = px(layout.gap ?? 0);
     out.rowGap = px(layout.row_gap ?? 0);
     out.alignContent = "start";
@@ -176,40 +290,7 @@ export function flowItemCss(node: Node, parent: Node, document: Document): CssMa
   const [wMode, hMode] = node.size_mode;
   const { width, height } = node.geometry;
 
-  if (layout.kind === "grid") {
-    // Clamped like the engine; CSS would add implicit columns for a larger span.
-    const span = effectiveSpan(node, layout.columns);
-    if (span > 1) out.gridColumn = `span ${span}`;
-    const justify = layout.align === "justify";
-    // A Fill axis with a real maximum: stretching clamps to the maximum and the browser then puts
-    // the item at the start of the cell, while the engine keeps the cell alignment. Take the
-    // alignment and a 100% size instead; the minimum and maximum already written clamp it, and
-    // `safe` keeps a minimum larger than the cell at the start, as the engine's clamped offset does.
-    // Start, justify and a Fill axis without a real maximum keep `stretch`, byte for byte.
-    const cellAlign = layout.align === "center" ? "safe center" : layout.align === "end" ? "safe end" : null;
-    if (justify) {
-      out.justifySelf = "stretch";
-      // A grid that follows its content takes the width of its columns from its layers, and a stretched one has none to give.
-      if (wMode === "fixed" && parent.size_mode[0] === "hug") {
-        const own = Math.max(node.min[0], Math.min(width, node.max[0]));
-        const sides = node.layout.kind === "none" ? 0 : node.layout.padding.left + node.layout.padding.right;
-        // The maximum of the grid may leave less than that: then the width only counts for the columns.
-        if (parent.max[0] < NO_LIMIT) Object.assign(out, { contain: "inline-size", containIntrinsicInlineSize: px(Math.max(0, own - sides)) });
-        else out.minWidth = px(own);
-      }
-    } else if (wMode === "fill" && cellAlign && node.max[0] < NO_LIMIT) {
-      out.justifySelf = cellAlign;
-      out.width = "100%";
-    } else if (wMode === "fill") out.justifySelf = "stretch";
-    else if (wMode === "fixed") out.width = px(width);
-    else out.width = "max-content";
-    if (hMode === "fixed") out.height = px(height);
-    else if (hMode === "fill" && cellAlign && node.max[1] < NO_LIMIT) {
-      out.alignSelf = cellAlign;
-      out.height = "100%";
-    } else if (hMode === "fill") out.alignSelf = "stretch";
-    return out;
-  }
+  if (layout.kind === "grid") return Object.assign(out, gridItemCss(node, layout), hasGridCells(document, parent) ? {} : columnWidthCss(node, parent, layout));
 
   const mainIsWidth = layout.kind !== "column";
   const mainMode = mainIsWidth ? wMode : hMode;
@@ -262,9 +343,10 @@ export function absoluteItemCss(node: Node): CssMap {
 /**
  * Offsets of one axis of an anchored child. Edges are CSS offsets from the parent's box (a border-less,
  * border-box frame, so the CSS padding box is the engine's border box). `center` pins both edges and
- * lets auto margins centre the sized box; the offset shifts the pair (`o` / `-o`).
+ * lets auto margins centre the sized box; the offset shifts the pair (`o` / `-o`). Auto margins do not go below
+ * zero, so a box larger than its parent gets both edges further out by `beyond`, its own size.
  */
-function anchorEdges(anchor: AxisAnchor, start: "left" | "top", end: "right" | "bottom"): CssMap {
+function anchorEdges(anchor: AxisAnchor, start: "left" | "top", end: "right" | "bottom", beyond = 0): CssMap {
   switch (anchor.kind) {
     case "start":
       return { [start]: px(anchor.offset) };
@@ -272,8 +354,8 @@ function anchorEdges(anchor: AxisAnchor, start: "left" | "top", end: "right" | "
       return { [end]: px(anchor.offset) };
     case "center":
       return {
-        [start]: px(anchor.offset),
-        [end]: px(-anchor.offset),
+        [start]: px(anchor.offset - beyond),
+        [end]: px(-anchor.offset - beyond),
         ...(start === "left" ? { marginLeft: "auto", marginRight: "auto" } : { marginTop: "auto", marginBottom: "auto" }),
       };
     case "stretch":
@@ -286,7 +368,7 @@ function anchorEdges(anchor: AxisAnchor, start: "left" | "top", end: "right" | "
  * (both edges are pinned); fixed keeps its size; hug is its content (explicit on a centred axis, where
  * both edges are set and auto would stretch).
  */
-export function anchoredItemCss(node: Node): CssMap {
+export function anchoredItemCss(node: Node, parent: Node): CssMap {
   const placement = node.placement!;
   const out: CssMap = { ...minMax(node), position: "absolute" };
   const axes = [
@@ -294,7 +376,7 @@ export function anchoredItemCss(node: Node): CssMap {
     ["height", node.geometry.height, node.size_mode[1], placement.y, "top", "bottom"],
   ] as const;
   for (const [prop, size, mode, anchor, start, end] of axes) {
-    Object.assign(out, anchorEdges(anchor, start, end));
+    Object.assign(out, anchorEdges(anchor, start, end, size > parent.geometry[prop] ? Math.ceil(size) : 0));
     if (anchor.kind === "stretch") continue;
     if (mode === "hug") {
       if (anchor.kind === "center") out[prop] = "max-content";

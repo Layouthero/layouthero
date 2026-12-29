@@ -89,7 +89,7 @@ pub fn keep_own_sides(overrides: &mut Vec<WidthOverride>, instance: &Node) {
 
 /// Per-width values that belong to the place of an instance: its component's own say nothing about
 /// them.
-const OF_THE_PLACE: [&str; 4] = ["visible", "size", "placement", "grid_span"];
+const OF_THE_PLACE: [&str; 5] = ["visible", "size", "placement", "grid_span", "grid_cell"];
 
 /// The per-width values of an instance as it is seen, for the picture and for the layer that takes
 /// its place when it is detached: those of the component's root, without what the place decides,

@@ -87,6 +87,8 @@ fn c2_01_wrap_grid_mutations_overflow_and_undo_restore_exact_oracle() {
                         row_gap: 10.0,
                         padding: Padding::default(),
                         align: Alignment::Start,
+                        column_tracks: None,
+                        row_tracks: None,
                     },
                 },
                 Operation::UpdateNode {
@@ -142,6 +144,8 @@ fn c2_01_wrap_grid_mutations_overflow_and_undo_restore_exact_oracle() {
                 row_gap: 8.0,
                 padding: Padding::default(),
                 align: Alignment::Start,
+                column_tracks: None,
+                row_tracks: None,
             },
         }],
     });

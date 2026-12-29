@@ -110,6 +110,17 @@ describe("out-of-flow export", () => {
     expect(hug).not.toMatch(/^\s*height:/m);
   });
 
+  it("a centred layer larger than its parent stays in the middle", () => {
+    const placement: Placement = { x: { kind: "center", offset: 4 }, y: { kind: "center", offset: 0 } };
+    // 500 px in a parent of 320 px: auto margins alone would leave it at the parent's left edge.
+    const rule = rules(
+      doc({ kind: "row", gap: 0, padding: pad, align: "start" }, { placement, geometry: { x: 0, y: 0, width: 500, height: 12, rotation: 0 } }),
+    )["lh-badge"]!;
+    expect(rule).toMatch(/left: -496px;[\s\S]*right: -504px;/);
+    expect(rule).toContain("margin-left: auto;");
+    expect(rule).toMatch(/top: 0(px)?;[\s\S]*bottom: 0(px)?;/);
+  });
+
   it("a hidden anchored node is display:none at its authored offset, like any hidden node", () => {
     const rule = rules(doc({ kind: "row", gap: 0, padding: pad, align: "start" }, { placement: badge, visible: false }))["lh-badge"]!;
     expect(rule).toContain("display: none;");

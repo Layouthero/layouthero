@@ -123,7 +123,7 @@ import { CommandIcon } from "../editor/commandIcons.tsx";
 import { useEditorClipboard } from "../editor/useClipboard.tsx";
 import { CopyLookContext } from "../canvas/copyLook.ts";
 import { createComponentFromNodeCommand, createInstanceCommand, setInstanceOverrideCommand } from "../canvas/componentCommand.ts";
-import { resetToTextStyle } from "@layouthero/core";
+import { documentInUse, resetToTextStyle } from "@layouthero/core";
 import { replaceWithComponentCommand } from "../canvas/replaceWithComponent.ts";
 import type { DeleteComponentResult } from "../canvas/deleteComponent.ts";
 import { InsertComponentDialog } from "../canvas/InsertComponentDialog.tsx";
@@ -613,7 +613,12 @@ export const Design: React.FC<DesignProps> = ({
     if (!applied.ok) return { ok: false, error: applied.error.message };
     const lost = diagnostics.filter((entry) => entry.kind === "warning").map((entry) => `${file.name}: ${entry.message}`);
     if (lost.length > 0) editor?.notify?.(lost.join(" "), "info");
-    sayStatus(t("surface.image.replaced", { name: key, file: file.name }));
+    // The key ends in the id of the layer of the component, whose name a person knows; alone it is the instance itself.
+    const layerId = key.slice(key.lastIndexOf("/") + 1, -".asset_ref".length);
+    const layer =
+      documentInUse(current).components.flatMap(({ nodes }) => nodes).find((node) => node.id.value === layerId) ??
+      current.manifest.pages.flatMap(({ nodes }) => nodes).find((node) => node.id.value === instanceId);
+    sayStatus(t("surface.image.replaced", { name: layer?.name ?? "", file: file.name }));
     return { ok: true };
   };
 
@@ -2120,6 +2125,7 @@ export const Design: React.FC<DesignProps> = ({
                 onSceneChange={setProjectedNodes}
                 onTextDraft={setTextDraft}
                 onDiagnosticsChange={setRendererDiagnostics}
+                widthRangeId={widthRangeId}
                 panels={desktop ? `${leftHidden} ${rightHidden} ${dockOpen}` : undefined}
                 previewWidth={previewWidthState}
                 onPreviewWidthChange={setPreviewWidthState}

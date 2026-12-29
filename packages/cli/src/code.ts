@@ -17,6 +17,7 @@ import type { ApprovalTerminal } from "./approvals";
 import { many, need, one } from "./args";
 import { safeText } from "./changePreview";
 import { assertBranch, assertRepoPath, gitIdentity, LocalRepository, MAX_FILE_BYTES, type FileChange } from "./repository";
+import { writeNew } from "./writeFiles";
 
 const MAX_INPUT_BYTES = 16 * 1024 * 1024;
 const MAX_FILES = 500;
@@ -304,7 +305,7 @@ export function runPropose(document: Document, args: string[], print: (line: str
     const files = [...result.files.map((file) => ({ path: file.path, content: file.after })), ...many(args, "--include").flatMap(includeFolder)];
     for (const file of files) assertRepoPath(file.path);
     const change: CodeChange = { schema: "layouthero-code-change-v1", base_branch: base, base_commit: commit, branch, message, files };
-    writeFileSync(out, `${JSON.stringify(change, null, 2)}\n`, { flag: "wx" });
+    writeNew(out, Buffer.from(`${JSON.stringify(change, null, 2)}\n`));
     print("");
     print(`Change for ${files.length} file(s) written to ${out}. The repository is unchanged.`);
     print(`Read the diff and decide: layouthero code apply ${out} --repo ${need(args, "--repo")}`);

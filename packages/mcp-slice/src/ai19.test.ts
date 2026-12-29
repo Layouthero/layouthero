@@ -64,6 +64,9 @@ async function loadFixtureDocument(): Promise<Document> {
   return fromJson(fs.readFileSync(fixtureAbs, "utf8"));
 }
 
+/** Of this test alone, so that the transcripts prove the version of the server reaches a client. */
+const SERVER_VERSION = "9.9.9-test";
+
 function makeHarness(document: Document, transport: "stdio" | "http"): Harness {
   const store = new DocumentStore({
     document,
@@ -78,6 +81,7 @@ function makeHarness(document: Document, transport: "stdio" | "http"): Harness {
   const clock = { current: "2026-12-19T12:00:00.000Z" };
   const server = createMcpServer({
     transport,
+    version: SERVER_VERSION,
     actorId: "external-client-1",
     actorKind: "mcp_tool",
     permissions,
@@ -237,7 +241,7 @@ describe("AI19 — external MCP client (stdio + remote loopback)", () => {
       });
       expect(transcript.server, label).toEqual({
         name: "layouthero",
-        version: "0.1.0",
+        version: SERVER_VERSION,
         protocol_version: "2024-11-05",
       });
       expect(transcript.shared, label).toEqual({

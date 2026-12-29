@@ -67,7 +67,7 @@ export function ownSideOverrides(overrides: Node["width_overrides"], instance: P
 }
 
 /** Per-width values that belong to the place of an instance: its component's own say nothing about them. */
-const OF_THE_PLACE: readonly OverridableProperty[] = ["visible", "size", "placement", "grid_span"];
+const OF_THE_PLACE: readonly OverridableProperty[] = ["visible", "size", "placement", "grid_span", "grid_cell"];
 
 /**
  * The per-width values of an instance as it is seen, for the picture, for exports and for the layer that takes its place

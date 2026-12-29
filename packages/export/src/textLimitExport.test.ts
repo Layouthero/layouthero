@@ -229,6 +229,17 @@ describe("the way lines wrap in the export", () => {
   });
 });
 
+describe("a tab in a text", () => {
+  it("is written as the space the editor draws for it", () => {
+    expect(body({ characters: "one\ttwo" })).toContain("one two</p>");
+    const styled = body({ characters: "one\ttwo three", runs: [{ start: 4, end: 7, font_weight: 700 }] });
+    expect(styled).toMatch(/one <span class="lh-t__r1">two<\/span> three/);
+    const react = everything(exportReact(documentWith({ characters: "one\ttwo" }), { format: "react" }).files);
+    expect(react).toContain("one two");
+    expect(react).not.toContain("one\ttwo");
+  });
+});
+
 describe("what the browsers need to cut a text where the engine does", () => {
   const link = (start: number, end: number) => ({ start, end, link: "https://example.com" });
   const reactOf = (text: Record<string, unknown>) => everything(exportReact(documentWith(text), { format: "react" }).files);
@@ -281,9 +292,11 @@ describe("what the browsers need to cut a text where the engine does", () => {
     const rule = /\.lh-t__c \{[^}]*white-space: pre-line;/;
     expect(page({ line_limit: 2 })).toMatch(rule);
     expect(reactOf({ line_limit: 2 })).toContain('whiteSpace: "pre-line"');
-    for (const characters of ["two  spaces", "a\ttab", " a start", "an end \nnext"]) {
+    for (const characters of ["two  spaces", "two\t tabs", " a start", "an end \nnext"]) {
       expect(page({ line_limit: 2, characters }), JSON.stringify(characters)).not.toMatch(rule);
     }
+    // One tab is written as one space, which stays.
+    expect(page({ line_limit: 2, characters: "a\ttab" })).toMatch(rule);
     expect(page({})).not.toContain("pre-line");
   });
 

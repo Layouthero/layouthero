@@ -121,7 +121,7 @@ layouthero code compare <design> --url <address> --allow <origin> --out <new fol
           [--widths 390,768,1440] [--revision <n>] [--page <page>] [--frame <frame>] [--map <source-map.json>] [--tolerance <px>] [--font "<family>=<file>"]
 ```
 
-Draws the design's HTML export and the page in the same Chromium and writes `report.md`, `report.json` and pictures per width. A shift is reported where it starts (space before, side inset, space after, size), with the element, layer, component and difference. Layers are found by the source map of `code import`, by `data-lh-layer="<layer id>"`, or by the classes of a LayoutHero export. The exit code is 0 only for a match.
+Draws the design's HTML export and the page in the same Chromium and writes `report.md`, `report.json` and pictures per width. A shift is reported where it starts (space before, side inset, space after, size), with the element, layer, component and difference. On macOS both are drawn with `-webkit-font-smoothing: antialiased`, so a page with another value of it is no difference. Layers are found by the source map of `code import`, by `data-lh-layer="<layer id>"`, or by the classes of a LayoutHero export. The exit code is 0 only for a match.
 
 The page's scripts are not run, and the browser itself has no network: each request is a GET made by the CLI to an origin named with `--allow`, checked again after every redirect. Other requests are refused and listed. Addresses in a private network are refused. No design data, cookies or credentials are sent. When the design's font is missing on either side, or something still moves after 6 seconds, the result is `unreliable`.
 

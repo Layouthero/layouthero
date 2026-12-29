@@ -1,8 +1,9 @@
 // 0.3.6: "Layers inside" of an instance: the tree, changed dots, sections, reset and locks.
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import * as React from "react";
-import { parseId, PINNED_FONT_ID, type Component, type Document, type Node } from "@layouthero/core";
+import { parseId, PINNED_FONT_ID, type Component, type Document, type Node, type Token } from "@layouthero/core";
+import { setLocale } from "../i18n/index.ts";
 import { InstanceLookPanel } from "./InstanceLookPanel.tsx";
 
 const layer = (id: string, kind: Node["kind"], parent: string | null, extra: Partial<Node> = {}): Node => ({
@@ -96,6 +97,34 @@ describe("InstanceLookPanel", () => {
     unmount();
     renderPanel({ "box.paint": { kind: "solid", r: 1, g: 2, b: 3, a: 255 } });
     expect(screen.getByText("Zmienione: 1")).toBeTruthy();
+  });
+
+  it("shows the color and the size of letters a token gives in the mode of the place", () => {
+    const { document, component, instance } = makeDocument();
+    const given = (id: string, kind: string, value: unknown, cold: unknown): Token =>
+      ({ id: parseId(id), name: id, kind: { kind }, value, alias: null, collection: parseId("brand"), mode_values: { cold: { value: cold } } }) as Token;
+    const style = (font_size: number) => ({ font_family: "Inter", font_size, font_weight: 400, line_height: 24, letter_spacing: 0 });
+    document.tokens = [given("ink", "color", { r: 20, g: 40, b: 200, a: 255 }, { r: 1, g: 2, b: 3, a: 255 }), given("body", "typography", style(16), style(22))];
+    document.token_collections = [{ id: parseId("brand"), name: "Brand", modes: [{ id: "warm", name: "Warm" }, { id: "cold", name: "Cold" }] }];
+    component.nodes[1]!.token_bindings = { fill: parseId("ink") };
+    component.nodes[2]!.token_bindings = { typography: parseId("body") };
+    const placed = { ...instance, modes: { brand: "cold" } };
+    document.manifest.pages[0]!.nodes = [placed];
+    render(<InstanceLookPanel document={document} component={component} node={placed} disabled={false} onSet={vi.fn()} onSetMany={vi.fn()} onReset={vi.fn()} onError={vi.fn()} />);
+    const choose = (name: RegExp) => fireEvent.click(within(screen.getByTestId("instance-look-tree")).getByRole("treeitem", { name }));
+    choose(/^box/);
+    expect(screen.getByTestId("instance-look-surface").innerHTML.toLowerCase()).toContain("#010203");
+    choose(/^label/);
+    expect((screen.getByLabelText("Rozmiar") as HTMLInputElement).value).toBe("22");
+  });
+
+  it("lists the pictures by the names people know", () => {
+    const { document, component, instance } = makeDocument();
+    const file = (sha256: string) => ({ id: `asset-${sha256}`, sha256, mime_type: "image/png", byte_size: 1, url: "data:," });
+    render(<InstanceLookPanel document={document} component={component} node={instance} assets={[file("pic-0"), file("pic-1")]} disabled={false} onSet={vi.fn()} onSetMany={vi.fn()} onReset={vi.fn()} onError={vi.fn()} />);
+    fireEvent.click(within(screen.getByTestId("instance-look-tree")).getByRole("treeitem", { name: /^pic/ }));
+    const list = within(screen.getByTestId("instance-look-picture")).getByRole("combobox") as HTMLSelectElement;
+    expect([...list.options].slice(1).map((option) => option.text)).toEqual(["pic", "Obraz 1"]);
   });
 
   it("keeps a field and what is typed in it while the editor draws itself again", () => {
@@ -572,5 +601,31 @@ describe("InstanceLookPanel language of the letters", () => {
     open("かな", { allowed: false });
     expect(select()!.disabled).toBe(true);
     expect(group()).toContain("Komponent nie pozwala na to.");
+  });
+});
+
+describe("the note that the component does not allow something", () => {
+  /** A component that allows nothing, as a file made by hand or an old library may: every section of its frame is off. */
+  function renderNothingAllowed() {
+    const { document, component, instance } = makeDocument();
+    const closed = { ...component, overrides_whitelist: [] };
+    render(<InstanceLookPanel document={{ ...document, components: [closed] }} component={closed} node={instance} disabled={false} onSet={vi.fn()} onSetMany={vi.fn()} onReset={vi.fn()} onError={vi.fn()} />);
+  }
+  const words = "The component does not allow this.";
+  beforeEach(() => setLocale("en"));
+  const describedBy = (element: Element) => (element.getAttribute("aria-describedby") ?? "").split(" ").map((id) => window.document.getElementById(id)?.textContent ?? "");
+
+  it("is said aloud once, though every section of the frame carries it", () => {
+    renderNothingAllowed();
+    const notes = screen.getAllByText(words);
+    expect(notes.length).toBe(5);
+    expect(notes.filter((note) => note.getAttribute("role") === "status")).toEqual([notes[0]]);
+  });
+
+  it("is the description of the group of every field that is off, once for each", () => {
+    renderNothingAllowed();
+    const groups = screen.getByTestId("instance-look").querySelectorAll('[role="group"][aria-describedby], fieldset[aria-describedby]');
+    expect([...groups].map(describedBy)).toEqual([[words], [words], [words], [words], [words]]);
+    for (const note of screen.getAllByText(words)) expect(screen.getByTestId("instance-look").querySelectorAll(`[aria-describedby="${note.id}"]`).length).toBe(1);
   });
 });

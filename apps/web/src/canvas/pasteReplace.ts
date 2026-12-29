@@ -142,9 +142,10 @@ function inPlaceOf(copy: Node, target: Node, parent: Node | undefined, offset: {
   const next: Node = { ...copy, parent_id: target.parent_id, geometry, locked: false };
   delete next.placement;
   delete next.grid_span;
+  delete next.grid_cell;
   // Its pins and cell at other widths were a place where it was copied from; its size there is its own.
   if (next.width_overrides) {
-    const kept = next.width_overrides.map(({ set: { placement: _placement, grid_span: _span, ...set }, ...rest }) => ({ ...rest, set })).filter(({ set }) => Object.keys(set).length > 0);
+    const kept = next.width_overrides.map(({ set: { placement: _placement, grid_span: _span, grid_cell: _cell, ...set }, ...rest }) => ({ ...rest, set })).filter(({ set }) => Object.keys(set).length > 0);
     if (kept.length > 0) next.width_overrides = kept;
     else delete next.width_overrides;
   }
@@ -156,6 +157,7 @@ function inPlaceOf(copy: Node, target: Node, parent: Node | undefined, offset: {
   // Several layers cannot share one set of pins or one cell.
   if (alone && target.placement) next.placement = pinned(target.placement, target.geometry, geometry);
   if (alone && target.grid_span) next.grid_span = target.grid_span;
+  if (alone && target.grid_cell) next.grid_cell = target.grid_cell;
   const flows = parent !== undefined && parent.layout.kind !== "none" && !next.placement;
   if (!flows) {
     // A size that came from an auto layout has here nothing that could give it.

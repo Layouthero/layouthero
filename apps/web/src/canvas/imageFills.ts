@@ -1,4 +1,4 @@
-import { imagePaints, type Document, type Node, type Page, documentInUse } from "@layouthero/core";
+import { imagePaints, instanceValueUses, overrideProperty, type Document, type Node, type Page, documentInUse } from "@layouthero/core";
 import type { SceneBox } from "./types.ts";
 
 /** One visible image fill on a node, with the node's projected box (D06). */
@@ -27,16 +27,29 @@ function nodeIsVisible(node: Node, byId: ReadonlyMap<string, Node>): boolean {
 /** Asset refs of every non-broken image fill in the document, pages and component sources. */
 export function documentImageFillAssets(document: Document): Set<string> {
   const refs = new Set<string>();
+  /** An instance or a variant may paint a layer with a picture nothing else has, straight or by a saved style. */
+  const given = (values: Record<string, unknown>): void => {
+    const uses = instanceValueUses(Object.fromEntries(Object.entries(values).filter(([key]) => overrideProperty(key) !== "asset_ref")));
+    for (const ref of uses.assets) refs.add(ref);
+    for (const id of uses.styles) {
+      const style = document.styles?.find((item) => item.id.value === id);
+      if (style) for (const paint of imagePaints(style)) if (paint.status !== "broken" && paint.asset_ref) refs.add(paint.asset_ref);
+    }
+  };
   const scan = (nodes: readonly Node[]): void => {
     for (const node of nodes) {
       for (const paint of imagePaints(node.surface)) {
         if (paint.status !== "broken" && paint.asset_ref) refs.add(paint.asset_ref);
       }
+      if (node.kind === "instance") given(node.overrides);
     }
   };
   for (const page of document.manifest.pages) scan(page.nodes);
   // Instances show the components of a pinned library release, which may paint with other images.
-  for (const component of [...document.components, ...documentInUse(document).components]) scan(component.nodes);
+  for (const component of [...document.components, ...documentInUse(document).components]) {
+    scan(component.nodes);
+    for (const variant of component.variants ?? []) given(variant.properties);
+  }
   return refs;
 }
 

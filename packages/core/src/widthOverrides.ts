@@ -8,7 +8,9 @@
 // Active width: the width the root frame has from its BASE values (a `fill` root takes the viewport,
 // a `fixed` root its authored width). A root's own override may change its box, never the range.
 import { distributionError, distributionField } from "./distribution";
+import { normalizedGridCell, type GridCell } from "./gridPlace";
 import { normalizedGridSpan, type GridSpan } from "./gridSpan";
+import { gridTrackFields, gridTracksError } from "./gridTracks";
 import { normalizedPlacement, type Placement } from "./placement";
 import { MAX_COORDINATE, type Document, type Id, type Layout, type Node, type SizeMode } from "./index";
 import type { TokenBindingProperty } from "./tokens";
@@ -39,6 +41,7 @@ export interface WidthOverrideSet {
   placement?: Placement | null;
   /** `null` is a span of one column. */
   grid_span?: GridSpan | null;
+  grid_cell?: GridCell | null;
 }
 
 export type OverridableProperty = keyof WidthOverrideSet;
@@ -52,6 +55,7 @@ export const OVERRIDABLE_PROPERTIES: readonly OverridableProperty[] = [
   "layout",
   "placement",
   "grid_span",
+  "grid_cell",
 ];
 
 export interface WidthOverride {
@@ -87,7 +91,7 @@ export function widthOverrideSetError(raw: unknown, context: string): string | n
       return `${context}.${key} cannot be overridden per width.`;
     }
     const value = raw[key];
-    if (value === null && key !== "placement" && key !== "grid_span") return `${context}.${key} must not be null.`;
+    if (value === null && key !== "placement" && key !== "grid_span" && key !== "grid_cell") return `${context}.${key} must not be null.`;
   }
   if (raw.visible !== undefined && typeof raw.visible !== "boolean") return `${context}.visible must be a boolean.`;
   if (raw.size_mode !== undefined) {
@@ -126,6 +130,8 @@ export function widthOverrideSetError(raw: unknown, context: string): string | n
     }
     const distributionErr = distributionError(layout, `${context}.layout`);
     if (distributionErr) return distributionErr;
+    const tracksErr = gridTracksError(layout, `${context}.layout`);
+    if (tracksErr) return tracksErr;
   }
   return null;
 }
@@ -292,6 +298,10 @@ export function applyWidthOverride(node: Node, set: WidthOverrideSet): Node {
     if (set.grid_span === null) delete out.grid_span;
     else out.grid_span = set.grid_span;
   }
+  if (set.grid_cell !== undefined) {
+    if (set.grid_cell === null) delete out.grid_cell;
+    else out.grid_cell = set.grid_cell;
+  }
   return out;
 }
 
@@ -329,7 +339,7 @@ function copyLayout(layout: Layout): Layout {
     left: layout.padding.left,
   };
   if (layout.kind === "grid") {
-    return { kind: "grid", columns: layout.columns, gap: layout.gap, row_gap: layout.row_gap, padding, align: layout.align };
+    return { kind: "grid", columns: layout.columns, gap: layout.gap, row_gap: layout.row_gap, padding, align: layout.align, ...gridTrackFields(layout) };
   }
   if (layout.kind === "wrap") {
     return { kind: "wrap", gap: layout.gap, row_gap: layout.row_gap, padding, align: layout.align, ...distributionField(layout) };
@@ -353,6 +363,7 @@ export function normalizedWidthOverrideSet(set: WidthOverrideSet): WidthOverride
   if (set.layout !== undefined) out.layout = copyLayout(set.layout);
   if (set.placement !== undefined) out.placement = normalizedPlacement(set.placement) ?? null;
   if (set.grid_span !== undefined) out.grid_span = normalizedGridSpan(set.grid_span) ?? null;
+  if (set.grid_cell !== undefined) out.grid_cell = normalizedGridCell(set.grid_cell) ?? null;
   return out;
 }
 

@@ -29,6 +29,7 @@ use lh_core::component_sets::{
 };
 use lh_core::components::{ComponentProperty, component_at_path, parse_property_path, swap_values};
 use lh_core::editor_fields::{Guide, GuideAxis, validate_guides};
+use lh_core::grid_tracks::{grid_rows_used, same_row_tracks, stored_grid_layout};
 use lh_core::modes::{
     ModeMap, ModeValue, ModesInUse, TokenMode, change_modes, mode_values_in, release_modes,
     release_using,
@@ -482,6 +483,11 @@ pub enum Operation {
         id: Id,
         #[serde(default)]
         grid_span: Option<lh_core::grid_span::GridSpan>,
+    },
+    /// The cell, row span and alignment of a grid child (`layout.grid-place.1`); `None` removes them.
+    SetGridCell {
+        id: Id,
+        grid_cell: Option<lh_core::grid_place::GridCell>,
     },
     /// Pin a node to its parent box (`layout.out-of-flow.1`), or back in flow with `None`.
     /// `size_mode` follows the anchors; `position` is kept as the authored offset.
@@ -2979,7 +2985,7 @@ impl DocumentStore {
                     let container = find_node_container(doc, pid)
                         .ok_or_else(|| CommandError::NodeNotFound(pid.clone()))?;
                     ensure_unlocked(doc, container, pid)?;
-                    let mut node = node.clone();
+                    let mut node = new_layer(node);
                     let parent = find_node_in_container(doc, container, pid);
                     if let Some(parent) = parent.filter(|p| p.kind == NodeKind::Instance) {
                         // A copy of an instance already names its content.
@@ -3011,10 +3017,9 @@ impl DocumentStore {
                         0
                     };
                     let page = &mut doc.manifest.pages[page_idx];
-                    page.nodes.push(Node {
-                        slot: None,
-                        ..node.clone()
-                    });
+                    let mut created = new_layer(node);
+                    created.slot = None;
+                    page.nodes.push(created);
                     if !page.ordered_root_ids.contains(&node.id) {
                         page.ordered_root_ids.push(node.id.clone());
                     }
@@ -3045,6 +3050,7 @@ impl DocumentStore {
                     )));
                 }
                 let owned = node.own_size;
+                let layout_before = node.layout.clone();
                 apply_node_patch_fields(node, patch);
                 if let Some(owned) = owned {
                     follow_size_again(doc, container, id, owned, patch)?;
@@ -3059,6 +3065,15 @@ impl DocumentStore {
                     lh_core::keep_list_items(text_before.as_ref(), body);
                 }
                 lh_core::close_blocks(text_before.as_ref(), node);
+                if patch.layout.is_some()
+                    && let Some(node) = find_node_in_container(doc, container, id)
+                {
+                    let layout = node.layout.clone();
+                    let layout = stored_layout_of(doc, container, id, layout, &[&layout_before]);
+                    if let Some(node) = find_node_in_container_mut(doc, container, id) {
+                        node.layout = layout;
+                    }
+                }
                 changed_ids.push(id.clone());
                 Ok(())
             }
@@ -3282,9 +3297,12 @@ impl DocumentStore {
                 let container = find_node_container(doc, id)
                     .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
                 ensure_unlocked(doc, container, id)?;
+                let current = find_node_in_container(doc, container, id).map(|node| &node.layout);
+                let layout =
+                    stored_layout_of(doc, container, id, layout.clone(), current.as_slice());
                 let node = find_node_in_container_mut(doc, container, id)
                     .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
-                node.layout = layout.clone();
+                node.layout = layout;
                 changed_ids.push(id.clone());
                 Ok(())
             }
@@ -3295,6 +3313,26 @@ impl DocumentStore {
                 let node = find_node_in_container_mut(doc, container, id)
                     .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
                 node.grid_span = grid_span.filter(|span| span.columns != 1);
+                changed_ids.push(id.clone());
+                Ok(())
+            }
+            Operation::SetGridCell { id, grid_cell } => {
+                let container = find_node_container(doc, id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                ensure_unlocked(doc, container, id)?;
+                let cell = grid_cell.and_then(lh_core::grid_place::GridCell::normalized);
+                let context = format!("node {id}");
+                if let Some(message) = cell
+                    .as_ref()
+                    .and_then(|cell| lh_core::grid_place::grid_cell_error(cell, &context))
+                {
+                    return Err(CommandError::Validation(ValidationError::InvalidFormat(
+                        message,
+                    )));
+                }
+                let node = find_node_in_container_mut(doc, container, id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                node.grid_cell = cell;
                 changed_ids.push(id.clone());
                 Ok(())
             }
@@ -3400,6 +3438,27 @@ impl DocumentStore {
                             .to_string(),
                     ));
                 }
+                let range_layout = match op {
+                    Operation::SetWidthOverride { range_ids, set, .. } => {
+                        set.layout.clone().map(|layout| {
+                            // The layouts it takes the place of: the layer's and those of the ranges.
+                            let before: Vec<&Layout> = find_node_in_container(doc, container, id)
+                                .map(|node| {
+                                    let replaced = node
+                                        .width_overrides
+                                        .iter()
+                                        .filter(|item| {
+                                            item.range_ids.iter().any(|r| range_ids.contains(r))
+                                        })
+                                        .filter_map(|item| item.set.layout.as_ref());
+                                    std::iter::once(&node.layout).chain(replaced).collect()
+                                })
+                                .unwrap_or_default();
+                            stored_layout_of(doc, container, id, layout, &before)
+                        })
+                    }
+                    _ => None,
+                };
                 let node = find_node_in_container_mut(doc, container, id)
                     .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
                 match op {
@@ -3409,7 +3468,9 @@ impl DocumentStore {
                                 "a width override must change at least one property".to_string(),
                             ));
                         }
-                        set_override_values(&mut node.width_overrides, range_ids, set);
+                        let mut set = set.clone();
+                        set.layout = range_layout;
+                        set_override_values(&mut node.width_overrides, range_ids, &set);
                     }
                     Operation::ClearWidthOverride { properties, .. } => {
                         if let Some(unknown) = properties.iter().flatten().find(|p| {
@@ -3850,6 +3911,7 @@ impl DocumentStore {
                         let text_before = node.text.clone();
                         let surface_before =
                             np.patch.surface.is_some().then(|| node.surface.clone());
+                        let layout_before = node.layout.clone();
                         apply_node_patch_fields(node, &np.patch);
                         if let Some(before) = surface_before {
                             check_item_scopes(&doc.tokens, node, before.as_ref())?;
@@ -3858,6 +3920,15 @@ impl DocumentStore {
                             lh_core::keep_list_items(text_before.as_ref(), body);
                         }
                         lh_core::close_blocks(text_before.as_ref(), node);
+                        if np.patch.layout.is_some() {
+                            let container = Container::Component(comp_idx);
+                            let layout = node.layout.clone();
+                            let layout =
+                                stored_layout_of(doc, container, &np.id, layout, &[&layout_before]);
+                            if let Some(node) = find_node_in_container_mut(doc, container, &np.id) {
+                                node.layout = layout;
+                            }
+                        }
                         changed_ids.push(np.id.clone());
                     }
                 }
@@ -4196,6 +4267,7 @@ impl DocumentStore {
                     surface: None,
                     placement: None,
                     grid_span: None,
+                    grid_cell: None,
                     width_overrides: Vec::new(),
                     opacity: None,
                     clip_content: None,
@@ -4989,6 +5061,44 @@ fn delete_token_collection(
     Ok(())
 }
 
+/// `layout` as it is stored on the layer `id`: see `lh_core::grid_tracks::stored_grid_layout`.
+/// `before` are the layouts it takes the place of: rows that one of them already names are not
+/// being set now, so they stay, though the layers may fill them all by now. Otherwise a new gap
+/// would forget the rows a person added.
+fn stored_layout_of(
+    doc: &lh_core::Document,
+    container: Container,
+    id: &Id,
+    layout: Layout,
+    before: &[&Layout],
+) -> Layout {
+    let Layout::Grid { columns, .. } = &layout else {
+        return layout;
+    };
+    if before.iter().any(|old| same_row_tracks(old, &layout)) {
+        return stored_grid_layout(layout, 0);
+    }
+    let nodes = container_nodes(doc, container);
+    let children = nodes
+        .iter()
+        .find(|node| &node.id == id)
+        .map_or(&[][..], |node| node.children.as_slice());
+    let used = grid_rows_used(
+        children
+            .iter()
+            .filter_map(|child| nodes.iter().find(|node| &node.id == child)),
+        *columns,
+    );
+    stored_grid_layout(layout, used)
+}
+
+/// A layer as it is created: it has no layers yet, so its grid fills no row.
+fn new_layer(node: &Node) -> Node {
+    let mut node = node.clone();
+    node.layout = stored_grid_layout(node.layout, 0);
+    node
+}
+
 fn apply_node_patch_fields(node: &mut Node, patch: &NodePatch) {
     if let Some(name) = &patch.name {
         node.name = name.clone();
@@ -5586,6 +5696,7 @@ fn collect_target_ids(operations: &[Operation]) -> Vec<Id> {
             | Operation::SetLayout { id, .. }
             | Operation::SetStyle { id, .. }
             | Operation::SetGridSpan { id, .. }
+            | Operation::SetGridCell { id, .. }
             | Operation::SetPlacement { id, .. }
             | Operation::DeleteBreakpoint { id }
             | Operation::SetWidthOverride { id, .. }
@@ -6346,6 +6457,7 @@ mod tests {
             surface: None,
             placement: None,
             grid_span: None,
+            grid_cell: None,
             width_overrides: Vec::new(),
             opacity: None,
             clip_content: None,
@@ -9536,6 +9648,8 @@ mod tests {
             row_gap: 12.0,
             padding: lh_core::Padding::default(),
             align: lh_core::Alignment::Justify,
+            column_tracks: None,
+            row_tracks: None,
         };
         store
             .apply_batch(&Batch {
@@ -9562,6 +9676,8 @@ mod tests {
                     row_gap: 8.0,
                     padding: lh_core::Padding::default(),
                     align: lh_core::Alignment::Start,
+                    column_tracks: None,
+                    row_tracks: None,
                 },
             }],
         });

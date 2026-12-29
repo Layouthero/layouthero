@@ -164,8 +164,11 @@ describe("components on the real path", () => {
       await shows(page, 5, 105, [160, 30, 150], "the instance follows the source");
       await page.getByRole("tab", { name: "Layers", exact: true }).click();
       await select(page, "Call");
-      await props.getByRole("button", { name: "Reset property label" }).click();
+      await props.getByRole("button", { name: "Reset property label" }).focus();
+      await page.keyboard.press("Enter");
       await storedWhen(page, id, (all) => !("label" in (byName(all, "Call").overrides as object)), "the label is reset");
+      // The button took itself away: the focus stays in the panel, on a button above it.
+      expect(await page.evaluate(() => Boolean(document.activeElement?.closest("[data-panel=inspector]")) && document.activeElement?.tagName)).toBe("BUTTON");
       expect((await get(page, id, "Call")).overrides).toEqual({ showIcon: false });
       await page.reload();
       await canvasOf(page).waitFor();

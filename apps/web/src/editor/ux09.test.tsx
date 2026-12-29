@@ -380,6 +380,51 @@ describe("UX09 viewport nudge and pixel snap (standalone fallback uses the same 
     expect(after.nodes.find((n) => n.id.value === "card")!.geometry.x).toBe(51);
   });
 
+  it("does not nudge layers its parent puts in place, and coalesces repeats into nothing", () => {
+    // The fixture's layers sit in a column frame: the parent puts them in place, so an arrow
+    // writes no x and y nobody sees (V5-W02, 0.5.0). A mixed selection moves only the rest.
+    const document = fromJson(fs.readFileSync(fixturePath, "utf8"));
+    const store = new DocumentStore({ document });
+    const commands = vi.fn((batch: CanvasBatch) => applyCanvasCommand(store, batch));
+    const pageId = store.getDocument().manifest.pages[0]!.id.value;
+    function Harness() {
+      const [doc, setDoc] = React.useState(() => store.getDocument());
+      const [tool, setTool] = React.useState<CanvasTool>("select");
+      return (
+        <CanvasViewport
+          document={doc}
+          pageId={pageId}
+          tool={tool}
+          onToolChange={setTool}
+          selection={["card", "orbit", "turned"]}
+          onSelectionChange={() => {}}
+          loadRenderer={missingWasm}
+          initialCamera={{ x: 0, y: 0, zoom: 1 }}
+          onCommand={(batch) => {
+            const result = commands(batch);
+            if (result.ok) setDoc(store.getDocument());
+            return result;
+          }}
+        />
+      );
+    }
+    render(<Harness />);
+    const view = screen.getByRole("application", { name: "Płótno projektu" });
+    const before = store.getRevision();
+    const xs = () => store.getDocument().manifest.pages[0]!.nodes.filter((n) => ["card", "orbit", "turned"].includes(n.id.value)).map((n) => n.geometry.x);
+    const initial = xs();
+    fireEvent.keyDown(view, { key: "ArrowRight" });
+    expect(commands).not.toHaveBeenCalled();
+    expect(store.getRevision()).toBe(before);
+    expect(xs()).toEqual(initial);
+
+    for (let i = 0; i < 5; i += 1) fireEvent.keyDown(view, { key: "ArrowRight", shiftKey: true, repeat: true });
+    fireEvent.keyUp(view, { key: "ArrowRight", shiftKey: true });
+    expect(commands).not.toHaveBeenCalled();
+    expect(store.getRevision()).toBe(before);
+    expect(xs()).toEqual(initial);
+  });
+
   it("P no longer toggles pixel snap; Shift+P does", () => {
     mountViewport(["card"]);
     const view = screen.getByRole("application", { name: "Płótno projektu" });

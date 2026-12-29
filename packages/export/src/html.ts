@@ -58,6 +58,7 @@ import {
   anchoredItemCss,
   containerCss,
   flowItemCss,
+  hasGridCells,
   isAnchoredChild,
   isExportableLayout,
   isFlowChild,
@@ -445,8 +446,8 @@ function nodeStyle(
   }
   Object.assign(
     style,
-    anchored ? anchoredItemCss(node) : flow ? flowItemCss(node, parent!, document) : absoluteItemCss(node),
-    containerCss(node),
+    anchored ? anchoredItemCss(node, parent!) : flow ? flowItemCss(node, parent!, document) : absoluteItemCss(node),
+    containerCss(node, hasGridCells(document, node)),
   );
 
   const color = paintToCss(node.paint);

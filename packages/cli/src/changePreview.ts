@@ -13,12 +13,12 @@ interface Item {
   title: string;
   value: Record<string, unknown>;
   /** The page a layer is on. */
-  page?: string;
+  page?: { id: string; name: string };
 }
 
 function itemsOf(document: Document): Map<string, Item> {
   const items = new Map<string, Item>();
-  const add = (kind: string, key: string, name: string, value: object, where = "", page?: string): void => {
+  const add = (kind: string, key: string, name: string, value: object, where = "", page?: Item["page"]): void => {
     items.set(`${kind}:${key}`, { title: `${kind} "${name}" (${key})${where}`, value: value as Record<string, unknown>, ...(page !== undefined ? { page } : {}) });
   };
   const { manifest, tokens, components, ...rest } = document;
@@ -26,7 +26,7 @@ function itemsOf(document: Document): Map<string, Item> {
   add("document", manifest.document_id.value, manifest.title, { ...rest, ...settings });
   for (const { nodes, ...page } of pages) {
     add("page", page.id.value, page.name, page);
-    for (const node of nodes) add("layer", node.id.value, node.name, node, ` on page "${page.name}"`, page.name);
+    for (const node of nodes) add("layer", node.id.value, node.name, node, ` on page "${page.name}"`, { id: page.id.value, name: page.name });
   }
   for (const token of tokens) add("token", token.id.value, token.name, token);
   for (const { nodes, ...component } of components) {
@@ -39,8 +39,23 @@ function itemsOf(document: Document): Map<string, Item> {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+/** A color as a person reads it, or null for any other value. */
+function hexOf(value: unknown): string | null {
+  if (!isRecord(value) || (value.kind !== undefined && value.kind !== "solid")) return null;
+  const { kind: _kind, r, g, b, a, ...rest } = value;
+  const parts = [r, g, b, a];
+  if (Object.keys(rest).length > 0 || !parts.every((part) => Number.isInteger(part) && (part as number) >= 0 && (part as number) <= 255)) return null;
+  const hex = (part: unknown) => (part as number).toString(16).padStart(2, "0").toUpperCase();
+  return `#${hex(r)}${hex(g)}${hex(b)}${a === 255 ? "" : hex(a)}`;
+}
+
 function fieldChanges(before: unknown, after: unknown, path: string, out: string[]): void {
   if (JSON.stringify(before) === JSON.stringify(after)) return;
+  const [from, to] = [hexOf(before), hexOf(after)];
+  if (from && to) {
+    out.push(`    ${safeText(path)}: ${from} -> ${to}`);
+    return;
+  }
   if (isRecord(before) && isRecord(after)) {
     for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
       fieldChanges(before[key], after[key], path ? `${path}.${key}` : key, out);
@@ -62,8 +77,8 @@ export function describeChanges(before: Document, after: Document): string[] {
       continue;
     }
     // What moved to another page is said in words: its own fields may not have changed at all.
-    if (old.page !== undefined && item.page !== undefined && old.page !== item.page) {
-      lines.push(`  > move ${safeText(old.title.slice(0, old.title.lastIndexOf(" on page ")))} from page "${safeText(old.page)}" to page "${safeText(item.page)}"`);
+    if (old.page !== undefined && item.page !== undefined && old.page.id !== item.page.id) {
+      lines.push(`  > move ${safeText(old.title.slice(0, old.title.lastIndexOf(" on page ")))} from page "${safeText(old.page.name)}" to page "${safeText(item.page.name)}"`);
     }
     const changes: string[] = [];
     fieldChanges(old.value, item.value, "", changes);

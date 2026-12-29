@@ -122,7 +122,7 @@ withWasm("export vs engine: nested component instances (Chromium)", () => {
     const context = await browser!.newContext({ viewport: { width: 400, height: 400 } });
     try {
       const page = await context.newPage();
-      await page.setContent(`<style>body{margin:0}</style>${html}`);
+      await page.setContent(html.replace("</head>", "<style>body{margin:0}</style></head>"));
       const layers = await page.evaluate(() =>
         [...window.document.querySelectorAll(".lh-node")].map((el) => {
           const r = el.getBoundingClientRect();

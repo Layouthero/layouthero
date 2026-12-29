@@ -752,6 +752,75 @@ describe("Arrow keys and layers that do not stand on their own X and Y", () => {
   });
 });
 
+describe("Arrow keys and locked layers", () => {
+  const box = { x: 0, y: 0, width: 40, height: 30, rotation: 0 };
+  const gridLayout = { kind: "grid", columns: 3, gap: 10, row_gap: 10, padding: { top: 0, right: 0, bottom: 0, left: 0 }, align: "start" } as const;
+  async function setup(selection: string[]) {
+    const store = new DocumentStore({
+      document: makeDocument([
+        makePage("page-1", "Page", [
+          makeNode("grid", null, ["placed"], { kind: "frame", name: "Grid", geometry: { ...box, width: 200, height: 200 }, layout: gridLayout }),
+          { ...makeNode("placed", "grid", [], { name: "Placed", geometry: box }), locked: true, grid_cell: { column: 2, row: 1 } },
+          makeNode("locked-grid", null, ["in-locked"], { kind: "frame", name: "Locked grid", geometry: { ...box, x: 300, width: 200, height: 200 }, layout: gridLayout, locked: true }),
+          { ...makeNode("in-locked", "locked-grid", [], { name: "InLocked", geometry: box }), grid_cell: { column: 2, row: 1 } },
+          makeNode("locked-row", null, ["flowing"], { kind: "frame", name: "Locked row", geometry: { ...box, x: 600, width: 200, height: 200 }, layout: { kind: "row", gap: 8, align: "start", padding: { top: 0, right: 0, bottom: 0, left: 0 } }, locked: true }),
+          makeNode("flowing", "locked-row", [], { name: "Flowing", geometry: box }),
+          makeNode("free", null, [], { name: "Free", geometry: { ...box, y: 300 }, locked: true }),
+        ], ["grid", "locked-grid", "locked-row", "free"]),
+      ]),
+    });
+    const Harness = () => {
+      const [doc, setDoc] = React.useState(() => store.getDocument());
+      const load = React.useCallback(async () => fakeRenderer(), []);
+      return (
+        <CanvasViewport document={doc} pageId="page-1" tool="select" onToolChange={() => {}} selection={selection} onSelectionChange={() => {}} loadRenderer={load} onCommand={(batch: CanvasBatch) => { const result = applyCanvasCommand(store, batch); if (result.ok) setDoc(store.getDocument()); return result; }} />
+      );
+    };
+    render(<Harness />);
+    await waitFor(() => expect(screen.getByText("Płótno gotowe.")).toBeInTheDocument());
+    const view = screen.getByRole("application", { name: "Płótno projektu" });
+    view.focus();
+    const node = (id: string) => store.getDocument().manifest.pages[0]!.nodes.find((item) => item.id.value === id)!;
+    return { view, node, revision: () => store.getDocument().manifest.revision, said: () => screen.getByRole("status").textContent };
+  }
+
+  it("a locked placed layer says it is locked and writes nothing", async () => {
+    const { view, node, revision, said } = await setup(["placed"]);
+    const before = revision();
+    fireEvent.keyDown(view, { key: "ArrowRight" });
+    expect(node("placed").grid_cell).toEqual({ column: 2, row: 1 });
+    expect(revision()).toBe(before);
+    expect(said()).toContain("Placed jest zablokowana.");
+  });
+
+  it("a placed layer under a locked frame says so and writes nothing", async () => {
+    const { view, node, revision, said } = await setup(["in-locked"]);
+    const before = revision();
+    fireEvent.keyDown(view, { key: "ArrowRight" });
+    expect(node("in-locked").grid_cell).toEqual({ column: 2, row: 1 });
+    expect(revision()).toBe(before);
+    expect(said()).toContain("InLocked jest w zablokowanej warstwie.");
+  });
+
+  it("a flowing layer under a locked frame says so and writes nothing", async () => {
+    const { view, node, revision, said } = await setup(["flowing"]);
+    const before = revision();
+    fireEvent.keyDown(view, { key: "ArrowRight" });
+    expect(node("flowing").geometry).toEqual(box);
+    expect(revision()).toBe(before);
+    expect(said()).toContain("Flowing jest w zablokowanej warstwie.");
+  });
+
+  it("a locked free layer says it is locked and writes nothing", async () => {
+    const { view, node, revision, said } = await setup(["free"]);
+    const before = revision();
+    fireEvent.keyDown(view, { key: "ArrowRight" });
+    expect(node("free").geometry.x).toBe(0);
+    expect(revision()).toBe(before);
+    expect(said()).toContain("Free jest zablokowana.");
+  });
+});
+
 describe("ED13 pixel snapping UI", () => {
   function PixelSnapHarness({
     store,

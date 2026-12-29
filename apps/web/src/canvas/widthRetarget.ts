@@ -32,7 +32,7 @@ export function retargetBatch(document: Document, batch: CanvasBatch, rangeId: s
   };
 
   for (const op of batch.operations) {
-    if (op.kind !== "UpdateNode" && op.kind !== "SetLayout" && op.kind !== "SetPlacement" && op.kind !== "SetGridSpan") {
+    if (op.kind !== "UpdateNode" && op.kind !== "SetLayout" && op.kind !== "SetPlacement" && op.kind !== "SetGridSpan" && op.kind !== "SetGridCell") {
       operations.push(op);
       continue;
     }
@@ -46,6 +46,8 @@ export function retargetBatch(document: Document, batch: CanvasBatch, rangeId: s
       setFor(op.id.value).layout = op.layout;
     } else if (op.kind === "SetGridSpan") {
       setFor(op.id.value).grid_span = op.grid_span;
+    } else if (op.kind === "SetGridCell") {
+      setFor(op.id.value).grid_cell = op.grid_cell;
     } else if (op.kind === "SetPlacement") {
       const set = setFor(op.id.value);
       set.placement = op.placement;

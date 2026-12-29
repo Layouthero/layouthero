@@ -1205,6 +1205,7 @@ mod tests {
             surface: None,
             placement: None,
             grid_span: None,
+            grid_cell: None,
             width_overrides: Vec::new(),
             opacity: None,
             clip_content: None,

@@ -1,0 +1,21 @@
+{
+  "files": [
+    {
+      "name": "grid-tracks",
+      "file": "packages/core/src/__fixtures__/v41-grid-tracks/grid-tracks.lhproj",
+      "origin": "scripts/v5-w02/make-grid-tracks-set.ts",
+      "stored": "grid-tracks.json",
+      "pictures": [
+        "grid-tracks.png"
+      ],
+      "features": [
+        "document.format.1",
+        "layout.grid-span.1",
+        "layout.grid-tracks.1",
+        "layout.width-overrides.1",
+        "text.body",
+        "text.paragraph.1"
+      ]
+    }
+  ]
+}

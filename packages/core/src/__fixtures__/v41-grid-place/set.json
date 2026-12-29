@@ -1,0 +1,17 @@
+{
+  "files": [
+    {
+      "name": "grid-place",
+      "file": "packages/core/src/__fixtures__/v41-grid-place/grid-place.lhproj",
+      "origin": "scripts/v5-w02/make-grid-place-set.ts",
+      "stored": "grid-place.json",
+      "pictures": [
+        "grid-place.png"
+      ],
+      "features": [
+        "document.format.1",
+        "layout.grid-place.1"
+      ]
+    }
+  ]
+}

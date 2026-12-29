@@ -1,7 +1,7 @@
 // Stage 3: DS01-DS04 token system UI driving the existing core logic through the command API.
 import * as React from "react";
 import { describe, expect, it } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { parseId, resolveToken, type Document, type Token } from "@layouthero/core";
 import { LibraryPanel } from "./LibraryPanel.tsx";
 import { StoreHarness, createApi, makeDsDoc } from "./dsUi.fixture.tsx";
@@ -72,7 +72,7 @@ describe("DS01 UI: tier and rem unit on spacing tokens", () => {
     expect(created.value).toEqual({ value: 1.5, unit: "rem" });
     const resolved = resolveToken(api.store.getDocument().tokens, created.id, "light");
     expect(resolved.ok && resolved.value.typed).toEqual({ kind: "spacing", value: 24 });
-    expect(screen.getByText(/1\.5 rem = 24 px/)).toBeInTheDocument();
+    expect(screen.getByText(/1,5 rem = 24 px/)).toBeInTheDocument();
 
     api.store.undo();
     expect(api.store.getDocument().tokens).toHaveLength(0);
@@ -350,6 +350,49 @@ describe("the form of a token and the empty sections", () => {
     fireEvent.click(save());
     expect(tokenNamed(api, "gap").value).toBe(12);
     expect(save()).toBeDisabled();
+  });
+
+  it("Save keeps the focus after it has saved, and then has nothing to press", () => {
+    const { api } = mount(docWith([space("s1", "gap", 8)]));
+    openTab("Odstępy i rogi");
+    fireEvent.click(screen.getByRole("button", { name: /^gap/ }));
+    const save = () => screen.getByRole("button", { name: "Zapisz token" });
+    fireEvent.change(screen.getByLabelText("Wartość (≥ 0)"), { target: { value: "12" } });
+    act(() => save().focus());
+    fireEvent.click(save());
+    expect(tokenNamed(api, "gap").value).toBe(12);
+    // Switched off under the focus, it would leave the focus on nothing.
+    expect(save()).not.toBeDisabled();
+    expect(save()).toHaveAttribute("aria-disabled", "true");
+    expect(window.document.activeElement).toBe(save());
+    const before = rev(api);
+    fireEvent.click(save());
+    expect(rev(api)).toBe(before);
+    act(() => save().blur());
+    expect(save()).toBeDisabled();
+  });
+
+  it("deleting many tokens and adding a collection leave the focus in the list", async () => {
+    const { api } = mount(docWith([space("s1", "gap", 8), space("s2", "wide", 24)]));
+    openTab("Wartości");
+    const focused = () => window.document.activeElement?.textContent;
+    fireEvent.click(screen.getByRole("button", { name: "Zaznacz" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Wybierz wszystkie/ }));
+    const trash = screen.getByRole("button", { name: "Usuń" });
+    act(() => trash.focus());
+    fireEvent.click(trash);
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Usuń" }));
+    expect(api.store.getDocument().tokens).toHaveLength(0);
+    await waitFor(() => expect(focused()).toBe("Gotowe"));
+
+    const add = () => screen.getByRole("button", { name: "Nowa kolekcja" });
+    fireEvent.click(add());
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Nazwa kolekcji" }), { key: "Escape" });
+    expect(window.document.activeElement).toBe(add());
+    fireEvent.click(add());
+    fireEvent.change(screen.getByRole("textbox", { name: "Nazwa kolekcji" }), { target: { value: "Marka" } });
+    fireEvent.click(screen.getByRole("button", { name: "Dodaj" }));
+    expect(window.document.activeElement).toBe(add());
   });
 
   it("an empty section shows an example, and one press adds it in one undo step", () => {

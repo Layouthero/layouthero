@@ -328,11 +328,14 @@ pub fn parse_property_path(
     if key.is_empty() {
         return Err("property key must be non-empty".to_string());
     }
-    // layout.grid-span.1: spans come from the component node, never overridden per instance.
-    if key == "grid_span" || key.ends_with(".grid_span") {
-        return Err(format!(
-            "grid_span cannot be overridden on an instance ('{key}'): instances inherit it from the component node"
-        ));
+    // layout.grid-span.1, layout.grid-place.1: spans and cells come from the component node, never
+    // overridden per instance.
+    for field in ["grid_span", "grid_cell"] {
+        if key == field || key.ends_with(&format!(".{field}")) {
+            return Err(format!(
+                "{field} cannot be overridden on an instance ('{key}'): instances inherit it from the component node"
+            ));
+        }
     }
     // layout.width-overrides.1: per-width values come from the component node, never an instance.
     if key == "width_overrides" || key.ends_with(".width_overrides") {
@@ -464,6 +467,18 @@ fn parse_row_gap(body: &serde_json::Map<String, Value>) -> std::result::Result<f
     )
 }
 
+fn parse_tracks(
+    body: &serde_json::Map<String, Value>,
+    key: &str,
+) -> std::result::Result<Option<Vec<crate::grid_tracks::GridTrack>>, String> {
+    match body.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(list) => serde_json::from_value(list.clone())
+            .map(Some)
+            .map_err(|_| format!("layout.{key} must be a list of tracks")),
+    }
+}
+
 fn layout_from_kind(
     kind: &str,
     body: &serde_json::Map<String, Value>,
@@ -500,13 +515,19 @@ fn layout_from_kind(
         }
         "grid" => {
             let (gap, padding, align) = parse_flow_fields(body)?;
-            Ok(Layout::Grid {
+            let layout = Layout::Grid {
                 columns: parse_columns(body.get("columns").unwrap_or(&Value::Null))?,
                 gap,
                 row_gap: parse_row_gap(body)?,
                 padding,
                 align,
-            })
+                column_tracks: parse_tracks(body, "column_tracks")?,
+                row_tracks: parse_tracks(body, "row_tracks")?,
+            };
+            match crate::grid_tracks::grid_tracks_error(&layout, "layout") {
+                Some(error) => Err(error),
+                None => Ok(layout),
+            }
         }
         other => Err(format!("unsupported layout kind '{other}'")),
     }
@@ -1609,6 +1630,8 @@ pub fn validate_override_entry(
     // Say why, instead of "not in the whitelist": the key can never be whitelisted.
     if key == "grid_span"
         || key.ends_with(".grid_span")
+        || key == "grid_cell"
+        || key.ends_with(".grid_cell")
         || key == "width_overrides"
         || key.ends_with(".width_overrides")
     {
@@ -3733,6 +3756,7 @@ pub fn build_detached_subtree(
             // widths.
             concrete.placement.clone_from(&instance_node.placement);
             concrete.grid_span.clone_from(&instance_node.grid_span);
+            concrete.grid_cell.clone_from(&instance_node.grid_cell);
             concrete.width_overrides = instance_root_overrides(&concrete, instance_node);
             concrete.own_size = None;
             // What is private stays private, whichever of the two said so.
@@ -3904,6 +3928,7 @@ mod tests {
             surface: None,
             placement: None,
             grid_span: None,
+            grid_cell: None,
             width_overrides: Vec::new(),
             opacity: None,
             clip_content: None,

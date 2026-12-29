@@ -1,7 +1,7 @@
 // V5-F08, 0.4.7: the handles for spacing on the canvas: the gap and padding of a chosen auto layout,
 // and the gaps and places of three or more evenly spaced layers. One drag is one step; Escape leaves nothing.
 import * as React from "react";
-import { activeRange, effectiveArtworkTheme, isAnchored, resolveNodeLayout, type CommandResult, type ApplyResult, type Document, type Layout, type Node, type Operation, type Page } from "@layouthero/core";
+import { activeRange, effectiveArtworkTheme, isAnchored, placeAsk, placeItems, resolveNodeLayout, type CommandResult, type ApplyResult, type Document, type Layout, type Node, type Operation, type Page } from "@layouthero/core";
 import { useI18n } from "../i18n/index.ts";
 import { useStateOf } from "../components/useStateOf.ts";
 import { commandErrorText } from "../i18n/commandErrors.ts";
@@ -15,6 +15,7 @@ import { isLaidOut } from "./shownGeometry.ts";
 import type { TidyBox, Places } from "./tidy.ts";
 import { centreOf, rectInParent, turnedBounds, turnPoint } from "./turnedBox.ts";
 import { worldToScreen } from "./camera.ts";
+import type { RendererGrid } from "@layouthero/renderer";
 import type { Camera, CanvasBatch, Rect, SceneBox } from "./types.ts";
 
 /** Below these sizes on the screen the handles would cover the layers. */
@@ -79,6 +80,8 @@ export interface SpacingToolOptions {
   pageId: string;
   selection: readonly string[];
   sceneNodes: readonly SceneBox[] | null;
+  /** The columns and rows the grids of the page are drawn with. */
+  grids?: readonly RendererGrid[] | undefined;
   camera: Camera;
   viewRef: React.RefObject<HTMLElement | null>;
   /** False: the canvas is busy with something else, so no handle is shown. */
@@ -96,7 +99,7 @@ type PointerLike = { clientX: number; clientY: number; pointerId: number; pointe
 type KeyLike = { key: string; preventDefault: () => void; stopPropagation: () => void };
 
 /** The chosen auto layout with its handles, or the chosen layers when they stand evenly. */
-function subjectOf(document: Document, page: Page, selection: readonly string[], sceneNodes: readonly SceneBox[], zoom: number): Subject | null {
+function subjectOf(document: Document, page: Page, selection: readonly string[], sceneNodes: readonly SceneBox[], zoom: number, grids: readonly RendererGrid[] | undefined): Subject | null {
   const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
   const scene = new Map(sceneNodes.map((box) => [box.id, box]));
   const inInstance = (node: Node): boolean => node.kind === "instance" || (node.parent_id ? inInstance(byId.get(node.parent_id.value)!) : false);
@@ -112,12 +115,17 @@ function subjectOf(document: Document, page: Page, selection: readonly string[],
     const range = root && activeRange(document.manifest.breakpoints, root.width);
     if (range && node.width_overrides?.some((own) => own.set.layout && own.range_ids.some((id) => id.value === range.id.value))) return null;
     const layout = resolveNodeLayout(document, node, effectiveArtworkTheme(document)) as Auto;
-    const children = node.children.flatMap(({ value }) => {
+    const placed = node.children.flatMap(({ value }) => {
       const child = byId.get(value);
-      const drawn = scene.get(value);
-      return child && drawn && child.visible && !isAnchored(child) ? [rectInParent(drawn, box)] : [];
+      return child && child.visible && !isAnchored(child) ? [child] : [];
     });
-    return { kind: "layout", node, box, layout, handles: layoutHandles(layout, box, children, zoom) };
+    const children = placed.flatMap((child) => {
+      const drawn = scene.get(child.id.value);
+      return drawn ? [rectInParent(drawn, box)] : [];
+    });
+    const lines = layout.kind === "grid" ? grids?.find((grid) => grid.id === node.id.value && grid.columns.length === layout.columns) : undefined;
+    const cells = lines && layout.kind === "grid" ? { columns: lines.columns, rows: lines.rows, areas: placeItems(placed.map(placeAsk), layout.columns) } : undefined;
+    return { kind: "layout", node, box, layout, handles: layoutHandles(layout, box, children, zoom, cells) };
   }
   const nodes = topmostIds(page, selection).flatMap((id) => byId.get(id) ?? []);
   // Layers of one parent only, as the spacing of the inspector: a shared gap would push one out of its frame.
@@ -190,8 +198,8 @@ export function useSpacingTool(options: SpacingToolOptions) {
   const { document, page, selection, sceneNodes, camera } = options;
   const zoom = camera.zoom;
   const subject = React.useMemo(
-    () => (options.shown && page && sceneNodes ? subjectOf(document, page, selection, sceneNodes, zoom) : null),
-    [options.shown, document, page, selection, sceneNodes, zoom],
+    () => (options.shown && page && sceneNodes ? subjectOf(document, page, selection, sceneNodes, zoom, options.grids) : null),
+    [options.shown, document, page, selection, sceneNodes, zoom, options.grids],
   );
   const repeatable = React.useMemo(
     () => (options.shown && page && sceneNodes ? repeatableOf(page, selection, sceneNodes, zoom) : null),

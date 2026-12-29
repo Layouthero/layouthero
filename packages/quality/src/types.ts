@@ -12,6 +12,7 @@ export type QualityRuleId =
   | "INVALID_CONSTRAINT"
   | "CHILD_MIN_EXCEEDS_CONTAINER"
   | "PADDING_EXCEEDS_SIZE"
+  | "GRID_ORDER_DIFFERS"
   | "CONTRAST_LOW"
   | "CONTRAST_MANUAL_REVIEW"
   | "TOKEN_ALIAS_CYCLE"
@@ -166,7 +167,10 @@ export interface DesignFinding {
 }
 
 export interface QualityOptions {
-  /** Layers neither read nor named by the design-system check; their places are counted, not listed. */
+  /**
+   * Layers neither read nor named by the design-system check; their places are counted, not listed. The contrast of
+   * what lies over one of them is not judged.
+   */
   excluded?: ReadonlySet<string>;
   contrastMinRatio?: number; // WCAG AA default 4.5
   maxContrastFailures?: number;

@@ -19,8 +19,7 @@ export async function parseDesign(bytes: Uint8Array, path: string): Promise<Desi
     if (!unpacked.ok || !unpacked.archive) throw new Error(unpacked.newerFormat?.message ?? `invalid .lhproj archive: ${unpacked.errors.join("; ")}`);
     const design = { document: unpacked.archive.document, archive: unpacked.archive };
     await keepFontFiles(design);
-    await keepEmoji(design.document);
-    await keepCjk(design.document);
+    await keepScriptFonts(design.document);
     return design;
   }
   let document: unknown;
@@ -31,9 +30,14 @@ export async function parseDesign(bytes: Uint8Array, path: string): Promise<Desi
   }
   const { newerFormat } = inspectRawDocumentForNewerFormat(document);
   if (newerFormat) throw new Error(newerFormat.message);
+  await keepScriptFonts(document);
+  return { document };
+}
+
+/** The fonts of the build that `document` turns on, for every renderer this command opens from now on. */
+export async function keepScriptFonts(document: unknown): Promise<void> {
   await keepEmoji(document);
   await keepCjk(document);
-  return { document };
 }
 
 /** The real path of a design, links resolved. Throws in words when there is none. */

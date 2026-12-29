@@ -175,6 +175,25 @@ describe("ModeTable", () => {
     expect(collection().modes!.map((mode) => mode.name)).toEqual(["South", "Far north"]);
   });
 
+  it("gives the focus back to where a name was asked for, when it is saved and when it is not", () => {
+    const store = new DocumentStore({ document: base() });
+    const { view } = open(store);
+    const rename = (name: string) => {
+      fireEvent.click(view.getByRole("button", { name: `Tryb ${name}` }));
+      fireEvent.click(view.getByRole("menuitem", { name: "Zmień nazwę" }));
+      return view.getByRole("textbox", { name: "Zmień nazwę" });
+    };
+    fireEvent.keyDown(rename("South"), { key: "Escape" });
+    expect(window.document.activeElement).toBe(view.getByRole("button", { name: "Tryb South" }));
+    const input = rename("South");
+    fireEvent.change(input, { target: { value: "Winter" } });
+    fireEvent.submit(input.closest("form")!);
+    expect(window.document.activeElement).toBe(view.getByRole("button", { name: "Tryb Winter" }));
+    fireEvent.click(view.getByRole("button", { name: "Dodaj tryb" }));
+    fireEvent.keyDown(view.getByRole("textbox", { name: "Nazwa nowego trybu" }), { key: "Escape" });
+    expect(window.document.activeElement).toBe(view.getByRole("button", { name: "Dodaj tryb" }));
+  });
+
   it("asks before it deletes a mode that a layer names, and shows the layers", () => {
     const store = new DocumentStore({ document: base() });
     const shown: string[][] = [];

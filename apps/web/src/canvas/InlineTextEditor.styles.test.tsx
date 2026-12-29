@@ -104,6 +104,26 @@ describe("color emoji in the editor", () => {
 });
 
 describe("styles of a part of a text in the editor", () => {
+  it("a press that brings the focus back from the style bar leaves the letters under it as they are until the release", () => {
+    open({ runs: [{ start: 0, end: 5, underline: {} }] as StyledRange[] });
+    selectRich(6, 11);
+    const size = document.querySelector<HTMLInputElement>(".lh-text-bar-size")!;
+    act(() => size.focus());
+    expect(surface().querySelector("[data-marked]")).not.toBeNull();
+    fireEvent.change(size, { target: { value: "30" } });
+    const last = surface().lastChild!;
+    // The browser gives the focus after the press, and the size is set by that; the caret comes last.
+    fireEvent.mouseDown(surface());
+    act(() => surface().focus());
+    expect(surface().lastChild).toBe(last);
+    expect(surface().querySelector("[data-marked]")).toBeNull();
+    document.getSelection()!.setBaseAndExtent(last, last.textContent!.length, last, last.textContent!.length);
+    fireEvent.mouseUp(surface());
+    expect([...surface().querySelectorAll("span")].map((span) => [span.textContent, span.style.fontSize])).toEqual([["Hello", ""], ["brave", "30px"]]);
+    input("insertText", "!");
+    expect(surface().textContent).toBe("Hello brave world!");
+  });
+
   it("shows the style bar only when letters are selected", () => {
     open();
     expect(screen.queryByRole("toolbar")).toBeNull();
@@ -299,6 +319,22 @@ describe("styles of a part of a text in the editor", () => {
     paste(surface(), { "text/plain": "!", "text/html": "<u>!</u>" });
     commit();
     expect(onCommit).toHaveBeenCalledWith("Hello! brave world", [{ start: 0, end: 6, font_weight: 700 }]);
+  });
+
+  it("pastes the tabs between the cells of a spreadsheet as spaces, in a plain field and in a styled one", () => {
+    const plain = open({ initialText: "Say " });
+    act(() => textarea().focus());
+    select(4, 4);
+    paste(textarea(), { "text/plain": "a\tb" });
+    expect(textarea().value).toBe("Say a b");
+    commit();
+    expect(plain.onCommit.mock.calls[0]![0]).toBe("Say a b");
+    cleanup();
+    const { onCommit } = open({ runs: [styled[0]!] });
+    selectRich(17, 17);
+    paste(surface(), { "text/plain": "\tc" });
+    commit();
+    expect(onCommit).toHaveBeenCalledWith("Hello brave world c", [styled[0]!]);
   });
 
   it("copies the styles of the selected letters and pastes them back", () => {

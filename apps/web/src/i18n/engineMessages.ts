@@ -27,6 +27,16 @@ export function layoutDiagnosticText(diag: Pick<LayoutConstraintDiagnostic, "cod
       return t("layoutDiag.spanIgnored", { span: a });
     case "GRID_SPAN_CLAMPED":
       return t("layoutDiag.spanClamped", { span: a, columns: b });
+    case "GRID_CELL_IGNORED":
+      return t("layoutDiag.cellIgnored");
+    case "GRID_CELL_FLOWS":
+      return t("layoutDiag.cellFlows", { column: a, columns: b });
+    case "GRID_ORDER_DIFFERS": {
+      // The engine names the grid and the first two layers seen out of order, in that order. The names may
+      // themselves carry quotes, so the anchors of the sentence do the splitting, greedily.
+      const match = /^The layers of “(.*)” are seen in another order than they are read\. “(.*)” is seen before “(.*)”\.$/.exec(diag.message);
+      return match ? t("layoutDiag.gridOrder", { grid: match[1]!, before: match[2]!, after: match[3]! }) : diag.message;
+    }
     case "FILL_IN_HUG_PARENT": {
       const axis = diag.message.includes("(height)") ? "Height" : "Width";
       return t(diag.message.includes("chain") ? `layoutDiag.fillChain${axis}` : `layoutDiag.fill${axis}`);

@@ -138,6 +138,8 @@ fn m2_01_pf02_compares_every_rectangle_after_gap_change_and_undo() {
                             left: 8.0,
                         },
                         align: Alignment::Justify,
+                        column_tracks: None,
+                        row_tracks: None,
                     },
                 },
             ],

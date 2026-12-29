@@ -4,7 +4,7 @@
  * Pictures that arrive while the view moves, in the built app with the real engine.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { packArchive, sha256Hex, type AssetManifest } from "@layouthero/core";
+import { packArchive, parseId, sha256Hex, type AssetManifest, type Component } from "@layouthero/core";
 import { documentOf, layer } from "../test/realDoc.ts";
 import { canvasOf, close, coloursAt, importFile, startRealApp, until, withScreen, type RealApp } from "../test/realApp.ts";
 
@@ -75,6 +75,54 @@ describe("pictures that arrive late", () => {
       const settled: string[] = [];
       await until(async () => (settled.push((await canvasOf(page).screenshot()).toString("base64")), settled.slice(-3)), (last) => last.length === 3 && new Set(last).size === 1, "a still view");
       expect(await drawn()).toEqual(COLOURS.map(() => true));
+    } catch (error) {
+      throw await withScreen(page, error);
+    } finally {
+      await context.close();
+    }
+  });
+});
+
+describe("pictures that only an instance has", () => {
+  it("are drawn in place of the picture of the component, as an image layer and as a fill", { timeout: 120_000 }, async () => {
+    const assets: Record<string, Uint8Array> = {};
+    const manifest: AssetManifest = { assets: {} };
+    const refs: string[] = [];
+    for (const rgb of COLOURS) {
+      const bytes = new TextEncoder().encode(`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="rgb(${rgb.join(",")})"/></svg>`);
+      const sha256 = await sha256Hex(bytes);
+      refs.push(sha256);
+      assets[sha256] = bytes;
+      manifest.assets[sha256] = { sha256, mime_type: "image/svg+xml", byte_size: bytes.byteLength, dimensions: { width: 80, height: 80 } };
+    }
+    const card: Component = {
+      id: parseId("card"),
+      name: "Card",
+      root_node_id: parseId("card-root"),
+      nodes: [
+        { ...layer("frame", "card-root", [0, 0, 200, 100], { rgb: [255, 255, 255] }), children: [parseId("photo"), parseId("box")] },
+        layer("image", "photo", [10, 10, 80, 80], { inside: "card-root", asset_ref: refs[0]! }),
+        layer("rect", "box", [110, 10, 80, 80], { inside: "card-root", rgb: COLOURS[3]! }),
+      ],
+      overrides_whitelist: ["photo.asset_ref", "box.surface.fills"],
+    };
+    const fill = [{ id: "own", visible: true, opacity: 1, blend: "normal", paint: { kind: "image", asset_ref: refs[2]!, mode: "fill", status: "ok" } }];
+    const document = documentOf("Own pictures", [[
+      layer("frame", "Board", [0, 0, 390, 600], { rgb: [255, 255, 255] }),
+      layer("instance", "Plain", [20, 40, 200, 100], { inside: "Board", component_ref: parseId("card") }),
+      layer("instance", "Own", [20, 240, 200, 100], { inside: "Board", component_ref: parseId("card"), overrides: { "photo.asset_ref": refs[1]!, "box.surface.fills": fill } as never }),
+    ]], [card]);
+    const packed = await packArchive({ document, assets, manifest });
+    if (!packed.ok) throw new Error(packed.errors.join("; "));
+
+    const context = await app.context();
+    const page = await context.newPage();
+    try {
+      await importFile(page, app.base, Buffer.from(packed.bytes!));
+      const points: Array<[number, number]> = [[70, 90], [170, 90], [70, 290], [170, 290]];
+      const wanted = [COLOURS[0]!, COLOURS[3]!, COLOURS[1]!, COLOURS[2]!];
+      await until(async () => (await coloursAt(page, points)).map((colour, index) => close(colour, wanted[index]!)), (all) => all.every(Boolean), "the pictures of both instances");
+      expect(await page.getByText(/^Canvas warnings/).allInnerTexts()).toEqual([]);
     } catch (error) {
       throw await withScreen(page, error);
     } finally {

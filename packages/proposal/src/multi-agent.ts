@@ -424,6 +424,7 @@ function requiredToolForOperation(op: Operation): AgentTool {
     case "SetLayout":
     case "SetPlacement":
     case "SetGridSpan":
+    case "SetGridCell":
     case "SetWidthOverride":
     case "ClearWidthOverride":
     case "DefineBreakpoint":
@@ -527,6 +528,7 @@ function operationTargets(op: Operation): {
     case "SetLayout":
     case "SetPlacement":
     case "SetGridSpan":
+    case "SetGridCell":
     case "SetWidthOverride":
     case "ClearWidthOverride":
     case "SetStyle":

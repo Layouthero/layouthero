@@ -1,0 +1,1647 @@
+{
+ "valid": [
+  {
+   "name": "no tracks",
+   "layout": {
+    "kind": "grid",
+    "columns": 2,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start"
+   }
+  },
+  {
+   "name": "every kind of column",
+   "layout": {
+    "kind": "grid",
+    "columns": 4,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "column_tracks": [
+     {
+      "kind": "fr"
+     },
+     {
+      "kind": "px",
+      "value": 120
+     },
+     {
+      "kind": "auto"
+     },
+     {
+      "kind": "hug"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a share of its own",
+   "layout": {
+    "kind": "grid",
+    "columns": 2,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "column_tracks": [
+     {
+      "kind": "fr",
+      "value": 2.5
+     },
+     {
+      "kind": "fr",
+      "value": 1
+     }
+    ]
+   }
+  },
+  {
+   "name": "a column of no width",
+   "layout": {
+    "kind": "grid",
+    "columns": 1,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "column_tracks": [
+     {
+      "kind": "px",
+      "value": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "rows alone",
+   "layout": {
+    "kind": "grid",
+    "columns": 2,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "row_tracks": [
+     {
+      "kind": "px",
+      "value": 40
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "fr"
+     },
+     {
+      "kind": "auto"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a hundred rows",
+   "layout": {
+    "kind": "grid",
+    "columns": 2,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "row_tracks": [
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     }
+    ]
+   }
+  }
+ ],
+ "invalid": [
+  {
+   "name": "one track too few",
+   "layout": {
+    "kind": "grid",
+    "columns": 3,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "column_tracks": [
+     {
+      "kind": "fr"
+     },
+     {
+      "kind": "px",
+      "value": 10
+     }
+    ]
+   },
+   "names": "column_tracks"
+  },
+  {
+   "name": "one track too many",
+   "layout": {
+    "kind": "grid",
+    "columns": 1,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "column_tracks": [
+     {
+      "kind": "fr"
+     },
+     {
+      "kind": "fr"
+     }
+    ]
+   },
+   "names": "column_tracks"
+  },
+  {
+   "name": "an empty column list",
+   "layout": {
+    "kind": "grid",
+    "columns": 1,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "column_tracks": []
+   },
+   "names": "column_tracks"
+  },
+  {
+   "name": "an empty row list",
+   "layout": {
+    "kind": "grid",
+    "columns": 2,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "row_tracks": []
+   },
+   "names": "row_tracks"
+  },
+  {
+   "name": "a hundred and one rows",
+   "layout": {
+    "kind": "grid",
+    "columns": 2,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "row_tracks": [
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     }
+    ]
+   },
+   "names": "row_tracks"
+  },
+  {
+   "name": "pixels without a number",
+   "layout": {
+    "kind": "grid",
+    "columns": 1,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "column_tracks": [
+     {
+      "kind": "px"
+     }
+    ]
+   },
+   "names": "column_tracks[0]"
+  },
+  {
+   "name": "negative pixels",
+   "layout": {
+    "kind": "grid",
+    "columns": 2,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "column_tracks": [
+     {
+      "kind": "fr"
+     },
+     {
+      "kind": "px",
+      "value": -1
+     }
+    ]
+   },
+   "names": "column_tracks[1]"
+  },
+  {
+   "name": "a share of nothing",
+   "layout": {
+    "kind": "grid",
+    "columns": 1,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "column_tracks": [
+     {
+      "kind": "fr",
+      "value": 0
+     }
+    ]
+   },
+   "names": "column_tracks[0]"
+  },
+  {
+   "name": "a share above the limit",
+   "layout": {
+    "kind": "grid",
+    "columns": 1,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "column_tracks": [
+     {
+      "kind": "fr",
+      "value": 1001
+     }
+    ]
+   },
+   "names": "column_tracks[0]"
+  },
+  {
+   "name": "a number on a hug track",
+   "layout": {
+    "kind": "grid",
+    "columns": 2,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "row_tracks": [
+     {
+      "kind": "hug",
+      "value": 4
+     }
+    ]
+   },
+   "names": "row_tracks[0]"
+  },
+  {
+   "name": "a number on an auto track",
+   "layout": {
+    "kind": "grid",
+    "columns": 1,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "column_tracks": [
+     {
+      "kind": "auto",
+      "value": 4
+     }
+    ]
+   },
+   "names": "column_tracks[0]"
+  },
+  {
+   "name": "an unknown kind",
+   "layout": {
+    "kind": "grid",
+    "columns": 1,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "column_tracks": [
+     {
+      "kind": "min"
+     }
+    ]
+   },
+   "names": "column_tracks[0]"
+  },
+  {
+   "name": "an unknown field",
+   "layout": {
+    "kind": "grid",
+    "columns": 1,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "column_tracks": [
+     {
+      "kind": "fr",
+      "max": 2
+     }
+    ]
+   },
+   "names": "column_tracks[0]"
+  }
+ ],
+ "stored": [
+  {
+   "name": "equal columns are not written",
+   "layers": [],
+   "layout": {
+    "kind": "grid",
+    "columns": 2,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "column_tracks": [
+     {
+      "kind": "fr"
+     },
+     {
+      "kind": "fr",
+      "value": 1
+     }
+    ]
+   },
+   "stored": {
+    "kind": "grid",
+    "columns": 2,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start"
+   }
+  },
+  {
+   "name": "a share of 1 is not written",
+   "layers": [],
+   "layout": {
+    "kind": "grid",
+    "columns": 2,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "column_tracks": [
+     {
+      "kind": "fr",
+      "value": 1
+     },
+     {
+      "kind": "px",
+      "value": 10
+     }
+    ]
+   },
+   "stored": {
+    "kind": "grid",
+    "columns": 2,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "column_tracks": [
+     {
+      "kind": "fr"
+     },
+     {
+      "kind": "px",
+      "value": 10
+     }
+    ]
+   }
+  },
+  {
+   "name": "another share is written",
+   "layers": [],
+   "layout": {
+    "kind": "grid",
+    "columns": 2,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "column_tracks": [
+     {
+      "kind": "fr",
+      "value": 2
+     },
+     {
+      "kind": "fr"
+     }
+    ]
+   },
+   "stored": {
+    "kind": "grid",
+    "columns": 2,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "column_tracks": [
+     {
+      "kind": "fr",
+      "value": 2
+     },
+     {
+      "kind": "fr"
+     }
+    ]
+   }
+  },
+  {
+   "name": "hug rows that the layers fill are not written",
+   "layers": [
+    [
+     true,
+     false,
+     1
+    ],
+    [
+     true,
+     false,
+     1
+    ],
+    [
+     true,
+     false,
+     1
+    ]
+   ],
+   "layout": {
+    "kind": "grid",
+    "columns": 2,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "row_tracks": [
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     }
+    ]
+   },
+   "stored": {
+    "kind": "grid",
+    "columns": 2,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start"
+   }
+  },
+  {
+   "name": "fewer hug rows than the layers fill are not written",
+   "layers": [
+    [
+     true,
+     false,
+     1
+    ],
+    [
+     true,
+     false,
+     1
+    ],
+    [
+     true,
+     false,
+     1
+    ],
+    [
+     true,
+     false,
+     1
+    ],
+    [
+     true,
+     false,
+     1
+    ]
+   ],
+   "layout": {
+    "kind": "grid",
+    "columns": 2,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "row_tracks": [
+     {
+      "kind": "hug"
+     }
+    ]
+   },
+   "stored": {
+    "kind": "grid",
+    "columns": 2,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start"
+   }
+  },
+  {
+   "name": "an empty row below the layers is written",
+   "layers": [
+    [
+     true,
+     false,
+     1
+    ],
+    [
+     true,
+     false,
+     1
+    ]
+   ],
+   "layout": {
+    "kind": "grid",
+    "columns": 2,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "row_tracks": [
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     }
+    ]
+   },
+   "stored": {
+    "kind": "grid",
+    "columns": 2,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "row_tracks": [
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     }
+    ]
+   }
+  },
+  {
+   "name": "rows of an empty grid are written",
+   "layers": [],
+   "layout": {
+    "kind": "grid",
+    "columns": 2,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "row_tracks": [
+     {
+      "kind": "hug"
+     }
+    ]
+   },
+   "stored": {
+    "kind": "grid",
+    "columns": 2,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "row_tracks": [
+     {
+      "kind": "hug"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a hidden layer fills no row",
+   "layers": [
+    [
+     true,
+     false,
+     1
+    ],
+    [
+     true,
+     false,
+     1
+    ],
+    [
+     false,
+     false,
+     1
+    ]
+   ],
+   "layout": {
+    "kind": "grid",
+    "columns": 2,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "row_tracks": [
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     }
+    ]
+   },
+   "stored": {
+    "kind": "grid",
+    "columns": 2,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "row_tracks": [
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a layer pinned to the frame fills no row",
+   "layers": [
+    [
+     true,
+     false,
+     1
+    ],
+    [
+     true,
+     false,
+     1
+    ],
+    [
+     true,
+     true,
+     1
+    ]
+   ],
+   "layout": {
+    "kind": "grid",
+    "columns": 2,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "row_tracks": [
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     }
+    ]
+   },
+   "stored": {
+    "kind": "grid",
+    "columns": 2,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "row_tracks": [
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     }
+    ]
+   }
+  },
+  {
+   "name": "spans count for the rows",
+   "layers": [
+    [
+     true,
+     false,
+     2
+    ],
+    [
+     true,
+     false,
+     2
+    ]
+   ],
+   "layout": {
+    "kind": "grid",
+    "columns": 2,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "row_tracks": [
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     }
+    ]
+   },
+   "stored": {
+    "kind": "grid",
+    "columns": 2,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start"
+   }
+  },
+  {
+   "name": "one row that is not hug keeps the list",
+   "layers": [
+    [
+     true,
+     false,
+     1
+    ]
+   ],
+   "layout": {
+    "kind": "grid",
+    "columns": 2,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "row_tracks": [
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "px",
+      "value": 20
+     }
+    ]
+   },
+   "stored": {
+    "kind": "grid",
+    "columns": 2,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "row_tracks": [
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "px",
+      "value": 20
+     }
+    ]
+   }
+  },
+  {
+   "name": "a row layout has no tracks to store",
+   "layers": [],
+   "layout": {
+    "kind": "row",
+    "gap": 4,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start"
+   },
+   "stored": {
+    "kind": "row",
+    "gap": 4,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start"
+   }
+  }
+ ]
+}

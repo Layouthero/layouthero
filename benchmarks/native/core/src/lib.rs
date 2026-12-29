@@ -24,7 +24,9 @@ pub mod dtcg;
 pub mod editor_fields;
 pub mod export_settings;
 pub mod gif;
+pub mod grid_place;
 pub mod grid_span;
+pub mod grid_tracks;
 pub mod icons;
 pub mod instance_values;
 pub mod library;
@@ -245,8 +247,8 @@ pub const MAX_GRID_COLUMNS: u32 = 12;
 /// items use their min width as the line-break basis; leftover line width is
 /// then water-filled. There is no `align-content` and no column wrap.
 ///
-/// Grid is a uniform row-major grid of `columns` (1..=[`MAX_GRID_COLUMNS`])
-/// equal tracks. `gap` is the column gap and `row_gap` is the row gap. `justify`
+/// Grid is a row-major grid of `columns` (1..=[`MAX_GRID_COLUMNS`]), equal tracks
+/// unless the layout says their sizes ([`grid_tracks`]). `gap` is the column gap and `row_gap` is the row gap. `justify`
 /// stretches every child to the track on the inline axis. There are no spans,
 /// named areas, or auto-fit tracks.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -284,6 +286,12 @@ pub enum Layout {
         row_gap: f32,
         padding: Padding,
         align: Alignment,
+        /// Own size of each column (`layout.grid-tracks.1`), one per column. Omitted: equal columns.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        column_tracks: Option<Vec<grid_tracks::GridTrack>>,
+        /// Own sizes of the first rows (`layout.grid-tracks.1`); rows past them follow the content.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        row_tracks: Option<Vec<grid_tracks::GridTrack>>,
     },
 }
 
@@ -383,6 +391,9 @@ pub struct Node {
     /// Grid column span (`layout.grid-span.1`). Omitted when the node takes one column.
     #[serde(default, skip_serializing_if = "grid_span::is_single_column")]
     pub grid_span: Option<grid_span::GridSpan>,
+    /// A row span, a cell of its own and an alignment in it (`layout.grid-place.1`). Omitted when unused.
+    #[serde(default, skip_serializing_if = "grid_place::is_unused")]
+    pub grid_cell: Option<grid_place::GridCell>,
     /// Layout values per breakpoint range (`layout.width-overrides.1`). Omitted when unused.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub width_overrides: Vec<width_overrides::WidthOverride>,
@@ -1358,6 +1369,7 @@ fn validate_node_fields(
     placement::validate_placement(node)?;
     grid_span::validate_grid_span(node)?;
     own_size::validate_own_size(node)?;
+    grid_place::validate_grid_cell(node)?;
     width_overrides::validate_width_override_shape(node)?;
     // The values of an override pass the same checks as the base values they replace.
     for entry in &node.width_overrides {
@@ -1604,6 +1616,7 @@ fn check_geometry(node: &Node) -> Result<()> {
             ..
         } => {
             check_flow_scalars(&node.id, *gap, Some(*row_gap), padding, Some(*columns))?;
+            grid_tracks::validate_grid_tracks(&node.id, &node.layout)?;
         }
     }
     Ok(())
@@ -1662,6 +1675,11 @@ fn gated_features(document: &Document) -> Vec<&'static str> {
         })
     {
         features.push("layout.grid-span.1");
+    }
+    if nodes().any(|node| !grid_place::is_unused(&node.grid_cell))
+        || sets().any(|set| !grid_place::is_unused(&set.grid_cell.flatten()))
+    {
+        features.push(grid_place::GRID_PLACE_FEATURE);
     }
     if nodes().any(|node| node.placement.is_some())
         || sets().any(|set| set.placement.flatten().is_some())
@@ -1895,6 +1913,8 @@ pub const SUPPORTED_FORMAT_FEATURES: &[&str] = &[
     "export.settings.1",
     "images.animated.1",
     "guides.1",
+    grid_tracks::GRID_TRACKS_FEATURE,
+    grid_place::GRID_PLACE_FEATURE,
 ];
 
 /// Refuse a document that declares a feature this build does not have, instead of dropping what
@@ -2711,6 +2731,7 @@ mod tests {
             surface: None,
             placement: None,
             grid_span: None,
+            grid_cell: None,
             width_overrides: Vec::new(),
             opacity: None,
             clip_content: None,
@@ -3512,6 +3533,8 @@ mod tests {
             row_gap: 6.0,
             padding: Padding::default(),
             align: Alignment::Justify,
+            column_tracks: None,
+            row_tracks: None,
         };
         let grid_back: Layout =
             serde_json::from_str(&serde_json::to_string(&grid).unwrap()).unwrap();
@@ -3524,6 +3547,8 @@ mod tests {
             row_gap: 0.0,
             padding: Padding::default(),
             align: Alignment::Start,
+            column_tracks: None,
+            row_tracks: None,
         };
         assert!(matches!(
             validate(&bad),
@@ -3535,6 +3560,8 @@ mod tests {
             row_gap: -1.0,
             padding: Padding::default(),
             align: Alignment::Start,
+            column_tracks: None,
+            row_tracks: None,
         };
         assert!(validate(&bad).is_err());
     }

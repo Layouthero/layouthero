@@ -58,6 +58,7 @@ const FIELD_KEYS: Record<string, MessageKey> = {
   members: "explore.merge.field.members",
   placement: "explore.merge.field.placement",
   grid_span: "explore.merge.field.gridSpan",
+  grid_cell: "explore.merge.field.gridCell",
   "*create": "explore.merge.field.create",
   "*delete": "explore.merge.field.delete",
 };
@@ -71,6 +72,7 @@ const WIDTH_PROPERTY_KEYS: Record<string, MessageKey> = {
   layout: "explore.merge.field.width.layout",
   placement: "explore.merge.field.width.placement",
   grid_span: "explore.merge.field.width.grid_span",
+  grid_cell: "explore.merge.field.width.grid_cell",
 };
 
 /** What a changed field is called, also inside one range of widths. */

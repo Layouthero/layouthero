@@ -9,7 +9,10 @@
 
 mod flow;
 mod responsive;
+mod tracked_grid;
+mod tracks;
 
+use lh_core::grid_place::GridCell;
 use lh_core::placement::Placement;
 use lh_core::{Alignment, Geometry, Id, Layout, Node, NodeKind, SizeMode, TextBody};
 use serde::{Deserialize, Serialize};
@@ -95,6 +98,13 @@ struct Measure {
     min_height: f32,
 }
 
+/// The columns and rows of a grid as `(start, size)`, counted from the box of the grid.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct GridLines {
+    pub columns: Vec<(f32, f32)>,
+    pub rows: Vec<(f32, f32)>,
+}
+
 /// A visible node whose column span is not used as authored.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GridSpanIssue {
@@ -103,6 +113,16 @@ pub struct GridSpanIssue {
     /// Column count the span is clamped to; `None` when the span has no effect (the parent is
     /// not a grid, or the node is out of flow).
     pub columns: Option<u32>,
+}
+
+/// A visible node whose grid cell is not used as authored (`layout.grid-place.1`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GridCellIssue {
+    pub id: Id,
+    /// The column the node asks for and the column count of its grid, when the column lies past
+    /// it; `None` when the whole cell has no effect (the parent is not a grid, or the node is out
+    /// of flow).
+    pub beyond: Option<(u32, u32)>,
 }
 
 /// Internal node state during layout.
@@ -122,6 +142,8 @@ pub struct LayoutNode {
     pub placement: Option<Placement>,
     /// Columns taken in a parent grid (`layout.grid-span.1`), before clamping.
     pub grid_span: Option<u32>,
+    /// A row span, a cell of its own and an alignment in it (`layout.grid-place.1`).
+    pub grid_cell: Option<GridCell>,
     /// Per-width values and the base they replace (`layout.width-overrides.1`).
     responsive: Option<Box<responsive::Responsive>>,
     pub text: Option<TextBody>,
@@ -201,6 +223,8 @@ pub struct LayoutEngine {
     breakpoints: Vec<lh_core::width_overrides::BreakpointRange>,
     font_catalog: lh_text::FontCatalog,
     text_cache: lh_text::TextCache,
+    /// Where each grid put its tracks when its layers were last placed.
+    grid_lines: HashMap<Id, GridLines>,
     /// Line heights and letter spacings of bound typography tokens, by node; the node itself carries none.
     token_texts: HashMap<Id, (f32, Option<f32>)>,
     /// Parts with a style of their own (`text.runs.1`), by node, as the caller resolved them, with the letters
@@ -229,6 +253,7 @@ impl LayoutEngine {
             breakpoints: Vec::new(),
             font_catalog: lh_text::FontCatalog::new(),
             text_cache: lh_text::TextCache::default(),
+            grid_lines: HashMap::new(),
             token_texts: HashMap::new(),
             text_spans: HashMap::new(),
             emoji: false,
@@ -239,6 +264,23 @@ impl LayoutEngine {
             visit_ancestors: HashSet::new(),
             visit_dirty: HashSet::new(),
         }
+    }
+
+    /// Where the grids of the last layout put their columns and rows, sorted by node id.
+    #[must_use]
+    pub fn grid_lines(&self) -> Vec<(Id, GridLines)> {
+        let mut grids: Vec<(Id, GridLines)> = self
+            .grid_lines
+            .iter()
+            .filter(|(id, _)| {
+                self.nodes
+                    .get(*id)
+                    .is_some_and(|node| matches!(node.layout, Layout::Grid { .. }))
+            })
+            .map(|(id, lines)| (id.clone(), lines.clone()))
+            .collect();
+        grids.sort_by(|a, b| a.0.cmp(&b.0));
+        grids
     }
 
     /// Spans the grid cannot honour as authored (`layout.grid-span.1`), sorted by node id.
@@ -265,6 +307,35 @@ impl LayoutEngine {
                         columns,
                     }),
                 }
+            })
+            .collect();
+        issues.sort_by(|a, b| a.id.cmp(&b.id));
+        issues
+    }
+
+    /// Grid cells that are not used as authored (`layout.grid-place.1`), sorted by node id.
+    #[must_use]
+    pub fn grid_cell_issues(&self) -> Vec<GridCellIssue> {
+        let mut issues: Vec<GridCellIssue> = self
+            .nodes
+            .values()
+            .filter(|node| node.visible)
+            .filter_map(|node| {
+                let cell = node.grid_cell?;
+                let beyond = match self.parent_of.get(&node.id).and_then(|p| self.nodes.get(p)) {
+                    Some(LayoutNode {
+                        layout: Layout::Grid { columns, .. },
+                        ..
+                    }) if node.placement.is_none() => {
+                        let column = cell.column.filter(|column| column > columns)?;
+                        Some((column, *columns))
+                    }
+                    _ => None,
+                };
+                Some(GridCellIssue {
+                    id: node.id.clone(),
+                    beyond,
+                })
             })
             .collect();
         issues.sort_by(|a, b| a.id.cmp(&b.id));
@@ -360,6 +431,7 @@ impl LayoutEngine {
                 visible: node.visible,
                 placement: node.placement,
                 grid_span: node.grid_span.map(|span| span.columns),
+                grid_cell: node.grid_cell.and_then(GridCell::normalized),
                 responsive: responsive::responsive_of(node),
                 text: node.text.clone(),
                 text_style,
@@ -398,6 +470,7 @@ impl LayoutEngine {
                     || prev.visible != node.visible
                     || prev.placement != node.placement
                     || prev.grid_span != node.grid_span.map(|span| span.columns)
+                    || prev.grid_cell != node.grid_cell.and_then(GridCell::normalized)
                     || prev.responsive.is_some()
                     || !node.width_overrides.is_empty()
             }
@@ -430,6 +503,7 @@ impl LayoutEngine {
                 visible: node.visible,
                 placement: node.placement,
                 grid_span: node.grid_span.map(|span| span.columns),
+                grid_cell: node.grid_cell.and_then(GridCell::normalized),
                 responsive: responsive::responsive_of(node),
                 text: node.text.clone(),
                 text_style,
@@ -1006,7 +1080,7 @@ impl LayoutEngine {
             let inner_for_stack = (resolved_w - pl - pr).max(0.0);
             let stacked = match &node.layout {
                 Layout::Wrap { .. } => Some(self.wrap_flow(&node, inner_for_stack).content_h),
-                Layout::Grid { .. } => Some(self.grid_flow(&node, inner_for_stack).content_h),
+                Layout::Grid { .. } => Some(self.grid_flow(&node, inner_for_stack, None).content_h),
                 _ => None,
             };
             if let Some(content_h) = stacked {
@@ -1093,7 +1167,8 @@ impl LayoutEngine {
                                     self.wrap_flow(&self.flow_view(&child), inner).content_h
                                 }
                                 Layout::Grid { .. } => {
-                                    self.grid_flow(&self.flow_view(&child), inner).content_h
+                                    self.grid_flow(&self.flow_view(&child), inner, None)
+                                        .content_h
                                 }
                                 _ => 0.0,
                             };
@@ -1191,7 +1266,8 @@ impl LayoutEngine {
                                         self.wrap_flow(&self.flow_view(&child), inner).content_h
                                     }
                                     Layout::Grid { .. } => {
-                                        self.grid_flow(&self.flow_view(&child), inner).content_h
+                                        self.grid_flow(&self.flow_view(&child), inner, None)
+                                            .content_h
                                     }
                                     _ => 0.0,
                                 };
@@ -1274,7 +1350,24 @@ impl LayoutEngine {
                 );
             }
             Layout::Grid { .. } => {
-                let plan = self.grid_flow(&node, inner_w);
+                // A hug grid is as high as its rows ask, unless a limit says otherwise.
+                let height = (node.size_mode.1 != SizeMode::Hug
+                    || matches!(constraint.height, AxisConstraint::Stretch(_)))
+                .then_some(inner_h);
+                let plan = self.grid_flow(&node, inner_w, height);
+                let from = |lines: &[(f32, f32)], padding: f32| {
+                    lines
+                        .iter()
+                        .map(|&(start, size)| (start + padding, size))
+                        .collect()
+                };
+                self.grid_lines.insert(
+                    node.id.clone(),
+                    GridLines {
+                        columns: from(&plan.lines.columns, pl),
+                        rows: from(&plan.lines.rows, pt),
+                    },
+                );
                 self.place_flow(
                     &node,
                     box_.x,
@@ -1864,6 +1957,7 @@ mod tests {
             surface: None,
             placement: None,
             grid_span: None,
+            grid_cell: None,
             width_overrides: Vec::new(),
             opacity: None,
             clip_content: None,
@@ -2438,6 +2532,8 @@ mod tests {
             row_gap: 4.0,
             padding: Padding::default(),
             align: Alignment::Start,
+            column_tracks: None,
+            row_tracks: None,
         };
         grid.size_mode = (SizeMode::Fixed, SizeMode::Hug);
         let kids: Vec<Node> = spans
@@ -2614,6 +2710,8 @@ mod tests {
             row_gap: 4.0,
             padding: zero_pad(),
             align: Alignment::Start,
+            column_tracks: None,
+            row_tracks: None,
         };
         grid.size_mode = (SizeMode::Fill, SizeMode::Hug);
         grid.max = (10_000.0, 10_000.0);
@@ -2816,6 +2914,8 @@ mod tests {
             row_gap: 10.0,
             padding: zero_pad(),
             align: Alignment::Justify,
+            column_tracks: None,
+            row_tracks: None,
         };
         grid.size_mode = (SizeMode::Fixed, SizeMode::Fixed);
         // Track width = (220 - 20) / 2 = 100
@@ -2866,6 +2966,8 @@ mod tests {
             row_gap: 10.0,
             padding: zero_pad(),
             align: Alignment::Start,
+            column_tracks: None,
+            row_tracks: None,
         };
         g_engine.update_node(&grid, None);
         let wide_tall = rect("tall", 0.0, 0.0, 140.0, 80.0);
@@ -2980,6 +3082,8 @@ mod tests {
                 row_gap: 0.0,
                 padding: pad,
                 align: Alignment::Start,
+                column_tracks: None,
+                row_tracks: None,
             },
         }
     }
@@ -3254,6 +3358,8 @@ mod tests {
                 left: 16.0,
             },
             align: Alignment::Justify,
+            column_tracks: None,
+            row_tracks: None,
         };
         grid.size_mode = (SizeMode::Fill, SizeMode::Fill);
         let mut g_fill = rect("g_fill", 0.0, 0.0, 20.0, 20.0);
@@ -3405,6 +3511,7 @@ mod tests {
             surface: None,
             placement: None,
             grid_span: None,
+            grid_cell: None,
             width_overrides: Vec::new(),
             opacity: None,
             clip_content: None,
@@ -3883,6 +3990,8 @@ mod tests {
                     row_gap: 4.0,
                     padding: zero_pad(),
                     align: Alignment::Start,
+                    column_tracks: None,
+                    row_tracks: None,
                 }
             } else {
                 Layout::Wrap {
@@ -4100,6 +4209,8 @@ mod tests {
                 row_gap: 8.0,
                 padding: pad,
                 align: Alignment::Start,
+                column_tracks: None,
+                row_tracks: None,
             },
         ];
         for layout in layouts {

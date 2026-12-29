@@ -109,7 +109,8 @@ describe("layouthero picture", () => {
     expect((await run(file, "--layer", "Card", "--out", out)).out).toContain("2 layers are named Card; give one of the IDs: card, twin");
     expect((await run(file, "--layer", "Nothing", "--out", out)).out).toContain("no layer is named Nothing");
     expect((await run(file, "--area", "Nothing", "--out", out)).out).toContain("no export area is named Nothing");
-    expect((await run(file, "--out", out)).out).toContain("give layers or an export area");
+    expect((await run(file, "--out", out)).out).toContain("name what to draw: give layers or an export area");
+    expect((await run(file, "--layer", "card", "--area", "Nothing", "--out", out)).out).toContain("give layers or an export area, not both");
     expect(fs.existsSync(out)).toBe(false);
   });
 
