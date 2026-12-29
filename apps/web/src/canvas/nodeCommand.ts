@@ -129,6 +129,9 @@ export function setFlagCommand(input: {
   return { ok: true, batch: batch(input.document, operations) };
 }
 
+/** What decides whether a grid fits its frame. */
+const numbersOf = (grid: FrameLayoutGrid) => (grid.kind === "square" ? [grid.kind, grid.size] : [grid.kind, grid.count, grid.margin, grid.gutter]);
+
 /** Update a single existing node's name, geometry, lock, visibility, style, or text. */
 export function updateNodeCommand(input: {
   document: Document;
@@ -186,15 +189,22 @@ export function updateNodeCommand(input: {
     const targetWidth = input.patch.geometry?.width ?? node.geometry.width;
     // A frame made smaller can hold grids that no longer fit. Only a grid that is new or gets other numbers is
     // checked, so that each of them can still be removed or hidden.
-    const numbersOf = (grid: FrameLayoutGrid) => JSON.stringify([grid.count, grid.margin, grid.gutter]);
-    const stored = new Map((node.layout_grids ?? []).map((grid) => [grid.id.value, numbersOf(grid)]));
+    const stored = new Map((node.layout_grids ?? []).map((grid) => [grid.id.value, JSON.stringify(numbersOf(grid))]));
     const seen = new Set<string>();
     for (const grid of input.patch.layout_grids) {
       if (seen.has(grid.id.value)) {
         return { ok: false, message: translateNow("cmd.node.duplicateLayoutGridId", { id: grid.id.value }) };
       }
       seen.add(grid.id.value);
-      if (stored.get(grid.id.value) === numbersOf(grid)) continue;
+      if (stored.get(grid.id.value) === JSON.stringify(numbersOf(grid))) continue;
+      // Columns must fit the width and rows the height; a square grid fits every frame.
+      if (grid.kind === "rows") {
+        if (!validateLayoutGridForFrame(input.patch.geometry?.height ?? node.geometry.height, grid).ok) {
+          return { ok: false, message: translateNow("inspector.grid.rowsDoNotFit") };
+        }
+        continue;
+      }
+      if (grid.kind !== "columns") continue;
       const checked = validateLayoutGridForFrame(targetWidth, grid);
       if (!checked.ok) {
         return { ok: false, message: checked.message };

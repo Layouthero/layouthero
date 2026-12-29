@@ -2,7 +2,7 @@
   "name": "layouthero",
   "private": true,
   "license": "AGPL-3.0-only",
-  "version": "0.4.5",
+  "version": "0.4.6",
   "description": "LayoutHero monorepo - web-first design tool with native engine",
   "scripts": {
     "lint": "pnpm -r run lint",

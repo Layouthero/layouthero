@@ -2,7 +2,8 @@
  * @vitest-environment node
  *
  * P1-B-01, P1-B-03: how smooth the canvas of the built app is. Pan, zoom, drag and the commit of a drag, in
- * Chromium, on screens with 1 and 2 device px for a CSS px, with 500 layers, 5200 layers and 60 pictures.
+ * Chromium, on screens with 1 and 2 device px for a CSS px, with 500 layers, 2000 layers (with and without guides
+ * and grids), 5200 layers and 60 pictures.
  *
  *   cd apps/web && SPEED_LABEL=<label> SPEED_OUT=<folder> npx vitest run --config vitest.speed.mts
  *
@@ -74,6 +75,25 @@ function boxes(frames: number, across: number): Document {
     roots.push(frame);
   }
   return documentOf([...roots, grip()], inside);
+}
+
+/**
+ * V5-F08: the same frames with 200 guides (half of the page, half of the frames) and columns and squares in every
+ * frame, so that a drag has all of them to snap to.
+ */
+function helped(document: Document): Document {
+  const page = document.manifest.pages[0]!;
+  const guide = (id: string, i: number) => ({ id: parseId(id), axis: (i % 2 === 0 ? "x" : "y") as "x" | "y", position: 37 + i * 23 });
+  page.guides = Array.from({ length: 100 }, (_, i) => guide(`page-${i}`, i));
+  const frames = page.nodes.filter((node) => node.kind === "frame");
+  for (const frame of frames) {
+    frame.guides = Array.from({ length: 100 / frames.length }, (_, i) => guide(`guide-${i}`, i));
+    frame.layout_grids = [
+      { id: parseId("columns"), kind: "columns", count: 12, margin: 12, gutter: 8, visible: true },
+      { id: parseId("squares"), kind: "square", size: 8, visible: true },
+    ];
+  }
+  return document;
 }
 
 function png(width: number, height: number, seed: number): Uint8Array {
@@ -212,6 +232,8 @@ it("pan, zoom, drag and commit", { timeout: 3_600_000 }, async () => {
       ["500 layers", boxes(5, 3), []],
       ["500 faded layers", faded(boxes(5, 3)), []],
       ["5200 layers", boxes(52, 13), []],
+      ["2000 layers", boxes(20, 5), []],
+      ["2000 layers with 200 guides", helped(boxes(20, 5)), []],
       ["60 pictures", image.document, image.images],
     ];
     for (const [scene, document, images] of scenes) {

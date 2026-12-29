@@ -2604,3 +2604,31 @@ fn the_scene_says_how_far_a_layer_of_an_instance_sticks_out() {
     let inside = open(&instance(vec![root, at(10.0, 10.0)]));
     assert_eq!(scene_node(&inside, "i").spill, None);
 }
+
+/// V5-F08 and the fields beside it: help for the person who draws. The engine knows them and draws none.
+#[test]
+fn guides_grids_sections_and_export_areas_are_known_and_not_drawn() {
+    let plain = page(vec![node(
+        "a",
+        "rect",
+        "root",
+        [10.0, 10.0, 30.0, 30.0],
+        paint(RED),
+    )]);
+    let mut helped = plain.clone();
+    helped["manifest"]["pages"][0]["guides"] = json!([{"id": "g", "axis": "x", "position": 20, "color": {"r": 0, "g": 0, "b": 255, "a": 255}}]);
+    helped["manifest"]["pages"][0]["sections"] =
+        json!([{"id": "s", "name": "S", "frame_ids": ["root"]}]);
+    helped["manifest"]["pages"][0]["export_areas"] =
+        json!([{"id": "e", "name": "E", "rect": {"x": 0, "y": 0, "width": 10, "height": 10}}]);
+    let frame = &mut helped["manifest"]["pages"][0]["nodes"][0];
+    frame["guides"] = json!([{"id": "g", "axis": "y", "position": 25}]);
+    frame["layout_grids"] = json!([
+        {"id": "r", "kind": "rows", "count": 2, "margin": 4, "gutter": 4, "visible": true},
+        {"id": "q", "kind": "square", "size": 8, "visible": true},
+    ]);
+    frame["baseline_grid"] = json!({"offset": 4, "step": 8, "visible": true});
+    let (session, want) = (open(&helped), open(&plain));
+    assert_eq!(codes(&session), codes(&want));
+    assert_eq!(session.rgba().unwrap(), want.rgba().unwrap());
+}

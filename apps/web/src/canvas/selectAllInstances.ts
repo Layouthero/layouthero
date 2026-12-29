@@ -1,6 +1,6 @@
 // V5-F10 (0.3.7, C208): select all instances of a component. The current page is selected at once;
 // other pages are listed with their counts and opened on request. Instances inside other components
-// cannot be selected and are counted. Hidden and locked layers follow selectionBlock (0.4.7).
+// cannot be selected and are counted. Hidden and locked layers follow selectionBlock (0.4.9).
 import type { Document, Page } from "@layouthero/core";
 import { selectionBlock } from "./selection.ts";
 

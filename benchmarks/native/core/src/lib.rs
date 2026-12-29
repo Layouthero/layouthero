@@ -404,6 +404,13 @@ pub struct Node {
         skip_serializing_if = "Vec::is_empty"
     )]
     pub layout_grids: Vec<editor_fields::FrameLayoutGrid>,
+    /// Guides of a frame, from its top left corner (`guides.1`).
+    #[serde(
+        default,
+        deserialize_with = "editor_fields::null_as_empty",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub guides: Vec<editor_fields::Guide>,
     /// Baseline grid of a frame, for the person who draws.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub baseline_grid: Option<editor_fields::BaselineGrid>,
@@ -825,6 +832,13 @@ pub struct Page {
         skip_serializing_if = "Vec::is_empty"
     )]
     pub export_areas: Vec<editor_fields::ExportArea>,
+    /// Guides of the page, in canvas coordinates (`guides.1`).
+    #[serde(
+        default,
+        deserialize_with = "editor_fields::null_as_empty",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub guides: Vec<editor_fields::Guide>,
     /// Optional start frame and hotspot links. Omitted by documents without prototype data.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prototype: Option<prototype::PagePrototype>,
@@ -1879,6 +1893,7 @@ pub const SUPPORTED_FORMAT_FEATURES: &[&str] = &[
     "text.cjk.2",
     "export.settings.1",
     "images.animated.1",
+    "guides.1",
 ];
 
 /// Refuse a document that declares a feature this build does not have, instead of dropping what
@@ -2703,6 +2718,7 @@ mod tests {
             layout_grids: Vec::new(),
             fill_color_opacity: None,
             slot: None,
+            guides: Vec::new(),
             export_settings: None,
         }
     }
@@ -2728,6 +2744,7 @@ mod tests {
                     canvas_color: None,
                     ordered_root_ids: vec![root],
                     sections: Vec::new(),
+                    guides: Vec::new(),
                 }],
                 active_branch: None,
                 revision: 1,
@@ -2963,6 +2980,7 @@ mod tests {
             canvas_color: None,
             ordered_root_ids: vec![],
             sections: Vec::new(),
+            guides: Vec::new(),
         });
         assert!(matches!(
             validate(&doc),

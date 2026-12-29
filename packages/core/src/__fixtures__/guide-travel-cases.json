@@ -1,0 +1,203 @@
+{
+ "about": "V5-F08: guides and grids of a frame through a component, a library release, an instance and a detach. Read by both cores.",
+ "document": {
+  "manifest": {
+   "format_version": 1,
+   "document_id": "doc",
+   "project_id": "proj",
+   "title": "t",
+   "created_at": "0",
+   "updated_at": "0",
+   "pages": [
+    {
+     "id": "page-1",
+     "name": "Page 1",
+     "nodes": [],
+     "ordered_root_ids": []
+    }
+   ],
+   "active_branch": null,
+   "revision": 1
+  },
+  "tokens": [],
+  "components": []
+ },
+ "component": {
+  "id": "card",
+  "name": "Card",
+  "root_node_id": "root",
+  "nodes": [
+   {
+    "id": "root",
+    "kind": "frame",
+    "name": "root",
+    "parent_id": null,
+    "children": [
+     "inside"
+    ],
+    "visible": true,
+    "locked": false,
+    "geometry": {
+     "x": 0,
+     "y": 0,
+     "width": 200,
+     "height": 120,
+     "rotation": 0
+    },
+    "layout": "none",
+    "size_mode": [
+     "fixed",
+     "fixed"
+    ],
+    "min": [
+     0,
+     0
+    ],
+    "max": [
+     10000,
+     10000
+    ],
+    "paint": {
+     "solid": {
+      "r": 255,
+      "g": 255,
+      "b": 255,
+      "a": 255
+     }
+    },
+    "asset_ref": null,
+    "component_ref": null,
+    "overrides": {},
+    "semantic_role": null,
+    "guides": [
+     {
+      "id": "g1",
+      "axis": "x",
+      "position": 12
+     },
+     {
+      "id": "g2",
+      "axis": "y",
+      "position": 30,
+      "locked": true,
+      "color": {
+       "r": 200,
+       "g": 0,
+       "b": 0,
+       "a": 255
+      }
+     }
+    ],
+    "layout_grids": [
+     {
+      "id": "c",
+      "visible": true,
+      "kind": "columns",
+      "count": 4,
+      "margin": 8,
+      "gutter": 8
+     },
+     {
+      "id": "r",
+      "visible": true,
+      "kind": "rows",
+      "count": 3,
+      "margin": 4,
+      "gutter": 4
+     },
+     {
+      "id": "q",
+      "visible": false,
+      "kind": "square",
+      "size": 16
+     }
+    ]
+   },
+   {
+    "id": "inside",
+    "kind": "rect",
+    "name": "inside",
+    "parent_id": "root",
+    "children": [],
+    "visible": true,
+    "locked": false,
+    "geometry": {
+     "x": 0,
+     "y": 0,
+     "width": 40,
+     "height": 20,
+     "rotation": 0
+    },
+    "layout": "none",
+    "size_mode": [
+     "fixed",
+     "fixed"
+    ],
+    "min": [
+     0,
+     0
+    ],
+    "max": [
+     10000,
+     10000
+    ],
+    "paint": {
+     "solid": {
+      "r": 255,
+      "g": 255,
+      "b": 255,
+      "a": 255
+     }
+    },
+    "asset_ref": null,
+    "component_ref": null,
+    "overrides": {},
+    "semantic_role": null
+   }
+  ],
+  "overrides_whitelist": []
+ },
+ "guides": [
+  {
+   "id": "g1",
+   "axis": "x",
+   "position": 12
+  },
+  {
+   "id": "g2",
+   "axis": "y",
+   "position": 30,
+   "locked": true,
+   "color": {
+    "r": 200,
+    "g": 0,
+    "b": 0,
+    "a": 255
+   }
+  }
+ ],
+ "layout_grids": [
+  {
+   "id": "c",
+   "visible": true,
+   "kind": "columns",
+   "count": 4,
+   "margin": 8,
+   "gutter": 8
+  },
+  {
+   "id": "r",
+   "visible": true,
+   "kind": "rows",
+   "count": 3,
+   "margin": 4,
+   "gutter": 4
+  },
+  {
+   "id": "q",
+   "visible": false,
+   "kind": "square",
+   "size": 16
+  }
+ ]
+}

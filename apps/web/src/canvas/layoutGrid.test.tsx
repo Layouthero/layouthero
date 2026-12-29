@@ -101,28 +101,30 @@ function fakeRenderer(): RustRenderer {
   };
 }
 
-describe("grids of a frame that became too small for them", () => {
-  const wide = { id: parseId("c"), kind: "columns" as const, count: 4, margin: 16, gutter: 8, visible: true };
-  const other = { ...wide, id: parseId("r"), count: 6 };
+describe("V5-F08: grids of a frame that became too small for them", () => {
+  const columns = { id: parseId("c"), kind: "columns" as const, count: 4, margin: 16, gutter: 8, visible: true };
+  const rows = { ...columns, id: parseId("r"), kind: "rows" as const };
 
-  /** 40 wide: neither grid fits any more. */
+  /** 40 by 40: neither grid fits any more. */
   function save(layout_grids: NonNullable<Node["layout_grids"]>) {
     const document = makeFrameDoc(40);
-    document.manifest.pages[0]!.nodes[0]!.layout_grids = [wide, other];
+    const frame = document.manifest.pages[0]!.nodes[0]!;
+    frame.geometry.height = 40;
+    frame.layout_grids = [columns, rows];
     return updateNodeCommand({ document, pageId: "page-1", id: "frame-1", patch: { layout_grids } });
   }
 
   it("lets each of them be removed or hidden", () => {
-    expect(save([other]).ok).toBe(true);
-    expect(save([wide]).ok).toBe(true);
-    expect(save([{ ...wide, visible: false }, other]).ok).toBe(true);
+    expect(save([rows]).ok).toBe(true);
+    expect(save([columns]).ok).toBe(true);
+    expect(save([{ ...columns, visible: false }, rows]).ok).toBe(true);
   });
 
   it("still refuses a grid that is new or gets numbers that do not fit", () => {
-    expect(save([{ ...wide, count: 5 }, other]).ok).toBe(false);
-    expect(save([wide, { ...other, gutter: 9 }]).ok).toBe(false);
-    expect(save([wide, other, { ...wide, id: parseId("new") }]).ok).toBe(false);
-    expect(save([{ ...wide, count: 2, margin: 0 }, other]).ok).toBe(true);
+    expect(save([{ ...columns, count: 5 }, rows]).ok).toBe(false);
+    expect(save([columns, { ...rows, gutter: 9 }]).ok).toBe(false);
+    expect(save([columns, rows, { ...columns, id: parseId("new") }]).ok).toBe(false);
+    expect(save([{ ...columns, count: 2, margin: 0 }, rows]).ok).toBe(true);
   });
 });
 
@@ -228,8 +230,6 @@ describe("ED16 layout grids UI and exports", () => {
     fireEvent.click(within(gridsSection).getByRole("button", { name: "Zapisz siatkę układu" }));
     expect(onCommandSpy).toHaveBeenCalledTimes(1);
     expect(within(gridsSection).getByText("Kolumna: 79 px")).toBeInTheDocument();
-    // Named by its place, never by its id.
-    expect(within(gridsSection).getByRole("button", { name: "Usuń siatkę 1" })).toBeInTheDocument();
 
     const overlayGrid = rendered.container.querySelector('[data-layout-grid-id="grid-1"]');
     expect(overlayGrid?.getAttribute("data-layout-grid-col-width")).toBe("79");

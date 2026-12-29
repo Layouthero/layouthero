@@ -1,0 +1,17 @@
+{
+  "files": [
+    {
+      "name": "guides",
+      "file": "packages/core/src/__fixtures__/v41-guides/guides.lhproj",
+      "origin": "scripts/v5-f08/make-guides-set.ts",
+      "stored": "guides.json",
+      "pictures": [
+        "guides.png"
+      ],
+      "features": [
+        "document.format.1",
+        "guides.1"
+      ]
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 // MCP server — M3-07 / C3-05.
 // JSON-RPC 2.0 over stdio and remote (HTTP/SSE). Discovers versioned
 // read/propose/apply/reject/undo/render tools; tool scopes are enforced.
-import { gifInfo, pictureRefs, privateLetterLabels, canonicalJson, type DocumentStore, type Operation, describeSlot, instanceSlotReport, itemPlaces, lookSectionsForLayer, parsePropertyPath, propertyTargets, withheldLayerIds, type Component, type ComponentProperty, type ComponentSlot, type Document, type Node } from "@layouthero/core";
+import { gifInfo, pictureRefs, privateLetterLabels, canonicalJson, guidesToWire, type DocumentStore, type Operation, describeSlot, instanceSlotReport, itemPlaces, lookSectionsForLayer, parsePropertyPath, propertyTargets, withheldLayerIds, type Component, type ComponentProperty, type ComponentSlot, type Document, type Node } from "@layouthero/core";
 import type { Provider } from "@layouthero/provider";
 import {
   ProposalEngine,
@@ -712,6 +712,7 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
         ...(page.modes ? { modes: page.modes } : {}),
         node_count: nodes.length,
         root_ids: withheld.visible(page.ordered_root_ids).slice(0, cap).map((id) => id.value),
+        ...(page.guides ? { guides: guidesToWire(page.guides) } : {}),
         nodes: (nodes.length > cap ? nearestFirst(nodes) : nodes).slice(0, cap).map((node) => ({
           id: node.id.value,
           kind: node.kind,
@@ -729,6 +730,8 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
           // The items of the appearance by name, so that a token can be bound to one with BindItemToken.
           ...(itemPlaces(node.surface).length > 0 ? { items: itemPlaces(node.surface).slice(0, cap) } : {}),
           ...slotsOf(node),
+          ...(node.guides ? { guides: guidesToWire(node.guides) } : {}),
+          ...(node.layout_grids?.length ? { layout_grids: node.layout_grids.map(({ id, ...grid }) => ({ id: id.value, ...grid })) } : {}),
         })),
       }));
       const withheldIds = new Set(withheldLayerIds(doc as Document));

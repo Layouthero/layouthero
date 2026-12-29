@@ -135,6 +135,7 @@ fn cpu_benchmark(width: f32, height: f32, samples: usize) -> f64 {
         layout_grids: Vec::new(),
         fill_color_opacity: None,
         slot: None,
+        guides: Vec::new(),
         export_settings: None,
     };
     let mut doc = lh_core::Document {
@@ -156,6 +157,7 @@ fn cpu_benchmark(width: f32, height: f32, samples: usize) -> f64 {
                 canvas_color: None,
                 ordered_root_ids: vec![root_id.clone()],
                 sections: Vec::new(),
+                guides: Vec::new(),
             }],
             active_branch: None,
             revision: 1,
@@ -228,6 +230,7 @@ fn cpu_benchmark(width: f32, height: f32, samples: usize) -> f64 {
                 layout_grids: Vec::new(),
                 fill_color_opacity: None,
                 slot: None,
+                guides: Vec::new(),
                 export_settings: None,
             });
         }
@@ -290,6 +293,7 @@ fn cpu_benchmark(width: f32, height: f32, samples: usize) -> f64 {
             layout_grids: Vec::new(),
             fill_color_opacity: None,
             slot: None,
+            guides: Vec::new(),
             export_settings: None,
         };
         leaves

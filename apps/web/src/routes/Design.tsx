@@ -94,6 +94,8 @@ import { setArtworkThemeCommand } from "../canvas/tokenCommand.ts";
 import { withFittedGroups } from "../canvas/groupFit.ts";
 import { updateNodeCommand } from "../canvas/nodeCommand.ts";
 import { createFrameCommand, nextFrameName } from "../canvas/frameCommand.ts";
+import { newFrameGrids } from "../canvas/viewPreferences.ts";
+import type { GuideRef } from "../canvas/guideEdit.ts";
 import type { RendererDiagnostic } from "@layouthero/renderer";
 import type { Camera, CanvasBatch, CanvasTool, SceneBox } from "../canvas/types.ts";
 import type { RustRenderer } from "@layouthero/renderer";
@@ -261,6 +263,9 @@ export const Design: React.FC<DesignProps> = ({
   const [safeMode, setSafeMode] = React.useState(() => hasAnySafeMode());
   const handleSafeMode = React.useCallback(() => setSafeMode(true), []);
   const handleExitSafeMode = React.useCallback(() => setSafeMode(hasAnySafeMode()), []);
+  // V5-F08: the guide chosen on the canvas, shown in the inspector.
+  const [guide, setGuide] = React.useState<GuideRef | null>(null);
+  React.useEffect(() => setGuide(null), [pageId]);
   const [leftTab, setLeftTab] = React.useState<LeftTab>("layers");
   const [tool, setTool] = React.useState<CanvasTool>("select");
   /** V5-F14: the export area chosen with the slice tool; no other tool keeps one. */
@@ -953,6 +958,7 @@ export const Design: React.FC<DesignProps> = ({
       pageId,
       name,
       geometry: { x: 0, y: 0, width: size.width, height: size.height },
+      grids: newFrameGrids(size.width, size.height),
     });
     if (!built.ok) {
       editor?.notify?.(built.message, "error");
@@ -1976,6 +1982,8 @@ export const Design: React.FC<DesignProps> = ({
                 selection={selection}
                 onShowInspector={focusInspectorPanel}
                 onSelectionChange={setSelection}
+                guide={guide}
+                onGuideChange={setGuide}
                 onCommand={onCommand}
                 // The switch is a value of the stored document, not an edit of what is shown.
                 onDrawEmoji={onProposal && storedDocument ? () => void onProposal({ expected_revision: storedDocument.manifest.revision, operations: [{ kind: "SetFallbackFonts", emoji: true }] }) : undefined}
@@ -2102,6 +2110,8 @@ export const Design: React.FC<DesignProps> = ({
                     onCommand={onCommand}
                     onPreview={onPreview}
                     onSelectionChange={setSelection}
+                    guide={guide}
+                    onGuideChange={setGuide}
                     onArrange={(action) => canvasActions.current?.arrange(action)}
                     onSelectInstances={selectInstances}
                     projectedNodes={projectedNodes}
@@ -2251,6 +2261,8 @@ export const Design: React.FC<DesignProps> = ({
                     onCommand={onCommand}
                     onPreview={onPreview}
                     onSelectionChange={setSelection}
+                    guide={guide}
+                    onGuideChange={setGuide}
                     onArrange={(action) => canvasActions.current?.arrange(action)}
                     onSelectInstances={selectInstances}
                     projectedNodes={projectedNodes}

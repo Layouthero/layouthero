@@ -6,7 +6,7 @@ import { useI18n } from "../i18n/index.ts";
 import type { FrameRaster, FrameRasterResult } from "./framePreview.ts";
 import { HotspotOverlay } from "./HotspotOverlay.tsx";
 import { TextLinkOverlay } from "./TextLinkOverlay.tsx";
-import { hotspotsForFrame, type PlayHotspot } from "./hotspots.ts";
+import { hotspotsForFrame, variantsOfFrame, type PlayHotspot } from "./hotspots.ts";
 import { controlKey, controlsOfFrame, layerOrderOf, type PlayControl } from "./controls.ts";
 import type { PlayOverlay, PlayVariants } from "./playNavigation.ts";
 import { useFrameRaster } from "./useFrameRaster.ts";
@@ -72,7 +72,8 @@ export function overlayWidthPx(
 export const OverlayLayer: React.FC<OverlayLayerProps> = (props) => {
   const { document, overlay, depth, frameName, base, view, draw, drawSharp = null, drawRegion = null, variants, onControlFlags, looks = {}, documentKey = 0, onDrawn, inert, top, errorText, onActivate, onClose } = props;
   const { t } = useI18n();
-  const { result: shown, pending } = useFrameRaster(overlay.frameId, draw, `${documentKey}|${overlay.frameId}|${JSON.stringify(variants)}`);
+  const variantsHere = variantsOfFrame(document, overlay.frameId, variants);
+  const { result: shown, pending } = useFrameRaster(overlay.frameId, draw, `${documentKey}|${overlay.frameId}|${JSON.stringify(variantsHere)}`);
   React.useLayoutEffect(onDrawn);
   const raster = shown?.ok ? shown.raster : null;
   const controlsHere = React.useMemo(
@@ -88,7 +89,7 @@ export const OverlayLayer: React.FC<OverlayLayerProps> = (props) => {
     drawRegion,
     frameId: overlay.frameId,
     looks,
-    variants,
+    variants: variantsHere,
     shownWidth: pending || shownWidth === null ? null : Math.round(shownWidth * (window.devicePixelRatio || 1)),
     documentKey,
   });
@@ -135,7 +136,7 @@ export const OverlayLayer: React.FC<OverlayLayerProps> = (props) => {
                   motion={props.motion}
                   frameId={overlay.frameId}
                   scale={lookRegion?.grown ? lookRegion.pictureWidth / grown!.width : sharp?.scale ?? raster.scale}
-                  variants={variants}
+                  variants={variantsHere}
                   looks={lookRegion ? looks : undefined}
                   version={documentKey}
                   pending={pending}

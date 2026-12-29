@@ -83,8 +83,8 @@ function draw({ document, assets, engine }: CheckInput): { drawn: Drawn[]; image
   const out: Drawn[] = [];
   const hidden = hiddenLayers(document);
   for (const page of document.manifest.pages) {
-    const { sections: _s, export_areas: _e, prototype: _p, ...drawable } = page;
-    const nodes = page.nodes.map(({ layout_grids: _l, baseline_grid: _b, ...node }) => node);
+    const { sections: _s, export_areas: _e, guides: _g, prototype: _p, ...drawable } = page;
+    const nodes = page.nodes.map(({ layout_grids: _l, baseline_grid: _b, guides: _n, ...node }) => node);
     const clean: Document = { ...document, manifest: { ...document.manifest, pages: [{ ...drawable, nodes }] } };
     for (const id of page.ordered_root_ids) {
       const root = nodes.find((node) => node.id.value === id.value);

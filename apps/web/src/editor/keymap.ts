@@ -179,6 +179,12 @@ export function sanitizeKeymap(raw: unknown): KeymapPreference {
   return { profile: "custom", overrides };
 }
 
+/** The commands a person has given this combo to, themselves. */
+export function ownCommandsFor(combo: string, keymap: KeymapPreference): string[] {
+  if (keymap.profile === "default") return [];
+  return Object.keys(keymap.overrides).filter((id) => keymap.overrides[id] === combo);
+}
+
 /** Active binding for a command under a keymap. */
 export function resolveBinding(id: string, defaultShortcut: string | null, keymap: KeymapPreference): string | null {
   if (keymap.profile !== "default" && Object.prototype.hasOwnProperty.call(keymap.overrides, id)) {
@@ -191,7 +197,7 @@ export function resolveBinding(id: string, defaultShortcut: string | null, keyma
 }
 
 /** The commands whose default key came with a later release. */
-const TAKEN_LATER = /^slice$/;
+const TAKEN_LATER = /^(slice|toggle-grids)$/;
 
 /** Keys the layer tree and other composite widgets consume themselves. */
 const WIDGET_LOCAL_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "Enter", " ", "l", "L", "h", "H"]);

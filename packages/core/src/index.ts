@@ -35,6 +35,7 @@ import {
 import { normalizedSurface, surfaceGraphError, validateSurfaceRaw, type NodeSurface, type Rgba } from "./surface";
 import { fillFactorError } from "./surfaceTokens";
 import { canvasColorError, paintFieldsError } from "./paintFields";
+import { MAX_SQUARE_GRID_SIZE, MIN_SQUARE_GRID_SIZE, guidesError, guidesToWire, type Guide } from "./guides";
 import {
   exportPresetsError,
   exportRowsError,
@@ -252,14 +253,25 @@ export interface TextBody {
   [extra: string]: unknown;
 }
 
-export interface FrameLayoutGrid {
+/** Columns across a frame, or rows down it: the same numbers along the other side. */
+export interface TrackGrid {
   id: Id;
-  kind: "columns";
+  kind: "columns" | "rows";
   count: number;
   margin: number;
   gutter: number;
   visible: boolean;
 }
+
+/** Lines every `size` px from the top left corner of a frame. */
+export interface SquareGrid {
+  id: Id;
+  kind: "square";
+  size: number;
+  visible: boolean;
+}
+
+export type FrameLayoutGrid = TrackGrid | SquareGrid;
 
 export interface BaselineGrid {
   offset: number;
@@ -299,8 +311,10 @@ export interface Node {
   variant?: Record<string, string> | null;
   /** Only on content of an instance: the id of the slot it is in. Absent: the first slot. */
   slot?: string;
-  /** Editor-only column layout grids stored per frame outside print/export content. */
+  /** Editor-only column, row and square grids stored per frame outside print/export content. */
   layout_grids?: FrameLayoutGrid[] | null;
+  /** Editor-only guides of a frame, from its top left corner (`guides.1`). */
+  guides?: Guide[];
   /** Editor-only baseline grid stored per frame outside print/export content. */
   baseline_grid?: BaselineGrid | null;
   /**
@@ -520,6 +534,8 @@ export interface Page {
   sections?: PageSection[];
   /** Editor/export metadata: named export areas stored outside page.nodes. */
   export_areas?: ExportArea[];
+  /** Editor-only guides of the page, in canvas coordinates (`guides.1`). */
+  guides?: Guide[];
   /** Optional start frame and hotspot links (prototype.1). Absent when unused. */
   prototype?: PagePrototype;
   /** Opaque color behind the frames in the editor (page.canvas.1). Not part of any export. */
@@ -892,6 +908,8 @@ function validateNodeStructure(raw: unknown, context: string): ValidationError |
   if (baselineErr) return baselineErr;
   const iconErr = iconRecordError(raw.icon);
   if (iconErr) return fail("INVALID_FORMAT", `${context}.${iconErr}`, { context });
+  const guideErr = guidesError(raw.guides, context, raw.kind);
+  if (guideErr) return fail("INVALID_FORMAT", guideErr, { context });
   const surfaceErr = validateSurfaceRaw(raw.surface, context) ?? paintFieldsError(raw, context) ?? fillFactorError(raw, context);
   if (surfaceErr) {
     return fail("INVALID_FORMAT", surfaceErr, { context });
@@ -924,7 +942,7 @@ export const MAX_LAYOUT_GRID_COLUMNS = 64;
 
 export function computeColumnGridMetrics(
   frameWidth: number,
-  grid: Pick<FrameLayoutGrid, "count" | "margin" | "gutter">,
+  grid: Pick<TrackGrid, "count" | "margin" | "gutter">,
 ): { ok: true; columnWidth: number; innerWidth: number } | { ok: false; columnWidth: number; error: string } {
   if (!Number.isFinite(frameWidth) || frameWidth <= 0) {
     return {
@@ -1002,7 +1020,17 @@ function validateFrameLayoutGrids(
       return fail("DUPLICATE_ID", `Duplicate layout grid id "${idStr}" at ${gCtx}`, { id: idStr });
     }
     seenIds.add(idStr);
-    if (item.kind !== "columns") {
+    if (typeof item.visible !== "boolean") {
+      return fail("INVALID_TYPE", `Expected boolean at ${gCtx}.visible`, { context: gCtx });
+    }
+    if (item.kind === "square") {
+      const size = item.size;
+      if (!isFiniteNumber(size) || size < MIN_SQUARE_GRID_SIZE || size > MAX_SQUARE_GRID_SIZE) {
+        return fail("INVALID_FORMAT", `Invalid square size at ${gCtx}.size`, { context: gCtx });
+      }
+      continue;
+    }
+    if (item.kind !== "columns" && item.kind !== "rows") {
       return fail("INVALID_TYPE", `Invalid layout grid kind at ${gCtx}.kind`, { context: gCtx });
     }
     if (
@@ -1018,9 +1046,6 @@ function validateFrameLayoutGrids(
       if (!isFiniteNumber(val) || val < 0 || val > MAX_COORDINATE) {
         return fail("INVALID_FORMAT", `Invalid ${scalar} at ${gCtx}.${scalar}`, { context: gCtx });
       }
-    }
-    if (typeof item.visible !== "boolean") {
-      return fail("INVALID_TYPE", `Expected boolean at ${gCtx}.visible`, { context: gCtx });
     }
   }
   return null;
@@ -1285,6 +1310,8 @@ function validateDocumentStructure(raw: unknown): ValidationError | null {
       const protoErr = validatePrototypeShape(p.prototype, `manifest.pages[${pi}].prototype`);
       if (protoErr) return fail("INVALID_TYPE", protoErr);
     }
+    const pageGuideErr = guidesError(p.guides, `manifest.pages[${pi}]`);
+    if (pageGuideErr) return fail("INVALID_FORMAT", pageGuideErr);
     if (p.canvas_color !== undefined) {
       const canvasErr = canvasColorError(p.canvas_color, `manifest.pages[${pi}].canvas_color`);
       if (canvasErr) return fail("INVALID_TYPE", canvasErr);
@@ -2380,15 +2407,20 @@ export function nodeToRustWire(node: DeepReadonly<Node>): Record<string, unknown
     wire.slot = node.slot;
   }
   if (node.layout_grids != null && node.layout_grids.length > 0) {
-    wire.layout_grids = node.layout_grids.map((grid) => ({
-      id: grid.id.value,
-      kind: grid.kind,
-      count: grid.count,
-      margin: grid.margin,
-      gutter: grid.gutter,
-      visible: grid.visible,
-    }));
+    wire.layout_grids = node.layout_grids.map((grid) =>
+      grid.kind === "square"
+        ? { id: grid.id.value, kind: grid.kind, size: grid.size, visible: grid.visible }
+        : {
+            id: grid.id.value,
+            kind: grid.kind,
+            count: grid.count,
+            margin: grid.margin,
+            gutter: grid.gutter,
+            visible: grid.visible,
+          },
+    );
   }
+  if (node.guides != null && node.guides.length > 0) wire.guides = guidesToWire(node.guides);
   if (node.baseline_grid != null) {
     const bg: Record<string, unknown> = {
       offset: node.baseline_grid.offset,
@@ -2463,6 +2495,7 @@ function documentToRustWire(document: DocumentSnapshot): Record<string, unknown>
           ...(area.export_settings?.length ? { export_settings: normalizedExportRows(area.export_settings) } : {}),
         }));
       }
+      if (page.guides && page.guides.length > 0) pw.guides = guidesToWire(page.guides);
       if (page.canvas_color) {
         const { r, g, b, a } = page.canvas_color;
         pw.canvas_color = { r, g, b, a };
@@ -2869,6 +2902,28 @@ function readRustIdOrNull(raw: unknown, context: string): ValidationResult<Id | 
   return readRustId(raw, context);
 }
 
+/** Guides as stored, with their ids as objects. What is not a known key stays out; values are checked later. */
+function readRustGuides(raw: unknown, context: string): ValidationResult<Guide[] | undefined> {
+  if (raw === undefined || raw === null) return ok(undefined);
+  if (!Array.isArray(raw)) return err(fail("INVALID_TYPE", `${context}.guides must be an array`));
+  const guides: Guide[] = [];
+  for (const [index, entry] of raw.entries()) {
+    const at = `${context}.guides[${index}]`;
+    if (!isPlainObject(entry)) return err(fail("INVALID_TYPE", `${at} must be an object`));
+    const id = readRustId(entry.id, `${at}.id`);
+    if (!id.ok) return id;
+    const { axis, position, locked, color } = entry;
+    guides.push({
+      id: id.value,
+      axis,
+      position,
+      ...(locked !== undefined && locked !== null && locked !== false ? { locked } : {}),
+      ...(color !== undefined && color !== null ? { color } : {}),
+    } as Guide);
+  }
+  return ok(guides.length > 0 ? guides : undefined);
+}
+
 function readRustLayout(raw: unknown, context: string): ValidationResult<Layout> {
   if (raw === "none") return ok({ kind: "none" });
   if (!isPlainObject(raw) || typeof raw.kind === "string") {
@@ -3021,14 +3076,18 @@ function readRustNode(raw: unknown, context: string): ValidationResult<Node> {
       }
       const gid = readRustId(rawGrid.id, `${gCtx}.id`);
       if (!gid.ok) return gid;
-      layoutGrids.push({
-        id: gid.value,
-        kind: rawGrid.kind as FrameLayoutGrid["kind"],
-        count: rawGrid.count as number,
-        margin: rawGrid.margin as number,
-        gutter: rawGrid.gutter as number,
-        visible: rawGrid.visible as boolean,
-      });
+      layoutGrids.push(
+        rawGrid.kind === "square"
+          ? { id: gid.value, kind: "square", size: rawGrid.size as number, visible: rawGrid.visible as boolean }
+          : {
+              id: gid.value,
+              kind: rawGrid.kind as TrackGrid["kind"],
+              count: rawGrid.count as number,
+              margin: rawGrid.margin as number,
+              gutter: rawGrid.gutter as number,
+              visible: rawGrid.visible as boolean,
+            },
+      );
     }
   }
   let baselineGrid: BaselineGrid | undefined;
@@ -3055,6 +3114,8 @@ function readRustNode(raw: unknown, context: string): ValidationResult<Node> {
       ...(typoTokenId !== undefined ? { typography_token_id: typoTokenId } : {}),
     };
   }
+  const guides = readRustGuides(raw.guides, context);
+  if (!guides.ok) return guides;
   let surface: NodeSurface | undefined;
   const paintErr = paintFieldsError(raw, context);
   if (paintErr) return err(fail("INVALID_FORMAT", paintErr, { context }));
@@ -3108,6 +3169,7 @@ function readRustNode(raw: unknown, context: string): ValidationResult<Node> {
     ...(typeof raw.effect_style === "string" ? { effect_style: raw.effect_style } : {}),
     ...(isPlainObject(raw.variant_tokens) && Object.keys(raw.variant_tokens).length > 0 ? { variant_tokens: raw.variant_tokens as Record<string, string> } : {}),
     ...(layoutGrids !== undefined && layoutGrids.length > 0 ? { layout_grids: layoutGrids } : {}),
+    ...(guides.value !== undefined ? { guides: guides.value } : {}),
     ...(baselineGrid !== undefined ? { baseline_grid: baselineGrid } : {}),
     ...(surface !== undefined ? { surface } : {}),
     ...(placement !== undefined ? { placement } : {}),
@@ -3407,11 +3469,14 @@ function readRustPage(raw: unknown, index: number): ValidationResult<Page> {
     }
     prototype = { ...(startFrame ? { start_frame_id: startFrame } : {}), links };
   }
+  const pageGuides = readRustGuides(raw.guides, context);
+  if (!pageGuides.ok) return pageGuides;
   return ok({
     id: id.value,
     name: raw.name as string,
     nodes,
     ordered_root_ids: ordered,
+    ...(pageGuides.value !== undefined ? { guides: pageGuides.value } : {}),
     ...(sections !== undefined ? { sections } : {}),
     ...(exportAreas !== undefined ? { export_areas: exportAreas } : {}),
     ...(prototype !== undefined ? { prototype } : {}),
@@ -4533,6 +4598,7 @@ export * from "./icons";
 export * from "./iconLayer";
 export * from "./iconSets";
 export { ICON_LICENSE_TEXTS } from "./iconLicenses";
+export * from "./guides";
 export * from "./textWeight";
 export { CJK_FONTS, CJK_FONT_NOTICE, CJK_FONT_NOTICE_FILE, cjkFontFile, type CjkFont } from "./cjkFont";
 export * from "./emojiFont";

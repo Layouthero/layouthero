@@ -3973,7 +3973,7 @@ h2.lh-page-bar-label {
   margin: 0 auto;
   box-shadow: var(--shadow-float);
 }
-/* The notice leaves both rulers (20 px, at the left and the top) free. */
+/* Guides are dragged from the rulers: the notice leaves both of them (20 px, at the left and the top) free. */
 .lh-canvas-stage:has(.lh-canvas-rulers) > .lh-canvas-glyph-note {
   top: calc(20px + var(--space-2));
   left: calc(20px + var(--space-2));

@@ -1,15 +1,15 @@
 {
   "schema": "layouthero-provenance-register/1",
-  "generatedAt": "2026-12-29T00:00:04.630Z",
+  "generatedAt": "2026-12-29T01:21:47.905Z",
   "baseCommit": "0000000000000000000000000000000000000000",
   "method": "pnpm-lock.yaml + Cargo.lock pins; licenses from installed package.json manifests and cached crate Cargo.toml; shipping crate graph from cargo tree -e normal (wasm32 lh-adapter and picture encoders + host lh-cli); materials from repo asset scan",
   "counts": {
-    "entries": 528,
-    "shipping": 182,
-    "approvedShipping": 182,
+    "entries": 529,
+    "shipping": 183,
+    "approvedShipping": 183,
     "excluded": 51,
     "unresolvedShipping": 0,
-    "assetFilesScanned": 67
+    "assetFilesScanned": 68
   },
   "gate": {
     "ok": true,
@@ -325,6 +325,18 @@
       "license": "AGPL-3.0-only",
       "licenseStatus": "approved",
       "distribution": "this repository (packages/core/src/__fixtures__/v41-fonts)",
+      "integrity": null,
+      "shipping": true
+    },
+    {
+      "id": "material:packages/core/src/__fixtures__/v41-guides",
+      "kind": "material",
+      "name": "Guides baseline: an invented design and its rendered picture (original)",
+      "version": null,
+      "author": "whereapp",
+      "license": "AGPL-3.0-only",
+      "licenseStatus": "approved",
+      "distribution": "this repository (packages/core/src/__fixtures__/v41-guides)",
       "integrity": null,
       "shipping": true
     },

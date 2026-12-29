@@ -25,6 +25,7 @@ use lh_core::component_sets::{
     set_of_component, sets_for_instance, sets_for_values, siblings_of, variant_switch,
 };
 use lh_core::components::{ComponentProperty, component_at_path, parse_property_path, swap_values};
+use lh_core::editor_fields::{Guide, GuideAxis, validate_guides};
 use lh_core::modes::{
     ModeMap, ModeValue, ModesInUse, TokenMode, change_modes, mode_values_in, release_modes,
     release_using,
@@ -402,6 +403,45 @@ pub enum Operation {
         /// Which slot of an instance the layer goes into (`components.slots.2`).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         slot: Option<String>,
+    },
+    /// A guide of the page, or with `node_id` of one of its frames.
+    AddGuide {
+        page_id: Id,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        node_id: Option<Id>,
+        guide: Guide,
+    },
+    UpdateGuide {
+        page_id: Id,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        node_id: Option<Id>,
+        id: Id,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        axis: Option<GuideAxis>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        position: Option<serde_json::Number>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        locked: Option<bool>,
+        /// `null` removes the color.
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "deserialize_double_option"
+        )]
+        color: Option<Option<lh_core::surface::Rgba>>,
+        /// The frame that gets the guide, `null` for the page.
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "deserialize_double_option"
+        )]
+        to: Option<Option<Id>>,
+    },
+    RemoveGuide {
+        page_id: Id,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        node_id: Option<Id>,
+        id: Id,
     },
     DeleteNode {
         id: Id,
@@ -2708,6 +2748,7 @@ impl DocumentStore {
                     canvas_color: None,
                     ordered_root_ids: Vec::new(),
                     sections: Vec::new(),
+                    guides: Vec::new(),
                 });
                 changed_ids.push(id.clone());
                 Ok(())
@@ -3150,6 +3191,9 @@ impl DocumentStore {
                 changed_ids.push(id.clone());
                 Ok(())
             }
+            Operation::AddGuide { .. }
+            | Operation::UpdateGuide { .. }
+            | Operation::RemoveGuide { .. } => apply_guide_operation(doc, op, changed_ids),
             Operation::DeleteNode { id } => {
                 let container = find_node_container(doc, id)
                     .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
@@ -4089,6 +4133,7 @@ impl DocumentStore {
                     layout_grids: Vec::new(),
                     fill_color_opacity: None,
                     slot: slot.clone(),
+                    guides: Vec::new(),
                     export_settings: None,
                 };
                 if let Some(pid) = parent_id {
@@ -5432,6 +5477,15 @@ fn collect_target_ids(operations: &[Operation]) -> Vec<Id> {
                 Some(node_id.clone())
             }
             Operation::SetArtworkTheme { .. } => Id::parse("artwork-theme").ok(),
+            Operation::AddGuide {
+                page_id, node_id, ..
+            }
+            | Operation::UpdateGuide {
+                page_id, node_id, ..
+            }
+            | Operation::RemoveGuide {
+                page_id, node_id, ..
+            } => Some(node_id.as_ref().unwrap_or(page_id).clone()),
             Operation::CreatePage { id, .. }
             | Operation::RenamePage { id, .. }
             | Operation::SetPageCanvas { id, .. }
@@ -5959,6 +6013,100 @@ fn find_node_in_container_mut<'a>(
     nodes.iter_mut().find(|n| &n.id == id)
 }
 
+/// The guides an operation names: those of the page, or of one frame of it that may be changed. The id is that of
+/// the owner.
+fn guides_of<'a>(
+    doc: &'a mut lh_core::Document,
+    page_id: &Id,
+    node_id: Option<&Id>,
+) -> CommandResult<(&'a mut Vec<Guide>, Id)> {
+    let index = doc
+        .manifest
+        .pages
+        .iter()
+        .position(|page| &page.id == page_id)
+        .ok_or_else(|| CommandError::NodeNotFound(page_id.clone()))?;
+    let Some(id) = node_id else {
+        return Ok((&mut doc.manifest.pages[index].guides, page_id.clone()));
+    };
+    ensure_unlocked(doc, Container::Page(index), id)?;
+    let frame = doc.manifest.pages[index]
+        .nodes
+        .iter_mut()
+        .find(|node| &node.id == id)
+        .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+    if frame.kind != NodeKind::Frame {
+        return Err(invalid_command("only frames have guides".to_string()));
+    }
+    Ok((&mut frame.guides, id.clone()))
+}
+
+fn apply_guide_operation(
+    doc: &mut lh_core::Document,
+    op: &Operation,
+    changed_ids: &mut Vec<Id>,
+) -> CommandResult<()> {
+    let missing = |id: &Id| CommandError::NodeNotFound(id.clone());
+    match op {
+        Operation::AddGuide {
+            page_id,
+            node_id,
+            guide,
+        } => {
+            let (guides, owner) = guides_of(doc, page_id, node_id.as_ref())?;
+            guides.push(guide.clone());
+            validate_guides(guides).map_err(CommandError::Validation)?;
+            changed_ids.push(owner);
+        }
+        Operation::RemoveGuide {
+            page_id,
+            node_id,
+            id,
+        } => {
+            let (guides, owner) = guides_of(doc, page_id, node_id.as_ref())?;
+            let at = guides.iter().position(|g| &g.id == id);
+            guides.remove(at.ok_or_else(|| missing(id))?);
+            changed_ids.push(owner);
+        }
+        Operation::UpdateGuide {
+            page_id,
+            node_id,
+            id,
+            axis,
+            position,
+            locked,
+            color,
+            to,
+        } => {
+            let (guides, owner) = guides_of(doc, page_id, node_id.as_ref())?;
+            let at = guides.iter().position(|g| &g.id == id);
+            let at = at.ok_or_else(|| missing(id))?;
+            let mut next = guides[at].clone();
+            next.axis = axis.unwrap_or(next.axis);
+            if let Some(position) = position {
+                next.position = position.clone();
+            }
+            next.locked = locked.or(next.locked);
+            next.color = color.unwrap_or(next.color);
+            let moves = to.as_ref().filter(|to| to.as_ref() != node_id.as_ref());
+            if let Some(to) = moves {
+                guides.remove(at);
+                changed_ids.push(owner);
+                let (guides, owner) = guides_of(doc, page_id, to.as_ref())?;
+                guides.push(next);
+                validate_guides(guides).map_err(CommandError::Validation)?;
+                changed_ids.push(owner);
+            } else {
+                guides[at] = next;
+                validate_guides(guides).map_err(CommandError::Validation)?;
+                changed_ids.push(owner);
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 /// Takes layers that are no longer on the page out of its sections, as the TypeScript core does.
 fn leave_sections(page: &mut lh_core::Page, gone: &HashSet<&str>) {
     for section in &mut page.sections {
@@ -6124,6 +6272,7 @@ mod tests {
             layout_grids: Vec::new(),
             fill_color_opacity: None,
             slot: None,
+            guides: Vec::new(),
             export_settings: None,
         }
     }
@@ -6151,6 +6300,7 @@ mod tests {
                     canvas_color: None,
                     ordered_root_ids: vec![root],
                     sections: Vec::new(),
+                    guides: Vec::new(),
                 }],
                 active_branch: None,
                 revision: 1,

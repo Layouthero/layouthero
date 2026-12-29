@@ -54,9 +54,9 @@ export interface DocumentDiff {
 }
 
 /** Node fields that never reach pixels: editor-only metadata, ignored by the diff. */
-const IGNORED_NODE_FIELDS: ReadonlySet<string> = new Set(["layout_grids", "baseline_grid", "export_settings"]);
+const IGNORED_NODE_FIELDS: ReadonlySet<string> = new Set(["layout_grids", "baseline_grid", "export_settings", "guides"]);
 /** Page fields that never reach pixels. */
-const IGNORED_PAGE_FIELDS: ReadonlySet<string> = new Set(["name", "sections", "export_areas", "prototype", "nodes"]);
+const IGNORED_PAGE_FIELDS: ReadonlySet<string> = new Set(["name", "sections", "export_areas", "guides", "prototype", "nodes"]);
 /** Manifest fields that never reach pixels (`pages` and `revision` are handled on their own). */
 const IGNORED_MANIFEST_FIELDS: ReadonlySet<string> = new Set(["title", "updated_at", "pages", "revision"]);
 

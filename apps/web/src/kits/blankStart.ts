@@ -1,6 +1,7 @@
 // The first frame of a new, empty project: the size is chosen before the project is made.
 import { DocumentStore, type Document } from "@layouthero/core";
 import { createFrameCommand } from "../canvas/frameCommand.ts";
+import { newFrameGrids } from "../canvas/viewPreferences.ts";
 import { createBlankDocument } from "../storage/index.ts";
 
 export type StartFrameId = "frame-phone" | "frame-tablet" | "frame-desktop";
@@ -24,6 +25,7 @@ export function documentWithStartFrame(title: string, id: StartFrameId, frameNam
     pageId: blank.value.manifest.pages[0]!.id.value,
     name: frameName,
     geometry: { x: 0, y: 0, width: size.width, height: size.height },
+    grids: newFrameGrids(size.width, size.height),
   });
   if (!frame.ok) throw new Error(frame.message);
   const applied = store.applyBatch(frame.batch);

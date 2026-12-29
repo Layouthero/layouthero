@@ -129,7 +129,7 @@ fn a_patch_of_the_grids_that_cannot_be_kept_is_refused_and_changes_nothing() {
         ("screen", json!({"layout_grids": [columns(0)]})),
         (
             "screen",
-            json!({"layout_grids": [{"id": "r", "kind": "rows", "count": 2, "margin": 0, "gutter": 0, "visible": true}]}),
+            json!({"layout_grids": [{"id": "r", "kind": "hexagons", "count": 2, "margin": 0, "gutter": 0, "visible": true}]}),
         ),
         (
             "screen",

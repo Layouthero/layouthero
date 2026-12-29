@@ -6,6 +6,7 @@ import { COMPONENT_DESCRIPTION_FEATURE, componentUsesDescription } from "./compo
 import { componentUsesIcons, nodeUsesIcons } from "./icons";
 import { componentUsesProperties2 } from "./componentProperties";
 import { documentUsesComponentSets, documentUsesComponentStates } from "./componentSets";
+import { documentUsesPageGuides, nodeUsesGuides } from "./guides";
 import { EXPORT_SETTINGS_FEATURE, documentUsesExportSettings, nodeUsesExportSettings } from "./exportSettings";
 import { componentUsesOpacity, nodeUsesOpacity } from "./opacity";
 import {
@@ -125,6 +126,7 @@ export const ADDED_FEATURES: readonly AddedFeature[] = [
   },
   { name: EXPORT_SETTINGS_FEATURE, node: (node) => nodeUsesExportSettings(node), document: (document) => documentUsesExportSettings(document) },
   { name: ANIMATED_PICTURES_FEATURE, document: (document) => documentUsesAnimatedPictures(document) },
+  { name: "guides.1", node: (node) => nodeUsesGuides(node), document: (document) => documentUsesPageGuides(document) },
 ];
 
 const NEW_LOOK_SUFFIXES = new Set(["surface.fills", "surface.strokes", "surface.shadows", "surface.blur", "surface.more_blur", "asset_ref", "style", "effect_style"]);

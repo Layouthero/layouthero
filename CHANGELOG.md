@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.6, pre-alpha, 2026-12-29
+
+- **Guides**: drag a guide from a ruler onto the page or a frame. Set its exact position and color, lock it, or drag it back to remove it.
+- **Row and square grids**: beside columns, a frame can have rows and a square grid.
+- **Grids your way**: show or hide all grids (Shift+G), show a pixel grid, and give new frames on your computer the grids you saved.
+- **Snapping**: layers and export areas snap to guides and to every grid.
+- **For agents and the command line**: guides are added, changed and removed with commands, and agents read guides and grids.
+- **Never in exports**: guides and grids are in no export, preview or thumbnail.
+- Play: a click that changes a component on an overlay draws only the overlay again, no longer the screen under it as well. The change shows sooner, most of all over a large screen.
+
+Projects without them open as before. A project with a guide, or a row or square grid, needs 0.4.6 or later: older versions refuse to open it and leave the file as it is.
+
 ## 0.4.5, pre-alpha, 2026-12-29
 
 - **Moving pictures**: a GIF you add keeps moving in Play, on overlays and in the exported page. In Play, `Alt+M` or the button in the bar stops and starts it. For people who ask their system for less motion, Play starts stopped and the page shows the first frame. The canvas, thumbnails and picture files show the first frame. A switch in the "Image" section keeps one GIF still.

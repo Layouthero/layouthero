@@ -221,6 +221,28 @@ describe("Play with variant changes and transitions", () => {
     expect(screen.getByTestId("play-frame-img").getAttribute("src")).toContain("sw=on");
   });
 
+  it("a change of an instance on an overlay draws the overlay again, not the screen under it", async () => {
+    const user = userEvent.setup();
+    const document = doc([
+      link("open", "go", "fb", { action: "open_overlay", overlay: { modal: true, position: "center" } } as Partial<PrototypeLink>),
+      { ...setState("von", "ret", "on"), target_frame_id: parseId("fb") },
+    ]);
+    // The lamp lies in the overlay.
+    const nodes = document.manifest.pages[0]!.nodes;
+    const at = (id: string) => nodes.find((entry) => entry.id.value === id)!;
+    at("fa").children = at("fa").children.filter((child) => child.value !== "sw");
+    at("fb").children.push(parseId("sw"));
+    at("sw").parent_id = parseId("fb");
+    await renderPlay(document);
+    await press(user, "open");
+    await screen.findByTestId("play-hotspot-von");
+    const before = drawn.length;
+    await press(user, "von");
+    await waitFor(() => expect(lastState()).toBe("on"));
+    await act(async () => {});
+    expect(drawn.slice(before).map(([frameId]) => frameId)).toEqual(["fb"]);
+  });
+
   it("Back during a dissolve drops it at once", async () => {
     const user = userEvent.setup();
     await renderPlay(doc([setState("von", "on", "on", { transition: DISSOLVE })]));

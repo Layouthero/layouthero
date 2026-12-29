@@ -3,9 +3,9 @@ import {
   type FrameLayoutGrid,
   type Node,
   type Page,
+  type TrackGrid,
 } from "@layouthero/core";
-import { worldToScreen } from "./camera.ts";
-import type { Camera, Rect, SceneBox } from "./types.ts";
+import type { Rect, SceneBox } from "./types.ts";
 
 export interface ColumnTrack {
   index: number;
@@ -26,25 +26,19 @@ export function turnOf(box: Rect, degrees: number | undefined): Turn | null {
   return degrees ? { degrees, x: box.x + box.width / 2, y: box.y + box.height / 2 } : null;
 }
 
-/** Turns a layer of the canvas overlay with its frame. */
-export function turnStyle(turn: Turn | undefined, camera: Camera): { transform: string; transformOrigin: string } | undefined {
-  if (!turn) return undefined;
-  const middle = worldToScreen(camera, turn.x, turn.y);
-  return { transform: `rotate(${turn.degrees}deg)`, transformOrigin: `${middle.x}px ${middle.y}px` };
-}
+/** A column or row grid as tracks, or a square grid as the box its cells fill from the top left. */
+export type FrameGridOverlay = { nodeId: string; gridId: string; /** Absent when the frame stands upright. */ turn?: Turn } & (
+  | { kind: "columns" | "rows"; /** Width of a column, height of a row. */ size: number; tracks: ColumnTrack[] }
+  | { kind: "square"; size: number; box: Rect }
+);
 
-export interface FrameColumnGridOverlay {
-  nodeId: string;
-  gridId: string;
-  columnWidth: number;
-  tracks: ColumnTrack[];
-  /** Absent when the frame stands upright. */
-  turn?: Turn;
-}
+/** Below this many screen pixels a square cell is a grey wash: it is not drawn, and attracts nothing. */
+const MIN_CELL_PX = 4;
+export const squareGridShows = (size: number, zoom: number): boolean => size * zoom >= MIN_CELL_PX;
 
 export function validateLayoutGridForFrame(
   frameWidth: number,
-  grid: Pick<FrameLayoutGrid, "count" | "margin" | "gutter">,
+  grid: Pick<TrackGrid, "count" | "margin" | "gutter">,
 ): { ok: true; columnWidth: number } | { ok: false; columnWidth: number; message: string } {
   const res = computeColumnGridMetrics(frameWidth, grid);
   if (!res.ok) {
@@ -53,7 +47,7 @@ export function validateLayoutGridForFrame(
   return { ok: true, columnWidth: res.columnWidth };
 }
 
-export function computeFrameColumnTracks(frameBox: Rect, grid: FrameLayoutGrid): ColumnTrack[] {
+export function computeFrameColumnTracks(frameBox: Rect, grid: TrackGrid): ColumnTrack[] {
   if (!grid.visible || !Number.isFinite(frameBox.height) || frameBox.height <= 0) {
     return [];
   }
@@ -72,7 +66,13 @@ export function computeFrameColumnTracks(frameBox: Rect, grid: FrameLayoutGrid):
   return tracks;
 }
 
-function isNodeEffectivelyVisible(
+/** The rows of a frame: the columns of the frame laid on its side. */
+export function computeFrameRowTracks(frameBox: Rect, grid: TrackGrid): ColumnTrack[] {
+  const laid = { x: frameBox.y, y: frameBox.x, width: frameBox.height, height: frameBox.width };
+  return computeFrameColumnTracks(laid, grid).map(({ index, x, y, width, height }) => ({ index, x: y, y: x, width: height, height: width }));
+}
+
+export function isNodeEffectivelyVisible(
   byId: ReadonlyMap<string, Node>,
   node: Node,
   cache: Map<string, boolean>,
@@ -100,16 +100,16 @@ export function collectVisibleLayoutGrids(
   sceneNodes: readonly SceneBox[] | null,
   rectOverride?: (nodeId: string) => Rect | null,
   rotationOverride?: (nodeId: string) => number,
-): FrameColumnGridOverlay[] {
+): FrameGridOverlay[] {
   // K07 stage 4: this runs on every render of the viewport (every pointer move of a drag). Most
-  // pages have no column grid at all, so look before indexing the whole page.
+  // pages have no layout grid at all, so look before indexing the whole page.
   if (!page.nodes.some((node) => node.kind === "frame" && node.layout_grids && node.layout_grids.length > 0)) {
     return [];
   }
   const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
   const sceneById = new Map((sceneNodes ?? []).map((node) => [node.id, node]));
   const visibleCache = new Map<string, boolean>();
-  const overlays: FrameColumnGridOverlay[] = [];
+  const overlays: FrameGridOverlay[] = [];
   const visited = new Set<string>();
 
   const walk = (id: string) => {
@@ -123,18 +123,16 @@ export function collectVisibleLayoutGrids(
       const turn = turnOf(box, rotationOverride?.(id) ?? (scene ? scene.rotation : node.geometry.rotation));
       for (const grid of node.layout_grids) {
         if (!grid.visible) continue;
-        const metrics = computeColumnGridMetrics(box.width, grid);
-        if (!metrics.ok) continue;
-        const tracks = computeFrameColumnTracks(box, grid);
-        if (tracks.length > 0) {
-          overlays.push({
-            nodeId: id,
-            gridId: grid.id.value,
-            columnWidth: metrics.columnWidth,
-            tracks,
-            ...(turn ? { turn } : {}),
-          });
+        const owner = { nodeId: id, gridId: grid.id.value, ...(turn ? { turn } : {}) };
+        if (grid.kind === "square") {
+          const { x, y, width, height } = box;
+          overlays.push({ ...owner, kind: "square", size: grid.size, box: { x, y, width, height } });
+          continue;
         }
+        const rows = grid.kind === "rows";
+        const tracks = rows ? computeFrameRowTracks(box, grid) : computeFrameColumnTracks(box, grid);
+        const first = tracks[0];
+        if (first) overlays.push({ ...owner, kind: grid.kind, size: rows ? first.height : first.width, tracks });
       }
     }
     for (const child of node.children) {

@@ -1247,7 +1247,7 @@ function ResultsPanel({
                 <ol className="lh-proposal-ops">
                   {direction.branch.operations.map((operation, opIndex) => (
                     <li key={opIndex} className="lh-proposal-op">
-                      <AiOperationText operation={operation} names={names} />
+                      <AiOperationText operation={operation} names={names} before={baseDocument} />
                     </li>
                   ))}
                 </ol>

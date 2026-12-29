@@ -475,6 +475,9 @@ function requiredToolForOperation(op: Operation): AgentTool {
     case "CreateExportArea":
     case "UpdateExportArea":
     case "DeleteExportArea":
+    case "AddGuide":
+    case "UpdateGuide":
+    case "RemoveGuide":
     case "SetPrototypeStartFrame":
     case "CreatePrototypeLink":
     case "DeletePrototypeLink":
@@ -600,6 +603,14 @@ function operationTargets(op: Operation): {
       };
     case "RecordCodeConsistency":
       return { nodeIds: [], tokenIds: [], documentLevel: true };
+    case "AddGuide":
+    case "UpdateGuide":
+    case "RemoveGuide": {
+      // A guide of a frame changes that frame; a guide of the page, the page.
+      const to = op.kind === "UpdateGuide" ? op.to : undefined;
+      const frames = [op.node_id, to].flatMap((id) => (id ? [id.value] : []));
+      return { nodeIds: frames, tokenIds: [], documentLevel: !op.node_id || to === null };
+    }
     case "CreatePage":
     case "RenamePage":
     case "SetPageCanvas":

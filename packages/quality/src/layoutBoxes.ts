@@ -97,11 +97,11 @@ function* projectLayoutBoxesSteps(
 ): Generator<void> {
   for (const page of document.manifest.pages) {
     if (page.ordered_root_ids.length === 0) continue;
-    const { sections: _s, export_areas: _e, prototype: _p, ...rest } = page;
+    const { sections: _s, export_areas: _e, guides: _g, prototype: _p, ...rest } = page;
     const cleanPage = {
       ...rest,
       nodes: page.nodes.map((node) => {
-        const { layout_grids: _lg, baseline_grid: _bg, ...clean } = node;
+        const { layout_grids: _lg, baseline_grid: _bg, guides: _ng, ...clean } = node;
         return clean;
       }),
     };

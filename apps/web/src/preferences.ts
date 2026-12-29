@@ -107,7 +107,7 @@ function parseStoredPreferences(raw: Record<string, unknown> | null): {
   return {
     preferences: { theme, density },
     needsPersist: raw === null || !themeValid || !densityValid || Object.keys(raw).some(
-      (key) => key !== "theme" && key !== "density" && key !== "layout" && key !== "keymap" && key !== "aiProfiles" && key !== "mcpServers",
+      (key) => key !== "theme" && key !== "density" && key !== "layout" && key !== "keymap" && key !== "aiProfiles" && key !== "mcpServers" && key !== "canvasView",
     ),
     missingTheme: !themeValid,
   };

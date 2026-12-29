@@ -370,7 +370,7 @@ describe("P1-B-16 on the built app", () => {
         await page.keyboard.press("ArrowDown");
       }
       expect(names).toEqual([
-        "Marquee: whole layers only", "Snapping", "Snap to pixels", "Rulers", "Outlines", "Pixel preview: Off", "Pixel preview: 1×", "Pixel preview: 2×",
+        "Marquee: whole layers only", "Snapping", "Snap to pixels", "Rulers", "Guides", "Grids", "Pixel grid", "Outlines", "Pixel preview: Off", "Pixel preview: 1×", "Pixel preview: 2×",
         "Hide layers panel", "Hide inspector panel", "Focus mode", "Reset panels to the default layout", "Dark artwork", "Canvas hints",
       ]);
       await page.keyboard.press("Escape");

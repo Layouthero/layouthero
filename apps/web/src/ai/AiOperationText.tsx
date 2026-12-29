@@ -1,7 +1,8 @@
 // A proposal in words: what an operation does, to which layer, and the new value when it is short.
 import * as React from "react";
-import { colorValueToHex, type ColorValue, type Operation } from "@layouthero/core";
-import { useI18n, type MessageKey } from "../i18n/index.ts";
+import { colorValueToHex, type ColorValue, type Document, type Guide, type Id, type Operation } from "@layouthero/core";
+import { formatLocaleNumber } from "../i18n/format.ts";
+import { useI18n, type I18n, type MessageKey } from "../i18n/index.ts";
 
 type Translate = ReturnType<typeof useI18n>["t"];
 
@@ -86,10 +87,59 @@ function detailOf(t: Translate, operation: Operation): { text: string; color?: s
   }
 }
 
-export function AiOperationText({ operation, names }: { operation: Operation; names: ReadonlyMap<string, string> }): React.ReactElement {
-  const { t } = useI18n();
-  const subject = subjectOf(operation, names);
-  const detail = detailOf(t, operation);
+type GuideOperation = Extract<Operation, { kind: "AddGuide" | "UpdateGuide" | "RemoveGuide" }>;
+const isGuideOperation = (operation: Operation): operation is GuideOperation =>
+  operation.kind === "AddGuide" || operation.kind === "UpdateGuide" || operation.kind === "RemoveGuide";
+
+/** Whose guide: the frame by its name, or the page. A guide itself has no name. */
+function guideOwner(t: Translate, page: Id, frame: Id | null | undefined, names: ReadonlyMap<string, string>): string {
+  if (frame) return names.get(frame.value)?.trim() || frame.value;
+  return t("ai.op.guide.page", { name: names.get(page.value)?.trim() || page.value });
+}
+
+/** The line a change or a removal is about, as it was before the proposal. */
+function guideBefore(before: Document | null | undefined, operation: GuideOperation): Guide | undefined {
+  if (operation.kind === "AddGuide") return operation.guide;
+  const page = before?.manifest.pages.find((item) => item.id.value === operation.page_id.value);
+  const owner = operation.node_id ? page?.nodes.find((node) => node.id.value === operation.node_id!.value) : page;
+  return owner?.guides?.find((guide) => guide.id.value === operation.id.value);
+}
+
+function guideDetail(
+  t: Translate,
+  locale: I18n["locale"],
+  operation: GuideOperation,
+  before: Document | null | undefined,
+  names: ReadonlyMap<string, string>,
+): { text: string; color?: string } {
+  const guide = guideBefore(before, operation);
+  const line = guide
+    ? t(guide.axis === "x" ? "ai.op.guide.vertical" : "ai.op.guide.horizontal", { position: formatLocaleNumber(guide.position, locale) })
+    : "";
+  const change = operation.kind === "UpdateGuide" ? operation : operation.kind === "AddGuide" ? operation.guide : null;
+  const moved = operation.kind === "UpdateGuide" && operation.position !== undefined && operation.position !== guide?.position ? `→ ${formatLocaleNumber(operation.position, locale)}` : "";
+  const parts = [[line, moved].filter(Boolean).join(" ")];
+  if (operation.kind === "UpdateGuide") {
+    if (operation.axis !== undefined) parts.push(t(operation.axis === "x" ? "ai.op.guide.toVertical" : "ai.op.guide.toHorizontal"));
+    if (operation.to !== undefined) parts.push(t("ai.op.guide.movedTo", { owner: guideOwner(t, operation.page_id, operation.to, names) }));
+  }
+  if (change?.locked !== undefined) parts.push(t(change.locked ? "ai.op.guide.locked" : "ai.op.guide.unlocked"));
+  const color = change?.color ? colorValueToHex(change.color).toUpperCase() : undefined;
+  if (color) parts.push(t("ai.op.guide.color", { color }));
+  else if (change?.color === null) parts.push(t("ai.op.guide.defaultColor"));
+  return { text: parts.filter(Boolean).join(", "), ...(color ? { color } : {}) };
+}
+
+export function AiOperationText({ operation, names, before }: {
+  operation: Operation;
+  names: ReadonlyMap<string, string>;
+  /** The document the proposal starts from: says which guide a change is about. */
+  before?: Document | null;
+}): React.ReactElement {
+  const { t, locale } = useI18n();
+  const guide = isGuideOperation(operation) ? operation : null;
+  const subject = guide ? guideOwner(t, guide.page_id, guide.node_id, names) : subjectOf(operation, names);
+  const detail = guide ? guideDetail(t, locale, guide, before, names) : detailOf(t, operation);
   return (
     <span className="lh-op" data-operation={operation.kind}>
       {t(`history.op.${operation.kind}`)}

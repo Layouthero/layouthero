@@ -1213,6 +1213,7 @@ mod tests {
             layout_grids: Vec::new(),
             fill_color_opacity: None,
             slot: None,
+            guides: Vec::new(),
             export_settings: None,
         }
     }
@@ -1343,6 +1344,7 @@ mod tests {
                     canvas_color: None,
                     ordered_root_ids: Vec::new(),
                     sections: Vec::new(),
+                    guides: Vec::new(),
                 }],
                 active_branch: None,
                 revision: 1,

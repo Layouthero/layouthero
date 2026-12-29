@@ -160,6 +160,17 @@ export function variantValuesText(values: Readonly<Record<string, string>>): str
 }
 
 /**
+ * The values of the instances that lie in a frame. No other value changes its picture, so a change on an overlay
+ * leaves the picture of the screen below as it is, and the other way round.
+ */
+export function variantsOfFrame(document: Document | null, frameId: string | null, variants: PlayVariants): PlayVariants {
+  const page = document && frameId ? pageOfFrame(document, frameId) : null;
+  if (!page || !frameId) return variants;
+  const inside = page.nodes.filter((node) => variants[node.id.value] && isInsideFrame(page, node, frameId));
+  return Object.fromEntries(inside.map((node) => [node.id.value, variants[node.id.value]!]));
+}
+
+/**
  * The document the preview draws: instances carry the session's variant values. A copy for the
  * renderer only. Values an instance's component no longer has are left out.
  */

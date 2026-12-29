@@ -130,7 +130,7 @@ function frameDocument(document: Document, ids: readonly string[]): Document | n
     return node?.id.value ?? id;
   };
   const roots = new Set(ids.map(rootOf));
-  const { sections: _s, export_areas: _e, prototype: _p, ...page } = found.page;
+  const { sections: _s, export_areas: _e, guides: _pg, prototype: _p, ...page } = found.page;
   return {
     ...document,
     manifest: {
@@ -141,7 +141,7 @@ function frameDocument(document: Document, ids: readonly string[]): Document | n
           ordered_root_ids: page.ordered_root_ids.filter((id) => roots.has(id.value)),
           nodes: page.nodes
             .filter((node) => roots.has(rootOf(node.id.value)))
-            .map(({ layout_grids: _lg, baseline_grid: _bg, ...node }) => node),
+            .map(({ layout_grids: _lg, baseline_grid: _bg, guides: _g, ...node }) => node),
         },
       ],
     },

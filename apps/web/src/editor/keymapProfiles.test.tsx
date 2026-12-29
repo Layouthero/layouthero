@@ -36,7 +36,7 @@ function actionsMock() {
     setTool: vi.fn(), undo: vi.fn(), redo: vi.fn(), save: vi.fn(), openHistory: vi.fn(), openPalette: vi.fn(),
     deleteSelection: vi.fn(), zoomIn: vi.fn(), zoomOut: vi.fn(), fitPage: vi.fn(), fitSelection: vi.fn(),
     focusLayers: vi.fn(), focusInspector: vi.fn(), duplicate: vi.fn(), nudge: vi.fn(), toggleOutline: vi.fn(),
-    togglePixelSnap: vi.fn(), setPreviewWidth: vi.fn(), toggleLeftPanel: vi.fn(), toggleRightPanel: vi.fn(),
+    togglePixelSnap: vi.fn(), toggleGrids: vi.fn(), setPreviewWidth: vi.fn(), toggleLeftPanel: vi.fn(), toggleRightPanel: vi.fn(),
     toggleFocus: vi.fn(), resetLayout: vi.fn(),
   };
   return m satisfies EditorCommandActions;
@@ -224,5 +224,30 @@ describe("D39 profile selector in preferences", () => {
     fireEvent.keyDown(window, { key: "j", ctrlKey: true });
     expect(keys()).toHaveFocus();
     expect(keys()).toHaveAccessibleDescription("Ctrl+J");
+  });
+});
+
+describe("V5-F08: a key that arrived with the grids gives way to a person's own key", () => {
+  const shiftG = { key: "G", code: "KeyG", shiftKey: true };
+
+  it("shows the grids with Shift+G when nobody holds it", () => {
+    for (const keymap of [DEFAULT_KEYMAP, selectProfile("figma"), selectProfile("sketch")]) {
+      const { actions } = dispatch(keymap, shiftG);
+      expect(actions.toggleGrids).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("runs the command a person had given Shift+G, without a conflict, on every profile", () => {
+    for (const profile of ["custom", "figma", "sketch"] as const) {
+      const { actions, notify } = dispatch({ profile, overrides: { outline: "Shift+G" } }, shiftG);
+      expect(actions.toggleOutline).toHaveBeenCalledTimes(1);
+      expect(actions.toggleGrids).not.toHaveBeenCalled();
+      expect(notify).not.toHaveBeenCalled();
+    }
+  });
+
+  it("lists the grids without a key then, and keeps a key the person gives them", () => {
+    expect(resolveBinding("toggle-grids", "Shift+G", { profile: "custom", overrides: { outline: "Shift+G" } })).toBeNull();
+    expect(resolveBinding("toggle-grids", "Shift+G", { profile: "custom", overrides: { outline: "Shift+G", "toggle-grids": "Mod+Alt+G" } })).toBe("Mod+Alt+G");
   });
 });
