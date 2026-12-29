@@ -419,7 +419,10 @@ fn fit(
     };
     let mut cur_line: Option<(usize, usize, f32)> = None;
     let mut has_non_ws = false;
-    let mut pending_ws_width = 0.0;
+    let mut pending_ws_width = 0.0_f32;
+    // How far the added widths of the current line may be from its real width: a word and the space beside it can
+    // be kerned ("Rio, BR" in the bolder faces), and each was measured alone.
+    let mut drift = 0.0_f32;
 
     for tok in tokens {
         if tok.is_ws {
@@ -431,9 +434,19 @@ fn fit(
             continue;
         }
 
-        let fits = cur_line.is_some_and(|(_, _, lw)| {
-            !has_non_ws || lw + pending_ws_width + tok.width <= limit(&plans)
-        });
+        // The line with this word. Near the limit the added widths do not decide: the line is measured in one piece.
+        let mut joined = tok.width;
+        if let Some((ls, _, lw)) = cur_line {
+            joined = lw + pending_ws_width + tok.width;
+            if pending_ws_width != 0.0 {
+                drift += pending_ws_width.abs().max(shaper.font_size * 0.25);
+            }
+            if has_non_ws && wrap_enabled && (joined - limit(&plans)).abs() <= drift {
+                joined = measure_logical_slice(bidi, shaper, ls..tok.range.end, opts)?;
+                drift = 0.0;
+            }
+        }
+        let fits = cur_line.is_some() && (!has_non_ws || joined <= limit(&plans));
         // A word wider than a whole line is broken between its letters. The first line may be
         // shorter than the others, which the word then does not have to be broken for.
         let own = if cur_line.is_some() && has_non_ws && !fits {
@@ -462,18 +475,20 @@ fn fit(
                     }
                     cur_line = Some((chunk.range.start, chunk.range.end, chunk.width));
                 }
+                drift = 0.0;
                 pending_ws_width = 0.0;
                 has_non_ws = true;
             }
             continue;
         }
 
-        if let Some((ls, le, lw)) = cur_line {
-            if has_non_ws && wrap_enabled && lw + pending_ws_width + tok.width > limit(&plans) {
+        if let Some((ls, le, _)) = cur_line {
+            if has_non_ws && wrap_enabled && joined > limit(&plans) {
                 plans.push(line(ls, le));
                 cur_line = Some((tok.range.start, tok.range.end, tok.width));
+                drift = 0.0;
             } else {
-                cur_line = Some((ls, tok.range.end, lw + pending_ws_width + tok.width));
+                cur_line = Some((ls, tok.range.end, joined));
             }
         } else {
             cur_line = Some((tok.range.start, tok.range.end, tok.width));
@@ -1307,6 +1322,44 @@ mod tests {
         .expect("measure");
         assert_eq!(metrics.lines.len(), 1);
         assert!((metrics.width - width_of("much longer than that")).abs() < 0.01);
+    }
+
+    /// "A, B" is narrower than "A," and " " and "B" in the bolder faces, whose comma and space are kerned.
+    #[test]
+    fn a_line_ends_where_its_kerned_words_no_longer_fit() {
+        const TEXT: &str =
+            "Fortaleza, BR and Portland, OR, To Wa, AV. Yes, Tom, 12.99, T. V, a, b, c, and so on";
+        let faces = [
+            PINNED_FONT_ID,
+            lh_core::INTER_MEDIUM_FONT_ID,
+            lh_core::INTER_SEMIBOLD_FONT_ID,
+            lh_core::INTER_BOLD_FONT_ID,
+        ];
+        for face in faces {
+            for spacing in [0.0, -0.4, 1.5] {
+                let style = style(ParagraphOptions::default()).with_letter_spacing(Some(spacing));
+                let measure = |text: &str, width: f32| {
+                    measure_pinned_paragraph_with_style(face, text, SIZE, width, &style)
+                        .expect("measure")
+                };
+                // A box that hugs its words keeps them on one line.
+                for text in ["Fortaleza, BR", "Portland, OR", "Read more", TEXT] {
+                    let width = measure(text, f32::INFINITY).width;
+                    assert_eq!(measure(text, width).lines.len(), 1, "{face} {text:?}");
+                }
+                for step in 0..60_u8 {
+                    let width = 130.0 + 3.7 * f32::from(step);
+                    let lines = measure(TEXT, width).lines;
+                    for pair in lines.windows(2) {
+                        assert!(pair[0].width <= width + 0.01, "{face} {width}");
+                        let next = TEXT[pair[1].start..].split(' ').next().unwrap();
+                        let longer = &TEXT[pair[0].start..pair[1].start + next.len()];
+                        let longer = measure(longer, f32::INFINITY).width;
+                        assert!(longer > width, "{face} {width}: {longer}");
+                    }
+                }
+            }
+        }
     }
 
     #[test]

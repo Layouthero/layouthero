@@ -5,6 +5,9 @@ import { effectiveSpan, layoutAxes, type Alignment, type AxisAnchor, type AxisLa
 
 export type CssMap = Record<string, string>;
 
+/** The maximum the HTML export drops as "no limit"; a Fill axis at or above it is unclamped. */
+const NO_LIMIT = 100_000;
+
 const num = (value: number): string => String(Number(value.toFixed(4)));
 const px = (value: number): string => `${num(value)}px`;
 
@@ -130,11 +133,24 @@ export function flowItemCss(node: Node, parent: Node): CssMap {
     const span = effectiveSpan(node, layout.columns);
     if (span > 1) out.gridColumn = `span ${span}`;
     const justify = layout.align === "justify";
-    if (justify || wMode === "fill") out.justifySelf = "stretch";
+    // A Fill axis with a real maximum: stretching clamps to the maximum and the browser then puts
+    // the item at the start of the cell, while the engine keeps the cell alignment. Take the
+    // alignment and a 100% size instead; the minimum and maximum already written clamp it, and
+    // `safe` keeps a minimum larger than the cell at the start, as the engine's clamped offset does.
+    // Start, justify and a Fill axis without a real maximum keep `stretch`, byte for byte.
+    const cellAlign = layout.align === "center" ? "safe center" : layout.align === "end" ? "safe end" : null;
+    if (justify) out.justifySelf = "stretch";
+    else if (wMode === "fill" && cellAlign && node.max[0] < NO_LIMIT) {
+      out.justifySelf = cellAlign;
+      out.width = "100%";
+    } else if (wMode === "fill") out.justifySelf = "stretch";
     else if (wMode === "fixed") out.width = px(width);
     else out.width = "max-content";
     if (hMode === "fixed") out.height = px(height);
-    else if (hMode === "fill") out.alignSelf = "stretch";
+    else if (hMode === "fill" && cellAlign && node.max[1] < NO_LIMIT) {
+      out.alignSelf = cellAlign;
+      out.height = "100%";
+    } else if (hMode === "fill") out.alignSelf = "stretch";
     return out;
   }
 

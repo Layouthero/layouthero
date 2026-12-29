@@ -186,6 +186,36 @@ describe("an agent cannot approve itself", () => {
     await expect(person().run("approve", outdated)).rejects.toThrow(/OUTDATED/);
   });
 
+  it("what another terminal decided or saved while the question stood is not written over", async () => {
+    const phrase = (question: string) => /"(approve [0-9a-f]{6})"/.exec(question)![1]!;
+    const channel = new ApprovalChannel(file, root);
+    const refused = await propose("Refused");
+    await expect(person(async (question) => {
+      await person().run("reject", refused);
+      return phrase(question);
+    }).run("approve", refused)).rejects.toThrow(/the proposal is rejected by now/);
+    expect(channel.decision(refused)?.state).toBe("rejected");
+
+    const revoked = await propose("Revoked");
+    await expect(person(async (question) => {
+      await person().run("approve", revoked);
+      await person().run("revoke", revoked);
+      return phrase(question);
+    }).run("approve", revoked)).rejects.toThrow(/the proposal is revoked by now/);
+    expect(channel.decision(revoked)?.state).toBe("revoked");
+
+    const first = await propose("First");
+    const late = await propose("Late");
+    const reader = person(async (question) => {
+      await person().run("approve", first);
+      expect(await apply(first)).toMatchObject({ status: "applied" });
+      return phrase(question);
+    });
+    await expect(reader.run("approve", late)).rejects.toThrow(/OUTDATED/);
+    expect(reader.lines.join("\n")).not.toMatch(/^Approved /m);
+    expect(channel.decision(late)).toBeNull();
+  });
+
   it("an approval expires", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const id = await propose();

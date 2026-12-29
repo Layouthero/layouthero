@@ -330,10 +330,10 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
 
   const orderTools = (key: "fills" | "strokes" | "shadows", name: "fill" | "stroke" | "shadow", index: number, count: number) =>
     count > 1 ? (
-      <>
+      <span className="lh-surface-order">
         <Tool label={t(`surface.${name}.up` as MessageKey, { n: index + 1 })} icon={ArrowUp} disabled={disabled || index >= count - 1} onClick={() => moveLayer(key, index, 1)} />
         <Tool label={t(`surface.${name}.down` as MessageKey, { n: index + 1 })} icon={ArrowDown} disabled={disabled || index <= 0} onClick={() => moveLayer(key, index, -1)} />
-      </>
+      </span>
     ) : null;
 
   /** The editor of one gradient; `target` finds it in the surface that is being edited. */

@@ -11,7 +11,7 @@ import { parseId, sha256Hex, type Document, type Node, type Page as DocPage } fr
 import { instantiateStarterKit, starterKitAssetDrafts } from "../kits/starterKits.ts";
 import { importDocument } from "../test/browserApp.ts";
 import { documentOf, layer } from "../test/realDoc.ts";
-import { canvasOf, startRealApp, withScreen, type RealApp } from "../test/realApp.ts";
+import { canvasOf, ownServer, startRealApp, withScreen, type RealApp } from "../test/realApp.ts";
 
 let app: RealApp;
 beforeAll(async () => {
@@ -178,18 +178,20 @@ describe("Review stays responsive while checking", () => {
         const [gif, svg] = await Promise.all(files.map(({ bytes }) => sha256Hex(bytes)));
         const many = Array.from({ length: 40 }, (_, index) => layer("rect", `Box ${index}`, [index * 10, 300, 8, 40]));
         const doc = documentOf("Many", [[layer("rect", "Moving", [0, 0, 200, 200], imageFill(gif!)), layer("rect", "Drawing", [200, 0, 200, 200], imageFill(svg!)), ...many]]);
-        const id = await importDocument(page, app.base, doc, files);
+        const own = way === "without a network" ? await ownServer(app) : null;
+        const id = await importDocument(page, own?.base ?? app.base, doc, files);
         await canvasOf(page).waitFor();
-        if (way === "without a network") {
+        if (own) {
           await page.evaluate(() => navigator.serviceWorker.ready);
           await page.reload();
           await canvasOf(page).waitFor();
-          await context.setOffline(true);
+          await own.cut(context);
         }
         await page.locator(`a[href="/p/${id}/review"]`).first().click();
         const image = page.locator('.lh-page-picture:not([data-state="loading"]) .lh-page-sheet > img').first();
         await image.waitFor();
-        const colors = await image.evaluate(async (element) => {
+        // Read again for a moment: WebKit now and then hands an empty first reading of a picture it has just decoded.
+        const colors = () => image.evaluate(async (element) => {
           const img = element as HTMLImageElement;
           await img.decode();
           const canvas = document.createElement("canvas");
@@ -198,7 +200,7 @@ describe("Review stays responsive while checking", () => {
           pen.drawImage(img, 0, 0);
           return [100, 300].map((x) => [...pen.getImageData(x, 100, 1, 1).data.slice(0, 3)].map((part) => Math.round(part / 20) * 20));
         });
-        expect(colors).toEqual([[0, 200, 0], [200, 0, 0]]);
+        await expect.poll(colors, { timeout: 3_000 }).toEqual([[0, 200, 0], [200, 0, 0]]);
         expect(started.some((url) => url.includes("pagePicture"))).toBe(way !== "without a worker");
       } catch (error) {
         throw await withScreen(page, error);

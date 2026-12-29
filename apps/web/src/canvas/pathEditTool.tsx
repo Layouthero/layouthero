@@ -14,6 +14,8 @@ import {
   EDIT_NUDGE,
   EDIT_NUDGE_SHIFT,
   EDIT_SEGMENT_TOLERANCE_PX,
+  EDIT_TOUCH_RADIUS_PX,
+  EDIT_TOUCH_SEGMENT_PX,
   angleReference,
   curvesFromAnchors,
   hitAnchor,
@@ -61,6 +63,7 @@ type EditPointerEvent = {
   ctrlKey?: boolean;
   metaKey?: boolean;
   altKey?: boolean;
+  pointerType?: string;
 };
 
 export interface PathEditTool {
@@ -74,6 +77,8 @@ export interface PathEditTool {
   onPointerDown: (event: EditPointerEvent) => boolean;
   onPointerMove: (event: EditPointerEvent & { buttons: number }) => boolean;
   onPointerUp: () => boolean;
+  /** The pointer was taken away: what was being dragged goes back. */
+  onPointerCancel: () => void;
   /** Returns true when the key was consumed. */
   onKeyDown: (event: {
     key: string;
@@ -280,11 +285,15 @@ export function usePathEdit(options: PathEditOptions): PathEditTool {
     const o = optionsRef.current;
     const world = worldOf(event);
     const anchors = cur.model.anchors;
-    const radius = EDIT_HIT_RADIUS_PX / o.camera.zoom;
+    const finger = event.pointerType === "touch";
+    const radius = (finger ? EDIT_TOUCH_RADIUS_PX : EDIT_HIT_RADIUS_PX) / o.camera.zoom;
     const sel = selectedRef.current;
+    const index = hitAnchor(anchors, world, radius);
     if (sel !== null && anchors[sel]) {
       const which = hitHandle(anchors[sel]!, world, radius);
-      if (which) {
+      // A finger reaches both a short handle and its point: the nearer one is meant.
+      const away = (p: { x: number; y: number }) => Math.hypot(p.x - world.x, p.y - world.y);
+      if (which && (index < 0 || away(anchors[sel]![which]!) <= away(anchors[index]!))) {
         dragRef.current = {
           kind: "handle",
           index: sel,
@@ -300,7 +309,6 @@ export function usePathEdit(options: PathEditOptions): PathEditTool {
         return true;
       }
     }
-    const index = hitAnchor(anchors, world, radius);
     if (index >= 0) {
       // Alt+double-click toggles corner/smooth; the first press only selects.
       const now = Date.now();
@@ -327,7 +335,7 @@ export function usePathEdit(options: PathEditOptions): PathEditTool {
       return true;
     }
     const worldCurves = curvesFromAnchors(anchors, cur.model.closed, cur.model.ids);
-    const segment = hitSegment(worldCurves, world, EDIT_SEGMENT_TOLERANCE_PX / o.camera.zoom);
+    const segment = hitSegment(worldCurves, world, (finger ? EDIT_TOUCH_SEGMENT_PX : EDIT_SEGMENT_TOLERANCE_PX) / o.camera.zoom);
     if (segment) {
       const inserted = insertPoint(worldCurves, segment.segment, segment.t);
       if (inserted) {
@@ -388,6 +396,15 @@ export function usePathEdit(options: PathEditOptions): PathEditTool {
     setDraftBoth(null);
     if (drag.moved && next) commitAnchors(next, drag.index, drag.kind === "anchor" ? "moved" : "handle");
     return true;
+  };
+
+  const onPointerCancel: PathEditTool["onPointerCancel"] = () => {
+    if (dragRef.current) {
+      dragRef.current = null;
+      setDraftBoth(null);
+      setGuides([]);
+      optionsRef.current.report(tRef.current("pathEdit.report.cancelled"));
+    }
   };
 
   const onKeyDown: PathEditTool["onKeyDown"] = (event) => {
@@ -505,5 +522,5 @@ export function usePathEdit(options: PathEditOptions): PathEditTool {
     );
   }
 
-  return { editingId, canEdit, enter, exit, onPointerDown, onPointerMove, onPointerUp, onKeyDown, overlay };
+  return { editingId, canEdit, enter, exit, onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onKeyDown, overlay };
 }

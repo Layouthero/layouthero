@@ -386,6 +386,10 @@ export async function runApprovals(
   const phrase = `approve ${sha256(digest).slice(0, 6)}`;
   const answer = await terminal.ask(`Type "${phrase}" to let the agent apply exactly this change once in the next ${APPROVAL_TTL_MS / 60_000} minutes: `);
   if (answer.trim() !== phrase) throw new Error("not approved: the typed text does not match");
+  // The question can stand for long: what was decided or saved meanwhile, in another terminal, counts.
+  const statusNow = statusOf(channel, id);
+  if (statusNow !== status) throw new Error(`not approved: the proposal is ${statusNow} by now`);
+  await previewLines(request, args.file);
   const expires_at = new Date(Date.now() + APPROVAL_TTL_MS).toISOString();
   channel.decide(id, {
     state: "approved",

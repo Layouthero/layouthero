@@ -85,6 +85,8 @@ export interface BuildDefaultToolsOptions {
   approval?: McpApprovalGateOptions;
   /** Let the agent see hidden layers. Private and confidential ones stay withheld. */
   includeHidden?: boolean;
+  /** The SHA-256 of the files that come with the design now. Given, a proposal that needs another one is refused. */
+  files?: () => readonly string[];
   /**
    * Called with the document a proposal makes, before the store takes it over (e.g. to write it to a file).
    * A throw fails the tool call and leaves the store and the proposal as they were.

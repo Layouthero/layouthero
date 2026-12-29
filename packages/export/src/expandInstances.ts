@@ -7,6 +7,7 @@ import {
   instanceSurface,
   documentInUse,
   effectiveArtworkTheme,
+  cutId,
   parseId,
   resolveInstance,
   nestedValues,
@@ -74,10 +75,10 @@ function reportResolution(instance: Node, resolved: ResolvedInstance, state: Exp
 
 function synthId(instanceId: string, templateId: string, used: Set<string>): Id {
   const base = `${instanceId}__${templateId}`;
-  let candidate = base.slice(0, 128);
+  let candidate = cutId(base);
   for (let suffix = 1; used.has(candidate); suffix += 1) {
     const tag = `_${suffix}`;
-    candidate = `${base.slice(0, 128 - tag.length)}${tag}`;
+    candidate = `${cutId(base, 128 - tag.length)}${tag}`;
   }
   used.add(candidate);
   return parseId(candidate);

@@ -67,10 +67,10 @@ function Harness({ store }: { store: DocumentStore }) {
 
 const view = () => screen.getByRole("application", { name: "Płótno projektu" });
 let pointerId = 0;
-function drag(x: number, y: number, dx: number, dy: number) {
+function drag(x: number, y: number, dx: number, dy: number, ctrlKey = false) {
   pointerId += 1;
   // Control frees a side from the layers and pixels it would else stick to.
-  const free = { pointerId, ctrlKey: false };
+  const free = { pointerId, ctrlKey };
   fireEvent.pointerDown(view(), { button: 0, buttons: 1, clientX: x, clientY: y, ...free });
   fireEvent.pointerMove(view(), { buttons: 1, clientX: x + dx / 2, clientY: y + dy / 2, ...free });
   fireEvent.pointerMove(view(), { buttons: 1, clientX: x + dx, clientY: y + dy, ...free });
@@ -143,6 +143,21 @@ withWasm("the slice tool on the canvas", () => {
     expect(screen.getByTestId("tool").textContent).toBe("select");
     // Areas are drawn only while the tool is in the hand.
     expect(screen.queryByTestId("slice-area")).toBeNull();
+  }, 120_000);
+
+  it("moves an area to the edge of a layer as a layer is moved to it, and with Control leaves it where it is let go", async () => {
+    const drawn = { count: 0 };
+    mockCanvas(drawn);
+    const store = new DocumentStore({ document: fromJson(fs.readFileSync(fixture, "utf8")) });
+    const rect = () => store.getDocument().manifest.pages[0]!.export_areas![0]!.rect;
+    render(<Harness store={store} />);
+    await waitFor(() => expect(drawn.count).toBeGreaterThan(0));
+    drag(900, 600, 200, 100);
+    // The frame ends at 160; the left side is let go 3 px beside it.
+    drag(1000, 650, -737, 20);
+    expect(rect()).toEqual({ x: 160, y: 620, width: 200, height: 100 });
+    drag(260, 670, 3, 0, true);
+    expect(rect()).toEqual({ x: 163, y: 620, width: 200, height: 100 });
   }, 120_000);
 
   it("deletes the chosen area with Delete and makes none from a click", async () => {

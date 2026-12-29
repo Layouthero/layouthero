@@ -5,6 +5,7 @@
 import {
   applyControlLooks,
   controlsOfInstance,
+  cutId,
   documentInUse,
   matchLayers,
   parseId,
@@ -225,12 +226,12 @@ export function statePlan(source: Document, expanded: ExpandedDocument, rest: Do
         const keep = (id: string, layer: Node) => {
           const parent = layer.parent_id ? (theirs.get(layer.parent_id.value) ?? null) : null;
           out.set(id, { node: layer, parent, document });
-          lookNodes.push({ ...layer, id: parseId(`${id.slice(0, 116)}~${lookNodes.length}`.slice(0, 128)) });
+          lookNodes.push({ ...layer, id: parseId(cutId(`${cutId(id, 116)}~${lookNodes.length}`)) });
         };
         /** A layer no look had yet, hidden, with all under it. */
         const add = (parent: string, layer: Node, after: number): string => {
           const template = switched.templates.get(layer.id.value) ?? layer.id.value;
-          let id = `${root}__${template}`.slice(0, 120);
+          let id = cutId(`${root}__${template}`, 120);
           for (let n = 2; where.has(id); n += 1) id = `${`${root}__${template}`.slice(0, 116)}_${n}`;
           const spot = where.get(parent)!;
           const added: Node = { ...layer, id: parseId(id), parent_id: parseId(parent), visible: false, children: [] };

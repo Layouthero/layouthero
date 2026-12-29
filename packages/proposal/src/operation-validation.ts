@@ -734,6 +734,24 @@ export function validateOperationBatch(
       }
     }
 
+    // Lists of layers that are read before the engine sees the command: another value is refused by its field.
+    const layerLists: Array<[string, unknown, boolean]> = [];
+    if (kind === "CreateComponent" && isPlainObject(commandRaw["component"])) layerLists.push(["component.nodes", commandRaw["component"]["nodes"], true]);
+    if (kind === "UpdateComponent" && isPlainObject(commandRaw["patch"])) layerLists.push(["patch.node_patches", commandRaw["patch"]["node_patches"], false]);
+    for (const [field, list, required] of layerLists) {
+      if (!required && (list === undefined || list === null)) continue;
+      const entry = (item: unknown) => isPlainObject(item) && isIdObject(item["id"]) && (required || isPlainObject(item["patch"]));
+      if (!Array.isArray(list) || !list.every(entry)) {
+        issues.push({
+          index,
+          code: "INVALID_FIELD_TYPE",
+          reason: required ? `Field "${field}" must be a list of whole layers.` : `Field "${field}" must be a list of { id, patch }.`,
+          path: `${basePath}.${field}`,
+          ...(commandId !== undefined ? { command_id: commandId } : {}),
+        });
+      }
+    }
+
     if (kind === "ClearWidthOverride" && commandRaw["properties"] !== undefined && commandRaw["properties"] !== null) {
       // Omitted or null clears every property; an empty list would be a silent no-op.
       const properties = commandRaw["properties"];

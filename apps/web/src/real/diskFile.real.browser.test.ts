@@ -306,6 +306,8 @@ const reload = async (page: Page) => {
   await page.reload();
   // By its role alone: its name is in the language of the interface.
   await page.getByRole("application").waitFor();
+  // Until the engine is there the canvas takes no drawing.
+  await page.getByTestId("canvas-loading").waitFor({ state: "detached" });
 };
 
 describe("0.4.3 disk files on the built app", () => {

@@ -7,10 +7,11 @@ use lh_core::surface::{CornerRadii, NodeSurface};
 #[cfg(test)]
 use lh_core::validate_strict;
 use lh_core::{
-    ComponentDiagnostic, ComponentDiagnosticCode, Document, Geometry, Id, Node, NodeKind, Paint,
-    ResolvedInstance, ValidationError, corners_with_radius, effective_artwork_theme, from_json,
-    resolve_instance, resolve_node_corners, resolve_node_layout, resolve_node_paint,
-    resolve_node_typography, text_body_value_issues, validate_node_edits, validate_strict_sized,
+    ComponentDiagnostic, ComponentDiagnosticCode, Document, Geometry, Id, Layout, Node, NodeKind,
+    Paint, ResolvedInstance, SizeMode, ValidationError, corners_with_radius,
+    effective_artwork_theme, from_json, resolve_instance, resolve_node_corners,
+    resolve_node_layout, resolve_node_paint, resolve_node_typography, text_body_value_issues,
+    validate_node_edits, validate_strict_sized,
 };
 use lh_layout::{LayoutEngine, run_layout_cached};
 use lh_render::{
@@ -1349,6 +1350,33 @@ struct Built {
     retained: Option<Retained>,
 }
 
+/// A withheld layer takes its place by its stored size: no words are measured and nothing inside takes
+/// part in a layout, so what stands beside it does not move with what a picture does not show. `inner`
+/// says that the layer is inside a withheld one. Instances are expanded by now, so no rule of a component
+/// is touched.
+fn stand_by_its_size(input: &mut Node, inner: bool) {
+    let fixed = |mode| {
+        if mode == SizeMode::Hug {
+            SizeMode::Fixed
+        } else {
+            mode
+        }
+    };
+    input.kind = NodeKind::Rect;
+    input.text = None;
+    input.layout = Layout::None;
+    input.visible &= !inner;
+    input.size_mode = (fixed(input.size_mode.0), fixed(input.size_mode.1));
+    for entry in &mut input.width_overrides {
+        entry.set.size_mode = entry
+            .set
+            .size_mode
+            .map(|(width, height)| (fixed(width), fixed(height)));
+        entry.set.layout = None;
+        entry.set.visible = entry.set.visible.map(|visible| visible && !inner);
+    }
+}
+
 /// What the layout engine is given for `node`: the node itself, or under the shapes profile the
 /// node with token-resolved layout and typography.
 fn layout_input(
@@ -1885,6 +1913,11 @@ impl ProjectionSession {
                                 let runs =
                                     layer_runs(layer, typography, font_catalog, &document.fonts);
                                 engine.set_text_spans(&layer.id, runs.spans, runs.shown);
+                                if is_withheld(layer.id.as_str()) {
+                                    let inner =
+                                        parent.as_ref().is_some_and(|p| is_withheld(p.as_str()));
+                                    stand_by_its_size(&mut input, inner);
+                                }
                                 engine.add_node(&input, parent.clone());
                             }
                             instance_expansions.insert(node.id.as_str().to_string(), expansion);
@@ -1892,8 +1925,15 @@ impl ProjectionSession {
                             engine.add_node(node, node.parent_id.clone());
                         }
                     } else {
-                        let input =
+                        let mut input =
                             layout_input(document, node, profile, artwork_theme, font_catalog);
+                        if is_withheld(node.id.as_str()) {
+                            let inner = node
+                                .parent_id
+                                .as_ref()
+                                .is_some_and(|p| is_withheld(p.as_str()));
+                            stand_by_its_size(&mut input, inner);
+                        }
                         engine.set_token_text(
                             &node.id,
                             token_text(document, node, profile, artwork_theme),
@@ -3912,12 +3952,11 @@ struct ExpansionState {
 
 fn make_synth_id(inst_id: &Id, tpl_id: &Id, used: &mut BTreeSet<String>) -> Option<Id> {
     let base = format!("{}__{}", inst_id, tpl_id);
-    let mut candidate: String = base.chars().take(128).collect();
+    let mut candidate = lh_core::cut_id(&base, lh_core::MAX_ID_LENGTH).to_string();
     let mut suffix = 1usize;
     while used.contains(&candidate) {
         let tag = format!("_{suffix}");
-        let max_len = 128usize.saturating_sub(tag.len());
-        let prefix: String = base.chars().take(max_len).collect();
+        let prefix = lh_core::cut_id(&base, lh_core::MAX_ID_LENGTH.saturating_sub(tag.len()));
         candidate = format!("{prefix}{tag}");
         suffix += 1;
     }

@@ -7,6 +7,7 @@ import {
   MAX_TILE_SCALE,
   MAX_UNDERLINE,
   MIN_TILE_SCALE,
+  cutId,
   type AxisAnchor,
   type BlurEffect,
   type Document,
@@ -365,8 +366,8 @@ function withCopiedVariables(document: Document, factor: number): Document {
     if (!token || (token.kind.kind === "number") !== length) return id;
     const known = copies.get(id);
     if (known) return known.id.value;
-    let next = `x${factor}.${id}`.slice(0, 128);
-    for (let at = 2; taken.has(next); at++) next = `x${factor}-${at}.${id}`.slice(0, 128);
+    let next = cutId(`x${factor}.${id}`);
+    for (let at = 2; taken.has(next); at++) next = cutId(`x${factor}-${at}.${id}`);
     taken.add(next);
     const made: Token = { ...token, id: { value: next }, name: `${token.name} @${factor}x`, kind: { kind: "number" } };
     copies.set(id, made);

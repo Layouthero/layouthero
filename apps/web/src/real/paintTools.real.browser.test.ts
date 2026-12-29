@@ -344,4 +344,38 @@ describe("tools of color in the built app", () => {
     }
     expect(cut).toEqual([]);
   });
+
+  it("keeps the two order arrows together, beside the lists of their fill, stroke or shadow", { timeout: 300_000 }, async () => {
+    const outline = (id: string) => ({ ...line(2, BLUE), id });
+    const color = (id: string, value: ReturnType<typeof rgb>) => ({ id, visible: true, opacity: 1, blend: "normal" as const, paint: { kind: "solid" as const, color: value } });
+    const shadow = (id: string) => ({ id, visible: true, kind: "outer" as const, blur: 8, spread: 0, offset_x: 2, offset_y: 2, color: BLUE });
+    const base = makeInspectDocument();
+    const model = base.manifest.pages[0]!.nodes.find((node) => node.kind === "text")!;
+    base.manifest.pages[0]!.nodes = [{
+      ...model, id: { value: "card" }, name: "Card", kind: "rect", parent_id: null, children: [], semantic_role: null, text: null,
+      geometry: { x: 0, y: 0, width: 200, height: 120, rotation: 0 }, size_mode: ["fixed", "fixed"], paint: { kind: "none" },
+      surface: { fills: [color("f1", RED), color("f2", GREEN)], strokes: [outline("s1"), outline("s2")], shadows: [shadow("h1"), shadow("h2")] },
+    }];
+    base.manifest.pages[0]!.ordered_root_ids = [{ value: "card" }];
+    delete (base.manifest.pages[0] as { prototype?: unknown }).prototype;
+    const page = await (await app.context({ viewport: { width: 1440, height: 1400 } })).newPage();
+    try {
+      await importFile(page, app.base, await pack(base));
+      await select(page, "Card");
+      for (const width of [1440, 1100, 1024]) {
+        await page.setViewportSize({ width, height: 1400 });
+        for (const part of ["Fill", "Stroke", "Shadow"]) for (const n of [1, 2]) {
+          const up = page.getByRole("button", { name: `${part} ${n}: move up in stack` });
+          const list = up.locator("xpath=ancestor::*[contains(@class,'lh-surface-row')]").locator("select").first();
+          const [a, b, c] = [await list.boundingBox(), await up.boundingBox(), await page.getByRole("button", { name: `${part} ${n}: move down in stack` }).boundingBox()];
+          const middle = (box: typeof a) => box!.y + box!.height / 2;
+          expect([middle(b) - middle(a), middle(c) - middle(a)].map(Math.round), `${part} ${n} at ${width}`).toEqual([0, 0]);
+          expect(c!.x, `${part} ${n} at ${width}`).toBeGreaterThanOrEqual(b!.x + b!.width);
+        }
+        if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `order-arrows-${width}.png`) });
+      }
+    } finally {
+      await page.context().close();
+    }
+  });
 });

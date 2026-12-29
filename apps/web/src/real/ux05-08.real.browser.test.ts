@@ -266,8 +266,18 @@ describe("UX recheck on the real path, UX05–UX08", () => {
     // Another project takes the copied layer; the source stays as it is.
     await row(page, "Rectangle 2").click();
     await canvasOf(page).focus();
+    // Safari's engine does not let a test read the clipboard, so what the app writes is kept on its way there.
+    await page.evaluate(() => {
+      const kept = window as unknown as { copied?: Promise<string> };
+      const write = navigator.clipboard.write.bind(navigator.clipboard);
+      navigator.clipboard.write = (items) => {
+        kept.copied = items[0]!.getType("text/plain").then((blob) => blob.text());
+        return write(items);
+      };
+    });
     await page.keyboard.press("ControlOrMeta+c");
     await page.getByText("Copied to the clipboard.").first().waitFor();
+    const copied = await page.evaluate(() => (window as unknown as { copied?: Promise<string> }).copied ?? "");
     const source = JSON.stringify(await nodes());
     const other = await createBlank(page, app.base, "Receiver");
     await canvasOf(page).focus();
@@ -277,14 +287,13 @@ describe("UX recheck on the real path, UX05–UX08", () => {
     expect([received[0]!.geometry.width, received[0]!.geometry.height]).toEqual([80, 60]);
     expect(JSON.stringify(await nodes())).toBe(source);
     // An image whose bytes are in neither project cannot be pasted.
-    await page.evaluate(async () => {
-      const text = await navigator.clipboard.readText();
+    await page.evaluate(async (text) => {
       const payload = JSON.parse(text) as { subtrees: Array<{ root: Record<string, unknown>; nodes: Array<Record<string, unknown>> }>; assets: Record<string, unknown> };
       const hash = "a".repeat(64);
       for (const node of [payload.subtrees[0]!.root, payload.subtrees[0]!.nodes[0]!]) Object.assign(node, { kind: "image", asset_ref: hash });
       payload.assets = { [hash]: { sha256: hash, mime_type: "image/png", byte_size: 10, dimensions: { width: 1, height: 1 } } };
       await navigator.clipboard.writeText(JSON.stringify(payload));
-    });
+    }, copied);
     await page.reload();
     await canvasOf(page).focus();
     await page.keyboard.press("ControlOrMeta+v");

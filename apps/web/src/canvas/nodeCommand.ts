@@ -14,6 +14,7 @@ import {
   type Page,
   type Paint,
   type TextBody,
+  type FrameLayoutGrid,
 } from "@layouthero/core";
 import type { CanvasBatch } from "./types.ts";
 import { validateGeometry } from "./frameCommand.ts";
@@ -183,12 +184,17 @@ export function updateNodeCommand(input: {
       return { ok: false, message: translateNow("cmd.node.layoutGridsCanOnlyBe") };
     }
     const targetWidth = input.patch.geometry?.width ?? node.geometry.width;
+    // A frame made smaller can hold grids that no longer fit. Only a grid that is new or gets other numbers is
+    // checked, so that each of them can still be removed or hidden.
+    const numbersOf = (grid: FrameLayoutGrid) => JSON.stringify([grid.count, grid.margin, grid.gutter]);
+    const stored = new Map((node.layout_grids ?? []).map((grid) => [grid.id.value, numbersOf(grid)]));
     const seen = new Set<string>();
     for (const grid of input.patch.layout_grids) {
       if (seen.has(grid.id.value)) {
         return { ok: false, message: translateNow("cmd.node.duplicateLayoutGridId", { id: grid.id.value }) };
       }
       seen.add(grid.id.value);
+      if (stored.get(grid.id.value) === numbersOf(grid)) continue;
       const checked = validateLayoutGridForFrame(targetWidth, grid);
       if (!checked.ok) {
         return { ok: false, message: checked.message };

@@ -42,7 +42,8 @@ type PointerAt = { pointerId: number; clientX: number; clientY: number };
 export interface SliceTool {
   /** `world` is the point under the pointer, `snapped` the one a side of an area takes. */
   onPointerDown: (event: PointerAt, world: Point, snapped: Point) => void;
-  onPointerMove: (event: PointerAt, world: Point, snapped: Point) => void;
+  /** `placed` gives a moved area the place that a moved layer would take. */
+  onPointerMove: (event: PointerAt, world: Point, snapped: Point, placed: (rect: ExportAreaRect) => ExportAreaRect) => void;
   onPointerUp: (event: PointerAt) => void;
   /** True when the key was the tool's. */
   onKeyDown: (event: KeyEvent) => boolean;
@@ -156,7 +157,7 @@ export function useSliceTool(options: SliceToolOptions): SliceTool {
     dragRef.current = { ...at, kind: "new", from: snapped };
   };
 
-  const onPointerMove: SliceTool["onPointerMove"] = (event, world, snapped) => {
+  const onPointerMove: SliceTool["onPointerMove"] = (event, world, snapped, placed) => {
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
     if (!drag.moved && Math.hypot(event.clientX - drag.client.x, event.clientY - drag.client.y) < CLICK_SLOP) return;
@@ -165,7 +166,9 @@ export function useSliceTool(options: SliceToolOptions): SliceTool {
     else if (drag.kind === "resize") show({ id: drag.area.id.value, rect: resized(drag.area.rect, drag.handle, snapped) });
     else {
       const rect = drag.area.rect;
-      show({ id: drag.area.id.value, rect: { ...rect, x: Math.round(rect.x + world.x - drag.start.x), y: Math.round(rect.y + world.y - drag.start.y) } });
+      const at = placed({ ...rect, x: Math.round(rect.x + world.x - drag.start.x), y: Math.round(rect.y + world.y - drag.start.y) });
+      // An area lies on whole units, also beside a line that does not.
+      show({ id: drag.area.id.value, rect: { ...rect, x: Math.round(at.x), y: Math.round(at.y) } });
     }
   };
 

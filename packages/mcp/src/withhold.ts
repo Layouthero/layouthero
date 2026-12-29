@@ -8,6 +8,21 @@ const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\
 /** `part` standing on its own: an id "n-1" is not named by "n-10". */
 const stands = (text: string, part: string): boolean => new RegExp(`(?<![\\p{L}\\p{N}_-])${escape(part)}(?![\\p{L}\\p{N}_-])`, "u").test(text);
 
+/** The core names a place in the file, and its numbers count the withheld layers before it: they are not told. */
+const inWords = (message: string): string =>
+  message.replace(/(?:manifest\.pages\[\d+\]|components\[\d+\])\.nodes\[\d+\]/g, "the layer").replace(/components\[\d+\]/g, "the component");
+
+/** A key whose text a person reads. It is no id, even when it spells one. */
+const freeText = (key: unknown): boolean => typeof key === "string" && /(^|\.)(name|characters|label|bullet|prefix|suffix)$/.test(key);
+
+/** Whether a command adds something with this id. */
+export function addsId(operation: Operation, id: string): boolean {
+  const op = operation as unknown as Record<string, any>;
+  const made = op.kind === "CreatePage" || op.kind === "CreateInstance" ? [op.id] : [op.node?.id, op.token?.id, op.component?.id, op.style?.id, op.collection?.id];
+  if (op.kind === "CreateComponent" && Array.isArray(op.component?.nodes)) made.push(...op.component.nodes.map((node: any) => node?.id));
+  return made.some((item) => item?.value === id);
+}
+
 const layersOf = (document: Document): Node[] => [
   ...document.manifest.pages.flatMap((page) => page.nodes),
   ...document.components.flatMap((component) => component.nodes),
@@ -42,6 +57,9 @@ export interface Withholding {
 
 export function withholding(document: Document, options: WithheldOptions = {}): Withholding {
   const ids = new Set(withheldLayerIds(document, options));
+  // A component whose root layer is withheld is not in `inspect`, so its id is withheld with the root.
+  const hiddenComponents = new Set(document.components.filter((component) => ids.has(component.root_node_id.value)).map((component) => component.id.value));
+  const unseen = (id: string): boolean => ids.has(id) || hiddenComponents.has(id);
   let secrets: string[] | null = null;
   const secretWords = (): string[] => {
     if (secrets) return secrets;
@@ -57,24 +75,26 @@ export function withholding(document: Document, options: WithheldOptions = {}): 
     notice: ids.size === 0 ? {} : { withheld: `${ids.size} ${ids.size === 1 ? "layer" : "layers"} withheld` },
     visible: (list) => list.filter((id) => !ids.has(id.value)),
     mentions,
-    refusal: (message) => (mentions(message) ? WITHHELD_REFUSAL : message),
+    refusal: (message) => (mentions(message) ? WITHHELD_REFUSAL : inWords(message)),
     disguise(operations) {
       const stand = new Map<string, string>();
       let named: string | null = null;
       const swap = (id: string): string => {
-        if (!ids.has(id)) return id;
+        if (!unseen(id)) return id;
         named ??= id;
         let other = stand.get(id);
         if (!other) stand.set(id, (other = `absent-${crypto.randomUUID()}`));
         return other;
       };
       // A layer is named by an id, by a key such as "<layer>.text", or by a path "<instance>/<layer>/<key>".
-      const text = (value: string): string => (ids.has(value) ? swap(value) : value.split(/([./])/).map(swap).join(""));
+      const text = (value: string): string => (unseen(value) ? swap(value) : value.split(/([./])/).map(swap).join(""));
       const walk = (value: unknown): unknown => {
         if (typeof value === "string") return text(value);
         if (Array.isArray(value)) return value.map(walk);
         if (value === null || typeof value !== "object") return value;
-        return Object.fromEntries(Object.entries(value).map(([key, item]) => [text(key), walk(item)]));
+        const record = value as Record<string, unknown>;
+        const read = (key: string) => freeText(key) || (key === "value" && record.kind === "SetOverride" && freeText(record.key));
+        return Object.fromEntries(Object.entries(record).map(([key, item]) => [text(key), typeof item === "string" && read(key) ? item : walk(item)]));
       };
       const replaced = ids.size === 0 ? [] : (walk(operations) as Operation[]);
       if (named === null) return null;

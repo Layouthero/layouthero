@@ -20,6 +20,8 @@ export function followingStoreClass(): FollowingStoreClass {
   cached = class FollowingStore extends DocumentStore {
     /** Why components did not follow the last batch, from `withFollowingComponents`. */
     followWaiting: FollowWait[] = [];
+    /** What a batch with a key was sent as: said again, it must be the same batch, though its component is in step by now. */
+    private readonly sent = new Map<string, { asked: string; operations: Batch["operations"] }>();
 
     override applyBatch(
       batch: Batch,
@@ -27,12 +29,19 @@ export function followingStoreClass(): FollowingStoreClass {
       approvalOverride?: Approval,
       beforeCommit?: (next: DocumentSnapshot) => void
     ): CommandResult<ApplyResult> {
+      const key = batch.idempotency_key ? JSON.stringify([(actorOverride ?? batch.actor)?.id ?? null, batch.expected_revision, batch.idempotency_key]) : null;
+      const earlier = key === null ? undefined : this.sent.get(key);
+      if (earlier && earlier.asked === JSON.stringify(batch.operations)) {
+        const again = super.applyBatch({ ...batch, operations: earlier.operations }, actorOverride, approvalOverride, beforeCommit);
+        return again.ok ? { ok: true, value: { ...again.value, operations: earlier.operations } } : again;
+      }
       const followed = withFollowingComponents(this.getDocument(), batch.operations);
       this.followWaiting = followed.waiting;
       if (followed.batch.length === batch.operations.length) {
         return super.applyBatch(batch, actorOverride, approvalOverride, beforeCommit);
       }
       const result = super.applyBatch({ ...batch, operations: followed.batch }, actorOverride, approvalOverride, beforeCommit);
+      if (result.ok && key !== null) this.sent.set(key, { asked: JSON.stringify(batch.operations), operations: followed.batch });
       if (result.ok) return { ok: true, value: { ...result.value, operations: followed.batch } };
       return super.applyBatch(batch, actorOverride, approvalOverride, beforeCommit);
     }

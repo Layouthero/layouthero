@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use crate::{Component, Document, Id, Node};
 
-const MAX_ID: usize = 128;
+const MAX_ID: usize = crate::MAX_ID_LENGTH;
 /// More than one, because a layer of an earlier copy can still be in use somewhere else.
 const COPY_PREFIXES: [&str; 9] = [
     "src-", "src2-", "src3-", "src4-", "src5-", "src6-", "src7-", "src8-", "src9-",
@@ -37,10 +37,7 @@ fn fit(id: &str) -> String {
     let first = units.iter().copied().fold(0x811c_9dc5, step);
     let second = units.iter().rev().copied().fold(0x9dc5_811c, step);
     let mark = format!("-{first:08x}{second:08x}");
-    format!(
-        "{}{mark}",
-        String::from_utf16_lossy(&units[..MAX_ID - mark.len()])
-    )
+    format!("{}{mark}", crate::cut_id(id, MAX_ID - mark.len()))
 }
 
 /// Ids made elsewhere can begin alike, so only a UUID is shortened.
@@ -75,7 +72,7 @@ fn copied_from(component: &Component, layer_id: &str) -> Option<String> {
     if component.nodes.iter().any(|node| node.id.as_str() == plain) {
         return Some(plain.to_string());
     }
-    if layer_id.len() != MAX_ID {
+    if crate::id_length(layer_id) != MAX_ID {
         return None;
     }
     component
@@ -113,7 +110,7 @@ fn source_of(document: &Document, component: &Component) -> Option<(usize, usize
     {
         return Some(*found);
     }
-    if root.len() != MAX_ID {
+    if crate::id_length(root) != MAX_ID {
         return None;
     }
     order

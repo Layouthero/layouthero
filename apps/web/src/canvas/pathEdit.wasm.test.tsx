@@ -680,3 +680,33 @@ withWasm("a path that changes while the pointer is down", () => {
     expect(pathOf(store)).toEqual(nudged);
   }, 120_000);
 });
+
+withWasm("point editing with a finger", () => {
+  const touch = (type: "pointerDown" | "pointerUp", p: { x: number; y: number }) =>
+    fireEvent[type](view(), { button: 0, buttons: type === "pointerUp" ? 0 : 1, clientX: p.x, clientY: p.y, pointerId: 90, pointerType: "touch" });
+
+  it("takes a point from 20 px away, where a mouse starts a box", async () => {
+    mockCanvas();
+    const store = new DocumentStore({ document: makeDocument() });
+    await enterAndCalibrate(store);
+    const a = anchorScreen(0);
+    const beside = { x: a.x - 14, y: a.y - 14 };
+    touch("pointerDown", beside);
+    touch("pointerUp", beside);
+    expect(anchorEl(0).getAttribute("data-selected")).toBe("true");
+  }, 120_000);
+
+  it("a drag that is cancelled leaves the path as it was", async () => {
+    mockCanvas();
+    const store = new DocumentStore({ document: makeDocument() });
+    await enterAndCalibrate(store);
+    const revision = store.getRevision();
+    const a = anchorScreen(0);
+    press(a);
+    moveTo({ x: a.x + 30, y: a.y + 30 });
+    fireEvent.pointerCancel(view(), { pointerId });
+    expect(anchorScreen(0)).toEqual(a);
+    release({ x: a.x + 30, y: a.y + 30 });
+    expect(store.getRevision()).toBe(revision);
+  }, 120_000);
+});

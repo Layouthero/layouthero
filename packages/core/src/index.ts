@@ -97,6 +97,12 @@ export interface Id {
   value: string;
 }
 
+/** The first `length` UTF-16 units of `text`; a letter of two units is never cut in half. */
+export function cutId(text: string, length = 128): string {
+  const last = text.charCodeAt(length - 1);
+  return text.slice(0, text.length > length && last >= 0xd800 && last <= 0xdbff ? length - 1 : length);
+}
+
 export function isValidId(value: string): boolean {
   return value.length > 0 && value.length <= 128;
 }

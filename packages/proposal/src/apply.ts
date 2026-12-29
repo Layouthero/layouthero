@@ -8,6 +8,7 @@ import type {
   TaskContext,
 } from "@layouthero/task-composer";
 import { computeProposalDiff } from "./diff";
+import { lockedLayer } from "./locked-layer";
 import type {
   Proposal,
   ProposalDiff,
@@ -95,6 +96,9 @@ export class ProposalEngine {
     operations = normalizeOperations(base, operations);
     const preview = this.previewOperations(base, operations);
     if (!preview.ok) return preview;
+    // Every proposal is made here, also one that is made again on a newer document.
+    const locked = lockedLayer(base, preview.value.document, operations);
+    if (locked) return { ok: false, error: { code: "LOCKED", message: locked } };
     const { diff } = preview.value;
     const id = proposalId ?? `prop-${crypto.randomUUID?.() ?? this.fallbackId()}`;
     const now = new Date().toISOString();

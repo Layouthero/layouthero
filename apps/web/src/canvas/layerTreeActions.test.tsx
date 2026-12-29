@@ -61,7 +61,7 @@ function fixtureDocument(): Document {
   return document;
 }
 
-function harness(opts: { onSelectOnCanvas?: (ids: string[]) => void; connected?: boolean; initialSelection?: string[]; onCopyPng?: (ids: string[]) => void } = {}) {
+function harness(opts: { onSelectOnCanvas?: (ids: string[]) => void; connected?: boolean; initialSelection?: string[]; onCopyPng?: (ids: string[]) => void; actions?: Partial<React.ComponentProps<typeof LayerTree>> } = {}) {
   const store = new DocumentStore({ document: fixtureDocument() });
   const page = () => store.getDocument().manifest.pages[0]!;
   const byId = (id: string) => page().nodes.find((node) => node.id.value === id);
@@ -91,6 +91,7 @@ function harness(opts: { onSelectOnCanvas?: (ids: string[]) => void; connected?:
         }
         onSelectOnCanvas={opts.onSelectOnCanvas}
         onCopyPng={opts.onCopyPng}
+        {...opts.actions}
       />
     );
   }
@@ -173,6 +174,14 @@ describe("D38 layer tree context menu", () => {
     const order = ["Przesuń na wierzch", "Przesuń wyżej", "Przesuń niżej", "Przesuń na spód", "Grupuj zaznaczenie", "Ramka z zaznaczenia", "Dodaj auto layout"];
     expect(labels).toEqual(["Zmień nazwę", "Duplikuj", ...order, "Ukryj", "Zablokuj", "Zaznacz na płótnie", "Usuń"]);
     expect(menu.getAttribute("aria-label")).toBe("Działania na warstwie R2");
+  });
+
+  it("shows a sign beside every action", () => {
+    const act = () => undefined;
+    harness({ onSelectOnCanvas: act, onCopyPng: act, actions: { onReplaceWithComponent: act, onCreateComponent: act, onMoveToPage: act } });
+    fireEvent.contextMenu(row("r2"));
+    const bare = within(screen.getByRole("menu")).getAllByRole("menuitem").filter((item) => !item.querySelector("svg"));
+    expect(bare.map((item) => item.textContent)).toEqual([]);
   });
 
   it("is keyboard-operable: Shift+F10 and Menu key open it, arrows move, Esc closes and restores focus to the tree", () => {

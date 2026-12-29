@@ -134,13 +134,21 @@ async function opened(density: number, run: (page: Page, errors: string[]) => Pr
   }
 }
 
-/** Share of the pixel at column, row (bitmap px) inside a shape given in page px, by 16 x 16 points. */
+/**
+ * Share of the pixel at column, row (bitmap px) inside a shape given in page px. 16 x 16 points find the pixels on
+ * an edge, 64 x 64 measure them: with 16 the share beside a straight edge is off by up to 1/32, the same for the
+ * whole edge, which is more than the limit below.
+ */
 function share(raster: Raster, left: number, top: number, column: number, row: number, inside: (x: number, y: number) => boolean): number {
-  let hits = 0;
-  for (let i = 0; i < 256; i += 1) {
-    if (inside(left + (column + ((i % 16) + 0.5) / 16) / raster.scale, top + (row + (Math.floor(i / 16) + 0.5) / 16) / raster.scale)) hits += 1;
-  }
-  return hits / 256;
+  const by = (side: number) => {
+    let hits = 0;
+    for (let i = 0; i < side * side; i += 1) {
+      if (inside(left + (column + ((i % side) + 0.5) / side) / raster.scale, top + (row + (Math.floor(i / side) + 0.5) / side) / raster.scale)) hits += 1;
+    }
+    return hits / (side * side);
+  };
+  const rough = by(16);
+  return rough === 0 || rough === 1 ? rough : by(64);
 }
 
 const CASES = [1, 1.5, 2].flatMap((density) => [0.5, 1, 2, 4].map((zoom) => [density, zoom] as const));
