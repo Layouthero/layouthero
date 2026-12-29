@@ -659,38 +659,49 @@ const PATCHABLE_NODE_FIELDS: &[&str] = &[
     "opacity",
 ];
 
+/// Where the named layers of the pages stand: page and place in its list. An edit of thousands of layers asks
+/// for each of them, and a search of the pages for each was most of its time.
+fn node_places<'a>(
+    document: &Document,
+    ids: impl IntoIterator<Item = &'a str>,
+) -> HashMap<&'a str, (usize, usize)> {
+    let wanted: HashSet<&'a str> = ids.into_iter().collect();
+    let mut places = HashMap::with_capacity(wanted.len());
+    for (page_at, page) in document.manifest.pages.iter().enumerate() {
+        for (node_at, node) in page.nodes.iter().enumerate() {
+            if let Some(id) = wanted.get(node.id.as_str()) {
+                places.entry(*id).or_insert((page_at, node_at));
+            }
+        }
+    }
+    places
+}
+
 /// Apply field diffs to a cloned document. Rejects unsupported fields and
 /// missing nodes so the caller keeps the last correct content.
 fn apply_node_changes(document: &mut Document, changes: &[NodeChange]) -> Result<(), AdapterError> {
+    let places = node_places(document, changes.iter().map(|change| change.id.as_str()));
     for change in changes {
-        let mut found = false;
-        for page in &mut document.manifest.pages {
-            for node in &mut page.nodes {
-                if node.id.as_str() != change.id {
-                    continue;
-                }
-                found = true;
-                let mut node_value = serde_json::to_value(&*node)
-                    .map_err(|err| AdapterError::Document(err.to_string()))?;
-                for (field, value) in &change.fields {
-                    if !PATCHABLE_NODE_FIELDS.contains(&field.as_str()) {
-                        return Err(AdapterError::Document(format!(
-                            "UNSUPPORTED_PATCH_FIELD: {field} on node {}",
-                            change.id
-                        )));
-                    }
-                    node_value[field] = value.clone();
-                }
-                *node = serde_json::from_value(node_value)
-                    .map_err(|err| AdapterError::Document(err.to_string()))?;
-            }
-        }
-        if !found {
+        let Some(&(page_at, node_at)) = places.get(change.id.as_str()) else {
             return Err(AdapterError::Document(format!(
                 "PATCH_MISSING_NODE: {} is not in the retained document",
                 change.id
             )));
+        };
+        let node = &mut document.manifest.pages[page_at].nodes[node_at];
+        let mut node_value =
+            serde_json::to_value(&*node).map_err(|err| AdapterError::Document(err.to_string()))?;
+        for (field, value) in &change.fields {
+            if !PATCHABLE_NODE_FIELDS.contains(&field.as_str()) {
+                return Err(AdapterError::Document(format!(
+                    "UNSUPPORTED_PATCH_FIELD: {field} on node {}",
+                    change.id
+                )));
+            }
+            node_value[field] = value.clone();
         }
+        *node = serde_json::from_value(node_value)
+            .map_err(|err| AdapterError::Document(err.to_string()))?;
     }
     Ok(())
 }
@@ -1855,13 +1866,11 @@ impl ProjectionSession {
             // cached boxes. Visibility and layout-mode edits are structural there and make the
             // engine walk everything (D11), so the result is the full layout in every case.
             let mut dirty = HashSet::new();
+            let places = node_places(document, changed.iter().map(|id| id.as_str()));
             for id in &changed {
-                let node = document
-                    .manifest
-                    .pages
-                    .iter()
-                    .flat_map(|page| page.nodes.iter())
-                    .find(|node| &node.id == id)
+                let node = places
+                    .get(id.as_str())
+                    .map(|&(page_at, node_at)| &document.manifest.pages[page_at].nodes[node_at])
                     .ok_or_else(|| AdapterError::Document(format!("layout missed {id}")))?;
                 let input = layout_input(document, node, profile, artwork_theme, font_catalog);
                 let text = token_text(document, node, profile, artwork_theme);
@@ -2433,13 +2442,11 @@ impl ProjectionSession {
             ids.sort_unstable();
             ids.dedup();
             validate_node_edits(&next, ids.iter().copied()).map_err(document_error)?;
+            // The changes moved no layer, so the places hold for both documents.
+            let places = node_places(current, ids.iter().copied());
             let node_of = |doc: &'_ Document, id: &str| -> Option<Node> {
-                doc.manifest
-                    .pages
-                    .iter()
-                    .flat_map(|page| page.nodes.iter())
-                    .find(|node| node.id.as_str() == id)
-                    .cloned()
+                let &(page_at, node_at) = places.get(id)?;
+                Some(doc.manifest.pages[page_at].nodes[node_at].clone())
             };
             let json_len = |node: &Node| serde_json::to_string(node).map_or(0, |json| json.len());
             let mut doc_bytes = retained.doc_bytes;

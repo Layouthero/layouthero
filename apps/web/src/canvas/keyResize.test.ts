@@ -115,7 +115,7 @@ describe("resizing from the keys", () => {
     const nodes = [rect("a", null), rect("b", null, { locked: true }), rect("c", null, { visible: false })];
     const result = resize(nodes, ["a", "b", "c"], 10, 0);
     expect(Object.keys(patches(result))).toEqual(["a"]);
-    expect(result.message).toBe("a is now 110 × 60 px. Locked or hidden layers left out: 2.");
+    expect(result.message).toBe("a is now 110 × 60 px. 2 locked or hidden layers were left out.");
     expect(resize(nodes, ["b"], 10, 0).batch).toBeNull();
     expect(resize(nodes, ["b"], 10, 0).message).toMatch(/b.*locked/i);
   });

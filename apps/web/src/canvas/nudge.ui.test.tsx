@@ -59,7 +59,7 @@ function Harness({ selection }: { selection: string[] }) {
   );
 }
 
-async function open(nodes: Node[], selected: string[]): Promise<HTMLElement> {
+async function open(nodes: Node[], selected: string[], drawn = "[data-handle]"): Promise<HTMLElement> {
   const document: Document = boxDocument(nodes);
   document.manifest.pages[0]!.ordered_root_ids = nodes.filter((node) => !node.parent_id).map((node) => node.id);
   store = new DocumentStore({ document });
@@ -67,7 +67,7 @@ async function open(nodes: Node[], selected: string[]): Promise<HTMLElement> {
   const view = screen.getByRole("application", { name: "Design canvas" });
   view.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, right: 2000, bottom: 1500, width: 2000, height: 1500, toJSON: () => ({}) }) as DOMRect;
   // The scene is there once the chosen layers have their handles.
-  await waitFor(() => expect(window.document.querySelector("[data-handle]")).not.toBeNull());
+  await waitFor(() => expect(window.document.querySelector(drawn)).not.toBeNull());
   return view;
 }
 
@@ -88,6 +88,18 @@ describe("V5-F08: arrows on a layer that is put in its place", () => {
     fireEvent.keyDown(view, { key: "ArrowRight" });
     expect(store.getDocument().manifest.revision).toBe(before);
     expect(said()).toContain("a is held by its parent's layout, so it was not moved.");
+  });
+
+  it("leaves locked layers as they are, moves the others and says how many stayed", async () => {
+    const view = await open([rect("a", null, 0, { locked: true }), rect("b", null, 300), rect("c", null, 700)], ["a", "b", "c"], "[data-selection-id]"); // A locked one among them: no handles.
+    const before = store.getDocument().manifest.revision;
+    fireEvent.keyDown(view, { key: "ArrowRight" });
+    expect(["a", "b", "c"].map((id) => node(id).geometry.x)).toEqual([0, 301, 701]);
+    expect(store.getDocument().manifest.revision).toBe(before + 1);
+    expect(said()).toContain("1 locked or hidden layer was left out.");
+    fireEvent.keyDown(view, { key: "ArrowRight", ctrlKey: true });
+    expect(["a", "b", "c"].map((id) => node(id).geometry.width)).toEqual([100, 101, 101]);
+    expect(said()).toContain("1 locked or hidden layer was left out.");
   });
 
   it("moves the others of a selection and counts the one left out", async () => {

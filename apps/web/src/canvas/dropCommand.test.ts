@@ -138,6 +138,19 @@ describe("P1-B-05 a drag gives the layer the frame it was dropped in", () => {
     expect(outcome(["Loose", "Other"], [820, 220], [820, 230]).ok).toBe(true);
   });
 
+  // V5-F11: a drag of several takes the others along and leaves a locked one, as the arrow keys do.
+  it.each([false, true])("leaves a locked layer of a dragged selection where it is (copy: %s)", (copy) => {
+    const layers = board();
+    layers[5]!.locked = true;
+    const { byId, childrenOf, drop } = setup(layers);
+    const result = drop(["Loose", "Other"], [820, 120], [830, 130], { copy });
+    expect(result.leftOut).toBe(1);
+    expect(byId("Other").geometry).toMatchObject({ x: 800, y: 200 });
+    expect(result.selection).toEqual([copy ? "copy-1" : "Loose"]);
+    expect(childrenOf(null)).toHaveLength(copy ? 4 : 3);
+    expect(byId(result.selection[0]!).geometry).toMatchObject({ x: 810, y: 110 });
+  });
+
   it("a turned frame: the layer keeps its place and its angle on the page", () => {
     const layers = board();
     layers[1]!.geometry = { ...layers[1]!.geometry, rotation: 90 };

@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DocumentStore, fromJson, type Document, type Node, type NodePatch } from "@layouthero/core";
 import type { RustRenderer } from "@layouthero/renderer";
+import { getLocaleSnapshot, setLocale } from "../i18n/index.ts";
 import { buildArrange, type ArrangeAction } from "./arrange.ts";
 import { applyCanvasCommand } from "./connectCanvas.ts";
 import { createFrameCommand, createRectCommand } from "./frameCommand.ts";
@@ -188,11 +189,38 @@ withWasm("arrange on the real engine", () => {
     const inFlow = s.run([flowed, free], { kind: "align", mode: "left" });
     expect(inFlow).toMatchObject({ ok: false });
     expect(inFlow.message).toContain(s.node(frame).name);
-    expect(s.run([locked, free], { kind: "align", mode: "top" })).toMatchObject({ ok: false });
     expect(s.run([locked], { kind: "rotate", degrees: 90 })).toMatchObject({ ok: false });
     expect(s.run([free, flowed], { kind: "distribute", axis: "vertical" })).toMatchObject({ ok: false });
 
     expect(s.store.getDocument().manifest.revision).toBe(revision);
     expect(s.geometries()).toEqual(before);
+  });
+
+  // V5-F11: the same rule as for the arrow keys, instead of refusing the whole selection.
+  it("turns, aligns and spreads the others, leaves the locked one and says so", () => {
+    const s = setup();
+    const a = s.add(createRectCommand, { x: 100, y: 90, width: 20, height: 20 });
+    const b = s.add(createRectCommand, { x: 150, y: 200, width: 20, height: 20 });
+    const c = s.add(createRectCommand, { x: 400, y: 300, width: 20, height: 20 });
+    const locked = s.add(createRectCommand, { x: 700, y: 40, width: 20, height: 20 });
+    s.patch(locked, { locked: true });
+    const stays = { ...s.node(locked).geometry };
+    const all = [a, b, c, locked];
+    const counted = /1 locked or hidden layer was left out/;
+    const before = getLocaleSnapshot();
+    setLocale("en");
+
+    // The locked layer keeps its place and still gives the selection its edge.
+    const aligned = s.run(all, { kind: "align", mode: "top" });
+    expect(aligned).toMatchObject({ ok: true, message: expect.stringMatching(counted) });
+    expect([a, b, c].map((id) => s.node(id).geometry.y)).toEqual([40, 40, 40]);
+    const spread = s.run(all, { kind: "distribute", axis: "horizontal" });
+    expect(spread).toMatchObject({ ok: true, message: expect.stringMatching(counted) });
+    expect([a, b, c].map((id) => s.node(id).geometry.x)).toEqual([100, 250, 400]);
+    const turned = s.run(all, { kind: "rotate", degrees: 90 });
+    expect(turned).toMatchObject({ ok: true, message: expect.stringMatching(counted) });
+    expect([a, b, c].map((id) => s.node(id).geometry.rotation)).toEqual([90, 90, 90]);
+    expect(s.node(locked).geometry).toEqual(stays);
+    setLocale(before);
   });
 });

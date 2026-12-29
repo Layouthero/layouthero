@@ -32,8 +32,10 @@ import {
 import type { LoadedAsset, ProjectAssetDraft, StorageResult } from "../storage/index.ts";
 import { assetDataUrl } from "../canvas/assetLayers.ts";
 import type { CanvasActions } from "../canvas/CanvasViewport.tsx";
+import { byId } from "../canvas/byId.ts";
+import { leftOutText, splitChangeable, withLeftOut } from "../canvas/changeable.ts";
 import { chosenParent, putPasted, type PastePlace } from "../canvas/pastePlace.ts";
-import { describeSelectionBlock, selectionBlock, topmostIds } from "../canvas/selection.ts";
+import { describeSelectionBlock, selectionBlockIn, topmostIds } from "../canvas/selection.ts";
 import type { CanvasBatch } from "../canvas/types.ts";
 import { Button } from "../components/Button.tsx";
 import { loadSharedAsset, shareClipboardAssets } from "./clipboardAssetShare.ts";
@@ -718,8 +720,9 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
     if (!canEdit || !page) return;
     const ids = topmostIds(page, selection);
     if (ids.length === 0) return notify(tr("clip.selectToCut"));
+    const nodes = byId(page.nodes);
     for (const id of ids) {
-      const block = selectionBlock(page, id);
+      const block = selectionBlockIn(nodes, id);
       if (!block.ok) return notify(describeSelectionBlock(page, id, block.reason), "error");
     }
     const finish = beginCopy();
@@ -881,7 +884,14 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
         opts.notify(tr("clip.selectToPasteStyle"));
         return;
       }
-      const plan = buildApplyStyleOperations(opts.document, style, opts.selection);
+      // A locked or hidden layer among several keeps its style, and the message counts it.
+      const page = opts.document.manifest.pages.find((candidate) => candidate.nodes.some((node) => node.id.value === opts.selection[0]));
+      const split = page && opts.selection.length > 1 ? splitChangeable(page, opts.selection) : { ids: opts.selection, leftOut: [] };
+      if (split.ids.length === 0) {
+        opts.notify(leftOutText(getLocaleSnapshot(), split.leftOut.length));
+        return;
+      }
+      const plan = buildApplyStyleOperations(opts.document, style, split.ids);
       if (!plan.ok) {
         opts.notify(coreMessageText(plan.message), "error");
         return;
@@ -905,7 +915,7 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
         opts.notify(commandErrorText(result.error), "error");
         return;
       }
-      opts.notify(said.text, said.level);
+      opts.notify(withLeftOut(getLocaleSnapshot(), said.text, split.leftOut.length), said.level);
     })();
   }, []);
 

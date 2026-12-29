@@ -120,6 +120,9 @@ import type { DeleteComponentResult } from "../canvas/deleteComponent.ts";
 import { InsertComponentDialog } from "../canvas/InsertComponentDialog.tsx";
 import { COMPONENT_COMMAND } from "../editor/commandIcons.tsx";
 import { useSelectionSurface } from "../canvas/useSelectionSurface.ts";
+import { flagToggle } from "../canvas/changeable.ts";
+import { useFocusView } from "../canvas/useFocusView.ts";
+import { SmartSelectionContext, useSmartSelection } from "../canvas/useSmartSelection.ts";
 import type { EditorSession } from "../editor/useEditorSession.ts";
 import {
   StorageError,
@@ -1060,6 +1063,23 @@ export const Design: React.FC<DesignProps> = ({
     onSelectionChange: setSelection,
   });
 
+  const focusView = useFocusView(page, selection);
+  const showOnly = {
+    on: focusView.focus !== null,
+    toggle: () => {
+      if (!focusView.toggle(selection)) editor?.notify?.(t("focus.nothingToHide"), "info");
+    },
+  };
+  const smartSelection = useSmartSelection({
+    hidden: focusView.hidden,
+    document,
+    pageId,
+    selection,
+    setSelection,
+    notify: (message) => editor?.notify?.(message, "info"),
+    reveal: () => canvasActions.current?.revealSelection(),
+  });
+
   const selectionHasGroup = React.useMemo(() => {
     const activePage = document?.manifest.pages.find((item) => item.id.value === pageId);
     if (!activePage) return false;
@@ -1246,8 +1266,11 @@ export const Design: React.FC<DesignProps> = ({
 
   // The same answer as `toggleFlag` of the canvas gives: one shown or unlocked layer is enough to hide or lock all.
   const selectionFlags = React.useMemo(() => {
-    const nodes = document?.manifest.pages.find((item) => item.id.value === pageId)?.nodes.filter((node) => selection.includes(node.id.value)) ?? [];
-    return { hidden: nodes.length > 0 && !nodes.some((node) => node.visible), locked: nodes.length > 0 && nodes.every((node) => node.locked) };
+    const page = document?.manifest.pages.find((item) => item.id.value === pageId);
+    const next = (field: "locked" | "visible") => (page ? flagToggle(page, selection, field) : null);
+    const [shown, lock] = [next("visible"), next("locked")];
+    // Nothing chosen reads as shown and unlocked.
+    return { hidden: Boolean(shown?.value && shown.ids.length), locked: Boolean(lock && !lock.value && lock.ids.length) };
   }, [document, pageId, selection]);
 
   /** Layer-tree context menu "Select on canvas": frame the selection and hand focus to the canvas. */
@@ -1282,6 +1305,9 @@ export const Design: React.FC<DesignProps> = ({
       onCopyPng={copyPng}
       onCopySvg={copySvgOf}
       onExportPicture={exportPictureOf}
+      focus={focusView.focus}
+      changedOutside={focusView.changedOutside}
+      onShowAll={focusView.end}
     />
   ) : null;
 
@@ -1677,6 +1703,7 @@ export const Design: React.FC<DesignProps> = ({
       <ProjectFontsContext.Provider value={openFonts}>
       <SymbolPickerContext.Provider value={openSymbols}>
       <ReplaceFontsContext.Provider value={openReplaceFonts}>
+      <SmartSelectionContext.Provider value={{ ...smartSelection, showOnly }}>
     <div
       ref={routeRef}
       className={focusMode ? "lh-route lh-design lh-design--focus" : "lh-route lh-design"}
@@ -1740,6 +1767,8 @@ export const Design: React.FC<DesignProps> = ({
         onFocusLayers={focusLayersPanel}
         onTokenValues={safeMode ? undefined : openTokenValues}
         onFocusInspector={focusInspectorPanel}
+        smartSelection={smartSelection}
+        showOnly={showOnly}
         surfaceActions={surfaceActions}
         selectionHasGroup={selectionHasGroup}
         selectionFlags={selectionFlags}
@@ -2002,6 +2031,9 @@ export const Design: React.FC<DesignProps> = ({
                 loadRenderer={loadRenderer}
                 bindCommands={bindCommands}
                 onMenu={(at) => canvasMenu.current?.(at)}
+                focus={focusView.focus}
+                changedOutside={focusView.changedOutside}
+                onShowAll={focusView.end}
                 onSceneChange={setProjectedNodes}
                 onTextDraft={setTextDraft}
                 onDiagnosticsChange={setRendererDiagnostics}
@@ -2196,6 +2228,9 @@ export const Design: React.FC<DesignProps> = ({
                 onCopyPng={copyPng}
                 onCopySvg={copySvgOf}
                 onExportPicture={exportPictureOf}
+                focus={focusView.focus}
+                changedOutside={focusView.changedOutside}
+                onShowAll={focusView.end}
               />
             </ViewErrorBoundary>
           ) : activePanel === "library" && hasPage && onCommand ? (
@@ -2427,6 +2462,7 @@ export const Design: React.FC<DesignProps> = ({
         }}
       />
     </div>
+      </SmartSelectionContext.Provider>
       </ReplaceFontsContext.Provider>
       </SymbolPickerContext.Provider>
       </ProjectFontsContext.Provider>

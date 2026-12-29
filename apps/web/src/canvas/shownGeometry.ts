@@ -1,9 +1,10 @@
 import { isAnchored, type Geometry, type Node, type Page } from "@layouthero/core";
 import { rectInParent } from "./turnedBox.ts";
+import { byId } from "./byId.ts";
 import type { SceneBox } from "./types.ts";
 
 const parentOf = (page: Page, node: Node): Node | undefined =>
-  node.parent_id ? page.nodes.find((item) => item.id.value === node.parent_id!.value) : undefined;
+  node.parent_id ? byId(page.nodes).get(node.parent_id.value) : undefined;
 
 /** Whether the frame around the layer puts it in its place, so that its own X and Y do nothing. */
 export function isLaidOut(page: Page, node: Node): boolean {
@@ -17,13 +18,15 @@ export function isLaidOut(page: Page, node: Node): boolean {
  */
 export function shownGeometry(page: Page, node: Node, sceneNodes: readonly SceneBox[] | null | undefined): Geometry {
   const own = node.geometry;
-  const box = sceneNodes?.find((item) => item.id === node.id.value);
+  // By index: with thousands of layers chosen, a search through the list for each one is too slow.
+  const boxes = sceneNodes ? byId(sceneNodes) : null;
+  const box = boxes?.get(node.id.value);
   if (!box) return own;
   const pick = (real: number, typed: number) => (Math.abs(real - typed) < 0.01 ? typed : Math.round(real * 100) / 100 + 0);
   const laidOut = isLaidOut(page, node);
   const placed = laidOut || isAnchored(node);
   const parent = placed ? parentOf(page, node) : undefined;
-  const local = parent ? rectInParent(box, sceneNodes!.find((item) => item.id === parent.id.value) ?? parent.geometry) : null;
+  const local = parent ? rectInParent(box, boxes!.get(parent.id.value) ?? parent.geometry) : null;
   const measured = laidOut || node.kind === "instance";
   return {
     x: local ? pick(local.x, own.x) : own.x,

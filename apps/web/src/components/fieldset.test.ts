@@ -8,6 +8,7 @@ const src = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 /** Groups that stand in a grid, or whose caption is only for a screen reader. */
 const FINE = [
+  "canvas/LayerTree.tsx",
   "components/Fieldset.tsx",
   "components/GoogleFontsPicker.tsx",
   "components/InstalledFontsPicker.tsx",

@@ -12,7 +12,8 @@ import {
   type BoundsItem,
   type DistributeAxis,
 } from "@layouthero/renderer";
-import { translateNow, type MessageKey } from "../i18n/index.ts";
+import { getLocaleSnapshot, translateNow, type MessageKey } from "../i18n/index.ts";
+import { splitChangeable, withLeftOut } from "./changeable.ts";
 import { describeSelectionBlock, selectionBlock, topmostIds } from "./selection.ts";
 import { lineOf, otherGaps, spaceOut, tidyUp, type TidyBox } from "./tidy.ts";
 import { turnPoint, turnedBounds } from "./turnedBox.ts";
@@ -77,16 +78,17 @@ export function buildArrange(input: {
   const page = document.manifest.pages.find((item) => item.id.value === pageId);
   if (!page) return fail("arrange.noSelection");
   const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
-  const nodes = topmostIds(page, input.selection)
-    .map((id) => byId.get(id))
-    .filter((node): node is Node => node !== undefined);
-  if (nodes.length === 0) return fail("arrange.noSelection");
-  const reference = action.kind === "align" && action.to && nodes.length > 1 ? nodes.find((node) => node.id.value === action.to) : undefined;
-  // These move what can be moved and say what stayed; the others refuse as a whole.
+  const chosen = topmostIds(page, input.selection).filter((id) => byId.has(id));
+  if (chosen.length === 0) return fail("arrange.noSelection");
+  const reference = action.kind === "align" && action.to && chosen.length > 1 && chosen.includes(action.to) ? byId.get(action.to) : undefined;
+  // Around a locked layer these make room, or keep one gap to it, so they get every chosen layer and say what stayed.
   const partly = action.kind === "tidy" || action.kind === "space" || reference !== undefined;
-  for (const node of partly ? [] : nodes) {
-    const block = selectionBlock(page, node.id.value);
-    if (!block.ok) return { ok: false, message: describeSelectionBlock(page, node.id.value, block.reason) };
+  // V5-F11: for the others locked and hidden layers stay, the rest changes, and the message counts them.
+  const { ids, leftOut } = partly ? { ids: chosen, leftOut: [] } : splitChangeable(page, chosen);
+  const nodes = ids.map((id) => byId.get(id)!);
+  if (nodes.length === 0) {
+    const block = selectionBlock(page, chosen[0]!);
+    if (!block.ok) return { ok: false, message: describeSelectionBlock(page, chosen[0]!, block.reason) };
   }
 
   const operations: Operation[] = [];
@@ -99,7 +101,7 @@ export function buildArrange(input: {
   const done = (message: string): ArrangeResult => ({
     ok: true,
     batch: { expected_revision: document.manifest.revision, operations },
-    message,
+    message: withLeftOut(getLocaleSnapshot(), message, leftOut.length),
   });
 
   if (action.kind === "rotate") {
@@ -132,7 +134,7 @@ export function buildArrange(input: {
   if (partly) {
     const items: BoundsItem[] = [];
     const stays = new Set<string>();
-    let leftOut = 0;
+    let laidOut = 0;
     let locked = 0;
     let hidden = 0;
     for (const node of nodes) {
@@ -141,7 +143,7 @@ export function buildArrange(input: {
       const block = selectionBlock(page, id);
       // A hidden layer is not on the canvas: it is left out and said as hidden, not as locked.
       if (node !== reference && !block.ok && block.reason.startsWith("hidden")) hidden += 1;
-      else if (node !== reference && positionBlock(byId, node)) leftOut += 1;
+      else if (node !== reference && positionBlock(byId, node)) laidOut += 1;
       else if (box) {
         items.push({ id, bounds: turnedBounds(box) });
         if (node !== reference && !block.ok) {
@@ -154,7 +156,7 @@ export function buildArrange(input: {
     const notes = () => [
       locked > 0 ? translateNow("arrange.lockedStayed", { count: locked }) : "",
       hidden > 0 ? translateNow("arrange.hiddenStayed", { count: hidden }) : "",
-      leftOut > 0 ? translateNow("arrange.layoutLeftOut", { count: leftOut }) : "",
+      laidOut > 0 ? translateNow("arrange.layoutLeftOut", { count: laidOut }) : "",
     ];
     const said = (first: string, ...more: string[]) => done([first, ...notes(), ...more].filter(Boolean).join(" "));
     const boxes = items.map((item) => ({ id: item.id, ...item.bounds }));
@@ -233,8 +235,10 @@ export function buildArrange(input: {
   if (action.kind === "distribute") {
     arranged = distributeBounds(items, action.axis, "spacing");
   } else {
-    let reference = unionBounds(items.map((item) => item.bounds));
-    if (nodes.length === 1) {
+    // A layer that stays still gives the selection its edge.
+    const held = leftOut.flatMap((id) => (scene.has(id) ? [turnedBounds(scene.get(id)!)] : []));
+    let reference = unionBounds([...items.map((item) => item.bounds), ...held]);
+    if (chosen.length === 1) {
       // One layer aligns inside its parent; a root layer has nothing to align to.
       const parentId = nodes[0]!.parent_id?.value;
       const parentBox = parentId ? scene.get(parentId) : undefined;

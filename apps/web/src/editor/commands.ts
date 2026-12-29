@@ -1,5 +1,6 @@
 import type { ArrangeAction } from "../canvas/arrange.ts";
 import { ARRANGE_COMMANDS } from "../canvas/arrangeCommands.ts";
+import { SELECTION_COMMANDS, type SelectionCommandId } from "./selectionCommands.ts";
 import type { CanvasTool } from "../canvas/types.ts";
 import type { StackMove } from "../canvas/hierarchyCommand.ts";
 import type { SelectionSurfaceActionId } from "../canvas/selectionSurface.ts";
@@ -29,6 +30,8 @@ export interface EditorCommand {
   rebindable: boolean;
   /** It cannot run because all is done already: the label says so, and a menu shows it. */
   settled?: boolean;
+  /** A key that another part handles: shown beside the name where `shortcut` is null. */
+  keyHint?: string;
   run: () => void;
 }
 
@@ -53,6 +56,10 @@ export interface EditorCommandContext {
   selectionIsInstance?: boolean;
   /** The selected layer as the source of a component: whether it has changes that the component does not have yet. */
   componentSource?: "same" | "differs" | null;
+  /** V5-F11: "Show only selection" is on. */
+  showingOnly?: boolean;
+  /** V5-F11: why a selection command has nothing to do with these layers. Omitted = not asked, the command says so when run. */
+  selectionUnavailable?: Partial<Record<SelectionCommandId, MessageKey>>;
 }
 
 export interface EditorCommandActions {
@@ -102,6 +109,9 @@ export interface EditorCommandActions {
   pasteStyle?: () => void;
   /** A087: the top fill and the top stroke of the selected layers change paints. */
   swapPaint?: () => void;
+  /** V5-F11: choose other layers from the chosen ones. Omit to hide those commands. */
+  showOnly?: () => void;
+  select?: (id: SelectionCommandId) => void;
   /** UX05: group / ungroup the selection as one undoable transaction. */
   group?: () => void;
   ungroup?: () => void;
@@ -171,6 +181,7 @@ interface CommandSeed {
   /** A more exact label for this state of the editor; null keeps `label`. */
   labelFor?: (ctx: EditorCommandContext) => MessageKey | null;
   shortcut: string | null;
+  keyHint?: string;
   keywords: string;
   /** Message key of the reason the command cannot run, or null. Translated in buildEditorCommands. */
   unavailable: (ctx: EditorCommandContext) => MessageKey | null;
@@ -664,6 +675,34 @@ const SEEDS: readonly CommandSeed[] = [
     run: (actions) => actions.arrangeByLinks?.(),
     requires: "arrangeByLinks",
   },
+  ...SELECTION_COMMANDS.map((command): CommandSeed => ({
+    id: command.id,
+    label: command.label,
+    shortcut: command.shortcut,
+    keyHint: command.keyHint,
+    keywords: command.keywords,
+    rebindable: command.keyHint === undefined,
+    unavailable: (ctx) => {
+      if (!ctx.canvasReady) return CANVAS;
+      if (command.needsSelection && ctx.selectionCount === 0) return "command.unavailable.noSelection";
+      return ctx.selectionUnavailable?.[command.id] ?? null;
+    },
+    run: (actions) => actions.select?.(command.id),
+    requires: "select",
+  })),
+  {
+    id: "show-only",
+    label: "command.showOnly",
+    labelFor: (ctx) => (ctx.showingOnly ? "command.showAll" : "command.showOnly"),
+    shortcut: "Shift+F",
+    keywords: "show only selection isolate solo hidden all layers pokaz tylko wszystkie",
+    unavailable: (ctx) => {
+      if (!ctx.canvasReady) return CANVAS;
+      return !ctx.showingOnly && ctx.selectionCount === 0 ? "command.unavailable.noSelection" : null;
+    },
+    run: (actions) => actions.showOnly?.(),
+    requires: "showOnly",
+  },
   {
     id: "duplicate",
     label: "command.duplicate",
@@ -1036,6 +1075,7 @@ export function buildEditorCommands(
       label: stripBindingHint(translate(getLocaleSnapshot(), seed.labelFor?.(ctx) ?? seed.label, seed.labelParams?.())),
       shortcut: seed.rebindable === false ? null : resolveBinding(seed.id, seed.shortcut, keymap),
       defaultShortcut: seed.shortcut,
+      ...(seed.keyHint === undefined ? {} : { keyHint: seed.keyHint }),
       keywords: seed.keywords,
       available: unavailableReason === null,
       unavailableReason,

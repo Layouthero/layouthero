@@ -2649,7 +2649,7 @@ describe("GO14 route acceptance matrix", () => {
         cleanup();
       }
     }
-    // Surface S05: invalid width rejects batch edit; selecting a locked frame blocks multi-selection edits.
+    // Surface S05: invalid width rejects batch edit; a locked frame is left out of multi-selection edits.
     {
       const harness = await renderEditorProject(makeMultiSelectDocument());
       try {
@@ -2661,11 +2661,16 @@ describe("GO14 route acceptance matrix", () => {
         expect(within(screen.getByLabelText("Inspektor")).getByRole("alert")).toBeInTheDocument();
         expect(harness.commands.getRevision()).toBe(revBefore);
         fireEvent.click(screen.getByRole("button", { name: "Wybierz ramki sekcji With Locked" }));
+        // V5-F11: the edit of many changes the rest and says how many it left out; the locked frame stays as it was.
         await waitFor(
-          () => expect(document.querySelector('[data-selection-block]')).toBeInTheDocument(),
+          () => expect(document.querySelector('[data-selection-left-out="1"]')).toBeInTheDocument(),
           { timeout: 5000 },
         );
-        expect(screen.getByLabelText("Szerokość")).toBeDisabled();
+        const widthOf = (id: string) => harness.commands.getDocument().manifest.pages[0]!.nodes.find((node) => node.id.value === id)!.geometry.width;
+        fireEvent.change(screen.getByLabelText("Szerokość"), { target: { value: "150" } });
+        fireEvent.keyDown(screen.getByLabelText("Szerokość"), { key: "Enter" });
+        expect([widthOf("frame-c"), widthOf("frame-locked")]).toEqual([150, 200]);
+        expect(harness.commands.getRevision()).toBe(revBefore + 1);
       } finally {
         await harness.close();
         cleanup();

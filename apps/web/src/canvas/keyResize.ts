@@ -6,6 +6,7 @@
 import { MAX_COORDINATE, type AxisAnchor, type Document, type Node, type Operation, type Page, type Placement } from "@layouthero/core";
 import { formatLocaleNumber } from "../i18n/format.ts";
 import { translateNow, type Locale, type MessageKey } from "../i18n/index.ts";
+import { leftOutText } from "./changeable.ts";
 import type { KeyMoveResult } from "./nudge.ts";
 import { sizeOperation } from "./scaleLayers.ts";
 import { describeSelectionBlock, selectionBlock, topmostIds } from "./selection.ts";
@@ -185,7 +186,7 @@ export function resizeLayers(input: {
     (size.operations.length > 0 ? done : refused).push({ name: node.name, size });
   }
 
-  const leftOut = blockedCount > 0 ? translateNow("resizeKeys.blocked", { count: blockedCount }) : "";
+  const leftOut = blockedCount > 0 ? leftOutText(locale, blockedCount) : "";
   const refusal = (item: (typeof refused)[number]) =>
     item.size.refusal ? translateNow(REFUSED[item.size.refusal.why][item.size.refusal.axis], { name: item.name }) : "";
   if (done.length === 0) {

@@ -33,8 +33,11 @@ import {
   type NodeCommandResult,
 } from "./nodeCommand.ts";
 import { describeSelectionBlock, selectionBlock, type SelectBlockReason } from "./selection.ts";
+import { splitChangeable, withLeftOut } from "./changeable.ts";
+import { MultiTextContent } from "./MultiTextContent.tsx";
+import { SmartSelectionContext } from "./useSmartSelection.ts";
 import { TextParagraphFields } from "./TextParagraphFields.tsx";
-import { useI18n, type MessageKey } from "../i18n/index.ts";
+import { translateCount, useI18n, type MessageKey } from "../i18n/index.ts";
 import { ColourField } from "../components/ColourField.tsx";
 import { hexOf } from "../components/colour.ts";
 import { GeometryNumberField } from "./GeometryNumberField.tsx";
@@ -69,9 +72,12 @@ interface MultiSelectionStatus {
 }
 
 interface MultiSelectionState {
+  /** The layers an edit changes; all chosen ones when none of them can be changed. */
   nodes: Node[];
   missingId: string | null;
   blocked: { id: string; reason: SelectBlockReason; text: string } | null;
+  /** Locked or hidden layers that edits leave as they are. */
+  leftOut: number;
 }
 
 const FIELD_LABEL_KEYS = {
@@ -84,35 +90,21 @@ const FIELD_LABEL_KEYS = {
 const SHORT = { x: "X", y: "Y", width: "W", height: "H" } as const;
 
 function resolveSelection(page: Page | undefined, ids: readonly string[]): MultiSelectionState {
-  if (!page) {
-    return {
-      nodes: [],
-      missingId: ids[0] ?? null,
-      blocked: null,
-    };
-  }
+  const none = { nodes: [], blocked: null, leftOut: 0 };
+  if (!page) return { ...none, missingId: ids[0] ?? null };
   const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
-  const nodes: Node[] = [];
-  for (const id of ids) {
-    const node = byId.get(id);
-    if (!node) return { nodes: [], missingId: id, blocked: null };
-    nodes.push(node);
-  }
-  for (const id of ids) {
-    const block = selectionBlock(page, id);
-    if (!block.ok) {
-      return {
-        nodes,
-        missingId: null,
-        blocked: {
-          id,
-          reason: block.reason,
-          text: describeSelectionBlock(page, id, block.reason),
-        },
-      };
-    }
-  }
-  return { nodes, missingId: null, blocked: null };
+  const missingId = ids.find((id) => !byId.has(id));
+  if (missingId !== undefined) return { ...none, missingId };
+  const split = splitChangeable(page, ids);
+  if (split.ids.length > 0) return { ...none, nodes: split.ids.map((id) => byId.get(id)!), missingId: null, leftOut: split.leftOut.length };
+  const [id] = split.leftOut;
+  const block = id === undefined ? null : selectionBlock(page, id);
+  return {
+    ...none,
+    nodes: ids.map((item) => byId.get(item)!),
+    missingId: null,
+    blocked: id !== undefined && block && !block.ok ? { id, reason: block.reason, text: describeSelectionBlock(page, id, block.reason) } : null,
+  };
 }
 
 export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = ({
@@ -126,7 +118,8 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
   arrange,
   lead,
 }) => {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const smart = React.useContext(SmartSelectionContext);
   const idPrefix = React.useId();
   const page = document.manifest.pages.find((item) => item.id.value === pageId);
   const uniqueIds = React.useMemo(() => [...new Set(selection)], [selection]);
@@ -139,14 +132,17 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
     setErrorField(null);
   }, [selectionKey]);
 
-  const { nodes, missingId, blocked } = React.useMemo(
+  const { nodes, missingId, blocked, leftOut } = React.useMemo(
     () => resolveSelection(page, uniqueIds),
     [page, uniqueIds],
   );
+  // What every edit here changes: locked and hidden layers stay as they are.
+  const editIds = React.useMemo(() => nodes.map((node) => node.id.value), [nodes]);
+  const enough = nodes.length > 1 || (nodes.length === 1 && leftOut > 0);
   const supportsGeometry =
     Boolean(page) &&
     !missingId &&
-    nodes.length > 1 &&
+    enough &&
     nodes.every((node) => supportsInspectorGeometry(node.kind));
 
   const fieldState = (field: MultiGeometryField) => {
@@ -203,9 +199,7 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
       return false;
     }
     // A layer can take two steps, such as letting go of a token before the new color.
-    reportInfo(
-      t("multi.changed", { field: label, count: changedLayers(built.batch.operations) }),
-    );
+    reportInfo(withLeftOut(locale, t("multi.changed", { field: label, count: changedLayers(built.batch.operations) }), leftOut));
     return true;
   };
 
@@ -215,7 +209,7 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
   const commitField = (field: MultiGeometryField, value: number): boolean => {
     if (fieldStates[field].fixed || !page) return false;
     return applyBuilt(
-      updateNodesGeometryCommand({ document, pageId, ids: uniqueIds, field, value }),
+      updateNodesGeometryCommand({ document, pageId, ids: editIds, field, value }),
       t(FIELD_LABEL_KEYS[field]),
       field,
     );
@@ -225,7 +219,7 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
   const stepField = (field: MultiGeometryField, delta: number): boolean => {
     if (fieldStates[field].fixed || !page) return false;
     return applyBuilt(
-      updateNodesGeometryCommand({ document, pageId, ids: uniqueIds, field, delta, shown: (node) => shownGeometry(page, node, projectedNodes)[field] }),
+      updateNodesGeometryCommand({ document, pageId, ids: editIds, field, delta, shown: (node) => shownGeometry(page, node, projectedNodes)[field] }),
       t(FIELD_LABEL_KEYS[field]),
       field,
     );
@@ -233,7 +227,7 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
 
   const theme = effectiveArtworkTheme(document);
   const fills = nodes.map((node) => fillColourOf(document, node, theme));
-  const usable = nodes.length > 1 && !missingId && !blocked;
+  const usable = enough && !missingId && !blocked;
   // A part stands for the layers that have such a value, and says so when not all of them do.
   const some = (count: number) => (count < nodes.length ? t("multi.some", { count, all: nodes.length }) : undefined);
   const own = fills.filter((fill) => fill !== undefined);
@@ -278,7 +272,7 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
           <div className="lh-inspector-field" data-short={SHORT[field]} key={field}>
             <GeometryNumberField
               pageId={pageId}
-              nodeIds={uniqueIds}
+              nodeIds={editIds}
               field={field}
               id={inputId}
               label={label}
@@ -356,6 +350,16 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
           {t("multi.blocked", { text: blocked.text })}
         </p>
       ) : null}
+      {smart?.note ? (
+        <p className="lh-inspector-hint" data-selection-note="true">
+          {smart.note}
+        </p>
+      ) : null}
+      {leftOut > 0 ? (
+        <p className="lh-inspector-hint" data-selection-left-out={leftOut}>
+          {translateCount(locale, "select.editsLeaveOut", leftOut)}
+        </p>
+      ) : null}
       {!missingId && !blocked && !supportsGeometry ? (
         <p className="lh-inspector-hint">{t("multi.noCommon")}</p>
       ) : null}
@@ -370,6 +374,7 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
       ) : null}
       {usable && texts.length > 0 ? (
         <InspectorSection id="text" title={t("inspector.heading.text")} open note={some(texts.length)}>
+          {texts.length === nodes.length ? <MultiTextContent key={`words ${selectionKey}`} document={document} nodes={texts} idPrefix={idPrefix} apply={applyBuilt} /> : null}
           <TextParagraphFields
             key={selectionKey}
             document={document}
@@ -417,7 +422,7 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
           without={["fill", "typography", "radius"]}
           disabled={false}
           idPrefix={idPrefix}
-          onBind={(property, tokenId) => applyBuilt(bindFieldCommand({ document, pageId, nodeIds: uniqueIds, property, tokenId }), t(`inspector.variables.field.${property}`))}
+          onBind={(property, tokenId) => applyBuilt(bindFieldCommand({ document, pageId, nodeIds: editIds, property, tokenId }), t(`inspector.variables.field.${property}`))}
         />
       ) : null}
       {usable && own.length > 0 ? (

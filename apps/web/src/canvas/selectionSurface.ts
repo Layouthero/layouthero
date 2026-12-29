@@ -16,7 +16,8 @@ import {
 import { translateNow, type MessageKey } from "../i18n/index.ts";
 import { groupSelectionCommand } from "./hierarchyCommand.ts";
 import { previewDocument } from "./previewDocument.ts";
-import { paintOrder, selectionBlock, topmostIds } from "./selection.ts";
+import { byId } from "./byId.ts";
+import { paintOrder, selectionBlockIn, topmostIds } from "./selection.ts";
 import { cloneSurface, newSolidFill } from "./surfaceEdit.ts";
 import type { CanvasBatch, SceneBox } from "./types.ts";
 
@@ -57,8 +58,9 @@ function selectedNodes(document: Document, pageId: string, selection: readonly s
   const page = document.manifest.pages.find((item) => item.id.value === pageId);
   const nodes: Node[] = [];
   let missing = !page;
+  const all = page && byId(page.nodes);
   for (const id of selection) {
-    const node = page?.nodes.find((item) => item.id.value === id);
+    const node = all?.get(id);
     if (node) nodes.push(node);
     else missing = true;
   }
@@ -68,7 +70,7 @@ function selectedNodes(document: Document, pageId: string, selection: readonly s
 function blocked(document: Document, pageId: string, nodes: readonly Node[]): boolean {
   const page = document.manifest.pages.find((item) => item.id.value === pageId);
   if (!page) return true;
-  return nodes.some((node) => !selectionBlock(page, node.id.value).ok);
+  return nodes.some((node) => !selectionBlockIn(byId(page.nodes), node.id.value).ok);
 }
 
 function booleanOpOf(id: SelectionSurfaceActionId): BooleanOp | null {
@@ -123,17 +125,17 @@ export function unsupportedSourceReason(node: Node): MessageKey | null {
 /** The parts of a boolean shape, back to front: those of the one selected group or frame, or the selected layers. */
 function booleanParts(document: Document, pageId: string, nodes: readonly Node[]): Node[] | null {
   const page = document.manifest.pages.find((item) => item.id.value === pageId)!;
-  const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
+  const all = byId(page.nodes);
   const [only] = nodes;
   if (nodes.length === 1 && only) {
     if (only.kind !== "frame" && only.kind !== "group") return null;
-    const children = only.children.flatMap(({ value }) => byId.get(value) ?? []);
+    const children = only.children.flatMap(({ value }) => all.get(value) ?? []);
     return children.length >= 2 ? children : null;
   }
   const tops = new Set(topmostIds(page, nodes.map((node) => node.id.value)));
   // A layer and one inside it are not two shapes side by side.
   if (tops.size !== nodes.length) return null;
-  return paintOrder(page).filter((id) => tops.has(id)).map((id) => byId.get(id)!);
+  return paintOrder(page).filter((id) => tops.has(id)).map((id) => all.get(id)!);
 }
 
 /** The fill of a layer as fills of a surface; null when it has none that can be taken over. */

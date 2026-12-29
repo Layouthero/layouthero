@@ -149,6 +149,9 @@ import { SlotOutlines, slotOutlines } from "./SlotOutlines.tsx";
 import { VariantGridLabels } from "./VariantGridLabels.tsx";
 import { chipInView, chipPlaces, type ChipPlace, type ChipSpot } from "./sizeChip.ts";
 import { byId } from "./byId.ts";
+import { focusPage, hiddenInFocus, type Focus } from "./focus.ts";
+import { FocusBanner } from "./FocusBanner.tsx";
+import { leftOutText, splitChangeable, flagToggle, withLeftOut } from "./changeable.ts";
 import { movedBoxes } from "./movedBoxes.ts";
 import { collectVisibleBaselineGrids } from "./baselineGrid.ts";
 import {
@@ -210,6 +213,8 @@ const HIT_LIST = { width: 240, maxHeight: 280 };
  * is dropped. A smaller page is laid out within one frame of the screen, so there it shows inside the frame at once.
  */
 const LIVE_PARENT_LAYERS = 1500;
+/** More outlines than this are kept in a box of their own. */
+const MANY_OUTLINES = 256;
 /** The height of the first line of a new text, in document px. */
 const NEW_TEXT_LINE = Math.round(DEFAULT_TEXT_FONT_SIZE * FONT_LINE_RATIO);
 const EMPTY_ASSET_URLS: Readonly<Record<string, string>> = {};
@@ -243,6 +248,8 @@ interface MoveDrop {
   nodes: readonly SceneBox[];
   /** The dragged layers without those that lie in another of them, and the box around them. */
   tops: string[];
+  /** Those with the locked and hidden ones, which stay: the drop counts them. */
+  chosen: string[];
   box: Rect;
   /** Where the layers can go, and where their copies can: an original keeps its place next to its copy. */
   moving: DropFinder;
@@ -533,6 +540,10 @@ export interface CanvasViewportProps {
   bindCommands?: (actions: CanvasActions | null) => void;
   /** P2-B-02: a right click or the menu key, with the place on the screen. The layer there is selected already. */
   onMenu?: (at: { x: number; y: number }) => void;
+  /** V5-F11: the view "Show only selection", and the way out of it. */
+  focus?: Focus | null;
+  changedOutside?: number;
+  onShowAll?: () => void;
   onSceneChange?: (nodes: readonly SceneBox[] | null) => void;
   /** The layer of a text that is being written and is not in the document yet; null when there is none. */
   onTextDraft?: ((draft: TextDraft | null) => void) | undefined;
@@ -627,6 +638,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   cameraRef,
   bindCommands,
   onMenu,
+  focus,
+  changedOutside,
+  onShowAll,
   onSceneChange,
   onTextDraft,
   onDiagnosticsChange,
@@ -646,6 +660,17 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 }) => {
   const { dir, locale, t } = useI18n();
   const page = document.manifest.pages.find((item) => item.id.value === pageId) ?? null;
+  // V5-F11: "Show only selection". `seen` is the page as far as it can be pointed at and listed; edits and commands
+  // still work on the page as it is.
+  const focused = focus && page && focus.pageId === pageId ? focus : null;
+  const hidden = React.useMemo(() => (focused && page ? hiddenInFocus(page, focused) : null), [focused, page]);
+  const seen = React.useMemo(
+    () => (hidden && page ? { ...page, nodes: page.nodes.map((node) => (hidden.has(node.id.value) ? { ...node, visible: false } : node)) } : page),
+    [hidden, page],
+  );
+  // A new number for each new selection, for the box that holds the outlines of many layers.
+  const outlineSetRef = React.useRef(0);
+  const outlineSet = React.useMemo(() => (outlineSetRef.current += 1), [selection]);
   const viewRef = React.useRef<HTMLDivElement>(null);
   const bitmapRef = React.useRef<HTMLCanvasElement>(null);
   const deviceRef = React.useRef<RenderDevice | null>(null);
@@ -848,7 +873,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
   // K07: the scene cache key is the document identity (id, revision, object) plus the page, not
   // a serialization of the whole document. See sceneKey.ts for why that cannot go stale.
-  const wire = React.useMemo(() => sceneKeyOf(document, pageId), [document, pageId]);
+  const wire = React.useMemo(() => sceneKeyOf(document, pageId, focused), [document, pageId, focused]);
   const surface = React.useMemo(() => (page ? canvasSurfaceForPage(page) : null), [page]);
   // D05, P1-B-01: the canvas draws a window of the page around the camera, with the pixels of the
   // screen. A renderer without the frame API draws the fixed surface 0,0 .. renderSize instead.
@@ -863,7 +888,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     const hasNodeGuideMeta = page.nodes.some(
       (n) => n.layout_grids !== undefined || n.baseline_grid !== undefined || n.guides !== undefined,
     );
-    if (document.manifest.pages.length <= 1 && !hasEditorPageMeta && !hasNodeGuideMeta && !page.guides) {
+    if (document.manifest.pages.length <= 1 && !hasEditorPageMeta && !hasNodeGuideMeta && !page.guides && !focused) {
       return document;
     }
     const cleanNodes = hasNodeGuideMeta
@@ -878,9 +903,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       : { ...page, nodes: cleanNodes };
     return {
       ...document,
-      manifest: { ...document.manifest, pages: [cleanPage] },
+      manifest: { ...document.manifest, pages: [focused ? focusPage(cleanPage, focused) : cleanPage] },
     };
-  }, [document, page]);
+  }, [document, page, focused]);
   const renderDocumentRef = React.useRef(renderDocument);
   renderDocumentRef.current = renderDocument;
   const selectionRef = React.useRef(selection);
@@ -900,8 +925,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     (sceneState?.pageId === pageId && sceneState.pixelPreviewScale === pixelPreviewScale ? sceneState.scene : null);
   const sceneNodes = activeScene?.nodes ?? null;
   const imageLayers = React.useMemo(
-    () => (page && sceneNodes ? collectImageLayers(page, sceneNodes) : []),
-    [sceneNodes, page],
+    () => (seen && sceneNodes ? collectImageLayers(seen, sceneNodes) : []),
+    [sceneNodes, seen],
   );
   const missingImageLayers = React.useMemo(
     () =>
@@ -949,14 +974,12 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   // hidden layers stay strictly invisible and non-selectable.
   const hitSceneNodes = React.useMemo(() => {
     if (!shownScene) return [];
-    if (outlineMode && page) {
-      return buildOutlineSceneNodes(page, shownScene.nodes);
-    }
-    return shownScene.nodes;
-  }, [shownScene, outlineMode, page]);
+    const nodes = outlineMode && seen ? buildOutlineSceneNodes(seen, shownScene.nodes) : shownScene.nodes;
+    return hidden ? nodes.filter((node) => !hidden.has(node.id)) : nodes;
+  }, [shownScene, outlineMode, seen, hidden]);
   const outlineShapes = React.useMemo(
-    () => (outlineMode && page ? collectOutlineShapes(page, activeScene?.nodes ?? null) : []),
-    [activeScene, outlineMode, page],
+    () => (outlineMode && seen ? collectOutlineShapes(seen, activeScene?.nodes ?? null) : []),
+    [activeScene, outlineMode, seen],
   );
 
   // Read-only probe for acceptance tests (UX10): lets a browser test read the engine's computed
@@ -1586,7 +1609,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
             });
         // The frame buffer is borrowed from WASM memory; keep a copy.
         const windowScene: RendererScene = synced ? synced.scene : { ...frame, rgba: frame.rgba.slice() };
-        if (!frameSync && sceneKeyOf(document, pageId) !== wire) {
+        if (!frameSync && sceneKeyOf(document, pageId, focused) !== wire) {
           setSceneState(null);
           setSceneError("The document changed while the renderer was reading it.");
           return;
@@ -1642,7 +1665,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
               ...rawProjected,
               nodes: normalizeSceneBoxesFromRaster(rawProjected.nodes, rasterTarget.rasterScale),
             };
-      if (!frameSync && sceneKeyOf(document, pageId) !== wire) {
+      if (!frameSync && sceneKeyOf(document, pageId, focused) !== wire) {
         setSceneState(null);
         setSceneError("The document changed while the renderer was reading it.");
         return;
@@ -1917,7 +1940,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     if (!box) return { top: 0, bottom: 0 };
     const floor = coveredBySheet() ?? (tools && tools.top > box.top + box.height / 2 ? Math.max(0, box.bottom - tools.top) : 0);
     return {
-      top: Math.max(0, ...above.map((bar) => (bar ? bar.bottom - box.top : 0))) + (names && page && visibleRoots(page).some((node) => node.kind === "frame") ? frameNamesRoom() : 0),
+      top: Math.max(0, ...above.map((bar) => (bar ? bar.bottom - box.top : 0))) + (names && page && visibleRoots(seen!).some((node) => node.kind === "frame") ? frameNamesRoom() : 0),
       bottom: floor > 0 && names ? floor + SIZE_LABEL_ROOM : floor,
     };
   };
@@ -1938,9 +1961,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   const fittedToOneRef = React.useRef(false);
   const showFitted = (size: { width: number; height: number }, maxZoom?: number, whole = !fittedToOneRef.current) => {
     // On a phone a whole page of frames is a row of stamps, so the page opens on the frame that can be read there.
-    const readable = whole ? null : readableFrame(visibleRoots(page!).flatMap((node) => boundsForIds(page!, activeScene?.nodes ?? null, [node.id.value]) ?? []), size, window.innerWidth);
+    const readable = whole ? null : readableFrame(visibleRoots(seen!).flatMap((node) => boundsForIds(page!, activeScene?.nodes ?? null, [node.id.value]) ?? []), size, window.innerWidth);
     fittedToOneRef.current = readable !== null;
-    const next = fitBounds(size, readable ?? boundsForPage(page!, activeScene?.nodes ?? null), FIT_PADDING, maxZoom ?? (readable ? 1 : undefined), coveredByTools(true));
+    const next = fitBounds(size, readable ?? boundsForPage(seen!, activeScene?.nodes ?? null), FIT_PADDING, maxZoom ?? (readable ? 1 : undefined), coveredByTools(true));
     fittedCameraRef.current = next;
     fittedSizeRef.current = size;
     fittedMaxZoomRef.current = maxZoom;
@@ -2287,10 +2310,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     viewRef,
     rulers,
     editable: !editLocked,
-    lines: () => (page && !helps.guidesHidden ? collectGuideLines(page, shownScene?.nodes ?? null) : []),
+    lines: () => (seen && !helps.guidesHidden ? collectGuideLines(seen, shownScene?.nodes ?? null) : []),
     frameBox: (id) => shownScene?.nodes.find((node) => node.id === id) ?? page?.nodes.find((node) => node.id.value === id)?.geometry ?? null,
     frameAt: (x, y) =>
-      (page && deepHitStack(page, hitSceneNodes, x, y).find((hit) => hit.selectable && page.nodes.some((node) => node.id.value === hit.id && node.kind === "frame"))?.id) ?? null,
+      (page && seen && deepHitStack(seen, hitSceneNodes, x, y).find((hit) => hit.selectable && page.nodes.some((node) => node.id.value === hit.id && node.kind === "frame"))?.id) ?? null,
     layerClick: (event) => {
       const rect = viewRef.current?.getBoundingClientRect();
       const world = screenToWorld(camera, event.clientX - (rect?.left ?? 0), event.clientY - (rect?.top ?? 0));
@@ -2543,9 +2566,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
    * selected frame of the page is the ground its layers lie on, so a layer in it still goes alone.
    */
   const draggedFrom = (id: string): string[] => {
-    const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
-    for (let node = byId.get(id); node; node = node.parent_id ? byId.get(node.parent_id.value) : undefined) {
-      if (!selection.includes(node.id.value)) continue;
+    const nodes = byId(page.nodes);
+    const chosen = new Set(selection);
+    for (let node = nodes.get(id); node; node = node.parent_id ? nodes.get(node.parent_id.value) : undefined) {
+      if (!chosen.has(node.id.value)) continue;
       const ground = node.kind === "frame" && node.parent_id === null && node.id.value !== id;
       if (!ground || selection.length > 1) return [...selection];
     }
@@ -2556,8 +2580,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   const pickedAt = (world: { x: number; y: number }): string | null => {
     if (!page || !shownScene) return null;
     const hit = outlineMode
-      ? pickOutlineStrokeHit(page, shownScene.nodes, world.x, world.y, camera.zoom)
-      : topmostSelectable(page, hitSceneNodes, world.x, world.y);
+      ? pickOutlineStrokeHit(seen!, shownScene.nodes, world.x, world.y, camera.zoom)
+      : topmostSelectable(seen!, hitSceneNodes, world.x, world.y);
     return hit?.id ?? null;
   };
 
@@ -2595,7 +2619,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     const axes = sidesAt({ x: at.x - box.x, y: at.y - box.y }, box, camera.zoom);
     if (!axes) return null;
     // Outside the layer a press on another one means that one, unless it holds this layer or lies under all of it.
-    const under = topmostSelectable(page, hitSceneNodes, world.x, world.y).id;
+    const under = topmostSelectable(seen!, hitSceneNodes, world.x, world.y).id;
     if (under && under !== id && !liesIn(id, under)) {
       const below = shownScene.nodes.find((node) => node.id === under);
       const covers = below && below.x <= box.x && below.y <= box.y && below.x + below.width >= box.x + box.width && below.y + below.height >= box.y + box.height;
@@ -2684,7 +2708,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       }
       return false;
     };
-    const target = deepHitStack(page, hitSceneNodes, world.x, world.y).find((hit) => !insideSelected(hit.id));
+    const target = deepHitStack(seen!, hitSceneNodes, world.x, world.y).find((hit) => !insideSelected(hit.id));
     setMeasureTargetId(target ? target.id : null);
   };
 
@@ -2695,7 +2719,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   };
 
   const drawnPoint = (world: { x: number; y: number }, free: boolean) => {
-    const targets = snapEnabledRef.current ? canvasSnapTargets(document, page, activeScene?.nodes ?? null, [], snapHelps()) : [];
+    const targets = snapEnabledRef.current ? canvasSnapTargets(document, seen!, activeScene?.nodes ?? null, [], snapHelps()) : [];
     return snapPoint({ x: aimed(world.x, free), y: aimed(world.y, free) }, targets, camera.zoom, {
       disabled: free,
       pixelSnap: pixelSnapEnabledRef.current,
@@ -2750,7 +2774,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         startClientX: event.clientX,
         startClientY: event.clientY,
       });
-      const place = placeAt(dropFinder(page, drawnBoxes(page, shownScene?.nodes)), world.x, world.y);
+      const place = placeAt(dropFinder(seen!, drawnBoxes(seen!, shownScene?.nodes)), world.x, world.y);
       drawnInRef.current = place;
       setDropHint(place.parentId === null ? null : { target: place.parentId, line: place.line });
       return;
@@ -2763,7 +2787,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     }
 
     const hitNodes = hitSceneNodes;
-    const stack = deepHitStack(page, hitNodes, world.x, world.y);
+    const stack = deepHitStack(seen!, hitNodes, world.x, world.y);
     if (!event.altKey) setHitList(null);
     const root = event.currentTarget.closest(".lh-canvas-root")?.getBoundingClientRect();
     const at = { x: event.clientX - (root?.left ?? 0), y: event.clientY - (root?.top ?? 0) };
@@ -2795,7 +2819,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     const shift = event.shiftKey;
     /** A handle can lie over another layer: a press without a drag still selects that one. */
     const clickBelow = () => {
-      const { id } = topmostSelectable(page, hitNodes, world.x, world.y);
+      const { id } = topmostSelectable(seen!, hitNodes, world.x, world.y);
       if (id) onSelectionChange(shift ? toggleSelection(selection, id) : [id]);
       else if (!shift) onSelectionChange([]);
     };
@@ -2832,7 +2856,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     const zone = tool === "select" && !event.shiftKey ? sideZone(world) : null;
     if (event.altKey) {
       // UX06, P1-B-08: a drag copies the selection, or the layer under the pointer; a click selects deeper.
-      const { id } = topmostSelectable(page, hitNodes, world.x, world.y);
+      const { id } = topmostSelectable(seen!, hitNodes, world.x, world.y);
       const dig = () => {
         selectDeeper();
         listHits();
@@ -2842,11 +2866,11 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       return;
     }
     const strokeHit = outlineMode
-      ? pickOutlineStrokeHit(page, shownScene.nodes, world.x, world.y, camera.zoom)
+      ? pickOutlineStrokeHit(seen!, shownScene.nodes, world.x, world.y, camera.zoom)
       : null;
     const hit = strokeHit
       ? { id: strokeHit.id, blockedId: null, reason: null }
-      : topmostSelectable(page, hitSceneNodes, world.x, world.y);
+      : topmostSelectable(seen!, hitSceneNodes, world.x, world.y);
     if (hit.blockedId) listHits();
     if (zone && hit.id !== zone.id) {
       // A drag from here still takes what is under the pointer; a click leaves the choice as it is.
@@ -2899,17 +2923,20 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     const nodes = shownScene?.nodes ?? [];
     let drop = gesture.drop;
     if (!drop || drop.document !== document || drop.nodes !== nodes) {
-      const tops = topmostIds(page, gesture.nodeIds);
+      const chosen = topmostIds(page, gesture.nodeIds);
+      const free = splitChangeable(page, chosen).ids;
+      const tops = free.length > 0 ? free : chosen;
       const box = boundsForIds(page, nodes, tops);
       if (!box) return null;
-      const moving = dropFinder(page, nodes, tops, box);
+      const moving = dropFinder(seen!, nodes, tops, box);
       drop = {
         document,
         nodes,
         tops,
+        chosen,
         box,
         moving,
-        copying: { frameAt: moving.frameAt, slotAt: dropFinder(page, nodes).slotAt },
+        copying: { frameAt: moving.frameAt, slotAt: dropFinder(seen!, nodes).slotAt },
         from: moving.frameAt(gesture.startWorld.x, gesture.startWorld.y),
         copyOf: copyIds(page, tops),
       };
@@ -2939,13 +2966,13 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       // With Alt held the dragged layers stay where they were and a copy moves, so they count like any other layer.
       const copying = Boolean(gesture.lastAltKey);
       const excluded = copying ? [] : drop.tops;
-      if (snapEnabledRef.current) targets = canvasSnapTargets(document, page, nodes, excluded, snapHelps());
+      if (snapEnabledRef.current) targets = canvasSnapTargets(document, seen!, nodes, excluded, snapHelps());
       let beside: ReturnType<typeof byStart> | null = null;
       if (snapEnabledRef.current && !free) {
         if (drop.siblings?.parentId !== parentId || drop.siblings.camera !== camera || drop.siblings.copying !== copying) {
           const view = viewRef.current?.getBoundingClientRect();
-          const seen = view && view.width >= 2 && view.height >= 2 ? visibleWorldRect(camera, view) : null;
-          drop.siblings = { parentId, camera, copying, sorted: byStart(siblingBoxes(page, nodes, parentId, excluded, seen)) };
+          const inView = view && view.width >= 2 && view.height >= 2 ? visibleWorldRect(camera, view) : null;
+          drop.siblings = { parentId, camera, copying, sorted: byStart(siblingBoxes(seen!, nodes, parentId, excluded, inView)) };
         }
         beside = drop.siblings.sorted;
       }
@@ -2965,7 +2992,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       document,
       pageId,
       sceneNodes: nodes,
-      ids: drop.tops,
+      ids: drop.chosen,
       dx,
       dy,
       from: drop.from,
@@ -2984,6 +3011,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     const moved = new Map<string, Rect>();
     const wanted = new Set([gesture.nodeId, ...gesture.nodeIds, ...selection]);
     for (const id of wanted) {
+      if (!selectionBlockIn(byId(page.nodes), id).ok) continue;
       const box = outcome.drop.nodes.find((node) => node.id === id) ?? page.nodes.find((node) => node.id.value === id)?.geometry;
       if (box) moved.set(id, { x: box.x + dx, y: box.y + dy, width: box.width, height: box.height });
     }
@@ -3033,9 +3061,11 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     const [firstId] = result.selection;
     const name = page.nodes.find((node) => node.id.value === firstId)?.name ?? "";
     const count = result.selection.length;
+    // Each answer also counts the locked and hidden layers that stayed.
+    const said = (text: string) => report(withLeftOut(locale, text, result.leftOut));
     if (copies) {
       onSelectionChange(result.selection);
-      report(t("viewport.report.altDuplicated", { count, x: roundCoord(dx), y: roundCoord(dy), revision }));
+      said(t("viewport.report.altDuplicated", { count, x: roundCoord(dx), y: roundCoord(dy), revision }));
       // The next duplicate goes the same way, measured in the parent that both share.
       const copy = result.batch.operations.flatMap((item) => (item.kind === "CreateNode" && item.node.id.value === firstId ? [item.node] : []))[0];
       const source = page.nodes.find((node) => outcome.drop.copyOf(node.id.value) === firstId);
@@ -3049,12 +3079,12 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           : null;
     } else if (result.newParent) {
       const { id, name: target } = result.newParent;
-      if (count === 1) report(t(id === null ? "cmd.hier.reparentedRoot" : "cmd.hier.reparented", { name, target }));
-      else report(t(id === null ? "viewport.report.movedManyOut" : "viewport.report.movedManyInto", { count, target }));
+      if (count === 1) said(t(id === null ? "cmd.hier.reparentedRoot" : "cmd.hier.reparented", { name, target }));
+      else said(t(id === null ? "viewport.report.movedManyOut" : "viewport.report.movedManyInto", { count, target }));
     } else if (count === 1) {
-      report(t("viewport.report.geometry", { action: t("viewport.action.moved"), name, revision }));
+      said(t("viewport.report.geometry", { action: t("viewport.action.moved"), name, revision }));
     } else {
-      report(t("viewport.report.movedMany", { count, revision }));
+      said(t("viewport.report.movedMany", { count, revision }));
     }
     return true;
   };
@@ -3083,7 +3113,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       return outcome(placed(resizeTurnedRect(gesture.initialRect, first.rotation, gesture.handle, dx, dy, square, pixelSnapEnabledRef.current && !override)), []);
     }
     const candidate = computeResizedRect(gesture.initialRect, gesture.handle, dx, dy, square);
-    const targets = snapEnabledRef.current ? canvasSnapTargets(document, page, activeScene?.nodes ?? null, [...gesture.boxes.keys()], snapHelps()) : [];
+    const targets = snapEnabledRef.current ? canvasSnapTargets(document, seen!, activeScene?.nodes ?? null, [...gesture.boxes.keys()], snapHelps()) : [];
     const snapped = snapResizeRect(candidate, gesture.handle, targets, camera.zoom, {
       disabled: override,
       pixelSnap: pixelSnapEnabledRef.current,
@@ -3110,7 +3140,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     const { rect, targets, guides } = resizeOutcome(gesture);
     previewBoxes(targets, { ...rect, rotation: 0 });
     setSnapGuides(guides);
-    setSnapGaps(guides.length > 0 ? guideGaps(rect, guides, canvasSnapTargets(document, page, activeScene?.nodes ?? null, [...gesture.boxes.keys()], snapHelps())) : []);
+    setSnapGaps(guides.length > 0 ? guideGaps(rect, guides, canvasSnapTargets(document, seen!, activeScene?.nodes ?? null, [...gesture.boxes.keys()], snapHelps())) : []);
     const nodes = activeScene?.nodes ?? null;
     const operations = resizeOperations(page, nodes, targets);
     showLive(withFittedGroups(document, { expected_revision: document.manifest.revision, operations }, nodes).operations);
@@ -3418,7 +3448,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     if (gesture.kind === "marquee" && activeScene) {
       const rect = normalizeRect(gesture.startWorld.x, gesture.startWorld.y, world.x, world.y);
       if (!rect) return;
-      const boxed = marqueeSelectable(page, hitSceneNodes, rect, marqueeMode);
+      const boxed = marqueeSelectable(seen!, hitSceneNodes, rect, marqueeMode);
       const hits = gesture.additive
         ? [...gesture.baseSelection, ...boxed.filter((id) => !gesture.baseSelection.includes(id))]
         : boxed;
@@ -3487,19 +3517,19 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   };
 
   const toggleFlag = (field: "locked" | "visible") => {
-    const nodes = page.nodes.filter((node) => selection.includes(node.id.value));
-    if (nodes.length === 0) return;
-    // One answer for all of them: hide or lock while one is not, else show or unlock.
-    const value = field === "locked" ? nodes.some((node) => !node.locked) : !nodes.some((node) => node.visible);
-    const built = setFlagCommand({ document, pageId, ids: nodes.map((node) => node.id.value), field, value });
+    const { value, ...split } = flagToggle(page, selection, field);
+    if (split.ids.length === 0) return split.leftOut.length > 0 ? report(leftOutText(locale, split.leftOut.length)) : undefined;
+    const built = setFlagCommand({ document, pageId, ids: split.ids, field, value });
+    // Nothing to change is no step to undo.
+    if (built.ok && built.batch.operations.length === 0) return;
     const applied = built.ok ? onCommand(built.batch) : null;
     if (!built.ok || !applied?.ok) {
       report(!built.ok ? built.message : applied && !applied.ok ? applied.error.message : "");
       return;
     }
-    const name = nodes.length === 1 ? nodes[0]!.name : t("cmd.stack.layers", { count: nodes.length });
+    const name = split.ids.length === 1 ? page.nodes.find((node) => node.id.value === split.ids[0])!.name : t("cmd.stack.layers", { count: split.ids.length });
     if (field === "locked") report(t(value ? "layers.lockedDone" : "layers.unlockedDone", { name }));
-    else report(t(value ? "layers.shownDone" : "layers.hiddenDone", { name }));
+    else report(withLeftOut(locale, t(value ? "layers.shownDone" : "layers.hiddenDone", { name }), split.leftOut.length));
   };
 
   const stackSelection = (move: StackMove) => {
@@ -3527,8 +3557,11 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
   const deleteSelection = () => {
     if (!page || selection.length === 0) return;
-    const targets = topmostIds(page, selection);
-    if (targets.length === 0) return;
+    const wanted = topmostIds(page, selection);
+    // With several layers the locked and hidden ones stay; one layer alone is refused by the command itself.
+    const split = wanted.length > 1 ? splitChangeable(page, wanted) : { ids: wanted, leftOut: [] };
+    const targets = split.ids;
+    if (targets.length === 0) return split.leftOut.length > 0 ? report(leftOutText(locale, split.leftOut.length)) : undefined;
     const batch: CanvasBatch = {
       expected_revision: document.manifest.revision,
       operations: targets.map((id) => ({ kind: "DeleteNode", id: { value: id } })),
@@ -3539,11 +3572,11 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       return;
     }
     onSelectionChange([]);
-    report(t("viewport.report.deleted", { count: targets.length }));
+    report(withLeftOut(locale, t("viewport.report.deleted", { count: targets.length }), split.leftOut.length));
   };
 
   const selectAll = () => {
-    const ids = allBeside(page, selection);
+    const ids = allBeside(seen!, selection);
     if (ids.length === 0) return report(t("viewport.report.nothingToSelect"));
     onSelectionChange(ids);
     report(t("viewport.report.selectedAll", { layers: pluralLayers(ids.length) }));
@@ -3557,7 +3590,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     if (loading) return;
     cancelInteractions();
     const { x, y } = pointFromEvent(event);
-    const { id } = shownScene ? topmostSelectable(page, hitSceneNodes, x, y) : { id: null };
+    const { id } = shownScene ? topmostSelectable(seen!, hitSceneNodes, x, y) : { id: null };
     const wanted = id ? draggedFrom(id) : [];
     if (wanted.length !== selection.length || wanted.some((item) => !selection.includes(item))) onSelectionChange(wanted);
     onMenu({ x: event.clientX, y: event.clientY });
@@ -3651,6 +3684,11 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         } else {
           onSelectionChange([]);
         }
+      } else if (focused && onShowAll) {
+        // With nothing chosen, Escape leaves "Show only selection".
+        event.preventDefault();
+        event.stopPropagation();
+        onShowAll();
       }
       return;
     }
@@ -3683,10 +3721,11 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       }
       if (tool === "select") {
         // Into the frame or group: all its layers that can be selected.
+        const chosen = new Set(selection);
         const inside = page.nodes
-          .filter((node) => selection.includes(node.id.value))
+          .filter((node) => chosen.has(node.id.value))
           .flatMap((node) => node.children.map((child) => child.value))
-          .filter((id) => selectionBlock(page, id).ok);
+          .filter((id) => selectionBlock(seen!, id).ok);
         if (inside.length > 0) {
           event.preventDefault();
           event.stopPropagation();
@@ -3698,7 +3737,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       if (tool === "frame" || tool === "rect" || tool === "ellipse" || tool === "line" || tool === "text") {
         event.preventDefault();
         event.stopPropagation();
-        const bounds = boundsForPage(page, activeScene?.nodes ?? null);
+        const bounds = boundsForPage(seen!, activeScene?.nodes ?? null);
         const origin =
           page.ordered_root_ids.length === 0
             ? { x: 24, y: 24 }
@@ -3737,7 +3776,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     const world = screenToWorld(camera, event.clientX - rect.left, event.clientY - rect.top);
     const zone = sideZone(world);
     // On a drawn shape the double click opens its points: its outline runs along the sides of its box.
-    const drawn = zone && !event.altKey && topmostSelectable(page, hitSceneNodes, world.x, world.y).id === zone.id
+    const drawn = zone && !event.altKey && topmostSelectable(seen!, hitSceneNodes, world.x, world.y).id === zone.id
       ? page.nodes.find((item) => item.id.value === zone.id)
       : undefined;
     if (zone && !(drawn && (pathEdit.canEdit(drawn) || networkEdit.canEdit(drawn)))) {
@@ -3745,7 +3784,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       fitFillLayer(event.altKey ? "fill" : "auto", zone.id, zone.axes);
       return;
     }
-    const hit = topmostSelectable(page, hitSceneNodes, world.x, world.y);
+    const hit = topmostSelectable(seen!, hitSceneNodes, world.x, world.y);
     if (hit.id) {
       const node = page.nodes.find((item) => item.id.value === hit.id);
       if (node?.kind === "text") {
@@ -3808,7 +3847,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     // Moved by hand meanwhile: that view is the person's own, and it only makes room for what is chosen.
     if (last && last.made !== freeCamera) return revealSelection();
     const chosen = boundsForIds(page, activeScene?.nodes ?? null, selection);
-    const whole = boundsForPage(page, activeScene?.nodes ?? null);
+    const whole = boundsForPage(seen!, activeScene?.nodes ?? null);
     // A page moved by hand stays where it is as long as nothing is chosen on it.
     if (!chosen && !last && fittedCameraRef.current !== freeCamera) return;
     const made = fitBounds(getLiveViewSize(), chosen ? closeUpOf(chosen, whole, CLOSE_UP) : whole, FIT_PADDING, 1, coveredByTools(true));
@@ -3885,7 +3924,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     const nodes = shownScene?.nodes;
     const known = dropFinderRef.current;
     if (known?.page === page && known.nodes === nodes && known.size === size) return known.finder;
-    const finder = dropFinder(page, drawnBoxes(page, nodes), [], size);
+    const finder = dropFinder(seen!, drawnBoxes(seen!, nodes), [], size);
     dropFinderRef.current = { page, nodes, size, finder };
     return finder;
   };
@@ -4010,7 +4049,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     // Looked up once: `boundsForIds` for each frame reads every layer of the page again.
     const drawn = activeScene ? byId(activeScene.nodes) : null;
     const frames = readingOrder(
-      visibleRoots(page).flatMap((node) => {
+      visibleRoots(seen!).flatMap((node) => {
         if (node.kind !== "frame") return [];
         const seen = drawn?.get(node.id.value);
         return [{ id: node.id.value, name: node.name, box: seen ? turnedBounds(seen) : node.geometry }];
@@ -4056,7 +4095,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       expected += 1;
     }
     firstDigitRef.current = null;
-    const built = opacityCommand(base, pageId, selection, { set: key.percent });
+    const split = splitChangeable(page, selection);
+    // With none that can be changed the command names the reason.
+    const built = opacityCommand(base, pageId, split.ids.length > 0 ? split.ids : selection, { set: key.percent });
     if (!built.ok) {
       report(built.message);
       return true;
@@ -4072,29 +4113,27 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       revision = applied.value.revision;
     }
     if (key.next) firstDigitRef.current = { first: { ...key.next, revision }, base: document, layers, changed };
-    report(t("viewport.report.opacity", { percent: key.percent }));
+    report(withLeftOut(locale, t("viewport.report.opacity", { percent: key.percent }), split.leftOut.length));
     return true;
   };
 
   const swapPaint = () => {
     if (!page || selection.length === 0 || editLocked) return;
-    const nodes: Node[] = [];
-    for (const id of selection) {
-      const block = selectionBlock(page, id);
-      if (!block.ok) {
-        report(describeSelectionBlock(page, id, block.reason));
-        return;
-      }
-      const node = page.nodes.find((item) => item.id.value === id);
-      if (node) nodes.push(node);
+    const split = splitChangeable(page, selection);
+    if (split.ids.length === 0) {
+      const block = selectionBlock(page, split.leftOut[0]!);
+      if (!block.ok) report(describeSelectionBlock(page, split.leftOut[0]!, block.reason));
+      return;
     }
+    const byNodeId = byId(page.nodes);
+    const nodes: Node[] = split.ids.flatMap((id) => byNodeId.get(id) ?? []);
     const operations = swapPaintOperations(document, nodes, effectiveArtworkTheme(document));
     if (operations.length === 0) {
       report(t("viewport.report.swapNothing"));
       return;
     }
     const applied = onCommand({ expected_revision: document.manifest.revision, operations });
-    report(applied.ok ? t("viewport.report.swapped") : applied.error.message);
+    report(applied.ok ? withLeftOut(locale, t("viewport.report.swapped"), split.leftOut.length) : applied.error.message);
   };
 
   const [keyStep] = React.useState(createKeyStep);
@@ -4335,8 +4374,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       return t("viewport.selection.one", { name: node.name, kind: layerKindText(t, node.kind), x: Math.round(node.geometry.x), y: Math.round(node.geometry.y), width: Math.round(node.geometry.width), height: Math.round(node.geometry.height), flags: flags ? `, ${flags}` : "" });
     }
     const names = selection
-      .map((id) => page.nodes.find((item) => item.id.value === id)?.name ?? id)
-      .slice(0, 5);
+      .slice(0, 5)
+      .map((id) => byId(page.nodes).get(id)?.name ?? id);
     const suffix = selection.length > 5 ? t("viewport.selection.more", { count: selection.length - 5 }) : "";
     return t("viewport.selection.many", { count: selection.length, names: `${names.join(", ")}${suffix}` });
   }, [page, selection, t]);
@@ -4356,12 +4395,70 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       viewRef.current?.focus();
     }, { separatorBefore: true }),
   ];
+  /** The frame around one chosen layer, or the one around all of them that has the handles. */
+  const outline = (box: { id: string | null; rect: Rect; rotation: number; interactive: boolean }) => {
+    const origin = worldToScreen(camera, box.rect.x, box.rect.y);
+    const { handles, size } = handlesFor(box.rect.width * camera.zoom, box.rect.height * camera.zoom);
+    // One layer has the handles itself; several have one box around them that has the handles.
+    const writing = box.id !== null && box.id === inlineNode?.id.value;
+    const held = !writing && (box.id === null || selectionBoxes.length === 1);
+    // The size does not change while the layer moves, and the chip would cover the gap below.
+    const moving = dragPreview !== null && gestureRef.current?.kind === "move";
+    const turning = dragPreview?.turns !== undefined;
+    const changing = dragPreview !== null || liveBoxes !== null;
+    return (
+      <div
+        key={box.id ?? "common"}
+        data-selection-id={box.id ?? undefined}
+        data-selection-common={box.id === null ? "" : undefined}
+        data-selection-bounds={`${box.rect.x},${box.rect.y},${box.rect.width},${box.rect.height}`}
+        data-selection-rotation={box.rotation !== 0 ? String(box.rotation) : undefined}
+        className={`lh-canvas-selection${box.interactive ? " lh-canvas-selection--interactive" : ""}${size === "full" ? "" : " lh-canvas-selection--small"}${size === "thin" ? " lh-canvas-selection--thin" : ""}${writing ? " lh-canvas-selection--writing" : held ? "" : " lh-canvas-selection--part"}`}
+        style={{
+          left: origin.x,
+          top: origin.y,
+          width: Math.max(1, box.rect.width * camera.zoom),
+          height: Math.max(1, box.rect.height * camera.zoom),
+          transform: box.rotation !== 0 ? `rotate(${box.rotation}deg)` : undefined,
+        }}
+      >
+        {held && box.interactive
+          ? CORNERS.map((corner) => <span key={`turn-${corner}`} data-turn={corner} className={`lh-canvas-turn lh-canvas-handle--${corner}`} />)
+          : null}
+        {held && box.interactive && size !== "full" ? SIDES.map((side) => <span key={`side-${side}`} data-handle={side} className={`lh-canvas-side lh-canvas-side--${side}`} />) : null}
+        {(held ? handles : []).map((handle) => (
+          <span
+            key={handle}
+            data-handle={box.interactive ? handle : undefined}
+            className={`lh-canvas-handle lh-canvas-handle--${handle}`}
+          />
+        ))}
+        {held && roundCorners && !writing && !spacingTool.dragging && (dragPreview ? dragPreview.radii !== undefined : overSelected)
+          ? roundingHandles(box.rect.width, box.rect.height, camera.zoom, dragPreview?.radii ?? roundCorners.radii).map(({ corner, x, y }) => (
+              <span key={`round-${corner}`} data-round={corner} className="lh-canvas-round" style={{ left: x, top: y }} />
+            ))
+          : null}
+        {held && !moving ? (
+          <span
+            className={changing || chipAt === "below" ? "lh-canvas-chip" : `lh-canvas-chip lh-canvas-chip--${chipOff ? "off" : chipAt}`}
+            style={chipOff && !changing ? { top: (chipOff.y - box.rect.y) * camera.zoom, insetInlineStart: (chipOff.x - box.rect.x) * camera.zoom } : undefined}
+            data-live={changing ? "" : undefined} data-testid="selection-chip"
+            aria-hidden="true"
+          >
+            {dragPreview?.radii ? t("viewport.chip.radius", { radius: dragPreview.radii.every((radius) => radius === dragPreview.radii![0]) ? dragPreview.radii[0] : dragPreview.radii.join(" · ") }) : turning ? `${formatLocaleNumber(Math.round(box.rotation * 10) / 10, locale)}°` : `${chipSide(box.rect.width, locale)} × ${chipSide(box.rect.height, locale)}`}
+          </span>
+        ) : null}
+      </div>
+    );
+  };
+
   return (
     <div className="lh-canvas-root" dir="ltr" data-project-geometry="true">
       {/* The document keeps its own direction; the bar over it belongs to the application. */}
       <div className="lh-canvas-topbar" dir={dir}>
         {toolbarLead}
         {noteInBar ? glyphNote : null}
+        {focused && onShowAll ? <FocusBanner page={page} focus={focused} changedOutside={changedOutside} onShowAll={onShowAll} /> : null}
         <div className="lh-canvas-zoom-group" role="group" aria-label={t("viewport.zoomGroupAria")}>
           <button type="button" className="lh-button lh-button--ghost lh-button--compact lh-tool" onClick={() => zoomStep("out")}>
             <Minus size={15} aria-hidden="true" />
@@ -4664,10 +4761,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           }}
         />
         <div className="lh-canvas-overlay">
-          <PrototypeOverlay page={page} camera={camera} boxForNode={boxForNode} selection={selection} />
-          {page ? (
+          <PrototypeOverlay page={seen} camera={camera} boxForNode={boxForNode} selection={selection} />
+          {seen ? (
             <SlotOutlines
-              outlines={slotOutlines(document, page, (activeScene ?? shownScene)?.nodes ?? [], camera, boxForNode, viewSize)}
+              outlines={slotOutlines(document, seen, (activeScene ?? shownScene)?.nodes ?? [], camera, boxForNode, viewSize)}
               selection={selection}
               onAdd={(instanceId) => {
                 onSelectionChange([instanceId]);
@@ -4675,9 +4772,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
               }}
             />
           ) : null}
-          <FrameNames page={page} camera={camera} grid={screenGrid} boxForNode={boxForNode} view={viewSize} selection={selection} onSelectionChange={onSelectionChange} />
-          <VariantGridLabels document={document} page={page} camera={camera} boxForNode={boxForNode} />
-          {page && !helps.gridsHidden ? <LayoutGridOverlays grids={collectVisibleLayoutGrids(page, activeScene?.nodes ?? null, boxForNode, rotationForNode)} camera={camera} /> : null}
+          <FrameNames page={seen} camera={camera} grid={screenGrid} boxForNode={boxForNode} view={viewSize} selection={selection} onSelectionChange={onSelectionChange} />
+          <VariantGridLabels document={document} page={seen} camera={camera} boxForNode={boxForNode} />
+          {page && !helps.gridsHidden ? <LayoutGridOverlays grids={collectVisibleLayoutGrids(seen!, activeScene?.nodes ?? null, boxForNode, rotationForNode)} camera={camera} /> : null}
           {page && !helps.gridsHidden
             ? collectVisibleBaselineGrids(
                 document,
@@ -4725,7 +4822,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
             : null}
           {page && !helps.guidesHidden ? (
             <GuideOverlay
-              lines={guideTool.shownLines(collectGuideLines(page, activeScene?.nodes ?? null, boxForNode, rotationForNode))}
+              lines={guideTool.shownLines(collectGuideLines(seen!, activeScene?.nodes ?? null, boxForNode, rotationForNode))}
               camera={camera}
               view={viewSize}
               selected={selectedGuide}
@@ -4923,61 +5020,16 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           {/* Before the chosen layers: their handles that resize, turn and round then win where the two meet. */}
           {spacingTool.overlay}
           {/* With the area tool the handles on the canvas are the area's: the layers keep their selection unmarked. */}
-          {(tool === "slice" ? [] : [...selectionBoxes, ...(commonBox ? [{ id: null, rect: commonBox, rotation: commonBox.rotation, interactive: commonInteractive }] : [])]).map((box) => {
-            const origin = worldToScreen(camera, box.rect.x, box.rect.y);
-            const { handles, size } = handlesFor(box.rect.width * camera.zoom, box.rect.height * camera.zoom);
-            // One layer has the handles itself; several have one box around them that has the handles.
-            const writing = box.id !== null && box.id === inlineNode?.id.value;
-            const held = !writing && (box.id === null || selectionBoxes.length === 1);
-            // The size does not change while the layer moves, and the chip would cover the gap below.
-            const moving = dragPreview !== null && gestureRef.current?.kind === "move";
-            const turning = dragPreview?.turns !== undefined;
-            const changing = dragPreview !== null || liveBoxes !== null;
-            return (
-              <div
-                key={box.id ?? "common"}
-                data-selection-id={box.id ?? undefined}
-                data-selection-common={box.id === null ? "" : undefined}
-                data-selection-bounds={`${box.rect.x},${box.rect.y},${box.rect.width},${box.rect.height}`}
-                data-selection-rotation={box.rotation !== 0 ? String(box.rotation) : undefined}
-                className={`lh-canvas-selection${box.interactive ? " lh-canvas-selection--interactive" : ""}${size === "full" ? "" : " lh-canvas-selection--small"}${size === "thin" ? " lh-canvas-selection--thin" : ""}${writing ? " lh-canvas-selection--writing" : held ? "" : " lh-canvas-selection--part"}`}
-                style={{
-                  left: origin.x,
-                  top: origin.y,
-                  width: Math.max(1, box.rect.width * camera.zoom),
-                  height: Math.max(1, box.rect.height * camera.zoom),
-                  transform: box.rotation !== 0 ? `rotate(${box.rotation}deg)` : undefined,
-                }}
-              >
-                {held && box.interactive
-                  ? CORNERS.map((corner) => <span key={`turn-${corner}`} data-turn={corner} className={`lh-canvas-turn lh-canvas-handle--${corner}`} />)
-                  : null}
-                {held && box.interactive && size !== "full" ? SIDES.map((side) => <span key={`side-${side}`} data-handle={side} className={`lh-canvas-side lh-canvas-side--${side}`} />) : null}
-                {(held ? handles : []).map((handle) => (
-                  <span
-                    key={handle}
-                    data-handle={box.interactive ? handle : undefined}
-                    className={`lh-canvas-handle lh-canvas-handle--${handle}`}
-                  />
-                ))}
-                {held && roundCorners && !writing && !spacingTool.dragging && (dragPreview ? dragPreview.radii !== undefined : overSelected)
-                  ? roundingHandles(box.rect.width, box.rect.height, camera.zoom, dragPreview?.radii ?? roundCorners.radii).map(({ corner, x, y }) => (
-                      <span key={`round-${corner}`} data-round={corner} className="lh-canvas-round" style={{ left: x, top: y }} />
-                    ))
-                  : null}
-                {held && !moving ? (
-                  <span
-                    className={changing || chipAt === "below" ? "lh-canvas-chip" : `lh-canvas-chip lh-canvas-chip--${chipOff ? "off" : chipAt}`}
-                    style={chipOff && !changing ? { top: (chipOff.y - box.rect.y) * camera.zoom, insetInlineStart: (chipOff.x - box.rect.x) * camera.zoom } : undefined}
-                    data-live={changing ? "" : undefined} data-testid="selection-chip"
-                    aria-hidden="true"
-                  >
-                    {dragPreview?.radii ? t("viewport.chip.radius", { radius: dragPreview.radii.every((radius) => radius === dragPreview.radii![0]) ? dragPreview.radii[0] : dragPreview.radii.join(" · ") }) : turning ? `${formatLocaleNumber(Math.round(box.rotation * 10) / 10, locale)}°` : `${chipSide(box.rect.width, locale)} × ${chipSide(box.rect.height, locale)}`}
-                  </span>
-                ) : null}
-              </div>
-            );
-          })}
+          {tool === "slice" ? null : (
+            <>
+              {/* React puts each new outline before what follows it, and looks for that place past all the other new
+                  ones: 0.2 s of choosing 9,000 layers. In a box that is new with them they are only appended. */}
+              {selectionBoxes.length > MANY_OUTLINES
+                ? <div key={outlineSet} style={{ display: "contents" }}>{selectionBoxes.map(outline)}</div>
+                : selectionBoxes.map(outline)}
+              {commonBox ? outline({ id: null, rect: commonBox, rotation: commonBox.rotation, interactive: commonInteractive }) : null}
+            </>
+          )}
           {draftRect ? (
             <div
               className={tool === "ellipse" ? "lh-canvas-draft lh-canvas-draft--ellipse" : "lh-canvas-draft"}
@@ -5091,7 +5143,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           </CanvasLoading.Provider>
         ) : null}
         <Minimap
-          page={page}
+          page={seen!}
           sceneNodes={activeScene?.nodes ?? null}
           camera={camera}
           viewSize={viewSize}

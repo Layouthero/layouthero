@@ -15,7 +15,8 @@ Handing work over and daily edits take less time. One small version after anothe
 - [x] Guides and grids (0.4.6)
 - [x] Spacing (0.4.7)
 - [x] Zoom and exact moves (0.4.8)
-- [ ] **Work on many layers.** Select layers that match, change them together, and copy a look from one to another.
+- [x] Select what matches (0.4.9)
+- [ ] **Copy a look.** Copy every part of how a layer looks to other layers.
 
 ## Next
 

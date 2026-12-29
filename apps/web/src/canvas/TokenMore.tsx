@@ -8,6 +8,7 @@ import { useI18n } from "../i18n/index.ts";
 import { updateTokenCommand, type TokenCommandResult } from "./tokenCommand.ts";
 import { tokenUses } from "./allTokens.ts";
 import { layersUsing } from "./variableEdits.ts";
+import { SmartSelectionContext } from "./useSmartSelection.ts";
 
 export interface TokenMoreProps {
   document: Document;
@@ -31,7 +32,9 @@ export function TokenMore({ document, token, run, onShowLayers, pageId }: TokenM
   };
   const scopes = scopesOfKind(token.kind.kind);
   const collections = document.token_collections ?? [];
-  const outside = tokenUses(document).get(id)?.outside ?? new Set<string>();
+  const use = tokenUses(document).get(id);
+  const smart = React.useContext(SmartSelectionContext);
+  const outside = use?.outside ?? new Set<string>();
   const outsideUses = outside.size > 0 ? layersUsing(document, id).filter((use) => outside.has(use.nodeId)) : [];
   const here = outsideUses.filter((use) => use.pageId === pageId).map((use) => use.nodeId);
 
@@ -65,6 +68,9 @@ export function TokenMore({ document, token, run, onShowLayers, pageId }: TokenM
             <button type="button" className="lh-inspector-button" onClick={() => onShowLayers(here)}>{t("library.values.showLayers")}</button>
           ) : null}
         </>
+      ) : null}
+      {smart && use && (use.layers.size > 0 || use.aliases > 0) ? (
+        <button type="button" className="lh-inspector-button" onClick={() => smart.selectUsingToken(id)}>{t("select.layers")}</button>
       ) : null}
       <details open={Boolean(token.description || token.scopes) || undefined}>
         <summary>{t(scopes.length > 0 ? "tokens.list.more" : "tokens.list.description")}</summary>

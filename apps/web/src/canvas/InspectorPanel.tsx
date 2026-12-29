@@ -884,6 +884,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
     );
   }
   if (selection.length > 1) {
+    const chosen = new Set(selection);
     return (
       <>
         <SlotSourceSection nodeIds={selection} disabled={false} />
@@ -905,7 +906,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
                 onArrange={onArrange}
                 count={selection.length}
                 tools={onAlignToChange ? arrangeTools(page, selection, projectedNodes, alignTo ?? null, onAlignToChange) : undefined}
-                blocked={page.nodes.filter((item) => selection.includes(item.id.value)).every((item) => isLaidOut(page, item)) ? t("inspector.placedByLayout") : null}
+                blocked={page.nodes.filter((item) => chosen.has(item.id.value)).every((item) => isLaidOut(page, item)) ? t("inspector.placedByLayout") : null}
               >
                 {fields}
               </ArrangeControls>

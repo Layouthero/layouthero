@@ -157,7 +157,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, commands, 
                     {group.commands.map((command) => {
                       const optionId = `${listId}-${command.id}`;
                       const reasonId = `${optionId}-reason`;
-                      const shortcut = formatShortcut(command.shortcut);
+                      const shortcut = formatShortcut(command.shortcut ?? command.keyHint ?? null);
                       const reason = !command.available
                         ? command.unavailableReason
                         : command.shortcutConflict

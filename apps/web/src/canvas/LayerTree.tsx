@@ -1,5 +1,5 @@
 import * as React from "react";
-import { ChevronsDownUp, ChevronsUpDown, CircleHelp, Plus, Search } from "lucide-react";
+import { ChevronsDownUp, ChevronsUpDown, CircleHelp, ListFilter, Plus, Search } from "lucide-react";
 import { boundTokenId, type ApplyResult, type CommandResult, type Document, type Page, type PreviewResult } from "@layouthero/core";
 import { Button } from "../components/Button.tsx";
 import { ContextMenu, type MenuItem } from "../components/Menu.tsx";
@@ -51,6 +51,13 @@ import {
   topmostIds,
   type SelectBlockReason,
 } from "./selection.ts";
+import { byId } from "./byId.ts";
+import { flagToggle, leftOutText, splitChangeable, splitHideable, withLeftOut } from "./changeable.ts";
+import { hiddenInFocus, type Focus } from "./focus.ts";
+import { SmartSelectionContext } from "./useSmartSelection.ts";
+import { FocusBanner } from "./FocusBanner.tsx";
+import { kindsOfLayer, LAYER_KINDS, type LayerKind } from "./layerKinds.ts";
+import { moveSelection } from "./smartSelect.ts";
 import type { CanvasBatch, SceneBox } from "./types.ts";
 
 export interface LayerTreeProps {
@@ -75,11 +82,17 @@ export interface LayerTreeProps {
   onCopyPng?: (ids: string[]) => void;
   onCopySvg?: (ids: string[]) => void;
   onExportPicture?: (ids: string[]) => void;
+  /** V5-F11: the view "Show only selection": the list has its layers only, and says so. */
+  focus?: Focus | null;
+  changedOutside?: number;
+  onShowAll?: () => void;
 }
 
 interface LayerMenuState {
   anchor: { x: number; y: number };
   rowId: string;
+  /** The list of the selection commands stands in place of the menu. */
+  select?: boolean;
 }
 
 interface DropIndicator {
@@ -211,6 +224,8 @@ function normalizeLayerName(value: string): string {
     .toLowerCase();
 }
 
+const NO_KINDS: ReadonlySet<LayerKind> = new Set();
+
 export const LayerTree: React.FC<LayerTreeProps> = ({
   document,
   pageId,
@@ -227,8 +242,11 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
   onCopyPng,
   onCopySvg,
   onExportPicture,
+  focus,
+  changedOutside,
+  onShowAll,
 }) => {
-  const { t, dir } = useI18n();
+  const { t, dir, locale } = useI18n();
   const componentSource = React.useContext(ComponentSourceContext);
   const sources = componentSource?.sources;
   const slots = React.useMemo(
@@ -305,8 +323,23 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
     });
   }, [page]);
 
+  const smart = React.useContext(SmartSelectionContext);
+  // The list of kinds lies over the layers: a press anywhere else closes it.
+  const kindsRef = React.useRef<HTMLDetailsElement>(null);
+  React.useEffect(() => {
+    const close = (event: PointerEvent) => {
+      const list = kindsRef.current;
+      if (list?.open && !list.contains(event.target as globalThis.Node)) list.open = false;
+    };
+    window.document.addEventListener("pointerdown", close, true);
+    return () => window.document.removeEventListener("pointerdown", close, true);
+  }, []);
+  // V5-F11: the kinds the list is narrowed to, and what "Show only selection" leaves out of it.
+  const [kinds, setKinds] = useStateOf<ReadonlySet<LayerKind>>(pageId, NO_KINDS);
+  const focused = focus && page && focus.pageId === pageId ? focus : null;
+  const hidden = React.useMemo(() => (focused && page ? hiddenInFocus(page, focused) : null), [focused, page]);
   const filterText = query.trim();
-  const filterActive = filterText.length > 0;
+  const filterActive = filterText.length > 0 || kinds.size > 0;
 
   // K07: rows that did not change keep their object, so a commit that only moves geometry hands
   // every memoised row the very props it had.
@@ -348,7 +381,9 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
       included = new Set<string>();
       matched = new Set<string>();
       for (const node of page.nodes) {
+        if (hidden?.has(node.id.value)) continue;
         if (!normalizeLayerName(node.name).includes(needle)) continue;
+        if (kinds.size > 0 && !kindsOfLayer(node, sources?.has(node.id.value) ?? false).some((kind) => kinds.has(kind))) continue;
         matched.add(node.id.value);
         const seen = new Set<string>();
         let current: typeof node | undefined = node;
@@ -362,11 +397,11 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
 
     const list: Row[] = [];
     const walk = (id: string, level: number, siblingPos: number, siblingCount: number) => {
-      if (included && !included.has(id)) return;
+      if (hidden?.has(id) || (included && !included.has(id))) return;
       const node = byId.get(id);
       if (!node) return;
       const children = listedFromFront(node) ? [...node.children].reverse() : node.children;
-      const includableChildren = included ? children.filter((child) => included.has(child.value)) : children;
+      const includableChildren = included || hidden ? children.filter((child) => !hidden?.has(child.value) && (!included || included.has(child.value))) : children;
       const block = blockOf(id).block;
       const sourceOf = sources?.get(id)?.map((component) => component.name).join(", ") ?? null;
       list.push({
@@ -399,9 +434,8 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
         );
       }
     };
-    [...page.ordered_root_ids].reverse().forEach((root, index) =>
-      walk(root.value, 1, index + 1, page.ordered_root_ids.length),
-    );
+    const roots = [...page.ordered_root_ids].reverse().filter((root) => !hidden?.has(root.value));
+    roots.forEach((root, index) => walk(root.value, 1, index + 1, roots.length));
     const previous = previousRowsRef.current;
     const kept = new Map<string, Row>();
     const stable = list.map((row) => {
@@ -413,7 +447,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
     previousRowsRef.current = kept;
     previousBlocksRef.current = blocks;
     return stable;
-  }, [page, expanded, filterActive, filterText, sources, slots, document.token_collections]);
+  }, [page, expanded, filterActive, filterText, kinds, hidden, sources, slots, document.token_collections]);
 
   const foundActiveIndex = activeId ? rows.findIndex((row) => row.id === activeId) : -1;
   const activeIndex = foundActiveIndex >= 0 ? foundActiveIndex : 0;
@@ -888,7 +922,11 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
   const deleteRows = React.useCallback(
     (ids: readonly string[]) => {
       if (!page || ids.length === 0) return;
-      const targets = topmostIds(page, ids);
+      const wanted = topmostIds(page, ids);
+      // With several rows the locked and hidden ones stay; one row alone is refused with its reason.
+      const split = wanted.length > 1 ? splitChangeable(page, wanted) : { ids: wanted, leftOut: [] };
+      const targets = split.ids;
+      if (targets.length === 0) return report(leftOutText(locale, split.leftOut.length));
       for (const id of targets) {
         const block = selectionBlock(page, id);
         if (!block.ok) {
@@ -901,7 +939,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
       const collect = (id: string) => {
         if (gone.has(id)) return;
         gone.add(id);
-        page.nodes.find((node) => node.id.value === id)?.children.forEach((child) => collect(child.value));
+        byId(page.nodes).get(id)?.children.forEach((child) => collect(child.value));
       };
       targets.forEach(collect);
       const firstGone = rows.findIndex((item) => gone.has(item.id));
@@ -917,25 +955,28 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
       onSelectionChange([]);
       anchorRef.current = null;
       setActiveId(survivor?.id ?? null);
-      report(t("layers.deleted", { count: targets.length }));
+      report(withLeftOut(locale, t("layers.deleted", { count: targets.length }), split.leftOut.length));
       focusTree();
     },
-    [document, focusTree, onSelectionChange, page, report, rows, runBatch, t],
+    [document, focusTree, locale, onSelectionChange, page, report, rows, runBatch, t],
   );
 
   const setFlagFor = React.useCallback(
     (ids: readonly string[], field: "locked" | "visible", value: boolean, name: string) => {
       if (!page) return;
-      const built = setFlagCommand({ document, pageId, ids, field, value });
+      // Hiding leaves locked layers as they are; lock, unlock and show exist to change them.
+      const split = field === "visible" && !value ? splitHideable(page, ids) : { ids, leftOut: [] };
+      if (split.ids.length === 0) return report(leftOutText(locale, split.leftOut.length));
+      const built = setFlagCommand({ document, pageId, ids: split.ids, field, value });
       if (!built.ok) {
         report(built.message);
         return;
       }
       if (built.batch.operations.length === 0 || !runBatch(built.batch)) return;
       if (field === "locked") report(t(value ? "layers.lockedDone" : "layers.unlockedDone", { name }));
-      else report(t(value ? "layers.shownDone" : "layers.hiddenDone", { name }));
+      else report(withLeftOut(locale, t(value ? "layers.shownDone" : "layers.hiddenDone", { name }), split.leftOut.length));
     },
-    [document, page, pageId, report, runBatch, t],
+    [document, locale, page, pageId, report, runBatch, t],
   );
 
   const openMenuAt = React.useCallback(
@@ -1096,13 +1137,13 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
           onSelect: () => onCreateComponent(row.id),
         });
       }
-      if (ids.some((id) => page?.nodes.find((node) => node.id.value === id)?.kind === "group")) {
+      const targets = ids.map((id) => (page ? byId(page.nodes).get(id) : undefined));
+      if (targets.some((node) => node?.kind === "group")) {
         run("ungroup", "command.ungroup", () => ungroupSelectionCommand({ document, pageId, selection: ids, sceneNodes }));
       }
       // Figma rule: one decision for the whole selection. Any visible layer -> hide all, otherwise show all;
       // any unlocked layer -> lock all, otherwise unlock all. A single row is the same rule over one node.
-      const targets = ids.map((id) => page?.nodes.find((node) => node.id.value === id));
-      const anyVisible = targets.some((node) => (node ? node.visible : !row.hidden));
+      const anyVisible = page ? !flagToggle(page, ids, "visible").value : !row.hidden;
       const anyUnlocked = targets.some((node) => (node ? !node.locked : !row.locked));
       items.push({
         id: "visibility",
@@ -1134,6 +1175,25 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
           report(t("layers.selectedOnCanvas", { name: row.name }));
         },
       });
+    }
+    // V5-F11, as in the menu of the canvas.
+    if (smart) {
+      items.push({
+        id: "select-menu",
+        label: t("command.selectMenu"),
+        separatorBefore: items.length > 0,
+        testId: "layer-menu-select-menu",
+        onSelect: () => setMenu(menu && { ...menu, select: true }),
+      });
+      if (smart.showOnly) {
+        items.push({
+          id: "show-only",
+          label: t(smart.showOnly.on ? "command.showAll" : "command.showOnly"),
+          shortcut: shortcutHint("show-only"),
+          testId: "layer-menu-show-only",
+          onSelect: smart.showOnly.toggle,
+        });
+      }
     }
     if (onCommand) {
       items.push({
@@ -1365,10 +1425,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
   }
 
   const sections = page.sections ?? [];
-  const selectedFrameIds = selection.filter((id) => {
-    const node = page.nodes.find((item) => item.id.value === id);
-    return node?.kind === "frame";
-  });
+  const selectedFrameIds = selection.filter((id) => byId(page.nodes).get(id)?.kind === "frame");
   const sectionByFrameId = new Map<string, string>();
   for (const sec of sections) {
     for (const fid of sec.frame_ids) {
@@ -1659,6 +1716,22 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
     filterInputRef.current?.focus();
   };
 
+  const toggleKind = (kind: LayerKind, on: boolean) =>
+    setKinds((current) => {
+      const next = new Set(current);
+      if (on) next.add(kind);
+      else next.delete(kind);
+      return next;
+    });
+  const kindNames = LAYER_KINDS.filter((kind) => kinds.has(kind)).map((kind) => t(`layers.kind.${kind}`)).join(", ");
+  // Without the layers a view does not show; a parent that only leads to a match is not counted.
+  const countLine = (): string => {
+    if (!page) return "";
+    const total = page.nodes.length - (hidden?.size ?? 0);
+    if (kinds.size > 0) return t("layers.kindCount", { kinds: kindNames, shown: rows.filter((row) => !row.context).length, total });
+    return filterActive ? t("layers.shownOf", { shown: rows.length, total }) : pluralLayers(total);
+  };
+
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const row = active;
     if (!row) return;
@@ -1769,6 +1842,16 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
         const parentIndex = rows.findIndex((item) => item.id === node?.parent_id?.value);
         if (parentIndex >= 0) setActiveId(rows[parentIndex]!.id);
       }
+    } else if (event.key === "Enter" && event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      // As on the canvas: the parent of what is chosen.
+      event.preventDefault();
+      event.stopPropagation();
+      const from = selection.includes(row.id) ? selection : [row.id];
+      const { ids } = moveSelection(page, from, "parent");
+      if (ids.length === 0) return report(t("select.noOther"));
+      onSelectionChange(ids);
+      anchorRef.current = ids[0]!;
+      setActiveId(ids[0]!);
     } else if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
       activate(row);
@@ -1819,6 +1902,33 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
           </Button>
         ) : null}
         <details
+          ref={kindsRef}
+          className="lh-layer-kinds"
+          onBlur={(event) => {
+            // A press on a label moves the focus to nothing on some systems; only a focus elsewhere closes the list.
+            if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== "Escape" || !event.currentTarget.open) return;
+            event.stopPropagation();
+            event.currentTarget.open = false;
+            event.currentTarget.querySelector("summary")?.focus();
+          }}
+        >
+          <summary aria-label={t("layers.kinds")} title={t("layers.kinds")} data-on={kinds.size > 0 || undefined}>
+            <ListFilter size={15} aria-hidden="true" />
+          </summary>
+          <fieldset className="lh-layer-kinds-list">
+            <legend className="lh-sr-only">{t("layers.kinds")}</legend>
+            {LAYER_KINDS.map((kind) => (
+              <label key={kind}>
+                <input type="checkbox" checked={kinds.has(kind)} onChange={(event) => toggleKind(kind, event.currentTarget.checked)} />
+                <span>{t(`layers.kind.${kind}`)}</span>
+              </label>
+            ))}
+          </fieldset>
+        </details>
+        <details
           className="lh-layer-help"
           onBlur={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
@@ -1837,11 +1947,17 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
           </p>
         </details>
       </div>
-      <p className={filterActive ? "lh-layer-filter-count" : "lh-sr-only"} aria-live="polite">
-        {filterActive
-          ? t("layers.shownOf", { shown: rows.length, total: page.nodes.length })
-          : pluralLayers(page.nodes.length)}
-      </p>
+      {focused && onShowAll ? <FocusBanner page={page} focus={focused} changedOutside={changedOutside} onShowAll={onShowAll} /> : null}
+      <div className={filterActive ? "lh-layer-filter-line" : undefined}>
+        <p className={filterActive ? "lh-layer-filter-count" : "lh-sr-only"} aria-live="polite">
+          {countLine()}
+        </p>
+        {kinds.size > 0 ? (
+          <Button variant="ghost" size="compact" type="button" onClick={() => setKinds(new Set())}>
+            {t("layers.clearKinds")}
+          </Button>
+        ) : null}
+      </div>
       {rows.length === 0 ? (
         <p className="lh-layer-empty">{t("layers.emptyFilter")}</p>
       ) : (
@@ -1903,8 +2019,17 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
       </p>
       {menu && rows.some((item) => item.id === menu.rowId) ? (
         <ContextMenu
+          key={menu.select ? "select" : "row"}
           label={t("layers.menuAria", { name: rows.find((item) => item.id === menu.rowId)!.name })}
-          items={menuItems(rows.find((item) => item.id === menu.rowId)!)}
+          items={menu.select && smart
+            ? smart.menu().map((entry) => ({
+              id: entry.id,
+              label: entry.label,
+              shortcut: shortcutHint(entry.id) ?? formatShortcut(entry.key ?? null),
+              testId: `layer-menu-${entry.id}`,
+              onSelect: entry.run,
+            }))
+            : menuItems(rows.find((item) => item.id === menu.rowId)!)}
           anchor={menu.anchor}
           onClose={closeMenu}
         />
