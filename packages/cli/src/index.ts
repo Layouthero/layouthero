@@ -6,6 +6,7 @@ import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/p
 import { realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
 import { createInterface } from "node:readline";
 import { gifInfo, privateLetterLabels, BUNDLED_FACES, DocumentStore, boundValuesRows, createOwnerActor, describeSlot, fileNamePart, inspectSelectionValues, instanceSlotReport, lookSectionsForLayer, packArchive, parseDocumentJson, parseId, selectionValues, withheldLayerIds, withoutPrivateLayers, type Document, type LeftOutLayer } from "@layouthero/core";
 // The one version of the release, for the app and the command line: the build writes it in.
@@ -659,6 +660,21 @@ async function publishDirAtomic(staging: string, target: string): Promise<void> 
   if (backup) await rm(backup, { recursive: true, force: true });
 }
 
+/** Tools that propose or save: they answer only while the file is still the one the server read. */
+const ASSERTS_FILE = new Set(["propose", "rename_layers", "apply"]);
+
+/** How long a regular expression of a client may run before it is stopped. */
+const PATTERN_TIME_MS = 2_000;
+const runBounded = <T>(step: () => T): T => {
+  try {
+    // The timeout stops whatever runs while this call is on the stack, a regular expression too.
+    return runInNewContext("step()", { step }, { timeout: PATTERN_TIME_MS }) as T;
+  } catch (err) {
+    if ((err as { code?: string }).code !== "ERR_SCRIPT_EXECUTION_TIMEOUT") throw err;
+    throw new Error(`PATTERN_TOO_SLOW: the regular expression ran for more than ${PATTERN_TIME_MS / 1000} seconds and was stopped; nothing was changed`);
+  }
+};
+
 /**
  * Build the MCP server for `mcp serve`. External clients run as role `mcp_tool`
  * (no undo/redo, no owner rights). Apply needs a one-use approval issued by the
@@ -670,7 +686,7 @@ async function publishDirAtomic(staging: string, target: string): Promise<void> 
  */
 async function buildMcpServeServer(path: string, channel?: ApprovalChannel, remote = false, includeHidden = false) {
   const { ProposalEngine } = await import("@layouthero/proposal");
-  const { createMcpServer, buildDefaultTools, buildInspectTool, buildValuesTool, buildIconTool, buildFontTools, withholding, mayTell } = await import("@layouthero/mcp");
+  const { createMcpServer, buildDefaultTools, buildDocumentWideTools, buildInspectTool, buildValuesTool, buildIconTool, buildFontTools, withholding, mayTell } = await import("@layouthero/mcp");
   const { letterSource } = await import("./fonts");
   const { createPermissionManager } = await import("@layouthero/permissions");
   const { generateHandoffReport } = await import("@layouthero/handoff");
@@ -704,15 +720,18 @@ async function buildMcpServeServer(path: string, channel?: ApprovalChannel, remo
     const store = new DocumentStore({ document, defaultActor: createOwnerActor("owner-1") });
     const engine = new ProposalEngine();
     // No provider: there is no real renderer in the CLI, so `render` is not offered (no mock output).
+    const shared = { approval: { permissions: approvals, issued_by: "host" }, includeHidden, files: () => Object.keys(file.assets()) };
     const defaults = buildDefaultTools(store, null, engine, {
-      approval: { permissions: approvals, issued_by: "host" },
-      includeHidden,
-      files: () => Object.keys(file.assets()),
+      ...shared,
       beforeCommit: (next) => guarded(() => file.save(next as Document)),
     });
-    const connected = channel ? connectApprovals(defaults, { channel, store, engine, approvals, actorId }) : { tools: defaults, close: () => {} };
+    const offered = [
+      ...defaults,
+      ...buildDocumentWideTools(store, engine, { ...shared, runBounded }),
+    ];
+    const connected = channel ? connectApprovals(offered, { channel, store, engine, approvals, actorId }) : { tools: offered, close: () => {} };
     const registered = connected.tools.map((tool) =>
-      tool.name !== "propose" && tool.name !== "apply"
+      !ASSERTS_FILE.has(tool.name)
         ? tool
         : {
             ...tool,

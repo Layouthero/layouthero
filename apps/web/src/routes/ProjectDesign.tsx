@@ -6,6 +6,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { previewCanvasCommand } from "../canvas/connectCanvas";
 import { LocalProjectContext, type LocalProject } from "../components/LocalProjectContext";
 import { Button } from "../components/Button";
+import { focusCanvas } from "../components/regions.ts";
 import { PreviewButton, renameOnProjectList } from "../components/StageProjectBar.tsx";
 import { StatePanel } from "../components/StatePanel.tsx";
 import { PageBar } from "../editor/PageBar.tsx";
@@ -166,6 +167,12 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
     // Read once per page entry; later saves must not feed back into the mounted editor.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, pageKey]);
+
+  // The button that ended the preview went away with it: the canvas takes the focus, unless something has it already.
+  React.useEffect(() => {
+    const active = window.document.activeElement;
+    if (restored?.fromPlay && (active === null || active === window.document.body)) focusCanvas();
+  }, [restored]);
 
   // Used once: any later visit of Design uses the last context again.
   React.useEffect(() => clearEditorReturn(projectId), [projectId, pageKey]);

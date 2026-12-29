@@ -211,28 +211,34 @@ export function connectApprovals(tools: McpTool[], options: ServeApprovalOptions
     return approval;
   };
 
+  /** A tool that makes a proposal: the person gets a request for it. */
+  const requested = (inner: McpTool["handler"]): McpTool["handler"] => async (args, session) => {
+    if (pendingCount() >= MAX_PENDING) {
+      throw new Error(`TOO_MANY_PENDING: ${MAX_PENDING} proposals already wait for a person; reject the ones you no longer need`);
+    }
+    const base = store.getDocument();
+    const result = (await inner(args, session)) as { proposal_id?: string };
+    // A change across the file may find nothing to change, or too much for one proposal.
+    if (result.proposal_id === undefined) return result;
+    const proposal = engine.getProposal(result.proposal_id)!;
+    channel.addRequest({
+      proposal_id: proposal.id,
+      actor_id: actorId,
+      project_id: base.manifest.project_id.value,
+      document_id: base.manifest.document_id.value,
+      base_revision: proposal.base_revision,
+      base_digest: documentDigest(base),
+      brief: typeof args.brief === "string" ? args.brief : "",
+      operations: proposal.operations,
+      created_at: new Date().toISOString(),
+    });
+    mine.add(proposal.id);
+    return result;
+  };
+
   const wrap: Record<string, (inner: McpTool["handler"]) => McpTool["handler"]> = {
-    propose: (inner) => async (args, session) => {
-      if (pendingCount() >= MAX_PENDING) {
-        throw new Error(`TOO_MANY_PENDING: ${MAX_PENDING} proposals already wait for a person; reject the ones you no longer need`);
-      }
-      const base = store.getDocument();
-      const result = (await inner(args, session)) as { proposal_id: string };
-      const proposal = engine.getProposal(result.proposal_id)!;
-      channel.addRequest({
-        proposal_id: proposal.id,
-        actor_id: actorId,
-        project_id: base.manifest.project_id.value,
-        document_id: base.manifest.document_id.value,
-        base_revision: proposal.base_revision,
-        base_digest: documentDigest(base),
-        brief: typeof args.brief === "string" ? args.brief : "",
-        operations: proposal.operations,
-        created_at: new Date().toISOString(),
-      });
-      mine.add(proposal.id);
-      return result;
-    },
+    propose: requested,
+    rename_layers: requested,
     apply: (inner) => async (args, session) => {
       const id = String(args.proposal_id);
       // Only a proposal of this session: its id was made here and never leaves with another meaning.

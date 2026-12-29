@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.12, pre-alpha, 2026-12-29
+
+- **Rename many layers**: find and replace in names, or change their letter case, on one page or all of them. You see every new name before anything changes.
+- **For agents**: layers renamed by a rule. You see every new name before you approve it.
+- **Fixed**: after the preview the keyboard works on the canvas at once, a click on the edge of a menu no longer stops its keys, a click right after a wrong value in a field is no longer lost, and the preview shows the whole sentence about a broken link.
+
+Projects open as before, and no project needs a newer version because of these.
+
 ## 0.4.11, pre-alpha, 2026-12-29
 
 - **Duplicate a page**: the copy brings its screens, links, sections, export areas and guides.

@@ -32,7 +32,7 @@ describe("a window of 0.4.11 that opens again", () => {
   it("rename starts at its scope again", () => {
     const frames = reopened(
       (open) => <BatchRenameDialog open={open} document={document} pageId="p-a" selection={["next"]} onCommand={apply} onClose={nothing} />,
-      () => choose("Zakres", "page"),
+      () => choose("Zakres", "file"),
       () => value("Zakres"),
     );
     expect(frames[0]).toBe("selection");

@@ -319,6 +319,17 @@ describe("the prototype preview on the real path", () => {
       // Either the link went with its frame, or it is shown as blocked: never as a working one.
       if (links.prototype?.links.length) {
         expect(await page.getByTestId("play-hotspot-l1").getAttribute("data-blocked")).toBe("true");
+        // In a low window the frame is small: the sentence still lies inside it, whole.
+        const size = page.viewportSize()!;
+        await page.setViewportSize({ width: size.width, height: 360 });
+        await page.getByTestId("play-size").selectOption("fit");
+        const words = page.locator(".lh-play-note-text, .lh-play-broken").first();
+        await until(async () => {
+          const [text, frame] = [await words.boundingBox(), await page.getByTestId("play-frame-img").boundingBox()];
+          return [frame!.width, text!.x - frame!.x, frame!.x + frame!.width - text!.x - text!.width, frame!.y + frame!.height - text!.y - text!.height].map(Math.round);
+        }, ([width, ...room]) => width! < 240 && room.every((side) => side >= 0), "the sentence lies inside the small frame");
+        await shot(page, "play-broken-small");
+        await page.setViewportSize(size);
         await page.getByTestId("play-list-toggle").click();
         expect(await page.getByTestId("play-hotspot-item-l1").isDisabled()).toBe(true);
       } else expect(await page.getByTestId("play-hotspot-l1").count()).toBe(0);
@@ -328,5 +339,13 @@ describe("the prototype preview on the real path", () => {
       // The soft edge of a shadow may differ by one step of a colour; anything that moved differs by far more.
       await until(async () => largestDifference(page, seen, await canvasOf(page).screenshot()), (most) => most <= 2, "the same view of the canvas");
       expect(JSON.stringify((await storedProject(page, id)).document)).toBe(before);
+      // The focus comes back to the canvas, by the button and by Escape.
+      const onCanvas = () => page.evaluate(() => document.activeElement?.matches("[role=application][data-camera]") === true);
+      expect(await onCanvas()).toBe(true);
+      await page.getByTestId("open-prototype-preview").click();
+      await shows(page, "Home", RED);
+      await page.keyboard.press("Escape");
+      await canvasOf(page).waitFor();
+      await until(onCanvas, (there) => there, "the focus on the canvas");
     }));
 });

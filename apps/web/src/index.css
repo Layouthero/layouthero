@@ -3908,6 +3908,15 @@ h2.lh-page-bar-label {
 .lh-editor-dialog label.lh-page-choice:has(> input[type="checkbox"]) { flex: none; min-height: var(--touch-target, 44px); padding: 4px 2px; }
 .lh-page-choice + .lh-page-choice { border-top: 1px solid var(--line); }
 .lh-page-choice > span { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+/* A window with a long list keeps its buttons in sight. */
+.lh-editor-dialog--long .lh-editor-dialog-actions {
+  position: sticky;
+  bottom: calc(-1 * var(--space-4));
+  z-index: 1;
+  margin-bottom: calc(-1 * var(--space-4));
+  padding-bottom: var(--space-4);
+  background: var(--panel);
+}
 .lh-page-choice-facts { color: var(--muted); font-size: 12px; }
 @media (pointer: coarse) { .lh-editor-dialog :is(label > select, label:has(> input[type="checkbox"], > input[type="radio"])) { min-height: var(--touch-target, 44px); } }
 

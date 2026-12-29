@@ -64,7 +64,7 @@ describe("Play", () => {
   it("the words about a broken link stand beside its place", async () => {
     await played({}, async (page) => {
       const place = await box(page.getByTestId("play-hotspot-l-gone"));
-      const words = await box(page.locator(".lh-play-broken"));
+      const words = await box(page.locator(".lh-play-note-text"));
       expect(words.y >= place.y + place.height || words.y + words.height <= place.y).toBe(true);
       const frame = await box(page.getByTestId("play-frame-img"));
       expect(words.x).toBeGreaterThanOrEqual(frame.x);
@@ -84,7 +84,7 @@ describe("Play", () => {
       await page.getByTestId("play-hotspot-l-pay").click();
       await page.getByTestId("play-overlay-img").waitFor();
       // What is said about a link of the screen below stays below.
-      const words = await box(page.locator(".lh-play-broken"));
+      const words = await box(page.locator(".lh-play-note-text"));
       expect(await page.evaluate(([x, y]) => Boolean(document.elementFromPoint(x!, y!)?.closest(".lh-play-overlay")), [words.x + words.width / 2, words.y + words.height / 2])).toBe(true);
       const name = page.locator(".lh-play-overlay-name");
       expect(await name.innerText()).toBe(OVERLAY);

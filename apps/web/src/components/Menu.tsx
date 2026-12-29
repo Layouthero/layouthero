@@ -167,7 +167,7 @@ export const Menu: React.FC<MenuProps> = ({
         {triggerContent ?? <span aria-hidden="true">⋯</span>}
       </button>
       {open ? (
-        <div ref={popRef} id={menuId} className={at ? "lh-menu-pop lh-menu-pop--context" : above ? "lh-menu-pop lh-menu-pop--above" : "lh-menu-pop"} style={at ? ({ "--menu-x": `${at.x}px`, "--menu-y": `${at.y}px` } as React.CSSProperties) : undefined} role="menu" aria-label={label} onFocus={rememberItem} onKeyDown={onMenuKeyDown}>
+        <div ref={popRef} id={menuId} className={at ? "lh-menu-pop lh-menu-pop--context" : above ? "lh-menu-pop lh-menu-pop--above" : "lh-menu-pop"} style={at ? ({ "--menu-x": `${at.x}px`, "--menu-y": `${at.y}px` } as React.CSSProperties) : undefined} role="menu" aria-label={label} tabIndex={-1} onFocus={rememberItem} onKeyDown={onMenuKeyDown}>
           {items.map((item) => (
             <React.Fragment key={item.id}>
               {item.separatorBefore ? <div className="lh-menu-sep" role="separator" /> : null}
@@ -242,7 +242,7 @@ function handleMenuKeyDown(
   const focusAt = (next: number) => list[(next + list.length) % list.length]?.focus();
   switch (event.key) {
     case "ArrowDown": event.preventDefault(); focusAt(index + 1); return;
-    case "ArrowUp": event.preventDefault(); focusAt(index - 1); return;
+    case "ArrowUp": event.preventDefault(); focusAt(index < 0 ? -1 : index - 1); return;
     case "Home": event.preventDefault(); focusAt(0); return;
     case "End": event.preventDefault(); focusAt(list.length - 1); return;
     case "Escape": event.preventDefault(); event.stopPropagation(); closeAndRestore(); return;
@@ -304,6 +304,8 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({ label, items, anchor, 
       className="lh-menu-pop lh-menu-pop--context"
       role="menu"
       aria-label={label}
+      // A press beside the items keeps the focus in the menu, where its keys are heard.
+      tabIndex={-1}
       style={{ "--menu-x": `${pos.x}px`, "--menu-y": `${pos.y}px` } as React.CSSProperties}
       onFocus={rememberItem}
       onKeyDown={(event) =>

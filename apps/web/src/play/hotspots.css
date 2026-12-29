@@ -128,26 +128,60 @@
   outline-offset: 2px;
 }
 
-.lh-play-broken {
+/* The sentence about a broken link of a layer or a word. The place covers the whole frame; free room
+   before the sentence shrinks, so the sentence stays inside, and it takes more lines in a narrow frame. */
+.lh-play-note {
   position: absolute;
-  z-index: 1;
-  left: 0;
-  top: calc(100% + 5px);
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+}
+
+.lh-play-note::before {
+  content: "";
+  flex: 0 1000 var(--down);
+}
+
+.lh-play-note[data-side="above"] { justify-content: flex-end; }
+.lh-play-note[data-side="above"]::before { content: none; }
+.lh-play-note[data-side="above"]::after {
+  content: "";
+  flex: 0 1000 var(--down);
+}
+
+.lh-play-note-row {
+  display: flex;
+  flex: none;
+  padding: 4px 2px;
+}
+
+.lh-play-note-row::before {
+  content: "";
+  flex: 0 1000 var(--across);
+}
+
+.lh-play-note[data-end] > .lh-play-note-row { justify-content: flex-end; }
+.lh-play-note[data-end] > .lh-play-note-row::before { content: none; }
+.lh-play-note[data-end] > .lh-play-note-row::after {
+  content: "";
+  flex: 0 1000 var(--across);
+}
+
+.lh-play-note-text {
+  box-sizing: border-box;
+  flex: none;
+  max-width: 100%;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   background: var(--panel);
   box-shadow: 0 0 0 1px var(--danger);
   color: var(--danger);
   font-size: 12px;
   font-weight: 600;
   line-height: 18px;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
-
-.lh-play-broken[data-end] { left: auto; right: 0; }
-.lh-play-broken[data-side="above"] { top: auto; bottom: calc(100% + 5px); }
-/* A place as high as its frame has nothing beside it. */
-.lh-play-broken[data-side="in"] { top: 4px; }
 
 .lh-play-screen {
   position: relative;

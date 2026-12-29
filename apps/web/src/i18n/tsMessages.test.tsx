@@ -3,7 +3,6 @@ import { cleanup, renderHook, act } from "@testing-library/react";
 import { DocumentStore } from "@layouthero/core";
 import { describeSelectionBlock } from "../canvas/selection.ts";
 import { validatePageName } from "../canvas/pageCommand.ts";
-import { validateRenameOptions } from "../canvas/rename.ts";
 import { buildEditorCommands, type EditorCommandActions } from "../editor/commands.ts";
 import { labelForOperations, nameRevision, planRestore } from "../editor/history.ts";
 import { useEditorSession } from "../editor/useEditorSession.ts";
@@ -78,7 +77,6 @@ describe("stage 4: messages from .ts files follow the locale", () => {
     expect(validatePageName(" ")).toEqual({ ok: false, message: "Nazwa strony nie może być pusta." });
     setLocale("en");
     expect(validatePageName(" ")).toEqual({ ok: false, message: "The page name cannot be empty." });
-    expect(validateRenameOptions({ pattern: "Layer", startIndex: 1, padding: 0 })).toBe("Pattern must contain {n}.");
     expect(validatePageName("x".repeat(500))).toMatchObject({ ok: false });
   });
 

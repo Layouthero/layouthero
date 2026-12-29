@@ -11,6 +11,7 @@ import { stateMember, type ControlStateFlags } from "@layouthero/core";
 import { useI18n } from "../i18n/index.ts";
 import { variantValuesText, type HotspotRect, type PlayHotspot } from "./hotspots.ts";
 import { controlKey, type PlayControl } from "./controls.ts";
+import { BrokenLinkBadge } from "./BrokenLinkBadge.tsx";
 import "./hotspots.css";
 
 export interface HotspotOverlayProps {
@@ -46,8 +47,6 @@ export interface PlayControlOverlay {
 
 /** A pointer that is already inside a hotspot when a frame appears must not fire its hover link. */
 export const HOVER_GRACE_MS = 300;
-/** The part of the frame that the words about a broken link need under or over its place. */
-const LABEL_ROOM = 32;
 
 interface FlagState {
   hovered: boolean;
@@ -85,8 +84,6 @@ const HotspotButton = ({
   style,
   label,
   inactive,
-  side,
-  end,
   pointed,
   graceOk,
   onActivate,
@@ -95,8 +92,6 @@ const HotspotButton = ({
   style: React.CSSProperties;
   label: string;
   inactive: boolean;
-  side: "below" | "above" | "in";
-  end: boolean | undefined;
   pointed: boolean;
   graceOk: () => boolean;
   onActivate: (hotspot: PlayHotspot, element: HTMLElement) => void;
@@ -122,10 +117,7 @@ const HotspotButton = ({
         onActivate(hotspot, event.currentTarget);
       }
     }}
-  >
-    {/* What is wrong is said beside the place, so the design under it stays seen: a red edge alone would not say it. */}
-    {hotspot.blocked ? <span className="lh-play-broken" data-side={side} data-end={end}>{label}</span> : null}
-  </button>
+  />
 );
 
 export const HotspotOverlay: React.FC<HotspotOverlayProps> = ({
@@ -320,19 +312,24 @@ export const HotspotOverlay: React.FC<HotspotOverlayProps> = ({
     }
   };
 
+  // What is wrong is said beside the place, so the design under it stays seen: a red edge alone would not say it.
+  const broken = (rect: NonNullable<ReturnType<typeof clamp>>, words: string) => (
+    <BrokenLinkBadge box={rect} frameWidth={frameWidth} frameHeight={frameHeight} zIndex={1}>{words}</BrokenLinkBadge>
+  );
+
   const renderHotspot = (hotspot: PlayHotspot, rect: NonNullable<ReturnType<typeof clamp>>) => (
+    <React.Fragment key={hotspot.linkId}>
     <HotspotButton
-      key={hotspot.linkId}
       hotspot={hotspot}
       style={styleOf(rect)}
       label={hotspotLabel(hotspot)}
       inactive={hotspot.blocked || (hotspot.action === "close_overlay" && !canClose)}
-      side={rect.y + rect.height + LABEL_ROOM <= frameHeight ? "below" : rect.y >= LABEL_ROOM ? "above" : "in"}
-      end={rect.x + rect.width / 2 > frameWidth / 2 || undefined}
       pointed={hotspot.linkId === pointed}
       graceOk={() => Date.now() - shownAt.current >= HOVER_GRACE_MS}
       onActivate={onActivate}
     />
+    {hotspot.blocked ? broken(rect, hotspotLabel(hotspot)) : null}
+    </React.Fragment>
   );
 
   if (controls.length === 0) {
@@ -469,13 +466,11 @@ export const HotspotOverlay: React.FC<HotspotOverlayProps> = ({
             if (link && event.key === "Enter" && enterArmedRef.current.delete(key)) activate(event.currentTarget, "click");
           }
         };
-        const broken = blockedLink ? (
-          <span className="lh-play-broken" data-side={rect.y + rect.height + LABEL_ROOM <= frameHeight ? "below" : rect.y >= LABEL_ROOM ? "above" : "in"} data-end={rect.x + rect.width / 2 > frameWidth / 2 || undefined}>{hotspotLabel(blockedLink)}</span>
-        ) : null;
+        const note = blockedLink ? broken(rect, hotspotLabel(blockedLink)) : null;
         if (control.role === "link") {
           return (
+            <React.Fragment key={key}>
             <a
-              key={key}
               {...common}
               role="link"
               tabIndex={control.disabled ? -1 : 0}
@@ -493,14 +488,14 @@ export const HotspotOverlay: React.FC<HotspotOverlayProps> = ({
               onBlur={onBlur}
               onKeyDown={onKeyDown}
               onKeyUp={onKeyUp}
-            >
-              {broken}
-            </a>
+            />
+            {note}
+            </React.Fragment>
           );
         }
         return (
+          <React.Fragment key={key}>
           <button
-            key={key}
             type="button"
             {...common}
             tabIndex={0}
@@ -515,9 +510,9 @@ export const HotspotOverlay: React.FC<HotspotOverlayProps> = ({
             onBlur={onBlur}
             onKeyDown={onKeyDown}
             onKeyUp={onKeyUp}
-          >
-            {broken}
-          </button>
+          />
+          {note}
+          </React.Fragment>
         );
       })}
     </div>

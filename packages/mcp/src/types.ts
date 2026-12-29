@@ -95,3 +95,11 @@ export interface BuildDefaultToolsOptions {
   /** Called after a proposal is applied. A throw fails the tool call, but the change stays in the store. */
   onApplied?: (info: McpAppliedInfo) => void | Promise<void>;
 }
+
+export interface BuildDocumentWideToolsOptions extends BuildDefaultToolsOptions {
+  /**
+   * Runs `step` and throws when it takes too long (a regular expression can). Without it, `rename_layers` takes
+   * no regular expression.
+   */
+  runBounded?: <T>(step: () => T) => T;
+}

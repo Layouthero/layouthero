@@ -474,8 +474,9 @@ it("a broken link on a control says what is wrong beside the place", () => {
   render(
     <HotspotOverlay frameId="f" hotspots={[hotspot]} frameWidth={100} frameHeight={100} onActivate={vi.fn()} controls={[entry()]} />,
   );
-  const broken = screen.getByTestId("play-control-inst-1/").querySelector(".lh-play-broken");
-  expect(broken).not.toBeNull();
+  const broken = screen.getByTestId("play-control-inst-1/").nextElementSibling;
+  expect(broken?.className).toBe("lh-play-note");
+  expect(broken?.textContent).toBe(screen.getByTestId("play-control-inst-1/").getAttribute("aria-label"));
 });
 
 it("a prototype link on the same instance is one element, in layer order", () => {
