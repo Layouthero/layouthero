@@ -147,9 +147,9 @@ describe("PrototypeInspector", () => {
     expect(screen.getByTestId("prototype-target")).toHaveValue("fb");
     expect(screen.getByTestId("prototype-overlay-position")).toHaveValue("bottom");
     expect(screen.getByTestId("prototype-transition")).toHaveValue("dissolve");
-    expect(screen.getByRole("group", { name: "Zmień łącze" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Zmień link" })).toBeInTheDocument();
     await user.selectOptions(screen.getByTestId("prototype-action"), "navigate");
-    await user.click(screen.getByRole("button", { name: "Zapisz łącze" }));
+    await user.click(screen.getByRole("button", { name: "Zapisz link" }));
     refresh();
     expect(links()).toHaveLength(1);
     expect(links()[0]).toMatchObject({ target_frame_id: { value: "fb" }, trigger: "click", transition: before.transition });

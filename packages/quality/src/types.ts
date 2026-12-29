@@ -2,7 +2,7 @@
 // Overflow, token validity, contrast, widths — with rule IDs, severity, evidence (revision + snapshot hash).
 // Pure functions: never mutate the document.
 import { canonicalJson, sha256HexSync } from "@layouthero/core";
-import type { Document, Id } from "@layouthero/core";
+import type { ArtworkTheme, Document, Id } from "@layouthero/core";
 
 export type QualityRuleId =
   | "OVERFLOW_HORIZONTAL"
@@ -28,7 +28,8 @@ export type QualityRuleId =
   | "KEYBOARD_PATH_MISSING"
   | "WIDTH_INVALID"
   | "COORDINATE_OUT_OF_BOUNDS"
-  | "PROTOTYPE_LINK_DANGLING_TARGET";
+  | "PROTOTYPE_LINK_DANGLING_TARGET"
+  | "VALUE_NOT_LINKED";
 
 export interface SafeFixPreview {
   description: string;
@@ -83,6 +84,8 @@ export interface QualityIssue {
   clippedEdges?: Array<{ edge: "left" | "top" | "right" | "bottom"; by: number }>;
   /** Intersection geometry for TEXT_OVERLAP issues. */
   overlap?: IssueOverlap;
+  /** Present only on VALUE_NOT_LINKED findings: the hand-written value, its places and whether a person accepted it. */
+  design?: DesignFinding;
   evidence: {
     revision: number;
     snapshotHash: string;
@@ -132,7 +135,39 @@ export interface LayoutProjection {
   }>;
 }
 
+export type DesignFindingKind = "color" | "text_style" | "spacing" | "radius";
+
+export interface DesignFindingPlace {
+  where: "layer" | "component";
+  holderId: string;
+  holderName: string;
+  nodeId: string;
+  nodeName: string;
+  property: string;
+  left?: string;
+}
+
+export interface DesignFindingMatch {
+  id: string;
+  name: string;
+  differsIn?: ArtworkTheme;
+}
+
+/** What a VALUE_NOT_LINKED finding carries: one hand-written value, its places and the mark that accepts it. */
+export interface DesignFinding {
+  key: string;
+  kind: DesignFindingKind;
+  label: string;
+  places: DesignFindingPlace[];
+  matches: DesignFindingMatch[];
+  accepted: boolean;
+  /** The `SetQualityReview` fields that accept this finding; absent when no page layer can hold the mark, or the key is too long for the rule. */
+  review?: { rule: `VALUE_NOT_LINKED ${string}`; node_id: Id; fingerprint: string };
+}
+
 export interface QualityOptions {
+  /** Layers neither read nor named by the design-system check; their places are counted, not listed. */
+  excluded?: ReadonlySet<string>;
   contrastMinRatio?: number; // WCAG AA default 4.5
   maxContrastFailures?: number;
   includeContrast?: boolean;
@@ -152,9 +187,10 @@ export interface QualityOptions {
 
 export const QUALITY_RULE_VERSION = "1.1.0";
 
-export function defaultOptions(): Required<Omit<QualityOptions, "assetHashes" | "layoutProjections">> & {
+export function defaultOptions(): Required<Omit<QualityOptions, "assetHashes" | "layoutProjections" | "excluded">> & {
   assetHashes?: string[];
   layoutProjections?: readonly LayoutProjection[];
+  excluded?: ReadonlySet<string>;
 } {
   return {
     contrastMinRatio: 4.5,

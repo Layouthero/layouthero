@@ -101,6 +101,33 @@ function withVariables(): Document {
   if (!made.ok) throw new Error(made.error.message);
   return store.getDocument();
 }
+const colouredDoc = () => {
+  const RED = { r: 200, g: 30, b: 40, a: 255 };
+  const BLUE = { r: 10, g: 60, b: 220, a: 255 };
+  const nodes = [
+    layer({ id: "board", name: "Board", children: ["open", "zz-private-color", "zz-private-only"] }),
+    layer({ id: "open", name: "Open", parent: "board" }),
+    layer({ id: "zz-private-color", name: "Quokka private color", parent: "board", role: "private" }),
+    layer({ id: "zz-private-only", name: "Quokka only color", parent: "board", role: "private" }),
+  ];
+  nodes[1]!.paint = { kind: "solid", ...RED };
+  nodes[2]!.paint = { kind: "solid", ...RED };
+  nodes[3]!.paint = { kind: "solid", ...BLUE };
+  return {
+    manifest: {
+      format_version: FORMAT_VERSION, document_id: parseId("doc-2"), project_id: parseId("proj-1"),
+      title: "T", created_at: "2026-12-17T00:00:00Z", updated_at: "2026-12-17T00:00:00Z",
+      pages: [{
+        id: parseId("page-1"), name: "p", nodes,
+        ordered_root_ids: [parseId("board")],
+      }],
+      active_branch: null, revision: 1,
+    },
+    tokens: [{ id: parseId("t-brand"), name: "Brand", kind: { kind: "color" }, value: RED, alias: null }],
+    components: [],
+  };
+};
+
 describe("mcp serve leaves withheld layers out", () => {
   it("answers every read tool with nothing of them, and says how many there are", async () => {
     const served = await serve();
@@ -165,6 +192,19 @@ describe("mcp serve leaves withheld layers out", () => {
     // The person's flag opens the hidden one.
     const open = await call(await serve(true), "propose", { operations: [recolour("zz-hidden")] });
     expect(open.error).toBeUndefined();
+  });
+
+  it("tells a value that is also on a withheld layer, counting only the place the agent may see", async () => {
+    const file = path.join(tmp, `coloured-${++count}.json`);
+    fs.writeFileSync(file, JSON.stringify(colouredDoc()));
+    const served = await buildMcpServeServer(file);
+    const audit = await call(served, "audit");
+    expect(audit.error).toBeUndefined();
+    const red = (audit.data.findings as any[]).find((f) => f.ruleId === "VALUE_NOT_LINKED" && f.message.includes("color:#c81e28"));
+    expect(red).toBeDefined();
+    expect(red.message).toContain("in 1 place");
+    expect((audit.data.findings as any[]).some((f) => f.message.includes("color:#0a3cdc"))).toBe(false);
+    toldNone(audit.text, ["zz-private-color", "Quokka private color", "zz-private-only", "Quokka only color"]);
   });
 
   it("says nothing of them when a color or the names change across the file", async () => {

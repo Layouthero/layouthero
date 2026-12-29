@@ -34,6 +34,7 @@ describe("GO02 audit findings in the chosen language", () => {
     ["CONTROL_NO_FOCUS_STATE", "Set 'Button' has states but no focus look.", "Button"],
     ["CONTROL_NO_FOCUS_STATE", "Set 'Tom's button' has states but no focus look.", "Tom's button"],
     ["KEYBOARD_PATH_MISSING", "Interactive node a (button) has no accessible name for keyboard path.", "L-a"],
+    ["PROTOTYPE_LINK_DANGLING_TARGET", "Link from Buy (a) points to f9, which does not exist.", "Link z warstwy „L-a” prowadzi do ramki, której już nie ma."],
     ["COORDINATE_OUT_OF_BOUNDS", "geometry.x 9 is out of bounds for node a.", "geometry.x"],
     ["WIDTH_INVALID", "min exceeds max for node a.", "L-a"],
     ["CONTRAST_MANUAL_REVIEW", "Text sits over an image: contrast cannot be computed.", "ręcznie"],

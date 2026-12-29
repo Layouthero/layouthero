@@ -95,6 +95,7 @@ import { WidthViews } from "../canvas/WidthViews.tsx";
 import { SYNC_WIDTHS, widthForRange } from "../canvas/widthViews.ts";
 import { BatchRenameDialog } from "../canvas/BatchRenameDialog.tsx";
 import { ReplaceColorDialog } from "../canvas/ReplaceColorDialog.tsx";
+import { DesignSystemDialog } from "../canvas/DesignSystemDialog.tsx";
 import { FindReplaceDialog } from "../canvas/FindReplaceDialog.tsx";
 import { MoveToPageDialog } from "../editor/PageDialogs.tsx";
 import { setArtworkThemeCommand } from "../canvas/tokenCommand.ts";
@@ -314,6 +315,8 @@ export const Design: React.FC<DesignProps> = ({
   const [pictureLayers, setPictureLayers] = React.useState<string[] | null>(null);
   /** The window that changes one color everywhere; `color` null: the person chooses it there. */
   const [replaceColor, setReplaceColor] = React.useState<{ color: Rgba | null } | null>(null);
+  /** The design-system window; `initialKey` opens it at one value from a finding. */
+  const [designSystem, setDesignSystem] = React.useState<{ initialKey: string | null } | null>(null);
   const [moveIds, setMoveIds] = React.useState<readonly string[] | null>(null);
   const [previewWidthState, setPreviewWidthState] = React.useState(previewWidth);
   // M2-05: which width range is being edited and what is shown over the canvas. View state only.
@@ -545,6 +548,7 @@ export const Design: React.FC<DesignProps> = ({
     assetHashes,
     enabled: assetsLoaded,
   });
+  // The marks of the design-system window come from the audit the editor already runs.
 
   /** What the picture lists and pickers show: the font files have a section of their own. */
   const pictureAssets = React.useMemo(() => assets.filter((asset) => !asset.mime_type.startsWith("font/")), [assets]);
@@ -1689,6 +1693,7 @@ export const Design: React.FC<DesignProps> = ({
           windowCommand("batch-rename", t("design.renameText"), () => setRenameOpen(true)),
           windowCommand("find-replace", t("design.findText"), () => setFindOpen(true)),
           windowCommand("replace-color", t("design.replaceColor"), () => setReplaceColor({ color: null })),
+          windowCommand("design-system", t("design.checkDesignSystem"), () => setDesignSystem({ initialKey: null })),
           windowCommand("export-project", t("design.export"), handleExportLhproj),
           windowCommand("see-all-components", t("complib.viewAll"), openComponentsView),
           ...(pageActions
@@ -1718,6 +1723,7 @@ export const Design: React.FC<DesignProps> = ({
           menuItem("assets"),
           menuItem("find-replace"),
           menuItem("replace-color"),
+          menuItem("design-system"),
           ...(onNavigate ? appItems(t, onNavigate) : []),
         ]
       : [];
@@ -2259,6 +2265,7 @@ export const Design: React.FC<DesignProps> = ({
                 onSelect={setSelection}
                 onCommand={onCommand}
                 loadRenderer={loadRenderer}
+                onOpenDesignSystem={(key) => setDesignSystem({ initialKey: key })}
               />
             </ViewErrorBoundary>
           ) : (
@@ -2425,6 +2432,7 @@ export const Design: React.FC<DesignProps> = ({
                 onSelect={setSelection}
                 onCommand={onCommand}
                 loadRenderer={loadRenderer}
+                onOpenDesignSystem={(key) => setDesignSystem({ initialKey: key })}
               />
             </ViewErrorBoundary>
           ) : (
@@ -2464,6 +2472,22 @@ export const Design: React.FC<DesignProps> = ({
             onClose={() => setReplaceColor(null)}
             onStatus={(message) => {
               editor?.notify?.(message, "done");
+            }}
+          />
+          <DesignSystemDialog
+            open={designSystem !== null}
+            document={document}
+            initialKey={designSystem?.initialKey ?? null}
+            onCommand={onCommand!}
+            onClose={() => setDesignSystem(null)}
+            onStatus={(message) => {
+              editor?.notify?.(message, "done");
+            }}
+            onSelectPlace={(place) => {
+              // The place may stand on another page: go to its page first, as find & replace does.
+              if (place.holderId === pageId) setSelection([place.nodeId]);
+              else onOpenLayer?.(place.holderId, place.nodeId);
+              setDesignSystem(null);
             }}
           />
           <FindReplaceDialog

@@ -66,6 +66,8 @@ function copiedFrom(component: Component, templates: ReadonlySet<string>, layerI
 export interface ComponentSource {
   page: Page;
   root: Node;
+  /** The layers of the page by their id, when many components are asked about at once. */
+  byId?: ReadonlyMap<string, Node>;
 }
 
 function sourceIn(component: Component, layers: ReadonlyMap<string, ComponentSource>): ComponentSource | null {
@@ -94,10 +96,19 @@ export function componentSource(document: Document, component: Component): Compo
   return sourceIn(component, pageLayers(document));
 }
 
-/** `componentSource` for many components of one document: the page layers are gone through once. */
+const layersById = (page: Pick<Page, "nodes">): Map<string, Node> => new Map(page.nodes.map((node) => [node.id.value, node]));
+
+/** `componentSource` for many components of one document that does not change meanwhile: the page layers are gone through once. */
 export function componentSources(document: Document): (component: Component) => ComponentSource | null {
   const layers = pageLayers(document);
-  return (component) => sourceIn(component, layers);
+  const byPage = new Map<Page, ReadonlyMap<string, Node>>();
+  return (component) => {
+    const source = sourceIn(component, layers);
+    if (!source) return null;
+    let byId = byPage.get(source.page);
+    if (!byId) byPage.set(source.page, (byId = layersById(source.page)));
+    return { ...source, byId };
+  };
 }
 
 /** The components made from each layer that is a source, by the id of that layer. */
@@ -113,8 +124,7 @@ export function componentsBySource(document: Document): Map<string, Component[]>
 }
 
 /** `root` and all layers in it, each after its parent. */
-function layersIn(page: Pick<Page, "nodes">, root: Node): Node[] {
-  const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
+function layersIn(page: Pick<Page, "nodes">, root: Node, byId: ReadonlyMap<string, Node> = layersById(page)): Node[] {
   const layers = [root];
   const seen = new Set([root.id.value]);
   for (let i = 0; i < layers.length; i += 1) {
@@ -230,7 +240,7 @@ function layerIds(component: Component, layers: readonly Node[]): Map<string, st
 
 /** The layer of the source that each layer of the component is made from, by the id inside the component. */
 export function sourceLayers(component: Component, source: ComponentSource): Map<string, Node> {
-  const layers = layersIn(source.page, source.root);
+  const layers = layersIn(source.page, source.root, source.byId);
   const ids = layerIds(component, layers);
   return new Map(layers.map((layer) => [ids.get(layer.id.value)!, layer]));
 }
@@ -241,7 +251,7 @@ export function sourceLayers(component: Component, source: ComponentSource): Map
  * the source has only from its frame or its content.
  */
 export function componentLayersFromSource(component: Component, source: ComponentSource): Node[] {
-  const layers = layersIn(source.page, source.root);
+  const layers = layersIn(source.page, source.root, source.byId);
   const nodes = asComponentLayers(layers, layerIds(component, layers));
   const before = component.nodes.find(({ id }) => id.value === component.root_node_id.value);
   const root = nodes[0]!;

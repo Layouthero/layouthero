@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { DocumentStore, fromJson, type Document, type Node } from "@layouthero/core";
 import { LayerTree } from "./LayerTree.tsx";
 import { applyCanvasCommand, previewCanvasCommand } from "./connectCanvas.ts";
+import { setLocale } from "../i18n/index.ts";
 import type { CanvasBatch } from "./types.ts";
 
 afterEach(cleanup);
@@ -595,5 +596,47 @@ describe("Cmd or Ctrl and the arrows in the layer tree", () => {
         expect(tree().getAttribute("aria-activedescendant"), key).toBe(active);
       }
     }
+  });
+});
+
+describe("the focus after the button of a section is gone", () => {
+  const settled = () => new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
+  const focused = () => window.document.activeElement?.getAttribute("aria-label") ?? window.document.activeElement?.textContent;
+  const press = async (button: HTMLElement) => {
+    button.focus();
+    fireEvent.click(button);
+    await settled();
+  };
+
+  it("stays in the list of sections", async () => {
+    setLocale("en");
+    harness({ initialSelection: ["F1"] });
+    // The first button gives way to the list.
+    await press(screen.getByRole("button", { name: "New section" }));
+    const rename = () => screen.getByRole("button", { name: /^Rename section/ });
+    expect(focused()).toBe(rename().getAttribute("aria-label"));
+
+    await press(rename());
+    const name = screen.getByRole("textbox", { name: "Section name" });
+    expect(window.document.activeElement).toBe(name);
+    fireEvent.change(name, { target: { value: "Shop" } });
+    fireEvent.submit(name.closest("form")!);
+    await settled();
+    expect(focused()).toBe("Rename section Shop");
+
+    await press(rename());
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Section name" }), { key: "Escape" });
+    await settled();
+    expect(focused()).toBe("Rename section Shop");
+
+    await press(rename());
+    await press(screen.getByRole("button", { name: "Cancel" }));
+    expect(focused()).toBe("Rename section Shop");
+
+    await press(screen.getByRole("button", { name: "Detach Ramka 1 from section Shop" }));
+    expect(focused()).toBe("Rename section Shop");
+
+    await press(screen.getByRole("button", { name: "Delete section Shop" }));
+    expect(focused()).toContain("New section");
   });
 });

@@ -55,6 +55,35 @@ export function markManualReview(project: LocalProject, issue: QualityIssue): Ma
   });
 }
 
+/** The stored mark that currently covers a VALUE_NOT_LINKED finding, if any. The mark names the finding
+ * by `design.review.rule`, which is not the rule id, and by the fingerprint of its places. */
+export function designReviewRecord(document: Document, issue: QualityIssue): QualityReview | undefined {
+  const review = issue.design?.review;
+  if (!review) return undefined;
+  return (document.quality_reviews ?? []).find(
+    (entry) => entry.rule === review.rule && entry.node_id.value === review.node_id.value && entry.fingerprint === review.fingerprint,
+  );
+}
+
+export function markDesignReview(project: LocalProject, issue: QualityIssue): ManualReviewResult {
+  const review = issue.design?.review;
+  if (!review) return { ok: false, message: "Finding has no mark to take" };
+  return apply(project, {
+    kind: "SetQualityReview",
+    rule: review.rule,
+    node_id: review.node_id,
+    fingerprint: review.fingerprint,
+    actor: MANUAL_REVIEW_ACTOR,
+    at: new Date().toISOString(),
+  });
+}
+
+export function revokeDesignReview(project: LocalProject, issue: QualityIssue): ManualReviewResult {
+  const review = issue.design?.review;
+  if (!review) return { ok: false, message: "Finding has no mark to take" };
+  return apply(project, { kind: "ClearQualityReview", rule: review.rule, node_id: review.node_id });
+}
+
 export function revokeManualReview(project: LocalProject, issue: QualityIssue): ManualReviewResult {
   if (!issue.nodeId) return { ok: false, message: "Finding has no layer to review" };
   return apply(project, { kind: "ClearQualityReview", rule: issue.ruleId, node_id: issue.nodeId });

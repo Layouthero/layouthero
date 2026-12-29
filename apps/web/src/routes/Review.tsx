@@ -20,7 +20,14 @@ import type { ReviewAuditReply, ReviewAuditRequest } from "./reviewAuditProtocol
 import { LocalProjectContext, type LocalProject } from "../components/LocalProjectContext";
 import { useLiveDocument } from "./useLiveDocument.ts";
 import { AutoFixPreview, AutoFixResult, useAutoFix } from "./ReviewAutoFix.tsx";
-import { manualReviewRecord, markManualReview, revokeManualReview } from "./reviewManual.ts";
+import {
+  designReviewRecord,
+  manualReviewRecord,
+  markDesignReview,
+  markManualReview,
+  revokeDesignReview,
+  revokeManualReview,
+} from "./reviewManual.ts";
 import { ReviewPart } from "./ReviewPart.tsx";
 import { ReviewStressPanel } from "./ReviewStress.tsx";
 import { ExtensionsPanel } from "../extensions/ExtensionsPanel.tsx";
@@ -673,9 +680,13 @@ function QualityAuditPanel({
   const visibleFindings = findingsReady ? filtered : filtered.slice(0, renderedCount);
   const counts = React.useMemo(() => {
     const result: Record<QualitySeverity, number> = { error: 0, warning: 0, info: 0 };
-    for (const issue of issues) result[issue.severity] += 1;
+    // An accepted VALUE_NOT_LINKED finding is settled: it is not counted in the tiles.
+    for (const issue of issues) {
+      if (issue.ruleId === "VALUE_NOT_LINKED" && designReviewRecord(document, issue)) continue;
+      result[issue.severity] += 1;
+    }
     return result;
-  }, [issues]);
+  }, [issues, document]);
   const layerNames = React.useMemo(() => layerNameIndex(document), [document]);
   const layerPages = React.useMemo(() => layerPageIndex(document), [document]);
   const firstPageId = document.manifest.pages[0]?.id.value ?? null;
@@ -902,9 +913,11 @@ function QualityAuditPanel({
                     const key = findingKey(issue, index);
                     const manual = issue.manualReview;
                     const reviewRecord = manual ? manualReviewRecord(document, issue) : undefined;
+                    const designReview = issue.design?.review !== undefined;
+                    const designRecord = designReview ? designReviewRecord(document, issue) : undefined;
                     const fix = autoFix.offers.get(issueKey(issue));
                     /** What can be done about the finding stands with the way to its layer, in one place. */
-                    const actions = fix || manual ? (
+                    const actions = fix || manual || designReview ? (
                       <span className="lh-finding-actions">
                         {fix ? (
                           <Button
@@ -948,6 +961,36 @@ function QualityAuditPanel({
                             {t("review.manual.revoke")}
                           </Button>
                         ) : null}
+                        {designReview && !designRecord ? (
+                          <Button
+                            variant="ghost"
+                            size="compact"
+                            data-testid="finding-design-accept"
+                            aria-label={t("review.design.acceptAria", { name: primaryLayerName(issue) })}
+                            onClick={() => {
+                              const result = markDesignReview(project, issue);
+                              setReviewError(result.ok ? null : result.message);
+                              if (result.ok) onDocumentChange(result.document);
+                            }}
+                          >
+                            {t("review.design.accept")}
+                          </Button>
+                        ) : null}
+                        {designReview && designRecord ? (
+                          <Button
+                            variant="ghost"
+                            size="compact"
+                            data-testid="finding-design-take-back"
+                            aria-label={t("review.design.takeBackAria", { name: primaryLayerName(issue) })}
+                            onClick={() => {
+                              const result = revokeDesignReview(project, issue);
+                              setReviewError(result.ok ? null : result.message);
+                              if (result.ok) onDocumentChange(result.document);
+                            }}
+                          >
+                            {t("review.design.takeBack")}
+                          </Button>
+                        ) : null}
                       </span>
                     ) : null;
                     return (
@@ -959,7 +1002,7 @@ function QualityAuditPanel({
                         data-selected={issue === shownIssue ? "true" : undefined}
                         onPointerEnter={() => setSelectedFinding(key)}
                         onFocusCapture={() => setSelectedFinding(key)}
-                        data-review-state={manual ? (reviewRecord ? "reviewed" : "manual") : undefined}
+                        data-review-state={manual ? (reviewRecord ? "reviewed" : "manual") : designReview ? (designRecord ? "reviewed" : "design") : undefined}
                         data-scope-status={scopeStatus.get(issueScope.get(issue) ?? "") ?? undefined}
                         className={`lh-finding-row lh-finding-row--${issue.severity}`}
                       >
@@ -970,6 +1013,10 @@ function QualityAuditPanel({
                               data-testid="finding-manual-state"
                             >
                               {t(reviewRecord ? "review.manual.reviewedState" : "review.manual.state")}
+                            </span>
+                          ) : designReview && designRecord ? (
+                            <span className="lh-severity lh-severity--reviewed" data-testid="finding-design-state">
+                              {t("review.design.acceptedState")}
                             </span>
                           ) : (
                             <span className={`lh-severity lh-severity--${issue.severity}`}>
@@ -1031,6 +1078,14 @@ function QualityAuditPanel({
                           ) : null}
                           {manual && !reviewRecord ? (
                             <p className="lh-finding-meta">{t("review.manual.sessionNote")}</p>
+                          ) : null}
+                          {designReview && designRecord ? (
+                            <p className="lh-finding-meta" data-testid="finding-design-accepted-by">
+                              {t("review.design.acceptedBy", {
+                                actor: designRecord.actor,
+                                time: new Date(designRecord.at).toLocaleString(localeTag(locale)),
+                              })}
+                            </p>
                           ) : null}
                           <TechnicalDetails text={`${issue.ruleId} · ${report.ruleVersion}\n${t("review.finding.revision", { revision: issue.evidence.revision })}\n${issue.evidence.snapshotHash}`} />
                         </td>

@@ -223,8 +223,11 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   const [colorEditId, setColorEditId] = React.useState<string | null>(null);
   const [colorName, setColorName] = React.useState("brand.primary");
   const [colorLightHex, setColorLightHex] = React.useState("#5849D5");
-  const [colorDarkHex, setColorDarkHex] = React.useState("#B2A9FF");
+  // The color of its own that the dark theme has; empty: it never had one. It is kept while the box is cleared.
+  const [ownDarkHex, setOwnDarkHex] = React.useState("#B2A9FF");
   const [colorHasDarkMode, setColorHasDarkMode] = React.useState(true);
+  // Without a color of its own the dark theme uses the light one, so that is what its field shows.
+  const colorDarkHex = colorHasDarkMode ? ownDarkHex : colorLightHex;
   const [colorAliasId, setColorAliasId] = React.useState<string>("");
   const [contrastRefTokenId, setContrastRefTokenId] = React.useState<string>("");
 
@@ -488,10 +491,12 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     );
     const hasDark = token.modes?.dark !== undefined && token.modes?.dark !== null;
     setColorHasDarkMode(hasDark || Boolean(token.alias));
-    setColorDarkHex(
-      darkRes.ok && darkRes.value.typed.kind === "color"
-        ? hexCode(darkRes.value.typed.value)
-        : "#B2A9FF",
+    setOwnDarkHex(
+      !hasDark && !token.alias
+        ? ""
+        : darkRes.ok && darkRes.value.typed.kind === "color"
+          ? hexCode(darkRes.value.typed.value)
+          : "#B2A9FF",
     );
     setSelectedTokenId(token.id.value);
     setStatus(null);
@@ -504,7 +509,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     setTokenTier("");
     setColorName("");
     setColorLightHex("#5849D5");
-    setColorDarkHex("#B2A9FF");
+    setOwnDarkHex("#B2A9FF");
     setColorHasDarkMode(true);
     setColorAliasId("");
   };
@@ -599,6 +604,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
         t("library.msg.colorSaved", { name: colorName }),
       );
       if (ok) {
+        if (!colorHasDarkMode) setOwnDarkHex("");
         setSelectedTokenId(colorEditId);
         setFormLoads((count) => count + 1);
       }
@@ -613,6 +619,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
         tier: tokenTier || null,
       });
       if (runTokenCommand(built, t("library.msg.colorCreated", { name: colorName })) && built.ok && built.tokenId) {
+        if (!colorHasDarkMode) setOwnDarkHex("");
         setColorEditId(built.tokenId);
         setSelectedTokenId(built.tokenId);
         setFormLoads((count) => count + 1);
@@ -1182,8 +1189,8 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                   alphaInCode
                   disabled={!colorHasDarkMode}
                   text={colorDarkHex}
-                  onText={setColorDarkHex}
-                  onChange={(colour) => setColorDarkHex(hexCode(colour))}
+                  onText={setOwnDarkHex}
+                  onChange={(colour) => setOwnDarkHex(hexCode(colour))}
                 />
               </div>
             </div>
@@ -1191,7 +1198,10 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
               <input
                 type="checkbox"
                 checked={colorHasDarkMode}
-                onChange={(e) => setColorHasDarkMode(e.currentTarget.checked)}
+                onChange={(e) => {
+                  setColorHasDarkMode(e.currentTarget.checked);
+                  if (e.currentTarget.checked && !ownDarkHex) setOwnDarkHex(colorLightHex);
+                }}
               />
               {t("library.separateDark")}
             </label>

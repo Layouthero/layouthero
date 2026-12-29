@@ -50,6 +50,7 @@ const SHARED_VALUES = new Set<string>([
  * translatable prose of their own.
  */
 const SHARED_KEYS = new Set<string>([
+  "paste.links.one", // "1 link" in both
   // A place that is just a component's name.
   "delete.placeItem.inside",
   "delete.placeItem.variant",

@@ -271,6 +271,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
   const [renamingSectionId, setRenamingSectionId] = React.useState<string | null>(null);
   const [sectionDraftName, setSectionDraftName] = React.useState("");
   const sectionRenameInputRef = React.useRef<HTMLInputElement>(null);
+  const sectionsRef = React.useRef<HTMLElement>(null);
   const [dropIndicator, setDropIndicator] = React.useState<DropIndicator | null>(null);
   const [dragIds, setDragIds] = React.useState<string[]>([]);
   const [dropHint, setDropHint] = React.useState("");
@@ -1456,6 +1457,17 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
     }
   }
 
+  /** The button that was pressed may be gone after it: the focus goes to the same section, or to what is left. */
+  const keepSectionFocus = (sectionId: string) => {
+    window.requestAnimationFrame(() => {
+      if (window.document.activeElement !== window.document.body) return;
+      const list = sectionsRef.current;
+      const card = [...(list?.querySelectorAll<HTMLElement>("[data-section-id]") ?? [])].find((item) => item.dataset.sectionId === sectionId);
+      const next = card?.querySelector<HTMLElement>("[data-section-rename]") ?? list?.querySelector<HTMLElement>("button:not(:disabled)") ?? treeRef.current;
+      next?.focus();
+    });
+  };
+
   const runSectionBatch = (
     built: { ok: true; sectionId: string; batch: CanvasBatch } | { ok: false; message: string },
     successMessage: string,
@@ -1481,6 +1493,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
       return false;
     }
     report(successMessage);
+    keepSectionFocus(built.sectionId);
     return true;
   };
 
@@ -1520,7 +1533,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
   // Without a section and without a frame to put in one there is nothing to say about sections.
   const renderSections = () =>
     sections.length === 0 && onCommand && hasFrames ? (
-      <section className="lh-page-sections" aria-label={t("sections.aria")}>
+      <section ref={sectionsRef} className="lh-page-sections" aria-label={t("sections.aria")}>
         <Button
           type="button"
           variant="ghost"
@@ -1537,7 +1550,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
         {selectedFrameIds.length === 0 ? <span id={sectionHintId} className="lh-page-sections-hint" dir="auto" title={t("sections.empty")}>{t("sections.needsFrame")}</span> : null}
       </section>
     ) : sections.length > 0 ? (
-      <section className="lh-page-sections" aria-label={t("sections.aria")}>
+      <section ref={sectionsRef} className="lh-page-sections" aria-label={t("sections.aria")}>
         <div className="lh-page-sections-head">
           <span className="lh-page-sections-title">{t("sections.count", { count: sections.length })}</span>
           {onCommand ? (
@@ -1575,6 +1588,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
                         if (event.key === "Escape") {
                           event.preventDefault();
                           setRenamingSectionId(null);
+                          keepSectionFocus(section.id.value);
                         }
                       }}
                     >
@@ -1596,7 +1610,10 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
                         type="button"
                         variant="ghost"
                         size="compact"
-                        onClick={() => setRenamingSectionId(null)}
+                        onClick={() => {
+                          setRenamingSectionId(null);
+                          keepSectionFocus(section.id.value);
+                        }}
                       >
                         {t("sections.cancel")}
                       </Button>
@@ -1619,6 +1636,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
                             type="button"
                             variant="ghost"
                             size="compact"
+                            data-section-rename=""
                             aria-label={t("sections.renameAria", { name: section.name })}
                             onClick={() => {
                               setRenamingSectionId(section.id.value);

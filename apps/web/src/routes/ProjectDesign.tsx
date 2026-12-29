@@ -168,11 +168,15 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, pageKey]);
 
-  // The button that ended the preview went away with it: the canvas takes the focus, unless something has it already.
+  // The button that ended the preview went away with it, and so does the panel of a phone in which a page was chosen:
+  // the canvas takes the focus, unless something has it already.
+  const shownPage = React.useRef(pageKey);
   React.useEffect(() => {
+    const left = shownPage.current !== pageKey;
+    shownPage.current = pageKey;
     const active = window.document.activeElement;
-    if (restored?.fromPlay && (active === null || active === window.document.body)) focusCanvas();
-  }, [restored]);
+    if ((left || restored?.fromPlay) && (active === null || active === window.document.body)) focusCanvas();
+  }, [restored, pageKey]);
 
   // Used once: any later visit of Design uses the last context again.
   React.useEffect(() => clearEditorReturn(projectId), [projectId, pageKey]);

@@ -309,6 +309,35 @@ describe("DS03 + DS04 UI: exchange package and reviewed merge", () => {
 });
 
 describe("the form of a token and the empty sections", () => {
+  it("without a color of its own the dark theme shows the light one, and a color of its own starts from it", () => {
+    const { api } = mount(docWith([color("c1", "accent", 0)]));
+    openTab("Kolory");
+    fireEvent.click(screen.getAllByText("accent")[0]!.closest("button")!);
+    const light = () => screen.getByLabelText<HTMLInputElement>("Jasny motyw");
+    const dark = () => screen.getByLabelText<HTMLInputElement>("Ciemny motyw");
+    const own = () => screen.getByLabelText<HTMLInputElement>("Osobny kolor w motywie ciemnym");
+    expect(dark().disabled).toBe(true);
+    fireEvent.change(light(), { target: { value: "#2F5D50" } });
+    expect(dark().value).toBe("#2F5D50");
+    fireEvent.click(screen.getByRole("button", { name: /Zapisz kolor/ }));
+    expect(dark().value).toBe("#2F5D50");
+    fireEvent.click(own());
+    expect(dark().disabled).toBe(false);
+    expect(dark().value).toBe("#2F5D50");
+    // Its own color comes back when the box was cleared by mistake, and is gone once it is saved without it.
+    fireEvent.change(dark(), { target: { value: "#A0C0B0" } });
+    fireEvent.click(own());
+    expect(dark().value).toBe("#2F5D50");
+    fireEvent.click(own());
+    expect(dark().value).toBe("#A0C0B0");
+    fireEvent.click(own());
+    fireEvent.change(light(), { target: { value: "#112233" } });
+    fireEvent.click(screen.getByRole("button", { name: /Zapisz kolor/ }));
+    fireEvent.click(own());
+    expect(dark().value).toBe("#112233");
+    expect(tokenNamed(api, "accent").modes?.dark).toBeUndefined();
+  });
+
   it("has nothing to save until a value changes, and after an undo there is something again", async () => {
     const { api } = mount(docWith([space("s1", "gap", 8)]));
     openTab("Odstępy i rogi");

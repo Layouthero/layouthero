@@ -202,10 +202,10 @@ function layerPatch(styles: Pick<Document, "styles">, node: Node, recolor: Recol
   return patch;
 }
 
-type Reason = "locked" | "private" | "excluded" | null;
+export type LayerReason = "locked" | "private" | "excluded" | null;
 
 /** Why a layer of `nodes` is left as it is: itself or a layer around it. */
-function reasons(nodes: readonly Node[], excluded: ReadonlySet<string>): (id: string) => Reason {
+export function layerReasons(nodes: readonly Node[], excluded: ReadonlySet<string>): (id: string) => LayerReason {
   const byId = new Map(nodes.map((node) => [node.id.value, node]));
   return (id) => {
     let locked = false;
@@ -254,7 +254,7 @@ function walkColors(document: Document, excluded: ReadonlySet<string>, walk: Wal
   // Built once: a file can hold thousands of layers and hundreds of components.
   const components = new Map(document.components.map((component) => [component.id.value, component]));
   const sourceOf = componentSources(document);
-  const onPage = new Map(document.manifest.pages.map((page) => [page.id.value, reasons(page.nodes, excluded)]));
+  const onPage = new Map(document.manifest.pages.map((page) => [page.id.value, layerReasons(page.nodes, excluded)]));
 
   // A lock refuses another value of its key; most files have none.
   const locks = componentsInUse(document).some((component) => component.locked_overrides?.length);
@@ -295,7 +295,7 @@ function walkColors(document: Document, excluded: ReadonlySet<string>, walk: Wal
   }
 
   for (const component of document.components) {
-    const reason = reasons(component.nodes, excluded);
+    const reason = layerReasons(component.nodes, excluded);
     const source = sourceOf(component);
     const from = source ? sourceLayers(component, source) : new Map<string, Node>();
     const sourceReason = source ? onPage.get(source.page.id.value)! : null;
@@ -494,6 +494,27 @@ export function planColorChange(document: Document, input: ColorChangeInput): Co
   plan.places.push(...variables.places);
   plan.operations.push(...variables.operations);
   return plan;
+}
+
+export interface ColorPlaceEntry {
+  color: Rgba;
+  place: ColorPlace;
+  left: ColorLeftReason | "excluded" | null;
+}
+
+/** Every place a color is stored in, with why a place is left as it is. The same walk a change uses, without changing. */
+export function colorPlaces(document: Document, excluded: ReadonlySet<string> = new Set()): ColorPlaceEntry[] {
+  const found: ColorPlaceEntry[] = [];
+  walkColors(document, excluded, {
+    color(color, place, left) {
+      found.push({ color: rgba(color), place, left });
+      return null;
+    },
+  });
+  releasedColors(document, excluded, (color, place, hidden) => {
+    found.push({ color: rgba(color), place, left: hidden ? "excluded" : "library" });
+  });
+  return found;
 }
 
 export interface UsedColor {

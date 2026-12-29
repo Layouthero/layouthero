@@ -55,6 +55,7 @@ export interface AutoFixOptions {
 
 /** Identity of a finding independent of its message text (a ratio or a width list may change). */
 export function issueKey(issue: QualityIssue): string {
+  if (issue.design) return `${issue.ruleId}:${issue.design.key}`;
   const ids =
     issue.nodeIds && issue.nodeIds.length > 0
       ? issue.nodeIds.map((id) => id.value).sort()

@@ -582,8 +582,8 @@ describe("Open file… on a file a project is connected to", () => {
       : await first.repo.deleteProject({ projectId: first.projectId, expectedRevision: revision });
     expect(removed.ok).toBe(true);
     await openFile(here);
+    await waitFor(() => expect(here.editor().diskOpenedProjectId).toBeTruthy());
     const opened = here.editor().diskOpenedProjectId!;
-    expect(opened).toBeTruthy();
     expect(opened).not.toBe(first.projectId);
     expect((await loadDiskConnection(opened))?.fileName).toBe("landing.lhproj");
   });

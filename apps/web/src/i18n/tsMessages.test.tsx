@@ -62,7 +62,7 @@ describe("stage 4: messages from .ts files follow the locale", () => {
     expect(labelForOperations([{ kind: "CreatePage" }, { kind: "CreatePage" }])).toBe("Nowa strona (+1)");
     expect(labelForOperations([])).toBe("Pusta zmiana");
     // A changed link of the prototype is one change, not something removed.
-    expect(labelForOperations([{ kind: "DeletePrototypeLink" }, { kind: "CreatePrototypeLink" }])).toBe("Zmiana łącza prototypu");
+    expect(labelForOperations([{ kind: "DeletePrototypeLink" }, { kind: "CreatePrototypeLink" }])).toBe("Zmiana linku prototypu");
     setLocale("en");
     expect(labelForOperations([{ kind: "CreatePage" }])).toBe("New page");
     expect(labelForOperations([])).toBe("Empty change");
