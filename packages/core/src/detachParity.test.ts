@@ -43,7 +43,7 @@ describe("detaching an instance with a look of its own", () => {
   /** What a person sees of a layer: its color, its corners and the size of its text. */
   const seen = (document: Document, node: Node) => ({
     paint: resolveNodePaint(document, styledNode(document, node), "light"),
-    corners: resolveNodeCorners(document, node, "light") ?? node.surface?.corners ?? null,
+    corners: resolveNodeCorners(document, styledNode(document, node), "light") ?? styledNode(document, node).surface?.corners ?? null,
     font_size: node.text ? (resolveNodeTypography(document, node, "light")?.font_size ?? node.text.font_size) : null,
   });
   it.each(Object.entries(file.looks.expected))("draws every layer of '%s' as before", (id, expected) => {

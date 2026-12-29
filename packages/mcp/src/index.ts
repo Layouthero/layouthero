@@ -12,7 +12,7 @@ export type {
   BuildDefaultToolsOptions,
   McpAppliedInfo,
 } from "./types";
-export { McpServerImpl, createMcpServer, buildDefaultTools, buildInspectTool, serveStdio } from "./server";
+export { McpServerImpl, createMcpServer, buildDefaultTools, buildInspectTool, buildValuesTool, serveStdio } from "./server";
 export { withholding, mayTell, WITHHELD_REFUSAL } from "./withhold";
 export type { Withholding, Disguised } from "./withhold";
 export { buildFontTools, type FontLettersSource } from "./fonts";

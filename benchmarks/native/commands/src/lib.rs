@@ -329,6 +329,11 @@ pub enum Operation {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         detach: bool,
     },
+    /// Put a style at `index` in the whole list of styles; the index counts the list after the move.
+    MoveStyle {
+        id: Id,
+        index: usize,
+    },
     /// The modes a page is seen in (`tokens.modes.2`); `null` and `{}` remove them.
     SetPageModes {
         id: Id,
@@ -851,6 +856,12 @@ pub struct StylePatch {
         deserialize_with = "deserialize_double_option"
     )]
     pub more_blur: Option<Option<Vec<lh_core::surface::BlurEffect>>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub corners: Option<Option<lh_core::surface::CornerRadii>>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -1833,6 +1844,7 @@ fn override_locked_error(
                 ("shadows", "surface.shadows"),
                 ("blur", "surface.blur"),
                 ("more_blur", "surface.more_blur"),
+                ("corners", "surface.corners"),
             ]
         } else {
             &[
@@ -1848,6 +1860,7 @@ fn override_locked_error(
                 "shadows" => style.shadows.is_some(),
                 "blur" => style.blur.is_some(),
                 "more_blur" => style.more_blur.is_some(),
+                "corners" => style.corners.is_some(),
                 _ => false,
             };
             if !present {
@@ -2795,6 +2808,28 @@ impl DocumentStore {
             }
             Operation::DeleteStyle { id, detach } => {
                 delete_style(doc, id, *detach)?;
+                changed_ids.push(id.clone());
+                Ok(())
+            }
+            Operation::MoveStyle { id, index } => {
+                let from = doc
+                    .styles
+                    .iter()
+                    .position(|style| &style.id == id)
+                    .ok_or_else(|| {
+                        CommandError::Validation(ValidationError::InvalidFormat(format!(
+                            "style {id} not found"
+                        )))
+                    })?;
+                if *index >= doc.styles.len() {
+                    return Err(CommandError::Validation(ValidationError::InvalidFormat(
+                        format!("invalid style index {index}"),
+                    )));
+                }
+                if from != *index {
+                    let moved = doc.styles.remove(from);
+                    doc.styles.insert(*index, moved);
+                }
                 changed_ids.push(id.clone());
                 Ok(())
             }
@@ -4613,6 +4648,9 @@ fn update_style(doc: &mut lh_core::Document, id: &Id, patch: &StylePatch) -> Com
     if let Some(more_blur) = &patch.more_blur {
         style.more_blur.clone_from(more_blur);
     }
+    if let Some(corners) = &patch.corners {
+        style.corners.clone_from(corners);
+    }
     Ok(())
 }
 
@@ -4650,7 +4688,7 @@ fn detach_instance_style_value(
             .find(|item| item.id.as_str() == template_id)
     });
     let fields: &[&str] = if property == "style" {
-        &["fills", "strokes"]
+        &["fills", "strokes", "corners"]
     } else {
         &["shadows", "blur", "more_blur"]
     };
@@ -4676,6 +4714,10 @@ fn detach_instance_style_value(
                 .more_blur
                 .as_ref()
                 .map(|items| serde_json::to_value(items).ok()),
+            "corners" => style
+                .corners
+                .as_ref()
+                .map(|item| serde_json::to_value(item).ok()),
             _ => None,
         }
         .flatten()
@@ -4703,6 +4745,7 @@ fn detach_instance_style_value(
                 .more_blur
                 .as_ref()
                 .is_some_and(|items| !items.is_empty()),
+            "corners" => surface.corners.is_some(),
             _ => false,
         }
     };
@@ -4716,7 +4759,7 @@ fn detach_instance_style_value(
         } else if surface_has(field) {
             node.overrides.insert(
                 dest,
-                if *field == "blur" {
+                if *field == "blur" || *field == "corners" {
                     serde_json::Value::Null
                 } else {
                     serde_json::Value::Array(Vec::new())
@@ -5493,6 +5536,7 @@ fn collect_target_ids(operations: &[Operation]) -> Vec<Id> {
             | Operation::UpdateStyle { id, .. }
             | Operation::DeleteStyle { id, .. }
             | Operation::UpdateExportArea { id, .. }
+            | Operation::MoveStyle { id, .. }
             | Operation::UpdateNode { id, .. }
             | Operation::FormatText { id, .. }
             | Operation::SetTextRuns { id, .. }

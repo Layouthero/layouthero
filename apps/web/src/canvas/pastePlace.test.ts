@@ -1,11 +1,11 @@
 // P1-B-05: the frame and the place of pasted layers. The payload is the real one, the boxes are what the engine reports.
 import { describe, expect, it } from "vitest";
-import { DocumentStore, planClipboardPaste, serializeClipboard, type ClipboardPagePlace, type Node } from "@layouthero/core";
+import { DocumentStore, planClipboardPaste, serializeClipboard, type ClipboardPagePlace, type Node, type Page } from "@layouthero/core";
 import { documentOf, layer } from "../test/realDoc.ts";
 import { boxesOf } from "../test/sceneBoxes.ts";
 import { applyCanvasCommand } from "./connectCanvas.ts";
 import { makeWorld, worldRect } from "./hierarchyCommand.ts";
-import { pastePlace, putPasted, type PasteRequest } from "./pastePlace.ts";
+import { chosenFrames, pastePlace, putPasted, type PasteRequest } from "./pastePlace.ts";
 import { allBeside } from "./selection.ts";
 import type { Rect } from "./types.ts";
 
@@ -167,5 +167,46 @@ describe("P2-B-02 select all", () => {
     expect(allBeside(page(), [])).toEqual(["One", "Two"]);
     expect(allBeside(page(), ["Header"])).toEqual(["Header", "Line"]);
     expect(allBeside(page(), ["Two"])).toEqual(["One", "Two"]);
+  });
+});
+
+describe("V5-F11 paste into a turned or a grid frame", () => {
+  const grid = { kind: "grid", columns: 2, gap: 8, row_gap: 8, padding: { top: 0, right: 0, bottom: 0, left: 0 }, align: "start" } as Node["layout"];
+
+  it("a turned frame takes the copy at the same place inside it, turned with it", () => {
+    const layers = board();
+    layers[2]!.geometry.rotation = 90;
+    const { childrenOf, paste } = setup(layers);
+    const { nodes } = paste(["Header"], ["Two"]);
+    expect(childrenOf("Two")).toEqual(["copy-1"]);
+    expect(nodes[0]!.geometry).toMatchObject({ x: 20, y: 30, width: 200, height: 40, rotation: 0 });
+  });
+
+  it("a grid takes the copy as its next layer, or right after the selected one", () => {
+    const { childrenOf, paste } = setup([
+      ...board(),
+      layer("frame", "Grid", [0, 700, 400, 200], { layout: grid }),
+      layer("rect", "A", [0, 0, 60, 60], { inside: "Grid" }),
+      layer("rect", "B", [0, 0, 60, 60], { inside: "Grid" }),
+    ]);
+    expect(paste(["Header"], ["A"]).place.flows).toBe(true);
+    expect(childrenOf("Grid")).toEqual(["A", "copy-1", "B"]);
+    paste(["Header"], ["Grid"]);
+    expect(childrenOf("Grid")).toEqual(["A", "copy-1", "B", "copy-2"]);
+  });
+});
+
+describe("V5-F11 several chosen frames", () => {
+  // Read only: the rule needs no component behind the instance.
+  const page = { nodes: [layer("frame", "a", [0, 0, 100, 100]), layer("frame", "b", [200, 0, 100, 100]), layer("instance", "i", [400, 0, 10, 10]), layer("rect", "r", [500, 0, 10, 10])] } as unknown as Page;
+
+  it("each takes a copy; an instance among them takes none", () => {
+    expect(chosenFrames(page, ["a", "b"], [])).toEqual({ frames: ["a", "b"], instances: 0 });
+    expect(chosenFrames(page, ["a", "i"], [])).toEqual({ frames: ["a"], instances: 1 });
+  });
+
+  it("is not asked for by one layer, a mixed choice, instances alone or a copied frame", () => {
+    for (const chosen of [["a"], ["a", "r"], ["i", "i"], ["r", "i"]]) expect(chosenFrames(page, chosen, [])).toBeNull();
+    expect(chosenFrames(page, ["a", "b"], ["a"])).toBeNull();
   });
 });

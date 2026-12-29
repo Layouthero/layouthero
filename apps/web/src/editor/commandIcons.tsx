@@ -1,8 +1,9 @@
 import * as React from "react";
 import {
+  SwatchBook,
   AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical,
   AlignHorizontalSpaceAround, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround,
-  Component, ArrowDown, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, Eye, Focus, LayoutGrid, Lock, Magnet, Paintbrush, PaintRoller, PanelLeft, PanelRight, Scan, Scissors, Search,
+  Component, ListChecks, ArrowDown, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, Eye, Focus, LayoutGrid, Lock, Magnet, Paintbrush, PaintRoller, PanelLeft, PanelRight, Scan, Scissors, Search,
   SquareDashed, SquareDashedMousePointer, SquaresExclude, SquaresIntersect, SquaresSubtract, SquaresUnite, VenetianMask,
   RotateCcw, RotateCw, ClipboardPaste, Command, Copy, CopyPlus, FolderOpen, SaveAll, Frame, Group, Hand, History, Layers, Variable, Maximize, Circle,
   MousePointer2, Pencil, PenTool, Redo2, RefreshCw, Save, SlidersHorizontal, Download, FileDown, Images, Replace, TextCursorInput, Sparkles, Slash, Square, Trash2, Type, Undo2,
@@ -42,6 +43,8 @@ const COMMAND_ICONS: Readonly<Record<string, LucideIcon>> = {
   "export-picture": ImageDown,
   paste: ClipboardPaste,
   "paste-in-place": ClipboardPaste,
+  "paste-replace": ClipboardPaste,
+  "selection-values": SwatchBook,
   duplicate: CopyPlus,
   delete: Trash2,
   "align-left": AlignStartVertical,
@@ -78,6 +81,7 @@ const COMMAND_ICONS: Readonly<Record<string, LucideIcon>> = {
   cut: Scissors,
   "copy-style": Paintbrush,
   "paste-style": PaintRoller,
+  "paste-style-parts": ListChecks,
   "swap-paint": ArrowLeftRight,
   "select-all": SquareDashedMousePointer,
   "frame-selection": Frame,

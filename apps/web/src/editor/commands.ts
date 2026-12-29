@@ -54,6 +54,12 @@ export interface EditorCommandContext {
   selectionFlags?: { hidden: boolean; locked: boolean };
   /** The one selected layer is an instance: a component is made from drawn layers only. */
   selectionIsInstance?: boolean;
+  /** The one selected layer is a text layer. Omitted = unknown, the reset command stays available. */
+  selectionIsText?: boolean;
+  /** The one selected layer is locked. Omitted = unknown. */
+  selectionIsLocked?: boolean;
+  /** The one selected layer stands inside an instance. Omitted = unknown. */
+  selectionInsideInstance?: boolean;
   /** The selected layer as the source of a component: whether it has changes that the component does not have yet. */
   componentSource?: "same" | "differs" | null;
   /** V5-F11: "Show only selection" is on. */
@@ -100,13 +106,21 @@ export interface EditorCommandActions {
   exportPicture?: () => void;
   /** V5-F14: an export area around the chosen layers. Omit to hide the command. */
   areaFromSelection?: () => void;
+  /** V5-F11: save the look of the one selected layer as a style, or reset it to its text style. Omit to hide. */
+  saveAsStyle?: () => void;
+  resetToTextStyle?: () => void;
+  openSelectionValues?: () => void;
   /** P2-B-02. Omit to hide the command. */
   cut?: () => void;
   selectAll?: () => void;
   paste?: () => void;
   pasteInPlace?: () => void;
+  /** V5-F11: the clipboard takes the place of the chosen layers. */
+  pasteReplace?: () => void;
   copyStyle?: () => void;
   pasteStyle?: () => void;
+  /** V5-F11: choose which parts of the copied style are pasted. */
+  pasteStyleParts?: () => void;
   /** A087: the top fill and the top stroke of the selected layers change paints. */
   swapPaint?: () => void;
   /** V5-F11: choose other layers from the chosen ones. Omit to hide those commands. */
@@ -476,6 +490,18 @@ const SEEDS: readonly CommandSeed[] = [
     run: (actions) => actions.pasteInPlace?.(),
   },
   {
+    id: "paste-replace",
+    label: "command.pasteReplace",
+    shortcut: null,
+    keywords: "paste to replace swap wklej zastap",
+    unavailable: (ctx) => {
+      if (!ctx.canEdit) return EDITING;
+      if (ctx.selectionCount === 0) return "command.unavailable.noSelection";
+      return null;
+    },
+    run: (actions) => actions.pasteReplace?.(),
+  },
+  {
     id: "copy-style",
     label: "command.copyStyle",
     shortcut: "Mod+Alt+C",
@@ -498,6 +524,47 @@ const SEEDS: readonly CommandSeed[] = [
       return null;
     },
     run: (actions) => actions.pasteStyle?.(),
+  },
+  {
+    id: "paste-style-parts",
+    label: "command.pasteStyleParts",
+    shortcut: null,
+    keywords: "paste parts style wklej części stylu",
+    unavailable: (ctx) => {
+      if (!ctx.canEdit) return EDITING;
+      if (ctx.selectionCount === 0) return "command.unavailable.noSelection";
+      return null;
+    },
+    run: (actions) => actions.pasteStyleParts?.(),
+  },
+  {
+    id: "save-as-style",
+    label: "command.saveAsStyle",
+    shortcut: null,
+    keywords: "save style zapisz styl wyglad appearance effects",
+    unavailable: (ctx) => {
+      if (!ctx.canEdit) return EDITING;
+      if (ctx.selectionCount !== 1) return "command.unavailable.oneLayer";
+      return null;
+    },
+    run: (actions) => actions.saveAsStyle?.(),
+    requires: "saveAsStyle",
+  },
+  {
+    id: "reset-to-text-style",
+    label: "command.resetToTextStyle",
+    shortcut: null,
+    keywords: "reset text style przywroc styl tekstu",
+    unavailable: (ctx) => {
+      if (!ctx.canEdit) return EDITING;
+      if (ctx.selectionCount !== 1) return "command.unavailable.oneLayer";
+      if (ctx.selectionIsText === false) return "command.unavailable.notText";
+      if (ctx.selectionIsLocked) return "command.unavailable.locked";
+      if (ctx.selectionInsideInstance) return "command.unavailable.insideInstance";
+      return null;
+    },
+    run: (actions) => actions.resetToTextStyle?.(),
+    requires: "resetToTextStyle",
   },
   {
     id: "swap-paint",
@@ -883,6 +950,18 @@ const SEEDS: readonly CommandSeed[] = [
     keywords: "variables variable zmienne zmienna tokens token tokeny numbers texts on off liczby teksty",
     unavailable: (ctx) => (ctx.canEdit ? null : EDITING),
     run: (actions) => actions.openTokenValues?.(),
+  },
+  {
+    id: "selection-values",
+    label: "command.selectionValues",
+    shortcut: null,
+    keywords: "colors fonts sizes spacing values replace selection kolory kroje rozmiary odstepy zaznaczenie",
+    unavailable: (ctx) => {
+      if (!ctx.canEdit) return EDITING;
+      if (ctx.selectionCount === 0) return "command.unavailable.noSelection";
+      return null;
+    },
+    run: (actions) => actions.openSelectionValues?.(),
   },
   {
     id: "inspector",

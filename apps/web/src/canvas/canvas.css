@@ -2409,6 +2409,17 @@
   gap: 6px;
   min-width: 0;
 }
+/* A fill, stroke or shadow row with a colour field stands on one line: the colour field gives way first. */
+.lh-surface-row:has(> .lh-colour) { flex-wrap: nowrap; gap: 4px; }
+.lh-surface-row:has(> .lh-colour) > .lh-colour { flex: 1 1 0; flex-wrap: nowrap; }
+.lh-surface-row:has(> .lh-colour) .lh-colour-swatch { width: 24px; height: 24px; }
+.lh-surface-row:has(> .lh-colour) .lh-inspector-input.lh-colour-code { flex: 1 1 0; width: auto; min-width: 0; }
+.lh-surface-row:has(> .lh-colour) .lh-colour-opacity .lh-surface-number { width: 100%; }
+.lh-surface-row:has(> .lh-colour) > .lh-surface-cell > .lh-surface-number { width: 44px; }
+.lh-surface-row:has(> .lh-colour) > .lh-inspector-button--icon { width: 28px; min-width: 28px; }
+@media (pointer: coarse) {
+  .lh-surface-row:has(> .lh-colour) .lh-colour-swatch { width: var(--touch-target, 44px); height: var(--touch-target, 44px); }
+}
 
 .lh-surface-check {
   display: inline-flex;
@@ -2495,7 +2506,12 @@
   flex: 1 1 96px;
 }
 
-/* The two arrows of an item stay together, and in the line of its lists. */
+/* Two choices and the copy button of an item stay in one line, with a finger too. */
+.lh-surface-item > .lh-surface-row > select.lh-inspector-input {
+  flex-basis: 80px;
+}
+
+/* The two arrows of an item stay together, in the line of its lists and its copy button. */
 .lh-surface-order {
   display: inline-flex;
   flex: none;
@@ -2506,8 +2522,24 @@
   gap: 4px;
 }
 
-.lh-surface-row:has(> .lh-surface-order) > select.lh-inspector-input {
-  flex-basis: 80px;
+.lh-surface-item > .lh-surface-row:has(> .lh-surface-order) > select.lh-inspector-input {
+  flex-basis: 76px;
+}
+/* With the copy button and the arrows beside them, the chosen type and blend mode are still read whole: a plain color
+   leaves room to the blend mode, a gradient and the fit of a picture take a line of their own. */
+.lh-surface-item > .lh-surface-row:has(> .lh-surface-order) > select.lh-inspector-input:first-of-type:nth-last-of-type(2) {
+  flex-basis: 62px;
+  padding-inline: 7px 20px;
+}
+.lh-surface-item > .lh-surface-row:has(> .lh-surface-order) > select.lh-inspector-input:nth-of-type(2):last-of-type {
+  flex-basis: 90px;
+}
+.lh-surface-item > .lh-surface-row > select.lh-inspector-input:first-of-type:nth-last-of-type(2):has(> option:is([value="linear"], [value="radial"], [value="angular"]):checked) {
+  flex-basis: 100%;
+  padding-inline: 8px 24px;
+}
+.lh-surface-item > .lh-surface-row:has(> .lh-surface-order) > select.lh-inspector-input:nth-of-type(3) {
+  flex-basis: 100%;
 }
 
 
@@ -2728,7 +2760,7 @@
 
 .lh-surface-row > .lh-colour > .lh-colour-opacity {
   flex: none;
-  width: 52px;
+  width: 56px;
 }
 
 .lh-surface-row > .lh-colour > .lh-colour-opacity > .lh-surface-number {
@@ -2792,6 +2824,15 @@
 /* A stop has its position before the color: the code still shows in full. */
 .lh-surface-row > .lh-surface-stop ~ .lh-colour .lh-colour-code {
   padding-inline: 4px;
+}
+
+/* The opacity of a stop gives two pixels of its own padding to the code; its number keeps its room. */
+.lh-surface-row > .lh-surface-stop ~ .lh-colour > .lh-colour-opacity {
+  width: 54px;
+}
+
+.lh-surface-row > .lh-surface-stop ~ .lh-colour > .lh-colour-opacity > .lh-surface-number {
+  padding-inline-start: 4px;
 }
 
 .lh-inspector-button.lh-surface-tool {

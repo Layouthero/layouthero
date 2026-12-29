@@ -94,6 +94,8 @@ export const ADDED_FEATURES: readonly AddedFeature[] = [
     node: (node) => typeof node.style === "string" || typeof node.effect_style === "string",
     document: (document) => Array.isArray(document.styles) && document.styles.length > 0,
   },
+  // A style that holds corners: an older build would drop them, so it refuses the document.
+  { name: "styles.corners.1", document: (document) => Array.isArray(document.styles) && document.styles.some((style) => isRecord(style) && isRecord(style.corners)) },
   { name: "components.properties.2", component: (component) => componentUsesProperties2(component) },
   // Sets stand beside the components: the live list and the list a library release recorded.
   { name: "components.sets.1", document: (document) => documentUsesComponentSets(document) },

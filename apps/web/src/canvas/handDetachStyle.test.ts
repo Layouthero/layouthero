@@ -25,7 +25,7 @@ function store(extra: Partial<Node> = { style: "panel", effect_style: "lift" }, 
       tokens: [],
       components: [],
       styles: [
-        { id: parseId("panel"), name: "Panel", kind: "appearance", fills: [fill(rgb(10, 20, 30))] },
+        { id: parseId("panel"), name: "Panel", kind: "appearance", fills: [fill(rgb(10, 20, 30))], corners: { radii: [8, 8, 8, 8], smooth: 0, proportion_lock: false } },
         { id: parseId("lift"), name: "Lift", kind: "effects", shadows: [shadow], ...(withBlurs ? { blur: { kind: "layer" as const, radius: 3, visible: true }, more_blur: [{ kind: "layer" as const, radius: 5, visible: true }] } : {}) },
       ],
     } as unknown as Document,
@@ -150,6 +150,16 @@ describe("withHandDetach and saved styles", () => {
     expect(at.applyBatch(made.batch).ok).toBe(true);
     expect(card(at).style).toBeUndefined();
     expect(card(at).paint).toEqual({ kind: "solid", ...rgb(200, 0, 0) });
+  });
+
+  it("takes the style off when the corners of it are changed by hand, and keeps what was set", () => {
+    const at = store();
+    const made = edit(at, (surface) => {
+      surface.corners = { radii: [2, 2, 2, 2], smooth: 0, proportion_lock: false };
+    });
+    expect(made.styles).toEqual(["Panel"]);
+    expect(card(at).style).toBeUndefined();
+    expect(card(at).surface!.corners).toEqual({ radii: [2, 2, 2, 2], smooth: 0, proportion_lock: false });
   });
 
   it("leaves a batch alone that sets or clears the style itself", () => {

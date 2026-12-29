@@ -94,6 +94,50 @@ describe("StyleFields", () => {
     expect(layer(store, "card").effect_style).toBe(style.id.value);
   });
 
+  it("saves corners when the checkbox is ticked, and not when it is not", () => {
+    const corners = { radii: [14, 14, 14, 14] as [number, number, number, number], smooth: 0, proportion_lock: true };
+    const nodes = [node("card", { surface: { corners } }), node("other")];
+    const store = new DocumentStore({
+      document: {
+        manifest: {
+          format_version: 1, document_id: parseId("doc"), project_id: parseId("project"), title: "Styles",
+          created_at: "2026-12-17T00:00:00Z", updated_at: "2026-12-17T00:00:00Z", revision: 0, active_branch: null,
+          pages: [{ id: parseId("page-1"), name: "Page", ordered_root_ids: nodes.map((item) => item.id), nodes }],
+        },
+        tokens: [],
+        components: [],
+      } as unknown as Document,
+    });
+    const { view } = open(store, ["card"]);
+    fireEvent.click(view.getByRole("button", { name: "Zapisz wygląd jako styl" }));
+    const box = view.getByRole("checkbox", { name: "Uwzględnij zaokrąglenia" }) as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    fireEvent.click(box);
+    const input = view.getByRole("textbox", { name: "Nazwa stylu" });
+    fireEvent.change(input, { target: { value: "Sharp" } });
+    fireEvent.submit(input.closest("form")!);
+    expect(store.getDocument().styles![0]!.corners).toBeUndefined();
+  });
+
+  it("shows no corners checkbox for a sharp layer or an ellipse", () => {
+    const corners = { radii: [14, 14, 14, 14] as [number, number, number, number], smooth: 0, proportion_lock: true };
+    const nodes = [node("oval", { kind: "ellipse", surface: { corners } }), node("other")];
+    const store = new DocumentStore({
+      document: {
+        manifest: {
+          format_version: 1, document_id: parseId("doc"), project_id: parseId("project"), title: "Styles",
+          created_at: "2026-12-17T00:00:00Z", updated_at: "2026-12-17T00:00:00Z", revision: 0, active_branch: null,
+          pages: [{ id: parseId("page-1"), name: "Page", ordered_root_ids: nodes.map((item) => item.id), nodes }],
+        },
+        tokens: [],
+        components: [],
+      } as unknown as Document,
+    });
+    const { view } = open(store, ["oval"]);
+    fireEvent.click(view.getByRole("button", { name: "Zapisz wygląd jako styl" }));
+    expect(view.queryByRole("checkbox", { name: "Uwzględnij zaokrąglenia" })).toBeNull();
+  });
+
   it("gives several layers a style and says how many own looks it covers", () => {
     const store = base(true);
     const { view, said } = open(store, ["card", "other"]);

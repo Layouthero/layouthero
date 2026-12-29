@@ -74,7 +74,7 @@ export interface LayerTreeProps {
   /** Context menu "Select on canvas": reveal the selected layers on the canvas. Omitted = item hidden. */
   onSelectOnCanvas?: (ids: string[]) => void;
   /** Cut, copy and paste of the editor, for the menu of a row. They work on the selection, which the row is part of. */
-  clipboard?: { cut?: () => void; copy?: () => void; paste?: () => void };
+  clipboard?: { cut?: () => void; copy?: () => void; paste?: () => void; pasteReplace?: () => void; replaceLabel?: () => string | null };
   /** Puts the layer into the library as a component. */
   onCreateComponent?: (nodeId: string) => void;
   /** Opens the component list to replace the chosen layers with an instance. */
@@ -1043,6 +1043,16 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
         testId: "layer-menu-duplicate",
         onSelect: () => duplicateRows(ids),
       });
+      if (clipboard?.pasteReplace) {
+        items.push({
+          id: "paste-replace",
+          // It says what goes before it is pressed.
+          label: clipboard.replaceLabel?.() ?? t("command.pasteReplace"),
+          disabled: !row.selectable,
+          testId: "layer-menu-paste-replace",
+          onSelect: clipboard.pasteReplace,
+        });
+      }
       // The same order and groups as in the menu of the canvas, for the rows this menu is for.
       const run = (id: string, label: MessageKey, build: () => HierarchyResult, separatorBefore = false) =>
         items.push({

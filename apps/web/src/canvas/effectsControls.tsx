@@ -1,6 +1,6 @@
 // V5-F04, 0.2.6: the list of blend modes and the rows of the blurs.
 import * as React from "react";
-import { Minus } from "lucide-react";
+import { Copy, Minus } from "lucide-react";
 import { KNOWN_BLEND_MODES, type BlurEffect, type NodeSurface } from "@layouthero/core";
 import { useI18n, type MessageKey } from "../i18n/index.ts";
 import type { NumberFieldInvalidReason } from "../components/NumberField.tsx";
@@ -77,9 +77,11 @@ interface BlurRowsProps {
   disabled: boolean;
   onChange: (blurs: BlurEffect[]) => boolean;
   onInvalid: (reason: NumberFieldInvalidReason, limits: NumberLimits) => void;
+  /** V5-F11: copy one blur. Omitted: no button. */
+  onCopy?: ((index: number) => void) | undefined;
 }
 
-export const BlurRows: React.FC<BlurRowsProps> = ({ surface, behindToo, disabled, onChange, onInvalid }) => {
+export const BlurRows: React.FC<BlurRowsProps> = ({ surface, behindToo, disabled, onChange, onInvalid, onCopy }) => {
   const { t } = useI18n();
   const blurs = blursOfSurface(surface);
   const kinds: BlurEffect["kind"][] = behindToo ? ["background", "layer"] : ["layer"];
@@ -122,6 +124,7 @@ export const BlurRows: React.FC<BlurRowsProps> = ({ surface, behindToo, disabled
                   {number(index === 0 ? t("surface.blur.radius") : t("surface.blur.nthRadius", { n }), blur.radius, (radius) => patch(index, { ...blur, radius }), { min: 0 })}
                 </Cell>
               ) : null}
+              {blur && onCopy ? <Tool label={t("copyLook.blur", { n })} icon={Copy} disabled={disabled} onClick={() => onCopy(index)} /> : null}
               {blurs.length > 1 ? (
                 <Tool label={t("surface.blur.remove", { n })} icon={Minus} disabled={disabled} onClick={() => onChange(blurs.filter((_, i) => i !== index))} />
               ) : null}

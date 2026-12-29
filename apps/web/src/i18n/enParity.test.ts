@@ -87,6 +87,8 @@ const SHARED_KEYS = new Set<string>([
   "play.transition",
   // The word of a designer in both languages.
   "plan.productBrief.short",
+  // The closing quote glyph is the same in both languages; only the opening one differs.
+  "reset.quoteClose",
   ...addOnTexts.flatMap((part) => part.sameInBoth),
 ]);
 

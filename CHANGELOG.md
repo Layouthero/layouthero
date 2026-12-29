@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.4.10, pre-alpha, 2026-12-29
+
+- **Copy style takes the whole look**: fills, strokes, shadows, blur, blend mode, corners, opacity, tokens and saved styles, and typography between texts.
+- **Paste style keeps your layout**: auto layout and sizes are no longer pasted unless you tick them.
+- **Paste parts…**: choose what to paste from what you copied, and see beforehand what a layer cannot take.
+- **Copy one thing**: a single fill, stroke or shadow, a whole list, or the corners.
+- **Every kind of layer**: instances take what their component allows, locked and hidden layers are left out, and one message says what happened.
+- **Between projects**: values arrive as you saw them; what the other project lacks is named.
+- **Folders for saved styles**: a `/` in a name makes a folder. Rename it, move a style up and down, duplicate one, or delete the whole folder in one question. The layers keep their look, and one undo brings it back.
+- **Corners in a style**: save a round layer's corners with it, and update a style with them.
+- **Reset to text style**: see what stands over a layer's text style and take it all away at once; color, underline, links, case, alignment and lists stay.
+- **New commands**: Save as style and Reset to text style, in the command list without a default key.
+- **In the selection**: see every color, font, text size, corner, gap and padding in the layers you have chosen, and change one of them everywhere at once; one undo brings it back. Locked, hidden and in-instance layers are left out and counted.
+- **Paste to replace**: swap the chosen layers for what you copied, in the same place. It says what goes, and one undo brings it back.
+- **Paste into several frames**: choose two or more frames and paste once.
+
+A project with a saved style that keeps corners needs 0.4.10 or later: older versions refuse to open it and leave the file as it is. Other projects open as before.
+
 ## 0.4.9, pre-alpha, 2026-12-29
 
 - **Select the same**: choose all layers with the same color, fill, stroke, font, component or token, from the command list.

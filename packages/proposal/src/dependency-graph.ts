@@ -309,6 +309,7 @@ function describeOperation(op: Operation, index: number): OperationDescriptor {
       break;
     case "UpdateStyle":
     case "DeleteStyle":
+    case "MoveStyle":
       targetId = op.id.value;
       addTarget("token", op.id.value);
       label = `${op.kind} ${op.id.value}`;

@@ -616,7 +616,7 @@ export interface OperationCreateStyle {
 export interface OperationUpdateStyle {
   kind: "UpdateStyle";
   id: Id;
-  patch: { name?: string; description?: string | null; fills?: SavedStyle["fills"] | null; strokes?: SavedStyle["strokes"] | null; shadows?: SavedStyle["shadows"] | null; blur?: SavedStyle["blur"] | null; more_blur?: SavedStyle["more_blur"] | null };
+  patch: { name?: string; description?: string | null; fills?: SavedStyle["fills"] | null; strokes?: SavedStyle["strokes"] | null; shadows?: SavedStyle["shadows"] | null; blur?: SavedStyle["blur"] | null; more_blur?: SavedStyle["more_blur"] | null; corners?: SavedStyle["corners"] | null };
 }
 
 export interface OperationDeleteStyle {
@@ -624,6 +624,13 @@ export interface OperationDeleteStyle {
   id: Id;
   /** Deletes a style that layers have; they keep the look it gave them. */
   detach?: boolean;
+}
+
+/** Puts a style at `index` in the whole list of styles; the index counts the list after the move. */
+export interface OperationMoveStyle {
+  kind: "MoveStyle";
+  id: Id;
+  index: number;
 }
 
 /** The modes a page is seen in (`tokens.modes.2`); `null` and `{}` remove them. */
@@ -945,6 +952,7 @@ export type Operation =
   | OperationCreateStyle
   | OperationUpdateStyle
   | OperationDeleteStyle
+  | OperationMoveStyle
   | OperationSetFallbackFonts
   | OperationSetAnimatedPictures
   | OperationReorderPage
@@ -1827,14 +1835,14 @@ function detachInstanceStyleValue(doc: Document, node: Node, key: string, style:
     if (resolved.ok) targetComponent = resolved.targetComponent;
   }
   const layer = targetComponent?.nodes.find((item) => item.id.value === templateId);
-  const fields = property === "style" ? ["fills", "strokes"] : ["shadows", "blur", "more_blur"];
+  const fields = property === "style" ? ["fills", "strokes", "corners"] : ["shadows", "blur", "more_blur"];
   for (const field of fields) {
     const destKey = key.slice(0, key.length - final.length) + `${templateId}.surface.${field}`;
     if (Object.prototype.hasOwnProperty.call(node.overrides, destKey)) continue;
     const styleValue = (style as unknown as Record<string, unknown>)[field];
     if (styleValue !== undefined) node.overrides[destKey] = deepClone(styleValue);
-    else if (field === "blur") {
-      if (layer?.surface?.blur) node.overrides[destKey] = null;
+    else if (field === "blur" || field === "corners") {
+      if (layer?.surface?.[field]) node.overrides[destKey] = null;
     } else if ((layer?.surface?.[field as "fills" | "strokes" | "shadows" | "more_blur"]?.length ?? 0) > 0) {
       node.overrides[destKey] = [];
     }
@@ -3858,6 +3866,21 @@ export class DocumentStore {
         if (idExistsInDocument(doc, op.style.id)) return commandError("VALIDATION", `Duplicate style id ${op.style.id.value}`, { id: op.style.id.value });
         doc.styles = [...(doc.styles ?? []), deepClone(op.style)];
         changedIds.push(deepClone(op.style.id));
+        return null;
+      }
+      case "MoveStyle": {
+        const styles = [...(doc.styles ?? [])];
+        const from = styles.findIndex((item) => item.id.value === op.id.value);
+        if (from < 0) return commandError("VALIDATION", `Style ${op.id.value} not found`, { id: op.id.value });
+        if (!Number.isInteger(op.index) || op.index < 0 || op.index >= styles.length) {
+          return commandError("VALIDATION", `Invalid style index ${op.index}`, { id: op.id.value, index: op.index });
+        }
+        if (from !== op.index) {
+          const [moved] = styles.splice(from, 1);
+          styles.splice(op.index, 0, moved!);
+        }
+        doc.styles = styles;
+        changedIds.push(deepClone(op.id));
         return null;
       }
       case "UpdateStyle":

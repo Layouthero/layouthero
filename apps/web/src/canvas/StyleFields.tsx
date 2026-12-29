@@ -4,7 +4,7 @@ import * as React from "react";
 import { STYLE_FIELD, STYLE_KINDS, type Document, type Node, type Operation, type StyleKind } from "@layouthero/core";
 import { InspectorSection } from "./InspectorSection.tsx";
 import { useI18n } from "../i18n/index.ts";
-import { chooseStyle, styleFrom } from "./styleEdits.ts";
+import { canIncludeCorners, chooseStyle, styleFrom } from "./styleEdits.ts";
 
 /** A choice that no style id can be: the layers differ. */
 const MIXED = " mixed";
@@ -22,7 +22,7 @@ export interface StyleFieldsProps {
 
 export function StyleFields({ document, stored, nodes, disabled, idPrefix, apply }: StyleFieldsProps) {
   const { t } = useI18n();
-  const [naming, setNaming] = React.useState<{ kind: StyleKind; name: string } | null>(null);
+  const [naming, setNaming] = React.useState<{ kind: StyleKind; name: string; includeCorners: boolean } | null>(null);
   const styles = document.styles ?? [];
   const only = nodes.length === 1 ? nodes[0]! : null;
   const named = nodes.flatMap((node) => STYLE_KINDS.map((kind) => styles.find((style) => style.id.value === node[STYLE_FIELD[kind]])?.name ?? null)).filter((name) => name !== null);
@@ -39,7 +39,7 @@ export function StyleFields({ document, stored, nodes, disabled, idPrefix, apply
     event.preventDefault();
     const name = naming?.name.trim();
     if (!naming || !only || !name) return;
-    const style = styleFrom(only, naming.kind, name);
+    const style = styleFrom(only, naming.kind, name, { includeCorners: naming.includeCorners });
     if (!style) return;
     const operations: Operation[] = [
       { kind: "CreateStyle", style },
@@ -80,6 +80,12 @@ export function StyleFields({ document, stored, nodes, disabled, idPrefix, apply
         {savable ? (
           naming?.kind === kind ? (
             <form className="lh-mode-name" onSubmit={save}>
+              {only && canIncludeCorners(only, kind) ? (
+                <label className="lh-library-check">
+                  <input type="checkbox" checked={naming.includeCorners} onChange={(event) => setNaming({ ...naming, includeCorners: event.currentTarget.checked })} />
+                  {t("styles.includeCorners")}
+                </label>
+              ) : null}
               <input
                 className="lh-inspector-input"
                 aria-label={t("styles.name")}
@@ -87,7 +93,7 @@ export function StyleFields({ document, stored, nodes, disabled, idPrefix, apply
                 // eslint-disable-next-line jsx-a11y/no-autofocus -- the person asked for this field
                 autoFocus
                 value={naming.name}
-                onChange={(event) => setNaming({ kind, name: event.currentTarget.value })}
+                onChange={(event) => { const name = event.currentTarget.value; setNaming((current) => (current ? { ...current, name } : current)); }}
                 onKeyDown={(event) => {
                   if (event.key !== "Escape") return;
                   event.preventDefault();
@@ -98,7 +104,7 @@ export function StyleFields({ document, stored, nodes, disabled, idPrefix, apply
               <button type="submit" className="lh-inspector-button">{t("tokens.modes.save")}</button>
             </form>
           ) : (
-            <button type="button" className="lh-inspector-button" data-save-style={kind} disabled={disabled} onClick={() => setNaming({ kind, name: "" })}>
+            <button type="button" className="lh-inspector-button" data-save-style={kind} disabled={disabled} onClick={() => setNaming({ kind, name: "", includeCorners: only !== null && canIncludeCorners(only, kind) })}>
               {t(`styles.save.${kind}`)}
             </button>
           )

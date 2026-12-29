@@ -16,7 +16,8 @@ Handing work over and daily edits take less time. One small version after anothe
 - [x] Spacing (0.4.7)
 - [x] Zoom and exact moves (0.4.8)
 - [x] Select what matches (0.4.9)
-- [ ] **Copy a look.** Copy every part of how a layer looks to other layers.
+- [x] Copy a look (0.4.10)
+- [ ] **Pages and names.** Duplicate a page, move layers to another page, and rename many layers at once.
 
 ## Next
 

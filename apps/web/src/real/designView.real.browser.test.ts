@@ -527,6 +527,7 @@ describe("the menu of a layer", () => {
       await page.keyboard.press("Shift+F10");
       const menu = page.getByRole("menu");
       await menu.waitFor();
+      if (process.env.LH_SHOTS) await page.screenshot({ path: `${process.env.LH_SHOTS}/phone-menu-${app.engine}.png` });
       const box = (await menu.boundingBox())!;
       expect([box.x, box.width, Math.round(box.y + box.height)]).toEqual([0, 390, 780]);
       expect(box.y).toBeGreaterThan(150);

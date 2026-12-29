@@ -1,0 +1,186 @@
+{
+  "manifest": {
+    "format_version": 1,
+    "document_id": "doc-cases",
+    "project_id": "proj-cases",
+    "title": "selection values cases",
+    "created_at": "2026-12-25T00:00:00.000Z",
+    "updated_at": "2026-12-25T00:00:00.000Z",
+    "active_branch": null,
+    "revision": 1,
+    "pages": [
+      {
+        "id": "page-1",
+        "name": "Page 1",
+        "ordered_root_ids": ["frame"],
+        "nodes": [
+          {
+            "id": "frame", "kind": "frame", "name": "frame", "parent_id": null,
+            "children": ["child", "box", "words", "bound", "styled", "locked", "hidden", "inst"],
+            "visible": true, "locked": false,
+            "geometry": { "x": 0, "y": 0, "width": 400, "height": 300, "rotation": 0 },
+            "layout": "none", "size_mode": ["fixed", "fixed"], "min": [0, 0], "max": [10000, 10000],
+            "paint": { "solid": { "r": 1, "g": 2, "b": 3, "a": 255 } },
+            "asset_ref": null, "component_ref": null, "overrides": {}, "semantic_role": null
+          },
+          {
+            "id": "child", "kind": "rect", "name": "child", "parent_id": "frame", "children": [],
+            "visible": true, "locked": false,
+            "geometry": { "x": 0, "y": 0, "width": 50, "height": 50, "rotation": 0 },
+            "layout": "none", "size_mode": ["fixed", "fixed"], "min": [0, 0], "max": [10000, 10000],
+            "paint": { "solid": { "r": 200, "g": 0, "b": 0, "a": 255 } },
+            "asset_ref": null, "component_ref": null, "overrides": {}, "semantic_role": null,
+            "surface": { "corners": { "radii": [4, 8, 4, 8], "smooth": 0, "proportion_lock": false } }
+          },
+          {
+            "id": "box", "kind": "frame", "name": "box", "parent_id": "frame", "children": [],
+            "visible": true, "locked": false,
+            "geometry": { "x": 0, "y": 0, "width": 100, "height": 80, "rotation": 0 },
+            "layout": { "row": { "gap": 8, "padding": { "top": 4, "right": 4, "bottom": 4, "left": 4 }, "align": "start" } },
+            "size_mode": ["fixed", "fixed"], "min": [0, 0], "max": [10000, 10000],
+            "paint": { "solid": { "r": 1, "g": 2, "b": 3, "a": 255 } },
+            "asset_ref": null, "component_ref": null, "overrides": {}, "semantic_role": null,
+            "token_bindings": { "gap": "space" },
+            "surface": {
+              "corners": { "radii": [6, 6, 6, 6], "smooth": 0, "proportion_lock": false },
+              "fills": [
+                { "id": "f1", "visible": true, "opacity": 1, "blend": "normal", "paint": { "kind": "solid", "color": { "r": 200, "g": 0, "b": 0, "a": 255 } } },
+                {
+                  "id": "g1", "visible": true, "opacity": 1, "blend": "normal",
+                  "paint": {
+                    "kind": "gradient",
+                    "gradient": {
+                      "kind": "linear", "x0": 0, "y0": 0, "x1": 1, "y1": 0,
+                      "stops": [
+                        { "id": "s1", "offset": 0, "color": { "r": 0, "g": 0, "b": 200, "a": 255 } },
+                        { "id": "s2", "offset": 1, "color": { "r": 200, "g": 0, "b": 0, "a": 255 } }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "strokes": [
+                { "id": "st", "visible": true, "thickness": 2, "align": "inner", "cap": "butt", "join": "miter", "dash": [], "color": { "r": 200, "g": 0, "b": 0, "a": 255 } }
+              ],
+              "shadows": [
+                { "id": "sh", "visible": true, "kind": "outer", "blur": 4, "spread": 0, "offset_x": 0, "offset_y": 1, "color": { "r": 200, "g": 0, "b": 0, "a": 255 } }
+              ]
+            }
+          },
+          {
+            "id": "words", "kind": "text", "name": "words", "parent_id": "frame", "children": [],
+            "visible": true, "locked": false,
+            "geometry": { "x": 0, "y": 0, "width": 100, "height": 20, "rotation": 0 },
+            "layout": "none", "size_mode": ["fixed", "fixed"], "min": [0, 0], "max": [10000, 10000],
+            "paint": { "solid": { "r": 9, "g": 9, "b": 9, "a": 255 } },
+            "asset_ref": null, "component_ref": null, "overrides": {}, "semantic_role": null,
+            "text": {
+              "characters": "Hello", "font_size": 16, "font_id": "inter-bold-4.0",
+              "runs": [
+                { "start": 0, "end": 2, "color": { "r": 200, "g": 0, "b": 0, "a": 255 }, "font_size": 24 },
+                { "start": 2, "end": 5, "color": { "r": 200, "g": 0, "b": 0, "a": 255 }, "underline": true, "underline_color": { "r": 1, "g": 2, "b": 3, "a": 255 }, "font_family": "Amiri", "font_weight": 400, "italic": true }
+              ]
+            }
+          },
+          {
+            "id": "bound", "kind": "rect", "name": "bound", "parent_id": "frame", "children": [],
+            "visible": true, "locked": false,
+            "geometry": { "x": 0, "y": 0, "width": 10, "height": 10, "rotation": 0 },
+            "layout": "none", "size_mode": ["fixed", "fixed"], "min": [0, 0], "max": [10000, 10000],
+            "paint": { "solid": { "r": 1, "g": 1, "b": 1, "a": 255 } },
+            "asset_ref": null, "component_ref": null, "overrides": {}, "semantic_role": null,
+            "token_bindings": { "fill": "brand", "radius": "round" }
+          },
+          {
+            "id": "styled", "kind": "rect", "name": "styled", "parent_id": "frame", "children": [],
+            "visible": true, "locked": false,
+            "geometry": { "x": 0, "y": 0, "width": 10, "height": 10, "rotation": 0 },
+            "layout": "none", "size_mode": ["fixed", "fixed"], "min": [0, 0], "max": [10000, 10000],
+            "paint": { "solid": { "r": 1, "g": 2, "b": 3, "a": 255 } },
+            "asset_ref": null, "component_ref": null, "overrides": {}, "semantic_role": null,
+            "style": "card"
+          },
+          {
+            "id": "locked", "kind": "rect", "name": "locked", "parent_id": "frame", "children": [],
+            "visible": true, "locked": true,
+            "geometry": { "x": 0, "y": 0, "width": 10, "height": 10, "rotation": 0 },
+            "layout": "none", "size_mode": ["fixed", "fixed"], "min": [0, 0], "max": [10000, 10000],
+            "paint": { "solid": { "r": 5, "g": 5, "b": 5, "a": 255 } },
+            "asset_ref": null, "component_ref": null, "overrides": {}, "semantic_role": null
+          },
+          {
+            "id": "hidden", "kind": "rect", "name": "hidden", "parent_id": "frame", "children": [],
+            "visible": false, "locked": false,
+            "geometry": { "x": 0, "y": 0, "width": 10, "height": 10, "rotation": 0 },
+            "layout": "none", "size_mode": ["fixed", "fixed"], "min": [0, 0], "max": [10000, 10000],
+            "paint": { "solid": { "r": 5, "g": 5, "b": 5, "a": 255 } },
+            "asset_ref": null, "component_ref": null, "overrides": {}, "semantic_role": null
+          },
+          {
+            "id": "inst", "kind": "instance", "name": "inst", "parent_id": "frame", "children": ["inside"],
+            "visible": true, "locked": false,
+            "geometry": { "x": 0, "y": 0, "width": 10, "height": 10, "rotation": 0 },
+            "layout": "none", "size_mode": ["fixed", "fixed"], "min": [0, 0], "max": [10000, 10000],
+            "paint": { "solid": { "r": 5, "g": 5, "b": 5, "a": 255 } },
+            "asset_ref": null, "component_ref": "chip", "overrides": {}, "semantic_role": null
+          },
+          {
+            "id": "inside", "kind": "rect", "name": "inside", "parent_id": "inst", "children": [],
+            "visible": true, "locked": false,
+            "geometry": { "x": 0, "y": 0, "width": 10, "height": 10, "rotation": 0 },
+            "layout": "none", "size_mode": ["fixed", "fixed"], "min": [0, 0], "max": [10000, 10000],
+            "paint": { "solid": { "r": 5, "g": 5, "b": 5, "a": 255 } },
+            "asset_ref": null, "component_ref": null, "overrides": {}, "semantic_role": null, "slot": "slot-1"
+          }
+        ]
+      },
+      {
+        "id": "page-2",
+        "name": "Page 2",
+        "ordered_root_ids": ["other"],
+        "nodes": [
+          {
+            "id": "other", "kind": "rect", "name": "other", "parent_id": null, "children": [],
+            "visible": true, "locked": false,
+            "geometry": { "x": 0, "y": 0, "width": 10, "height": 10, "rotation": 0 },
+            "layout": "none", "size_mode": ["fixed", "fixed"], "min": [0, 0], "max": [10000, 10000],
+            "paint": { "solid": { "r": 9, "g": 9, "b": 9, "a": 255 } },
+            "asset_ref": null, "component_ref": null, "overrides": {}, "semantic_role": null
+          }
+        ]
+      }
+    ]
+  },
+  "tokens": [
+    { "id": "brand", "name": "Brand", "kind": "color", "value": { "r": 12, "g": 34, "b": 56, "a": 255 }, "alias": null },
+    { "id": "space", "name": "Space", "kind": "spacing", "value": 8, "alias": null },
+    { "id": "round", "name": "Round", "kind": "radius", "value": 6, "alias": null }
+  ],
+  "components": [
+    {
+      "id": "chip", "name": "Chip", "root_node_id": "chip-root", "overrides_whitelist": [],
+      "slots": [{ "id": "slot-1", "name": "Content", "node_id": "chip-root", "allowed_kinds": ["rect"] }],
+      "nodes": [
+        {
+          "id": "chip-root", "kind": "frame", "name": "chip-root", "parent_id": null, "children": [],
+          "visible": true, "locked": false,
+          "geometry": { "x": 0, "y": 0, "width": 10, "height": 10, "rotation": 0 },
+          "layout": "none", "size_mode": ["fixed", "fixed"], "min": [0, 0], "max": [10000, 10000],
+          "paint": { "solid": { "r": 77, "g": 77, "b": 77, "a": 255 } },
+          "asset_ref": null, "component_ref": null, "overrides": {}, "semantic_role": null
+        }
+      ]
+    }
+  ],
+  "styles": [
+    {
+      "id": "card", "name": "Card", "kind": "appearance",
+      "fills": [
+        { "id": "f", "visible": true, "opacity": 1, "blend": "normal", "paint": { "kind": "solid", "color": { "r": 9, "g": 8, "b": 7, "a": 255 } } }
+      ],
+      "shadows": [
+        { "id": "a", "visible": true, "kind": "outer", "blur": 4, "spread": 0, "offset_x": 0, "offset_y": 1, "color": { "r": 0, "g": 0, "b": 0, "a": 255 } }
+      ]
+    }
+  ]
+}

@@ -115,6 +115,7 @@ export const SUPPORTED_FORMAT_FEATURES = [
   "tokens.modes.2",
   "tokens.bindings.4",
   "styles.saved.1",
+  "styles.corners.1",
   // Component properties with an id, several layers, a swap of a nested instance, preferred values, shown
   // properties of nested instances and a yes/no variant axis (V5-F10). An older build refuses the document.
   "components.properties.2",
@@ -217,7 +218,7 @@ export function computeRequiredFeatures(document: unknown): string[] {
       const synthetic: Record<string, unknown> = {};
       for (const [key, value] of Object.entries(node.overrides)) {
         const last = key.slice(key.lastIndexOf("/") + 1);
-        const surfaceMatch = /^[^.]+\.surface\.(fills|strokes|shadows|blur|more_blur)$/.exec(last);
+        const surfaceMatch = /^[^.]+\.surface\.(fills|strokes|shadows|blur|more_blur|corners)$/.exec(last);
         if (surfaceMatch) synthetic[surfaceMatch[1]!] = value;
         else if (last.endsWith(".paint") && isPlainRecord(value) && value.kind === "gradient") {
           features.add("paint.gradients");

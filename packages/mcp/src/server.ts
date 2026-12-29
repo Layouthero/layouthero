@@ -1,7 +1,7 @@
 // MCP server — M3-07 / C3-05.
 // JSON-RPC 2.0 over stdio and remote (HTTP/SSE). Discovers versioned
 // read/propose/apply/reject/undo/render tools; tool scopes are enforced.
-import { gifInfo, pictureRefs, privateLetterLabels, canonicalJson, guidesToWire, type DocumentStore, type Operation, describeSlot, instanceSlotReport, itemPlaces, lookSectionsForLayer, parsePropertyPath, propertyTargets, withheldLayerIds, type Component, type ComponentProperty, type ComponentSlot, type Document, type Node } from "@layouthero/core";
+import { gifInfo, pictureRefs, guidesToWire, privateLetterLabels, boundValuesRows, canonicalJson, type DocumentStore, type Operation, describeSlot, inspectSelectionValues, instanceSlotReport, itemPlaces, lookSectionsForLayer, parseId, parsePropertyPath, propertyTargets, selectionValues, withheldLayerIds, type Component, type ComponentProperty, type ComponentSlot, type Document, type Node } from "@layouthero/core";
 import type { Provider } from "@layouthero/provider";
 import {
   ProposalEngine,
@@ -669,6 +669,39 @@ function nearestFirst<T extends { id: { value: string }; parent_id?: { value: st
 }
 
 /**
+ * The values seen in a selection, as `selectionValues` reports them. Private, confidential and
+ * hidden layers are withheld as in the other readings: a page is read without them, and a
+ * withheld id is answered as if there were no such layer. Not part of `buildDefaultTools`.
+ */
+export function buildValuesTool(store: DocumentStore, options: { includeHidden?: boolean } = {}): McpTool {
+  return {
+    name: "values",
+    version: "1.0.0",
+    description: "List the colors, fonts, text sizes, corners, gaps and padding seen in a selection of layers of one page, with how many places use each value and what variable or style gives it (read-only)",
+    inputSchema: {
+      type: "object",
+      properties: {
+        page_id: { type: "string" },
+        ids: { type: "array", items: { type: "string" } },
+      },
+      required: ["page_id", "ids"],
+      additionalProperties: false,
+    },
+    requiredScope: "preview",
+    handler: async (args) => {
+      const document = store.getDocument();
+      const withheld = withholding(document, options);
+      const seen = document.manifest.pages.map((page) => ({ ...page, nodes: page.nodes.filter((node) => !withheld.has(node.id.value)) }));
+      const page = seen.find((candidate) => candidate.id.value === (args.page_id as string));
+      if (!page) throw new Error(`page not found: ${args.page_id}`);
+      const { rows } = selectionValues({ ...document, manifest: { ...document.manifest, pages: seen } }, parseId(args.page_id as string), (args.ids as string[]).map((id) => parseId(id)));
+      const bounded = boundValuesRows(rows);
+      return { revision: store.getRevision(), page_id: args.page_id, rows: bounded.rows, ...(bounded.omittedRows > 0 ? { omitted_rows: bounded.omittedRows } : {}), ...withheld.notice };
+    },
+  };
+}
+
+/**
  * Read-only bounded document summary. Not part of `buildDefaultTools` (that list is the
  * stable AI19 surface); hosts such as `mcp serve` register it explicitly.
  */
@@ -676,18 +709,19 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
   return {
     name: "inspect",
     version: "1.0.0",
-    description: "Summarise pages, frames, tokens, components with their properties and slots, what instances hold in slots, and sets of variants (bounded, read-only)",
+    description: "Summarise pages, frames, tokens, components with their properties and slots, what instances hold in slots, and sets of variants (bounded, read-only). Use values_of to also list the values seen in the chosen layers of one page.",
     inputSchema: {
       type: "object",
-      properties: {},
+      properties: { values_of: { type: "array", items: { type: "string" } } },
       required: [],
       additionalProperties: false,
     },
     requiredScope: "preview",
-    handler: async () => {
+    handler: async (args) => {
       const doc = store.getSnapshot();
       const cap = 200;
       const withheld = withholding(store.getDocument(), options);
+      const chosen = Array.isArray(args.values_of) ? args.values_of.filter((id): id is string => typeof id === "string") : [];
       const shown = doc.manifest.pages.map((page) => ({
         page,
         nodes: page.nodes.filter((node) => !withheld.has(node.id.value)),
@@ -759,6 +793,7 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
         ...(sets.sets.length > 0 ? { component_sets: sets.sets } : {}),
         pages,
         truncated: listed.cut || sets.cut || shown.length > cap || shown.some(({ nodes }) => nodes.length > cap),
+        ...(chosen.length > 0 ? { selection_values: inspectSelectionValues(whole, chosen, (id) => withheld.has(id)) } : {}),
         ...withheld.notice,
       };
     },

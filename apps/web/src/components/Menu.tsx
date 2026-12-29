@@ -21,6 +21,8 @@ export interface MenuItem {
   separatorBefore?: boolean;
   /** How much of a row it takes on a phone: a quarter (its sign over its name) or a half. The whole row otherwise. */
   span?: 1 | 2;
+  /** The name under the sign where the item takes a quarter: the row says what kind of thing they are. Part of `label`. */
+  shortLabel?: string;
 }
 
 export interface MenuProps {
@@ -321,6 +323,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({ label, items, anchor, 
             data-testid={item.testId}
             disabled={item.disabled}
             title={item.title}
+            aria-label={item.shortLabel ? item.label : undefined}
             onClick={() => {
               onClose(true);
               item.onSelect();
@@ -328,6 +331,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({ label, items, anchor, 
           >
             <MenuItemIcon icon={item.icon} />
             <span>{item.label}</span>
+            {item.shortLabel ? <span className="lh-menu-short">{item.shortLabel}</span> : null}
             {item.shortcut ? <kbd className="lh-keycap">{item.shortcut}</kbd> : null}
           </button>
         </React.Fragment>

@@ -7,7 +7,7 @@ import { realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
-import { gifInfo, privateLetterLabels, BUNDLED_FACES, DocumentStore, createOwnerActor, describeSlot, fileNamePart, instanceSlotReport, lookSectionsForLayer, packArchive, withoutPrivateLayers, type Document, type LeftOutLayer } from "@layouthero/core";
+import { gifInfo, privateLetterLabels, BUNDLED_FACES, DocumentStore, boundValuesRows, createOwnerActor, describeSlot, fileNamePart, inspectSelectionValues, instanceSlotReport, lookSectionsForLayer, packArchive, parseDocumentJson, parseId, selectionValues, withheldLayerIds, withoutPrivateLayers, type Document, type LeftOutLayer } from "@layouthero/core";
 // The one version of the release, for the app and the command line: the build writes it in.
 import rootPackage from "../../../package.json";
 import type { ApprovalChannel } from "./approvals";
@@ -28,6 +28,8 @@ function printUsage(): void {
     "  --version               Show which version this is\n" +
     "  init <dir>              Write a blank project as <dir>/<name>.lhproj; never replaces a file\n" +
     "  inspect <file>          Show document metadata of a .lhproj or .json\n" +
+    "          [--values <layer-id,…>]  and the colors, fonts, sizes and spacing those layers use\n" +
+    "  values [--all] <file> <page> <layer>...  List the values seen in a selection of layers (bounded unless --all)\n" +
     "  audit <file> [--engine <wasm>]  Run the Review rules on a .json or .lhproj\n" +
     "  export <file> --target html|react|tailwind [--out <dir>] [--engine <wasm>] [--include-private]\n" +
     "                          Export to HTML/CSS, React TSX or Tailwind CSS, with the images of a .lhproj and the fonts\n" +
@@ -219,6 +221,41 @@ function ownSizeSummary(doc: Document): { ownSizes?: unknown[] } {
   return ownSizes.length > 0 ? { ownSizes: ownSizes.slice(0, 200) } : {};
 }
 
+async function cmdValues(args: string[]): Promise<number> {
+  const all = args.includes("--all");
+  const [file, pageId, ...ids] = args.filter((arg) => arg !== "--all");
+  if (!file || !pageId || ids.length === 0) {
+    console.error("Error: values requires <file> <page> <layer>...");
+    printUsage();
+    return EXIT_FATAL;
+  }
+  try {
+    const parsed = parseDocumentJson(JSON.stringify((await readDesign(file)).document));
+    if (!parsed.ok) throw new Error(parsed.error.message);
+    const doc = parsed.value;
+    // Private, confidential and hidden layers are left out, as in the other readings.
+    const withheld = new Set(withheldLayerIds(doc, { includeHidden: true }));
+    const pages = doc.manifest.pages.map((page) => ({ ...page, nodes: page.nodes.filter((node) => !withheld.has(node.id.value)) }));
+    if (!pages.some((page) => page.id.value === pageId)) {
+      console.error(`Error: page ${pageId} not found`);
+      return EXIT_FATAL;
+    }
+    const { rows } = selectionValues({ ...doc, manifest: { ...doc.manifest, pages } }, parseId(pageId), ids.map((id) => parseId(id)));
+    const bounded = all ? null : boundValuesRows(rows);
+    printJson({
+      revision: doc.manifest.revision,
+      page_id: pageId,
+      rows: bounded ? bounded.rows : rows,
+      ...(bounded && bounded.omittedRows > 0 ? { omitted_rows: bounded.omittedRows } : {}),
+      ...(withheld.size > 0 ? { withheld: `${withheld.size} ${withheld.size === 1 ? "layer" : "layers"} withheld` } : {}),
+    });
+    return EXIT_SUCCESS;
+  } catch (err: any) {
+    console.error(`Error: ${err.message}`);
+    return EXIT_FATAL;
+  }
+}
+
 async function cmdInspect(args: string[]): Promise<number> {
   const file = args[0];
   if (!file) {
@@ -244,6 +281,14 @@ async function cmdInspect(args: string[]): Promise<number> {
         }),
       )
       .slice(0, 200);
+    const chosen = flag(args, "--values")?.split(",").filter(Boolean) ?? [];
+    let inspectedValues;
+    if (chosen.length > 0) {
+      const parsed = parseDocumentJson(JSON.stringify(doc));
+      if (!parsed.ok) throw new Error(parsed.error.message);
+      const withheld = new Set(withheldLayerIds(parsed.value));
+      inspectedValues = inspectSelectionValues(parsed.value, chosen, (id) => withheld.has(id));
+    }
     printJson({
       documentId: doc.manifest?.document_id,
       revision: doc.manifest?.revision,
@@ -276,6 +321,7 @@ async function cmdInspect(args: string[]): Promise<number> {
       })(),
       ...slotSummary(doc),
       ...ownSizeSummary(doc),
+      ...(inspectedValues ? { selectionValues: inspectedValues } : {}),
     });
     return EXIT_SUCCESS;
   } catch (err: any) {
@@ -624,7 +670,7 @@ async function publishDirAtomic(staging: string, target: string): Promise<void> 
  */
 async function buildMcpServeServer(path: string, channel?: ApprovalChannel, remote = false, includeHidden = false) {
   const { ProposalEngine } = await import("@layouthero/proposal");
-  const { createMcpServer, buildDefaultTools, buildInspectTool, buildIconTool, buildFontTools, withholding, mayTell } = await import("@layouthero/mcp");
+  const { createMcpServer, buildDefaultTools, buildInspectTool, buildValuesTool, buildIconTool, buildFontTools, withholding, mayTell } = await import("@layouthero/mcp");
   const { letterSource } = await import("./fonts");
   const { createPermissionManager } = await import("@layouthero/permissions");
   const { generateHandoffReport } = await import("@layouthero/handoff");
@@ -683,6 +729,7 @@ async function buildMcpServeServer(path: string, channel?: ApprovalChannel, remo
       if (tool.name === "propose") server.registerTool(buildIconTool(() => seen(store.getDocument()), loadIconSets, tool));
     }
     server.registerTool(buildInspectTool(store, { includeHidden, assets: file.assets() }));
+    server.registerTool(buildValuesTool(store, { includeHidden }));
     const propose = registered.find((tool) => tool.name === "propose")!;
     for (const tool of buildFontTools(store, propose, letterSource(() => file.assets(), engineFonts(undefined)), { includeHidden })) server.registerTool(tool);
     return { store, engine, close: connected.close };
@@ -1023,6 +1070,7 @@ async function cmdExportAssets(args: string[]): Promise<number> {
 const COMMANDS: Record<string, (args: string[]) => Promise<number>> = {
   init: cmdInit,
   inspect: cmdInspect,
+  values: cmdValues,
   audit: cmdAudit,
   export: cmdExport,
   tokens: cmdTokens,
@@ -1100,4 +1148,4 @@ if (isMain) {
     });
 }
 
-export { isMainModule, main, cmdInit, cmdInspect, cmdAudit, cmdExport, cmdBundle, cmdCode, cmdMcpServe, cmdMcpConnect, buildMcpServeServer, DocumentFile, EXIT_SUCCESS, EXIT_FATAL };
+export { isMainModule, main, cmdInit, cmdInspect, cmdValues, cmdAudit, cmdExport, cmdBundle, cmdCode, cmdMcpServe, cmdMcpConnect, buildMcpServeServer, DocumentFile, EXIT_SUCCESS, EXIT_FATAL };

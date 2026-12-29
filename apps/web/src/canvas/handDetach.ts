@@ -269,7 +269,7 @@ function changedByHand(
 }
 
 /** The lists and values of an appearance that a saved style gives, and what stands for none of each. */
-const APPEARANCE = { fills: [], strokes: [], shadows: [], blur: null, more_blur: [], on_content: false } as const;
+const APPEARANCE = { fills: [], strokes: [], shadows: [], blur: null, more_blur: [], corners: null, on_content: false } as const;
 type Given = keyof typeof APPEARANCE;
 
 const isGiven = (value: unknown): boolean => (Array.isArray(value) ? value.length > 0 : value != null);

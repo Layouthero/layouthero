@@ -22,11 +22,22 @@ function storedNode(document: Document, id: string): Node | undefined {
   return undefined;
 }
 
+/** Whether the layer shows round corners, whatever gives them. */
+export function hasRoundedCorners(node: Node): boolean {
+  return node.surface?.corners?.radii.some((radius) => radius > 0) === true;
+}
+
+/** Whether saving this kind from this layer may include its corners: appearance only, round corners only,
+ * never for a text or an ellipse, which draw no corners of their own. */
+export function canIncludeCorners(node: Node, kind: StyleKind): boolean {
+  return kind === "appearance" && hasRoundedCorners(node) && node.kind !== "text" && node.kind !== "ellipse";
+}
+
 /**
  * A style of what `seen`, a layer as the editor shows it, looks like; null when it has nothing a style of this
  * kind holds. A color from a variable stays with its variable.
  */
-export function styleFrom(seen: Node, kind: StyleKind, name: string): SavedStyle | null {
+export function styleFrom(seen: Node, kind: StyleKind, name: string, options?: { includeCorners?: boolean }): SavedStyle | null {
   const { fills, strokes, shadows, blur, more_blur } = structuredClone(seen.surface ?? {});
   const effects = { ...(shadows?.length ? { shadows } : {}), ...(blur ? { blur } : {}), ...(more_blur?.length ? { more_blur } : {}) };
   if (kind === "effects") return Object.keys(effects).length > 0 ? { id: createId(), name, kind, ...effects } : null;
@@ -51,15 +62,22 @@ export function styleFrom(seen: Node, kind: StyleKind, name: string): SavedStyle
       },
     ];
   }
-  const look = { ...(painted.length ? { fills: painted } : {}), ...(strokes?.length ? { strokes } : {}), ...effects };
+  const { corners } = structuredClone(seen.surface ?? {});
+  // A text and an ellipse draw no corners of their own; the numbers are kept as seen.
+  const rounded = options?.includeCorners === false || seen.kind === "text" || seen.kind === "ellipse" ? {} : corners && corners.radii.some((radius) => radius > 0) ? { corners } : {};
+  const look = { ...(painted.length ? { fills: painted } : {}), ...(strokes?.length ? { strokes } : {}), ...effects, ...rounded };
   return Object.keys(look).length > 0 ? { id: createId(), name, kind, ...look } : null;
 }
 
-/** Whether the layer has a look of its own that a style of this kind would cover. */
-export function hasOwnLook(node: Node, kind: StyleKind): boolean {
+/**
+ * Whether the layer has a look of its own that a style of this kind would cover. With the style to hand, its
+ * corners count only when the style has corners of its own: a style without them covers no corners.
+ */
+export function hasOwnLook(node: Node, kind: StyleKind, style?: SavedStyle): boolean {
   const surface = node.surface ?? {};
   if (kind === "effects") return Boolean(surface.shadows?.length || surface.blur);
-  return Boolean(surface.fills?.length || surface.strokes?.length || (node.paint.kind === "solid" && node.kind !== "image"));
+  const cornersCount = canIncludeCorners(node, kind) && (style === undefined || style.corners !== undefined);
+  return Boolean(surface.fills?.length || surface.strokes?.length || (node.paint.kind === "solid" && node.kind !== "image") || cornersCount);
 }
 
 /** Gives the layers a style (`id`), or takes their style of this kind away (`null`) and keeps what they show. */
@@ -72,7 +90,7 @@ export function chooseStyle(document: Document, nodeIds: readonly string[], kind
     if (!node || (node[field] ?? null) === id) continue;
     if (id === null) operations.push({ kind: "UpdateNode", id: node.id, patch: detachedStylePatch(document, node, [field]) });
     else {
-      if (!node[field] && hasOwnLook(node, kind)) covered += 1;
+      if (!node[field] && hasOwnLook(node, kind, document.styles?.find((item) => item.id.value === id))) covered += 1;
       operations.push({ kind: "UpdateNode", id: node.id, patch: { [field]: id } });
     }
   }

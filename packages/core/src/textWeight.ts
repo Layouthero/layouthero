@@ -93,6 +93,11 @@ const WEIGHT_NAMES: Record<number, string> = {
   600: "SemiBold", 700: "Bold", 800: "ExtraBold", 900: "Black",
 };
 
+/** The name of a weight as the inspector's choice shows it: 400 is Regular, 700 is Bold. */
+export function weightStyleName(weight: number): string {
+  return WEIGHT_NAMES[weight] ?? String(weight);
+}
+
 /** Every family a text can be set in: the bundled ones, then those of the project. */
 export function allFamilies(fonts?: readonly ProjectFont[]): string[] {
   return [...new Set([...BUNDLED_FACES.map((face) => face.family), ...projectFamilies(fonts).map((entry) => entry.family)])];

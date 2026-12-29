@@ -70,6 +70,7 @@ export type OperationKind =
   | "CreateStyle"
   | "UpdateStyle"
   | "DeleteStyle"
+  | "MoveStyle"
   | "SetPageModes"
   | "AddGuide"
   | "UpdateGuide"
@@ -126,6 +127,7 @@ export const OPERATION_COMMAND_LIST: Record<SupportedSchemaVersion, readonly Ope
     "CreateStyle",
     "UpdateStyle",
     "DeleteStyle",
+    "MoveStyle",
     "SetPageModes",
     "AddGuide",
     "UpdateGuide",
@@ -184,6 +186,7 @@ const REQUIRED_FIELDS: Record<OperationKind, readonly string[]> = {
   CreateStyle: ["style"],
   UpdateStyle: ["id", "patch"],
   DeleteStyle: ["id"],
+  MoveStyle: ["id", "index"],
   SetPageModes: ["id", "modes"],
   AddGuide: ["page_id", "guide"],
   UpdateGuide: ["page_id", "id"],

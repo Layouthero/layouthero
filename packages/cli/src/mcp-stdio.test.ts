@@ -12,7 +12,7 @@ import { buildMcpServeServer, cmdMcpConnect } from "./index";
 import { assertSafeSpec, nodeStdioLauncher, safeChildEnv } from "./stdioLauncher";
 
 const pkgDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const REAL_TOOLS = ["apply", "audit", "export_all", "export_assets", "export_picture", "icons", "inspect", "missing_fonts", "propose", "read", "reject", "reload", "replace_fonts", "undo"];
+const REAL_TOOLS = ["apply", "audit", "export_all", "export_assets", "export_picture", "icons", "inspect", "missing_fonts", "propose", "read", "reject", "reload", "replace_fonts", "undo", "values"];
 
 const rect = (id: string) => ({
   id: parseId(id), kind: "rect", name: id, parent_id: null, children: [], visible: true, locked: false,
@@ -61,6 +61,10 @@ describe("mcp serve tool surface", () => {
     const inspect = JSON.parse((await call(server, "tools/call", { name: "inspect", arguments: {} })).result.content[0].text);
     expect(inspect).toMatchObject({ revision: 1, title: "T", page_count: 1 });
     expect(inspect.pages[0].nodes[0]).toMatchObject({ id: "n-1", kind: "rect" });
+    expect(inspect.selection_values).toBeUndefined();
+    // V5-F11: the values used by chosen layers, as an agent reads them.
+    const values = JSON.parse((await call(server, "tools/call", { name: "inspect", arguments: { values_of: ["n-1"] } })).result.content[0].text);
+    expect(values.selection_values).toMatchObject({ layers_read: 1, truncated: false });
     const audit = JSON.parse((await call(server, "tools/call", { name: "audit", arguments: {} })).result.content[0].text);
     expect(typeof audit.status).toBe("string");
     expect(audit.revision).toBe(1);

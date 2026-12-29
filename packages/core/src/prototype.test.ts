@@ -336,7 +336,7 @@ describe("backward compatibility", () => {
       expect(original, name).not.toContain("prototype");
       const resaved = toJson(fromJson(original));
       expect(resaved, name).not.toContain("prototype");
-      // Digest taken from the pre-prototype build (345873f3): saving without prototype data
+      // Digest taken from the pre-prototype build: saving without prototype data
       // writes exactly the same bytes.
       expect(createHash("sha256").update(resaved).digest("hex"), name).toBe(
         "3e5ee49d56d87d6e0407ce6f13cec78299a1ff315b1c1fa45a9febf8b99cec99",
