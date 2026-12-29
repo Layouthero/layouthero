@@ -21,6 +21,35 @@
 - "Push to component" writes every value into the source layer of the component as well, also opacity, an icon, a whole text and a variable. Before, some stayed out, and the next update of the component from its source took them away again. A pushed value now wins over a variable or a saved style of the component's layer, as it did on the instance; before, it went away without a word. A value that a component has no field for stays on the instance. If the source layer waits with a change in the same field, the push is refused and says so. A whole text and its letters pushed together give the letters the instance showed.
 - "Replace with component" takes over for a range of widths only the place of the layer: whether it is shown, its pins and its columns. Before, the size and the layout of the old layer came along and bent the component. It also works in a slot that takes only so many layers and is full.
 - Play: a click that only changes the variant of a component, with a dissolve, fades to the new state again. Since 0.3.8 the fade could run over the old picture, and the new one jumped in at its end, most of all on large screens. A moving picture of the new state also waits for the new picture.
+- The panel: a font size changed with the arrow keys is kept. Before, the text was drawn in the new size while the key was held and went back to the old one when it was let go.
+- While a number is held in the panel, the outline of a layer that fits its content, its size and W and H go along. Before, they kept the old size until the key or the mouse was let go.
+- `layouthero mcp approvals approve`: a proposal that was rejected or revoked in another terminal while the question stood is no longer approved by the answer, and one that is outdated by then is refused. Before, the last answer won.
+- A design with a layer, page or component id of more than 128 bytes in other letters than English ones is drawn. Before, the canvas refused it, although the id was within the 128 characters allowed.
+- A text in Medium, SemiBold or Bold whose box fits its words stays on one line when it holds a comma and a space, as in "Lisbon, PT". Before, it was broken in two. In a box of a fixed width a line now takes a last word that just fits, and a word that does not fit by a pixel, as in Arabic, goes to the next line.
+- A frame made smaller could hold two layout grids that no longer fit, and then neither could be removed or hidden. Each can now. For a screen reader the delete button of a grid is named by its number, not by an internal id.
+- An export area that is moved snaps to layers and grids, as it did when it was drawn or resized. Mod leaves it where it is let go.
+- The parts of "Tokens in a file" and "Exchange with another program" in the library no longer touch each other.
+- A command sent again under the same key, after a component had followed it, gets the same answer as the first time. Before, it was refused.
+- The two arrows that move one of several fills, strokes or shadows up and down stand beside each other in its row. Before, the second one stood alone under the row.
+- In an exported grid, a layer that fills its cell but has a maximum size now stands in the middle or at the end of the cell, as on the canvas, in HTML, React and Tailwind. Before, it stood at the start.
+- The points of a path can be taken with a finger from 22 px away, as with the other tools; a mouse keeps 8 px. When a finger is near two points, the nearer one is taken.
+- A touch that the system cancels while a point of a path is dragged leaves the path as it was and stores nothing. Before, the dragged picture of the path stayed.
+- Pictures for agents: a private or confidential layer that sizes itself to its content could move the layers around it, and so tell something about what it holds. It now takes its place by its stored size.
+- For agents: a component built on a private layer could be used, renamed or removed by its id, and was counted and listed by id. It is now treated as not there.
+- Assistant and agents: a proposal could unlock a locked layer and change it, or change a locked layer of a component through the component. Both are refused now.
+- For agents: a name or a text equal to the id of a private layer was refused and so gave the layer away. It is accepted now.
+- For agents: an error message could show how many private layers a design holds. It no longer does.
+- For agents: a proposal naming a picture or a font file the design does not have is refused right away, not after you approved it.
+- For agents: a malformed component command now gets an answer that names the field.
+- For agents: on a large page a screen could be missing from the summary of the design. Screens are listed first now.
+- Command line: a long answer piped into another program could be cut off. It arrives whole now.
+- For agents: the tools for missing fonts listed private layers by name. They now leave such layers out, and the layers keep their font.
+- "Copy style" of an instance copies the look it shows: the fills, the color, the clipping, the text look, the corner variable and the saved style that come from its component, and its own values over them. Before, the empty shell of the instance was copied and the other layer got a wrong look.
+- "Paste style" no longer turns the other layer when the rotation of the copied one comes from a variable.
+- "Paste style" into a project that does not have the saved style of the copied layer brings its look as plain values: the color, fills, strokes, shadows and blur that were seen, in the mode they were seen in. Before, the other layer kept its own look. A style copied in an earlier version pastes as before.
+- "Paste style" into a project without a variable of the copied layer gives the value that was seen, in its mode: text size and spacing, a text style, color, shadow, gap, padding and smallest or largest size. Before, the stored number or color came, which nobody had seen.
+- The message after "Paste style" names in words what was not taken and what the project does not have. Before, it showed internal names such as token_bindings.fill.
+- "Paste style" of a text into a project without its font file: the letters keep their own font and the message names the missing family. Before, the text was set to a file the project does not have, and the paste reported success.
 
 A project with a moving picture needs this version or a newer one; older versions say so and leave the file as it is.
 

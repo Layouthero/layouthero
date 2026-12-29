@@ -68,11 +68,12 @@ describe("copying the style of a layer that uses a saved style", () => {
     expect(seen(back, "lifted")).toEqual(seen(document(), "box"));
   });
 
-  it("says so in a project that does not have the style, and leaves the look as it was", () => {
+  it("says so in a project that does not have the style, and gives the values that were seen", () => {
     const other = document([]);
     const { after, skipped } = paste("box", "plain", document(), other);
     expect(skipped).toContain("style");
-    expect(seen(after, "plain")).toEqual(seen(other, "plain"));
+    expect(layer(after, "plain").style).toBeUndefined();
+    expect(seen(after, "plain").surface).toEqual(seen(document(), "box").surface);
   });
 
   it("does not take another style that only has the same id", () => {

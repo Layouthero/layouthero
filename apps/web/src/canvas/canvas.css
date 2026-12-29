@@ -2390,6 +2390,21 @@
   flex: 1 1 96px;
 }
 
+/* The two arrows of an item stay together, and in the line of its lists. */
+.lh-surface-order {
+  display: inline-flex;
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.lh-surface-row:has(> .lh-surface-order) {
+  gap: 4px;
+}
+
+.lh-surface-row:has(> .lh-surface-order) > select.lh-inspector-input {
+  flex-basis: 80px;
+}
+
 
 .lh-surface-index {
   font-size: var(--type-label-size, 12px);

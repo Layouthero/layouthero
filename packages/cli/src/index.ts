@@ -661,6 +661,7 @@ async function buildMcpServeServer(path: string, channel?: ApprovalChannel, remo
     const defaults = buildDefaultTools(store, null, engine, {
       approval: { permissions: approvals, issued_by: "host" },
       includeHidden,
+      files: () => Object.keys(file.assets()),
       beforeCommit: (next) => guarded(() => file.save(next as Document)),
     });
     const connected = channel ? connectApprovals(defaults, { channel, store, engine, approvals, actorId }) : { tools: defaults, close: () => {} };
@@ -683,7 +684,7 @@ async function buildMcpServeServer(path: string, channel?: ApprovalChannel, remo
     }
     server.registerTool(buildInspectTool(store, { includeHidden, assets: file.assets() }));
     const propose = registered.find((tool) => tool.name === "propose")!;
-    for (const tool of buildFontTools(store, propose, letterSource(() => file.assets(), engineFonts(undefined)))) server.registerTool(tool);
+    for (const tool of buildFontTools(store, propose, letterSource(() => file.assets(), engineFonts(undefined)), { includeHidden })) server.registerTool(tool);
     return { store, engine, close: connected.close };
   };
   let session = openSession(await file.load());
@@ -1076,12 +1077,26 @@ function isMainModule(metaUrl: string, argv1: string | undefined): boolean {
 
 const isMain = isMainModule(import.meta.url, process.argv[1]);
 
+/** Resolves when what was written has left the process: a pipe takes a long text in parts. */
+const written = (stream: NodeJS.WriteStream): Promise<void> =>
+  new Promise((done) => {
+    // A reader that went away (`| head`) is no reason to stay.
+    stream.once("error", () => done());
+    stream.write("", () => done());
+  });
+
+/** `process.exit` alone drops what a pipe has not taken yet. */
+async function leave(code: number): Promise<void> {
+  await Promise.all([written(process.stdout), written(process.stderr)]);
+  process.exit(code);
+}
+
 if (isMain) {
   main(process.argv.slice(2))
-    .then((code) => process.exit(code))
+    .then(leave)
     .catch((err: any) => {
       console.error(`Fatal: ${err.message}`);
-      process.exit(EXIT_FATAL);
+      return leave(EXIT_FATAL);
     });
 }
 

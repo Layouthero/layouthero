@@ -763,7 +763,7 @@ describe("editor clipboard wiring (ED01–ED05)", () => {
       await selectLayer(/Rect target, prostokąt/i);
       fireEvent.keyDown(window, { key: "v", ctrlKey: true, altKey: true });
       expect(
-        await screen.findByText("Wklejono styl. Pominięto pola: text.font_size, text.font_id."),
+        await screen.findByText("Wklejono styl. Bez: styl tekstu."),
       ).toBeInTheDocument();
       await waitFor(() => expect(mounted.commands.getRevision()).toBe(4));
       const rectAfter = mounted.commands

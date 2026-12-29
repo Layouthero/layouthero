@@ -14,6 +14,7 @@ import {
   type LackingLetters,
 } from "@layouthero/core";
 import type { McpTool } from "./types";
+import { WITHHELD_REFUSAL, withholding } from "./withhold";
 
 /** The character maps of faces; a face whose file is not at hand has none. */
 export type FontLettersSource = (faces: readonly string[]) => Promise<(face: string) => FontLetters | undefined>;
@@ -46,7 +47,7 @@ function briefOf(changedLayers: number, lacking: readonly LackingLetters[], kept
 }
 
 /** `propose` is the registered tool of the server, so that the proposal waits for a person like every other one. */
-export function buildFontTools(store: DocumentStore, propose: McpTool, letters: FontLettersSource): McpTool[] {
+export function buildFontTools(store: DocumentStore, propose: McpTool, letters: FontLettersSource, options: { includeHidden?: boolean } = {}): McpTool[] {
   return [
     {
       name: "missing_fonts",
@@ -56,7 +57,8 @@ export function buildFontTools(store: DocumentStore, propose: McpTool, letters: 
       requiredScope: "preview",
       handler: async () => {
         const document = store.getDocument() as Document;
-        return { revision: store.getRevision(), missing: missingFonts(document), typefaces: allFamilies(document.fonts) };
+        const withheld = withholding(document, options);
+        return { revision: store.getRevision(), missing: missingFonts(document, withheld.has), typefaces: allFamilies(document.fonts), ...withheld.notice };
       },
     },
     {
@@ -73,10 +75,14 @@ export function buildFontTools(store: DocumentStore, propose: McpTool, letters: 
       requiredScope: "preview",
       handler: async (args, session) => {
         const choices = choicesOf(args.replacements);
-        const planned = planFontReplacement(store.getDocument() as Document, choices);
+        const document = store.getDocument() as Document;
+        const withheld = withholding(document, options);
+        const planned = planFontReplacement(document, choices, withheld.has);
         if (!planned.ok) throw new Error(planned.error);
         const { operations, changedLayers, kept, uprightRanges } = planned.plan;
         if (operations.length === 0) throw new Error("NOTHING_TO_REPLACE: every place that uses it is a locked layer or a property default");
+        // The variants of a component are written as a whole list, which may name a layer the agent does not see.
+        if (withheld.disguise(operations)) throw new Error(WITHHELD_REFUSAL);
         const lacking = lettersLacking(planned.plan, await letters(facesToRead(planned.plan)));
         // The person who approves reads the brief: what the agent was told stands there too.
         const brief = [

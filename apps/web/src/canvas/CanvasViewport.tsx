@@ -1,5 +1,6 @@
 import { unexpectedErrorText } from "../i18n/commandErrors.ts";
 import * as React from "react";
+import { flushSync } from "react-dom";
 import { Maximize, Minus, Plus, SquareDashedMousePointer } from "lucide-react";
 import { pluralLayers, useI18n } from "../i18n/index.ts";
 import { layerKindText } from "../i18n/layerKind.ts";
@@ -132,6 +133,7 @@ import { SlotOutlines, slotOutlines } from "./SlotOutlines.tsx";
 import { VariantGridLabels } from "./VariantGridLabels.tsx";
 import { chipInView, chipPlaces, type ChipPlace, type ChipSpot } from "./sizeChip.ts";
 import { byId } from "./byId.ts";
+import { movedBoxes } from "./movedBoxes.ts";
 import { collectVisibleBaselineGrids } from "./baselineGrid.ts";
 import {
   buildOutlineSceneNodes,
@@ -709,6 +711,14 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     /** The corners while one of them is dragged. */
     radii?: CornerRadii["radii"];
   } | null>(null);
+  /**
+   * Where the engine puts the chosen layers and the frames around them in the picture of a held handle or field, when
+   * that is not where they rest: a frame that hugs grows with its gap, and its outline and size go along.
+   */
+  const [liveBoxes, setLiveBoxes] = React.useState<ReadonlyMap<string, Rect> | null>(null);
+  /** A move, a resize and a turn say themselves where their layers are. */
+  const ownPreviewRef = React.useRef(false);
+  ownPreviewRef.current = dragPreview !== null;
   /** The pointer lies on the one selected layer: only then its round handles show, so they never cover a design at rest. */
   const [overSelected, setOverSelected] = React.useState(false);
   /** UX06: Alt is held during a move-drag, so release duplicates instead of moving. */
@@ -822,12 +832,16 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   }, [document, page]);
   const renderDocumentRef = React.useRef(renderDocument);
   renderDocumentRef.current = renderDocument;
+  const selectionRef = React.useRef(selection);
+  selectionRef.current = selection;
   // Guard against stale bounds/rasters: invalidate immediately when wire, page, or pixel preview scale changes.
   const activeScene =
     sceneState &&
     isPixelPreviewSceneValid(sceneState, { wire, pageId, pixelPreviewScale })
       ? sceneState.scene
       : null;
+  const activeSceneRef = React.useRef(activeScene);
+  activeSceneRef.current = activeScene;
   // Between an edit and its new picture the old picture is still on the screen. A press in that moment
   // means what the user sees, so hits go to the scene shown and not to nothing.
   const shownScene =
@@ -966,8 +980,13 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     const wanted = live.operations && live.operations.length > 0 ? previewDocument(base, pageId, live.operations) : base;
     if (!wanted || !liveDrawRef.current || (wanted === base && !live.shown)) return;
     live.shown = wanted !== base;
-    liveDrawRef.current(wanted, live.shown);
-    livePicture.show(live.shown ? wanted : null);
+    const drawn = liveDrawRef.current(wanted, live.shown);
+    livePicture.show(live.shown ? wanted : null, live.shown ? (drawn?.nodes ?? null) : null);
+    if (!live.shown || ownPreviewRef.current) return setLiveBoxes(null);
+    const page = base.manifest.pages.find((item) => item.id.value === pageId);
+    const boxes = drawn && page ? movedBoxes(byId(page.nodes), selectionRef.current, activeSceneRef.current?.nodes ?? [], drawn.nodes) : null;
+    // In the same frame as the picture, so that the outline does not run after it.
+    flushSync(() => setLiveBoxes(boxes));
   }, [livePicture, pageId]);
   const showLive = React.useCallback(
     (operations: readonly Operation[]) => {
@@ -987,6 +1006,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       if (restore) drawLive();
       else live.shown = false;
       livePicture.show(null);
+      setLiveBoxes(null);
     },
     [drawLive, livePicture],
   );
@@ -2250,7 +2270,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     if (dragPreview && dragPreview.nodeId === id) {
       return dragPreview.rect;
     }
-    const other = dragPreview?.others?.[id];
+    const other = dragPreview?.others?.[id] ?? liveBoxes?.get(id);
     if (other) return other;
     // The names of all frames ask for their boxes on every frame of a drag, so the layers are looked up, not searched.
     const source = (activeScene && byId(activeScene.nodes).get(id)) ?? placeWithoutPicture(byId(page.nodes), id);
@@ -2430,6 +2450,12 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       disabled: free,
       pixelSnap: pixelSnapEnabledRef.current,
     });
+  };
+
+  /** An export area that is moved keeps to what a moved layer keeps to. */
+  const movedArea = (rect: Rect, free: boolean): Rect => {
+    const targets = snapEnabledRef.current ? canvasSnapTargets(document, page, activeScene?.nodes ?? null) : [];
+    return snapMoveRect(rect, targets, camera.zoom, { disabled: free, pixelSnap: pixelSnapEnabledRef.current }).rect;
   };
 
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -2934,7 +2960,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     if (tool === "select" && networkEdit.onPointerMove(event)) return;
     const world = pointFromEvent(event);
     if (tool === "slice") {
-      slice.onPointerMove(event, world, drawnPoint(world, isSnapOverride(event)));
+      const free = isSnapOverride(event);
+      slice.onPointerMove(event, world, drawnPoint(world, free), (rect) => movedArea(rect, free));
       return;
     }
 
@@ -4123,6 +4150,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         onPointerUp={onPointerUp}
         onPointerCancel={() => {
           cancelInteractions();
+          pathEdit.onPointerCancel();
           line.cancel();
           slice.cancel();
         }}
@@ -4570,6 +4598,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
             // The size does not change while the layer moves, and the chip would cover the gap below.
             const moving = dragPreview !== null && gestureRef.current?.kind === "move";
             const turning = dragPreview?.turns !== undefined;
+            const changing = dragPreview !== null || liveBoxes !== null;
             return (
               <div
                 key={box.id ?? "common"}
@@ -4604,9 +4633,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
                   : null}
                 {held && !moving ? (
                   <span
-                    className={dragPreview || chipAt === "below" ? "lh-canvas-chip" : `lh-canvas-chip lh-canvas-chip--${chipOff ? "off" : chipAt}`}
-                    style={chipOff && !dragPreview ? { top: (chipOff.y - box.rect.y) * camera.zoom, insetInlineStart: (chipOff.x - box.rect.x) * camera.zoom } : undefined}
-                    data-live={dragPreview ? "" : undefined} data-testid="selection-chip"
+                    className={changing || chipAt === "below" ? "lh-canvas-chip" : `lh-canvas-chip lh-canvas-chip--${chipOff ? "off" : chipAt}`}
+                    style={chipOff && !changing ? { top: (chipOff.y - box.rect.y) * camera.zoom, insetInlineStart: (chipOff.x - box.rect.x) * camera.zoom } : undefined}
+                    data-live={changing ? "" : undefined} data-testid="selection-chip"
                     aria-hidden="true"
                   >
                     {dragPreview?.radii ? t("viewport.chip.radius", { radius: dragPreview.radii.every((radius) => radius === dragPreview.radii![0]) ? dragPreview.radii[0] : dragPreview.radii.join(" · ") }) : turning ? `${formatLocaleNumber(Math.round(box.rotation * 10) / 10, locale)}°` : `${Math.round(box.rect.width)} × ${Math.round(box.rect.height)}`}

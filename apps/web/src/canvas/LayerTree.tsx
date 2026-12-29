@@ -100,7 +100,7 @@ interface DragState {
 
 const DRAG_THRESHOLD_PX = 4;
 /** Commands of a row that the registry knows under another name; both have the same sign. */
-const SIGN_OF: Readonly<Record<string, string>> = { rename: "rename-project", visibility: "toggle-visible", lock: "toggle-locked", "select-on-canvas": "select" };
+const SIGN_OF: Readonly<Record<string, string>> = { rename: "rename-project", visibility: "toggle-visible", lock: "toggle-locked", "select-on-canvas": "select", replace: "insert-component" };
 
 export interface Row {
   id: string;

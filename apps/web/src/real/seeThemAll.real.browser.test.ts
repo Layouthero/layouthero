@@ -622,82 +622,98 @@ describe("see them all", () => {
       // The palette, not the library: with 500 components the library is busy drawing pictures.
       // The opening is measured in the page: the command is chosen here, and a MutationObserver
       // sees the first card as soon as the view commits it.
-      await canvasOf(page).focus();
-      await page.keyboard.press("ControlOrMeta+K");
-      await page.getByRole("dialog", { name: /Command|Palette|Polecenia/ }).first().waitFor({ timeout: 10_000 }).catch(() => undefined);
-      await page.keyboard.type("See all components");
-      const viewMs = await page.evaluate(async () => {
-        const started = performance.now();
-        const done = new Promise<number>((resolve) => {
-          const observer = new MutationObserver(() => {
-            if (document.querySelector('[data-testid="component-card-c0"]')) {
-              observer.disconnect();
-              resolve(Math.round(performance.now() - started));
-            }
+      // Each time is the first after the page came, taken three times: one slow moment of a shared machine decides nothing.
+      const views: number[] = [];
+      const searches: number[] = [];
+      const inserts: number[] = [];
+      for (let round = 0; round < 3; round += 1) {
+        if (round > 0) {
+          await page.reload();
+          await canvasOf(page).waitFor();
+          await page.getByTestId("canvas-loading").waitFor({ state: "detached" });
+        }
+        await canvasOf(page).focus();
+        await page.keyboard.press("ControlOrMeta+K");
+        await page.getByRole("dialog", { name: /Command|Palette|Polecenia/ }).first().waitFor({ timeout: 10_000 }).catch(() => undefined);
+        await page.keyboard.type("See all components");
+        views.push(await page.evaluate(async () => {
+          const started = performance.now();
+          const done = new Promise<number>((resolve) => {
+            const observer = new MutationObserver(() => {
+              if (document.querySelector('[data-testid="component-card-c0"]')) {
+                observer.disconnect();
+                resolve(Math.round(performance.now() - started));
+              }
+            });
+            observer.observe(document.body, { childList: true, subtree: true });
           });
-          observer.observe(document.body, { childList: true, subtree: true });
-        });
-        const target = [...document.querySelectorAll('[role="option"], [role="button"], button')].find((item) => item.textContent?.trim() === "See all components");
-        if (target) (target as HTMLElement).click();
-        else document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-        return Promise.race([done, new Promise<number>((resolve) => setTimeout(() => resolve(-1), 5_000))]);
-      });
-      await page.getByTestId("component-card-c0").waitFor();
+          const target = [...document.querySelectorAll('[role="option"], [role="button"], button')].find((item) => item.textContent?.trim() === "See all components");
+          if (target) (target as HTMLElement).click();
+          else document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+          return Promise.race([done, new Promise<number>((resolve) => setTimeout(() => resolve(-1), 5_000))]);
+        }));
+        await page.getByTestId("component-card-c0").waitFor();
 
-      // A letter in the search under 50 ms.
-      // Measured in the page: a MutationObserver sees the filtered grid as soon as React
-      // commits it, without Playwright round trips around the keystroke.
-      const searchMs = await page.evaluate(async () => {
-        const input = document.querySelector('[data-testid="components-view"] input[type="search"]') as HTMLInputElement;
-        input.focus();
-        const started = performance.now();
-        const done = new Promise<number>((resolve) => {
-          const observer = new MutationObserver(() => {
-            if (document.querySelectorAll('[data-testid^="component-card-"]').length < 500) {
-              observer.disconnect();
-              resolve(Math.round(performance.now() - started));
-            }
+        // A letter in the search under 50 ms.
+        // Measured in the page: a MutationObserver sees the filtered grid as soon as React
+        // commits it, without Playwright round trips around the keystroke.
+        searches.push(await page.evaluate(async () => {
+          const input = document.querySelector('[data-testid="components-view"] input[type="search"]') as HTMLInputElement;
+          input.focus();
+          const started = performance.now();
+          const done = new Promise<number>((resolve) => {
+            const observer = new MutationObserver(() => {
+              if (document.querySelectorAll('[data-testid^="component-card-"]').length < 500) {
+                observer.disconnect();
+                resolve(Math.round(performance.now() - started));
+              }
+            });
+            observer.observe(document.body, { childList: true, subtree: true });
           });
-          observer.observe(document.body, { childList: true, subtree: true });
-        });
-        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-        setter.call(input, "4");
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-        return Promise.race([done, new Promise<number>((resolve) => setTimeout(() => resolve(-1), 5_000))]);
-      });
+          const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+          setter.call(input, "4");
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          return Promise.race([done, new Promise<number>((resolve) => setTimeout(() => resolve(-1), 5_000))]);
+        }));
 
-      // The insert list opens under 100 ms. Measured in the page, like the search: the key
-      // is dispatched here and a MutationObserver sees the dialog as soon as it is committed.
-      await page.keyboard.press("Escape");
-      await page.getByTestId("components-view").waitFor({ state: "detached", timeout: 5_000 });
-      await select(page, "Plain");
-      const [insertMs, firstRows] = await page.evaluate(async () => {
-        const canvas = document.querySelector('[role="application"][aria-label="Design canvas"]') as HTMLElement;
-        canvas.focus();
-        const started = performance.now();
-        const done = new Promise<[number, number]>((resolve) => {
-          const observer = new MutationObserver(() => {
-            if ([...document.querySelectorAll('[role="dialog"]')].some((dialog) => dialog.getAttribute("aria-label")?.includes("Insert") || dialog.textContent?.includes("Insert component"))) {
-              observer.disconnect();
-              resolve([Math.round(performance.now() - started), document.querySelectorAll('[role="dialog"] [role="option"]').length]);
-            }
+        // The insert list opens under 100 ms. Measured in the page, like the search: the key
+        // is dispatched here and a MutationObserver sees the dialog as soon as it is committed.
+        await page.keyboard.press("Escape");
+        await page.getByTestId("components-view").waitFor({ state: "detached", timeout: 5_000 });
+        await select(page, "Plain");
+        const [insertMs, firstRows] = await page.evaluate(async () => {
+          const canvas = document.querySelector('[role="application"][aria-label="Design canvas"]') as HTMLElement;
+          canvas.focus();
+          const started = performance.now();
+          const done = new Promise<[number, number]>((resolve) => {
+            const observer = new MutationObserver(() => {
+              if ([...document.querySelectorAll('[role="dialog"]')].some((dialog) => dialog.getAttribute("aria-label")?.includes("Insert") || dialog.textContent?.includes("Insert component"))) {
+                observer.disconnect();
+                resolve([Math.round(performance.now() - started), document.querySelectorAll('[role="dialog"] [role="option"]').length]);
+              }
+            });
+            observer.observe(document.body, { childList: true, subtree: true });
           });
-          observer.observe(document.body, { childList: true, subtree: true });
+          canvas.dispatchEvent(new KeyboardEvent("keydown", { key: "I", shiftKey: true, bubbles: true }));
+          return Promise.race([done, new Promise<[number, number]>((resolve) => setTimeout(() => resolve([-1, 0]), 5_000))]);
         });
-        canvas.dispatchEvent(new KeyboardEvent("keydown", { key: "I", shiftKey: true, bubbles: true }));
-        return Promise.race([done, new Promise<[number, number]>((resolve) => setTimeout(() => resolve([-1, 0]), 5_000))]);
-      });
-      const dialog = page.getByRole("dialog", { name: "Insert component" });
-      await dialog.waitFor();
-      // The first rows come with the dialog, the rest right after it.
-      expect(firstRows).toBeLessThanOrEqual(60);
-      await dialog.getByRole("option").nth(499).waitFor({ state: "attached" });
+        const dialog = page.getByRole("dialog", { name: "Insert component" });
+        await dialog.waitFor();
+        // The first rows come with the dialog, the rest right after it.
+        expect(firstRows).toBeLessThanOrEqual(60);
+        await dialog.getByRole("option").nth(499).waitFor({ state: "attached" });
+        inserts.push(insertMs);
+      }
+      const middle = (times: number[]) => [...times].sort((a, b) => a - b)[1]!;
+      const [viewMs, searchMs, insertMs] = [middle(views), middle(searches), middle(inserts)];
 
-      const numbers = { viewMs, searchMs, insertMs, components: 500, engine: app.engine };
+      const numbers = { viewMs, views, searchMs, searches, insertMs, inserts, components: 500, engine: app.engine };
       console.log("MEASUREMENTS-500", JSON.stringify(numbers));
       if (process.env.F10D_SHOTS) {
         fs.writeFileSync(path.join(process.env.F10D_SHOTS, "measurements-500.json"), JSON.stringify(numbers, null, 2));
       }
+      // -1 says that nothing came within five seconds.
+      for (const ms of [...views, ...searches, ...inserts]) expect(ms).toBeGreaterThanOrEqual(0);
       expect(viewMs).toBeLessThan(200);
       expect(searchMs).toBeLessThan(50);
       expect(insertMs).toBeLessThan(100);

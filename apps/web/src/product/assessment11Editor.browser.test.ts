@@ -178,9 +178,16 @@ describe("the library", () => {
         [...node.querySelectorAll<HTMLElement>("button:not(.lh-library-row), summary, .lh-inspector-group-label")].filter((item) => item.offsetParent).map((item) => {
           const range = document.createRange();
           range.selectNodeContents(item);
-          return [item.textContent, new Set([...range.getClientRects()].filter((rect) => rect.width > 1 && rect.height > 8).map((rect) => Math.round(rect.top / 6))).size] as const;
+          // The sign beside the words stands half a pixel off them: another line begins below the one before.
+          const rows = [...range.getClientRects()].filter((rect) => rect.width > 1 && rect.height > 8).sort((a, b) => a.top - b.top);
+          return [item.textContent, rows.filter((rect, index) => index === 0 || rect.top >= rows[index - 1]!.bottom - 3).length] as const;
         }));
       expect(lines.filter(([, count]) => count > 1)).toEqual([]);
+      const gaps = await part.evaluate((node) => {
+        const boxes = [...node.children].map((child) => child.getBoundingClientRect()).filter((box) => box.height > 0);
+        return boxes.slice(2).map((box, index) => box.top - boxes[index + 1]!.bottom);
+      });
+      expect(Math.min(...gaps)).toBeGreaterThan(5.9);
     });
   }, 120_000);
 });

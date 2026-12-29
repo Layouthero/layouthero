@@ -263,7 +263,7 @@ describe("editing on the real path", () => {
       }
       await select(page, "Box");
       await keys(page, "ControlOrMeta+Alt+v");
-      await page.getByText(/Skipped fields: .*font/i).first().waitFor();
+      await page.getByText(/Not taken: .*text style/i).first().waitFor();
     }, true));
 
   it("ED06, ED07, ED08: duplicate steps 10, 34, 58, 82; rename and find-replace act once, skip locked layers and undo in one step", T, () =>

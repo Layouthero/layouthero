@@ -1138,13 +1138,6 @@ pub(crate) fn validate_style_items(items: &NodeSurface) -> Result<(), Validation
             ));
         }
     }
-    if let Some(blur) = &items.blur
-        && !(blur.radius.is_finite() && blur.radius >= 0.0)
-    {
-        return Err(ValidationError::InvalidFormat(
-            "blur radius must be >= 0".to_string(),
-        ));
-    }
     validate_effects(items)?;
     Ok(())
 }
@@ -1246,13 +1239,6 @@ pub(crate) fn validate_look_surface(surface: &NodeSurface) -> Result<(), String>
     for stroke in surface.strokes.iter().flatten() {
         validate_stroke_fields(stroke).map_err(|error| error.to_string())?;
     }
-    if let Some(blur) = &surface.blur
-        && (!matches!(blur.kind.as_str(), "background" | "layer")
-            || !blur.radius.is_finite()
-            || blur.radius < 0.0)
-    {
-        return invalid("surface.blur must be a background or layer radius".to_string());
-    }
     validate_effects(surface).map_err(|error| error.to_string())?;
     Ok(())
 }
@@ -1310,6 +1296,13 @@ fn validate_effects(surface: &NodeSurface) -> Result<(), ValidationError> {
         .any(|shadow| shadow.behind == Some(true) && shadow.kind != "outer")
     {
         return invalid("shadow behind is only for a drop shadow");
+    }
+    if let Some(blur) = &surface.blur
+        && (!matches!(blur.kind.as_str(), "background" | "layer")
+            || !blur.radius.is_finite()
+            || blur.radius < 0.0)
+    {
+        return invalid("surface.blur must be a background or layer radius");
     }
     let more = surface.more_blur.as_deref().unwrap_or_default();
     if more.len() > MAX_MORE_BLURS {
@@ -1389,6 +1382,23 @@ fn is_ancestor(nodes_by_id: &HashMap<&str, &Node>, start_id: &str, ancestor_id: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_first_blur_is_checked_wherever_a_surface_is() {
+        let surface = |blur: serde_json::Value| -> NodeSurface {
+            serde_json::from_value(serde_json::json!({ "blur": blur })).unwrap()
+        };
+        let good = surface(serde_json::json!({ "kind": "layer", "radius": 4.0 }));
+        assert!(validate_effects(&good).is_ok());
+        for blur in [
+            serde_json::json!({ "kind": "motion", "radius": 4.0 }),
+            serde_json::json!({ "kind": "layer", "radius": -1.0 }),
+        ] {
+            let bad = surface(blur.clone());
+            assert!(validate_effects(&bad).is_err(), "{blur}");
+            assert!(validate_look_surface(&bad).is_err(), "{blur}");
+        }
+    }
 
     #[test]
     fn corners_clamp_without_overlap_and_restore_authored_values() {

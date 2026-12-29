@@ -280,8 +280,6 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
   const pendingTextSelectionRef = React.useRef<{ start: number; end: number } | null>(null);
 
-  const lastCommittedFontSizeRef = React.useRef(committedFontSize);
-
   // Drafts belong to the layer and to the value they were typed over. When either changes, drop them in the same render
   // (before anything is committed to the DOM) so the fields never show one layer's values while targeting another. An
   // effect would come too late: it can run after the first letters are in a field that has just appeared, and take them.
@@ -302,7 +300,6 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
   }
   if (otherLayer) {
     nameComposingRef.current = false;
-    lastCommittedFontSizeRef.current = committedFontSize;
   }
 
   const [gridDraft, setGridDraft] = React.useState<{
@@ -335,10 +332,6 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
   React.useEffect(() => {
     setStatus(null);
   }, [nodeId]);
-
-  React.useEffect(() => {
-    lastCommittedFontSizeRef.current = committedFontSize;
-  }, [nodeId, committedFontSize]);
 
   React.useEffect(() => {
     const pending = pendingNameSelectionRef.current;
@@ -425,21 +418,17 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
       if (!node || node.kind !== "text" || !nodeId || !editable) return;
       if (textComposingRef.current) return;
       if (nextChars === lastCommittedTextRef.current) return;
-      const sizeToUse = lastCommittedFontSizeRef.current;
       const ok = apply(
         updateNodeCommand({
           document,
           pageId,
           id: nodeId,
-          patch: { text: buildTextBody(nextChars, sizeToUse) },
+          patch: { text: buildTextBody(nextChars, committedFontSize) },
         }),
       );
-      if (ok) {
-        lastCommittedTextRef.current = nextChars;
-        lastCommittedFontSizeRef.current = sizeToUse;
-      }
+      if (ok) lastCommittedTextRef.current = nextChars;
     },
-    [apply, buildTextBody, document, editable, node, nodeId, pageId],
+    [apply, buildTextBody, committedFontSize, document, editable, node, nodeId, pageId],
   );
 
   const commitFontSize = React.useCallback(
@@ -449,12 +438,14 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
         reportError(t("inspector.error.fontSize"));
         return false;
       }
-      if (parsed === lastCommittedFontSizeRef.current) {
+      // The size in the document, and nothing kept beside it: this also runs while the number is held and only drawn, and
+      // the last value drawn must still be stored when it is let go.
+      if (parsed === committedFontSize) {
         setStatus(null);
         return true;
       }
       const charsToUse = textComposingRef.current ? lastCommittedTextRef.current : draftText;
-      const ok = apply(
+      return apply(
         updateNodeCommand({
           document,
           pageId,
@@ -466,15 +457,8 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
           },
         }),
       );
-      if (ok) {
-        lastCommittedFontSizeRef.current = parsed;
-        if (!textComposingRef.current) {
-          lastCommittedTextRef.current = charsToUse;
-        }
-      }
-      return ok;
     },
-    [apply, buildTextBody, document, draftText, editable, node, nodeId, pageId, reportError, t],
+    [apply, buildTextBody, committedFontSize, document, draftText, editable, node, nodeId, pageId, reportError, t],
   );
 
   const commitGeometry = React.useCallback(
@@ -906,6 +890,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
               label={t(labelKey)}
               stored={[node.geometry[field]]}
               value={shown[field]}
+              resting={shown[field]}
               readOnly={laidOut && (field === "x" || field === "y")}
               description={laidOut && (field === "x" || field === "y") ? t("inspector.placedByLayout") : follows}
               max={MAX_COORDINATE}
@@ -1954,7 +1939,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
                           <button
                             type="button"
                             className="lh-inspector-button lh-inspector-button--danger"
-                            aria-label={t("inspector.removeGridAria", { id: grid.id.value })}
+                            aria-label={t("inspector.removeGridAria", { index: idx + 1 })}
                             disabled={disabled}
                             onClick={() => {
                               const nextGrids = (node.layout_grids ?? []).filter(

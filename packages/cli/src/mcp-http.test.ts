@@ -239,10 +239,11 @@ describe("requests from outside", () => {
   });
 
   it("a session ends when idle or closed, the access at its time, also for a request already on its way", async () => {
-    const url = await open({ idleMs: 150 });
+    // Long enough for a busy computer: the requests that must still be in time follow at once.
+    const url = await open({ idleMs: 1000 });
     const idle = await connect(url, TOKEN);
     expect((await idle.request("tools/list")).status).toBe(200);
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await new Promise((resolve) => setTimeout(resolve, 1100));
     expect(await idle.request("tools/list")).toMatchObject({ status: 404, body: { error: { message: expect.stringMatching(/SESSION_ENDED/) } } });
     const closed = await connect(url, TOKEN);
     expect((await send(url, { method: "DELETE", headers: closed.headers })).status).toBe(204);
@@ -268,10 +269,10 @@ describe("requests from outside", () => {
     expect((await live.request("tools/list")).status).toBe(401);
     await endpoint.close();
 
-    const short = await open({ expiresAt: Date.now() + 200 });
+    const short = await open({ expiresAt: Date.now() + 1000 });
     const expiring = await connect(short, TOKEN);
     expect((await expiring.request("tools/list")).status).toBe(200);
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    await new Promise((resolve) => setTimeout(resolve, 1100));
     expect((await expiring.request("tools/list")).status).toBe(401);
     expect((await connect(short, TOKEN)).opened.status).toBe(401);
   });

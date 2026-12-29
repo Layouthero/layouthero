@@ -167,6 +167,28 @@ impl Default for Id {
     }
 }
 
+/// The longest identifier, counted as the web core counts it: in UTF-16 units, not in bytes.
+pub const MAX_ID_LENGTH: usize = 128;
+
+/// How long an identifier is, in UTF-16 units.
+#[must_use]
+pub fn id_length(id: &str) -> usize {
+    id.encode_utf16().count()
+}
+
+/// The first `length` UTF-16 units of `text`; a letter of two units is never cut in half.
+#[must_use]
+pub fn cut_id(text: &str, length: usize) -> &str {
+    let mut units = 0;
+    for (at, letter) in text.char_indices() {
+        units += letter.len_utf16();
+        if units > length {
+            return &text[..at];
+        }
+    }
+    text
+}
+
 impl Id {
     /// Generate a new random v4 identifier.
     #[must_use]
@@ -177,9 +199,9 @@ impl Id {
     /// Parse an identifier, rejecting empty or overly long values.
     ///
     /// # Errors
-    /// Returns [`ValidationError::InvalidId`] if the identifier is empty or exceeds 128 bytes.
+    /// Returns [`ValidationError::InvalidId`] if the identifier is empty or longer than [`MAX_ID_LENGTH`].
     pub fn parse(s: &str) -> std::result::Result<Self, ValidationError> {
-        if s.is_empty() || s.len() > 128 {
+        if s.is_empty() || id_length(s) > MAX_ID_LENGTH {
             return Err(ValidationError::InvalidId);
         }
         Ok(Self(s.to_string()))
@@ -3396,6 +3418,13 @@ mod tests {
         // ID length boundary: 128 valid, 129 rejected
         assert!(Id::parse(&"a".repeat(128)).is_ok());
         assert_eq!(Id::parse(&"a".repeat(129)), Err(ValidationError::InvalidId));
+        // Counted as the web core counts: letters, not bytes, and an emoji as two.
+        assert!(Id::parse(&"ą".repeat(128)).is_ok());
+        assert_eq!(Id::parse(&"ą".repeat(129)), Err(ValidationError::InvalidId));
+        assert!(Id::parse(&"🙂".repeat(64)).is_ok());
+        assert_eq!(Id::parse(&"🙂".repeat(65)), Err(ValidationError::InvalidId));
+        assert_eq!(cut_id("ąb🙂c", 3), "ąb");
+        assert_eq!(cut_id("ąb🙂c", 4), "ąb🙂");
 
         // Depth boundary: depth 64 passes, depth 65 rejected
         let build_chain = |max_depth: usize| -> Document {

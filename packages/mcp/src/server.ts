@@ -14,7 +14,8 @@ import {
   type PermissionManager,
   type Role,
 } from "@layouthero/permissions";
-import { withholding, type Withholding } from "./withhold";
+import { addsId, withholding, type Withholding } from "./withhold";
+import { unheld } from "./unheld";
 import { guardArguments, guardError, guardResult, MAX_REQUEST_CHARS, SERVER_INSTRUCTIONS } from "./guard";
 import type {
   McpServer,
@@ -280,12 +281,16 @@ export function buildDefaultTools(
         };
         const base = store.getDocument();
         const withheld = withholding(base, options);
+        const lacking = options.files ? unheld(ops, base, options.files(), withheld) : null;
+        if (lacking) throw new Error(lacking);
         // Naming a withheld layer is answered as naming one that does not exist: the core is asked about such a one.
         const asked = withheld.disguise(ops);
         const result = engine.createProposal(base, asked?.operations ?? ops, ctx);
         if (asked) {
           if (result.ok) {
             engine.rejectProposal(result.value.id);
+            // An id that is taken cannot be answered as one that is missing: it is taken, like a deleted one.
+            if (ops.some((op) => addsId(op, asked.named))) throw new Error(`Duplicate or deleted id ${asked.named}`);
             throw new Error(`Node ${asked.named} not found`);
           }
           throw new Error(asked.restore(withheld.refusal(result.error.message)));
@@ -304,6 +309,14 @@ export function buildDefaultTools(
             modified_ids: withheld.visible(diff.modified_ids),
             ...(diff.affected_instance_ids ? { affected_instance_ids: withheld.visible(diff.affected_instance_ids) } : {}),
             affected_frame_ids: withheld.visible(diff.affected_frame_ids),
+            // A component whose own root is withheld is not named here either.
+            ...(diff.dependency_counts
+              ? {
+                  dependency_counts: Object.fromEntries(
+                    Object.entries(diff.dependency_counts).filter(([id]) => base.components.every((c) => c.id.value !== id || !withheld.has(c.root_node_id.value))),
+                  ),
+                }
+              : {}),
             ...told,
           },
           ...told,
@@ -643,6 +656,18 @@ function movement(doc: { readonly animated_pictures?: readonly string[] | undefi
   return { animated: info ? { frames: info.frames, duration_ms: info.duration_ms, loop_count: info.loop_count } : true };
 }
 
+/** The layers nearest the page first, so that a list that is cut still holds every screen. */
+function nearestFirst<T extends { id: { value: string }; parent_id?: { value: string } | null }>(nodes: T[]): T[] {
+  const parents = new Map(nodes.map((node) => [node.id.value, node.parent_id?.value]));
+  const depth = (node: T): number => {
+    let steps = 0;
+    for (let parent = node.parent_id?.value; parent !== undefined && steps < nodes.length; parent = parents.get(parent)) steps += 1;
+    return steps;
+  };
+  const depths = new Map(nodes.map((node) => [node, depth(node)]));
+  return [...nodes].sort((a, b) => depths.get(a)! - depths.get(b)!);
+}
+
 /**
  * Read-only bounded document summary. Not part of `buildDefaultTools` (that list is the
  * stable AI19 surface); hosts such as `mcp serve` register it explicitly.
@@ -687,7 +712,7 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
         ...(page.modes ? { modes: page.modes } : {}),
         node_count: nodes.length,
         root_ids: withheld.visible(page.ordered_root_ids).slice(0, cap).map((id) => id.value),
-        nodes: nodes.slice(0, cap).map((node) => ({
+        nodes: (nodes.length > cap ? nearestFirst(nodes) : nodes).slice(0, cap).map((node) => ({
           id: node.id.value,
           kind: node.kind,
           name: node.name,
@@ -715,7 +740,7 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
         title: doc.manifest.title,
         page_count: doc.manifest.pages.length,
         token_count: doc.tokens.length,
-        component_count: doc.components.length,
+        component_count: doc.components.filter((component) => !withheld.has(component.root_node_id.value)).length,
         // Present only where the project has modes or saved styles.
         ...(doc.token_collections?.some((collection) => collection.modes)
           ? {

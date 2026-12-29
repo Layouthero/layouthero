@@ -33,7 +33,7 @@ import { cloneSurface } from "./surfaceEdit.ts";
 type PointerLike = Parameters<PathEditTool["onPointerDown"]>[0];
 type PartKind = NetworkPart["kind"];
 
-export interface NetworkEditTool extends PathEditTool {
+export interface NetworkEditTool extends Omit<PathEditTool, "onPointerCancel"> {
   /** Double-click while editing: a new vertex on the edge under the pointer. True when consumed. */
   onDoubleClick: (event: PointerLike) => boolean;
 }

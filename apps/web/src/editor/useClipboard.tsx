@@ -40,6 +40,7 @@ import { loadSharedAsset, shareClipboardAssets } from "./clipboardAssetShare.ts"
 import { formatShortcut } from "./commands.ts";
 import type { NoticeLevel } from "./useEditorSession.ts";
 import { EditorDialog } from "./EditorDialog.tsx";
+import { pasteStyleMessage } from "./pasteStyleMessage.ts";
 import { coreMessageText } from "../i18n/coreMessages.ts";
 import { commandErrorText } from "../i18n/commandErrors.ts";
 import { isTextEntry } from "./inputGuard.ts";
@@ -885,8 +886,11 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
         opts.notify(coreMessageText(plan.message), "error");
         return;
       }
+      const said = pasteStyleMessage(plan);
       if (plan.operations.length === 0) {
-        opts.notify(tr("clip.noStyleFields"));
+        // Parts not taken are the reason; without one, there was nothing in the style for these layers.
+        const reason = plan.applications.some((application) => application.skipped.length > 0);
+        opts.notify(reason ? said.text : tr("clip.noStyleFields"), "info");
         return;
       }
       const result = opts.onCommand?.({
@@ -901,13 +905,7 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
         opts.notify(commandErrorText(result.error), "error");
         return;
       }
-      const skipped = [...new Set(plan.applications.flatMap((application) => application.skipped))];
-      opts.notify(
-        skipped.length > 0
-          ? tr("clip.stylePastedSkipped", { fields: skipped.join(", ") })
-          : tr("clip.stylePasted"),
-        "done",
-      );
+      opts.notify(said.text, said.level);
     })();
   }, []);
 

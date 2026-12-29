@@ -107,7 +107,15 @@ interface Place extends FontUse {
   fixed?: KeptUse["reason"];
   /** The locked layer of a component, to name it among what stays. */
   layer?: string;
+  /** The layers the place is about: it is left alone when the caller may not see one of them. */
+  about?: readonly string[];
 }
+
+/** Whether a layer is one the caller is told nothing of. */
+export type UnseenLayer = (layerId: string) => boolean;
+
+/** The layers a key of an override or a variant names, one for each step of its path. */
+const layersOfKey = (key: string): string[] => key.split("/").map((step) => step.split(".")[0]!);
 
 /** Says what stands in the place of a missing name; null: it stays. */
 type Swap = (found: string, what: "face" | "family", place: Place) => string | null;
@@ -306,7 +314,9 @@ class LayerPlace implements Place {
   readonly id: string;
   readonly name: string;
   private readonly held: () => Set<string>;
-  constructor(kind: FontUseKind, node: Node, held: () => Set<string>) {
+  readonly about: readonly string[];
+  constructor(kind: FontUseKind, node: Node, held: () => Set<string>, more: readonly string[] = []) {
+    this.about = [node.id.value, ...more];
     this.kind = kind;
     this.id = node.id.value;
     this.name = node.name;
@@ -318,8 +328,9 @@ class LayerPlace implements Place {
 }
 
 /** Goes over every place of the document that names a font, and collects the operations of what `swap` changes. */
-function walkDocument(document: Document, swap: Swap): { operations: Operation[]; upright: number } {
-  const walk: Walk = { fonts: document.fonts, components: document.components, swap, upright: 0 };
+function walkDocument(document: Document, swap: Swap, unseen?: UnseenLayer): { operations: Operation[]; upright: number } {
+  const seen: Swap = unseen ? (found, what, place) => (place.about?.some(unseen) ? null : swap(found, what, place)) : swap;
+  const walk: Walk = { fonts: document.fonts, components: document.components, swap: seen, upright: 0 };
   const operations: Operation[] = [];
   const overridesOf = (node: Node): Record<string, unknown> => (node.kind === "instance" ? drawnOverrides(node.overrides, sourceOf(node)) : node.overrides);
   const sourceOf = (node: Node): Component | undefined => (node.component_ref ? document.components.find((entry) => entry.id.value === node.component_ref!.value) : undefined);
@@ -329,7 +340,11 @@ function walkDocument(document: Document, swap: Swap): { operations: Operation[]
     for (const node of page.nodes) {
       const place = (kind: FontUseKind): Place => new LayerPlace(kind, node, held);
       const text = node.text ? swapText(walk, node.text, place("layer"), place("range")) : null;
-      const changes = swapValues(walk, overridesOf(node), sourceOf(node), () => place("override"));
+      const source = sourceOf(node);
+      const changes = swapValues(walk, overridesOf(node), source, (key) => {
+        const written = source ? layerOfKey(key, source) : undefined;
+        return new LayerPlace("override", node, held, [...(written ? [written] : []), ...layersOfKey(key)]);
+      });
       const keys = Object.keys(changes);
       if (node.kind === "instance") {
         for (const key of keys) operations.push({ kind: "SetOverride", instance_id: node.id, key, value: changes[key] });
@@ -345,19 +360,23 @@ function walkDocument(document: Document, swap: Swap): { operations: Operation[]
     // A locked layer of a component stays like one of a page, with what a variant writes into it.
     const place = (kind: FontUseKind, layer?: string): Place => {
       const stays = layer !== undefined && held().has(layer) ? component.nodes.find((node) => node.id.value === layer) : undefined;
-      return { kind, id: component.id.value, name: component.name, ...(stays ? { fixed: "locked" as const, layer: stays.name } : {}) };
+      const about = [component.root_node_id.value, ...(layer === undefined ? [] : [layer])];
+      return { kind, id: component.id.value, name: component.name, about, ...(stays ? { fixed: "locked" as const, layer: stays.name } : {}) };
     };
     const nodePatches: { id: Id; patch: { text?: TextBody; overrides?: Record<string, unknown> } }[] = [];
     for (const node of component.nodes) {
       const own = place("component", node.id.value);
       const text = node.text ? swapText(walk, node.text, own, own) : null;
-      const changes = swapValues(walk, overridesOf(node), sourceOf(node), () => own);
+      const changes = swapValues(walk, overridesOf(node), sourceOf(node), (key) => ({ ...own, about: [...own.about!, ...layersOfKey(key)] }));
       const overrides = Object.keys(changes).length > 0 ? { ...node.overrides, ...changes } : null;
       if (text || overrides) nodePatches.push({ id: node.id, patch: { ...(text ? { text } : {}), ...(overrides ? { overrides } : {}) } });
     }
     let variantsChanged = false;
     const variants = (component.variants ?? []).map((variant) => {
-      const changes = swapValues(walk, variant.properties, component, (key) => place("variant", layerOfKey(key, component)));
+      const changes = swapValues(walk, variant.properties, component, (key) => {
+        const at = place("variant", layerOfKey(key, component));
+        return { ...at, about: [...at.about!, ...layersOfKey(key)] };
+      });
       if (Object.keys(changes).length === 0) return variant;
       variantsChanged = true;
       return { ...variant, properties: { ...variant.properties, ...changes } };
@@ -367,7 +386,7 @@ function walkDocument(document: Document, swap: Swap): { operations: Operation[]
       const found = property.default;
       const target = property.target === undefined ? null : parsePropertyPath(component, property.target);
       if (typeof found === "string" && target?.ok && target.propName === "text.font_id" && faceMissing(found, walk.fonts) && findComponentProperty(component, property.name)) {
-        walk.swap(found, "face", { ...place("default"), fixed: "property_default" });
+        walk.swap(found, "face", { ...place("default"), about: [component.root_node_id.value, target.targetNodeId.value], fixed: "property_default" });
       }
     }
     if (nodePatches.length > 0 || variantsChanged) {
@@ -384,7 +403,7 @@ function walkDocument(document: Document, swap: Swap): { operations: Operation[]
 }
 
 /** Every family or face that is neither bundled nor in the project, each once, with the places that name it. */
-export function missingFonts(document: Document): MissingFont[] {
+export function missingFonts(document: Document, unseen?: UnseenLayer): MissingFont[] {
   const found = new Map<string, MissingFont>();
   const counted = new Set<string>();
   walkDocument(document, (name, _what, place) => {
@@ -395,7 +414,7 @@ export function missingFonts(document: Document): MissingFont[] {
     if (!counted.has(use)) entry.uses.push({ kind: place.kind, id: place.id, name: place.name });
     counted.add(use);
     return null;
-  });
+  }, unseen);
   return [...found.values()];
 }
 
@@ -452,17 +471,19 @@ function drawnLayers(document: Document, theme: ArtworkTheme): { pages: Map<stri
 const facesOfDrawn = (list: readonly Drawn[]): string => list.map((drawn) => drawn.faces.join(",")).join(";");
 
 /** How many layers of the pages change, and the letters that each of the new families gets to draw. */
-function compare(before: Document, after: Document, families: ReadonlySet<string>): Pick<FontPlan, "changedLayers" | "drawn"> {
+function compare(before: Document, after: Document, families: ReadonlySet<string>, unseen?: UnseenLayer): Pick<FontPlan, "changedLayers" | "drawn"> {
   const changed = new Set<string>();
   const drawn = new Map<string, { family: string; face: string; letters: Set<string> }>();
   for (const theme of THEMES) {
     const was = drawnLayers(before, theme);
     const is = drawnLayers(after, theme);
     for (const [key, list] of is.pages) {
-      if (facesOfDrawn(list) !== facesOfDrawn(was.pages.get(key) ?? [])) changed.add(key);
+      if (!unseen?.(key) && facesOfDrawn(list) !== facesOfDrawn(was.pages.get(key) ?? [])) changed.add(key);
     }
     for (const [group, earlier] of [[is.pages, was.pages], [is.components, was.components]] as const) {
       for (const [key, list] of group) {
+        // Nothing is said of the letters of a layer the caller does not see.
+        if (unseen?.(key)) continue;
         list.forEach((now, index) => {
           now.faces.forEach((face, at) => {
             if (!face || face === earlier.get(key)?.[index]?.faces[at]) return;
@@ -487,9 +508,9 @@ function applied(document: Document, operations: Operation[]): Document | string
 }
 
 /** The batch that writes the chosen families in the place of the missing names, and what it changes. */
-export function planFontReplacement(document: Document, choices: readonly FontChoice[]): FontPlanResult {
+export function planFontReplacement(document: Document, choices: readonly FontChoice[], unseen?: UnseenLayer): FontPlanResult {
   const families = allFamilies(document.fonts);
-  const missing = new Set(missingFonts(document).map((font) => nameKey(font.name)));
+  const missing = new Set(missingFonts(document, unseen).map((font) => nameKey(font.name)));
   const to = new Map<string, string>();
   for (const choice of choices) {
     const family = families.find((name) => name.toLowerCase() === choice.family.trim().toLowerCase());
@@ -511,10 +532,10 @@ export function planFontReplacement(document: Document, choices: readonly FontCh
     const as = written(family, found, document.fonts);
     if (what === "face") return as.face(found);
     return place.kind === "style" ? as.style() : as.family();
-  });
+  }, unseen);
   const after = operations.length > 0 ? applied(document, operations) : document;
   if (typeof after === "string") return { ok: false, error: after };
-  return { ok: true, plan: { operations, kept, uprightRanges: upright, ...compare(document, after, new Set(to.values())) } };
+  return { ok: true, plan: { operations, kept, uprightRanges: upright, ...compare(document, after, new Set(to.values()), unseen) } };
 }
 
 const BUNDLED_REGULAR = BUNDLED_FACES.filter((face) => face.weight === 400).map((face) => face.id);

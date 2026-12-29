@@ -107,7 +107,15 @@ async function opened(width: number, height: number, name: string, run: (page: P
     await importFile(page, app.base, await pack(landing()));
     await page.locator('[data-scene-revision]:not([data-scene-revision="none"])').first().waitFor();
     await page.getByRole("button", { name: "Skip tutorial" }).click();
+    // On a busy computer the notice comes late, and one that goes by itself later on makes the canvas larger.
+    await page.locator(".lh-storage-notice-close").waitFor({ timeout: 15_000 }).catch(() => undefined);
     await closeStorageNotice(page);
+    // The canvas learns its new height a moment after the notice has gone; the stops are compared from then on.
+    await page.waitForFunction(() => {
+      const canvas = document.querySelector<HTMLElement>("[data-view-size]")!;
+      const box = canvas.getBoundingClientRect();
+      return canvas.dataset.viewSize === `${Math.round(box.width)}x${Math.round(box.height)}`;
+    }, undefined, { timeout: 5_000 });
     const id = projectIdOf(page);
     const start = JSON.stringify((await storedProject(page, id)).document);
     try {

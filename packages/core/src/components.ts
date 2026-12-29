@@ -23,6 +23,7 @@ import {
   MAX_COORDINATE,
   MAX_GRID_COLUMNS,
   PINNED_FONT_ID,
+  cutId,
   isValidId,
   ValidationError,
   type Alignment,
@@ -2857,7 +2858,7 @@ function collectNestedForComponent(
     const swapped = deepClone(node);
     const next = componentById(document.components, chosen);
     if (next && chosen !== node.component_ref?.value) swapLayer(swapped, next, document.components);
-    const syntheticId = `${syntheticPrefix}/${node.id.value}`.slice(0, 128);
+    const syntheticId = cutId(`${syntheticPrefix}/${node.id.value}`);
     const syntheticNode: Node = {
       ...swapped,
       id: { value: syntheticId },
@@ -3351,11 +3352,11 @@ export function buildDetachedSubtree(
   for (const item of kept) {
     if (item.template_node_id.value === component.root_node_id.value) continue;
     const base = `${instanceNode.id.value}__detached__${item.template_node_id.value}`;
-    let candidate = base.slice(0, 128);
+    let candidate = cutId(base);
     let suffix = 1;
     while (usedIds.has(candidate)) {
       const tag = `_${suffix}`;
-      candidate = `${base.slice(0, 128 - tag.length)}${tag}`;
+      candidate = `${cutId(base, 128 - tag.length)}${tag}`;
       suffix += 1;
     }
     usedIds.add(candidate);

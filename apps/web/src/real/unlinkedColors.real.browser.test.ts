@@ -31,7 +31,7 @@ it("the counter opens a list, selects the layers and links them; undo brings all
     ]])));
     await page.getByRole("tab", { name: "Library", exact: true }).click();
     const counter = page.getByTestId("library-overview-counts").getByRole("button", { name: /Colors without a token/ });
-    expect(await counter.innerText()).toMatch(/3$/);
+    expect((await counter.innerText()).trim()).toMatch(/3$/);
     await counter.click();
     const entry = page.locator('[data-testid="unlinked-color"][data-hex="#C82828"]');
     expect(await entry.innerText()).toContain("layers: 2");
@@ -45,7 +45,7 @@ it("the counter opens a list, selects the layers and links them; undo brings all
     await entry.getByRole("button", { name: /Create a token from #C82828/ }).click();
     const linked = await storedWhen(page, id, (nodes) => nodes.filter((node) => (node as { token_bindings?: { fill?: unknown } }).token_bindings?.fill).length === 2, "both layers are linked");
     expect((linked as unknown as { tokens: Array<{ name: string }> }).tokens.map((token) => token.name)).toEqual(["color.c82828"]);
-    await expect.poll(() => counter.innerText()).toMatch(/1$/);
+    await expect.poll(async () => (await counter.innerText()).trim()).toMatch(/1$/);
 
     await page.getByRole("button", { name: "Undo", exact: true }).first().click();
     const back = await storedWhen(page, id, (_nodes, document) => (document as unknown as { tokens: unknown[] }).tokens.length === 0, "one undo takes the token and both links away");

@@ -86,6 +86,8 @@ describe("the first text of an empty page", () => {
       const canvas = page.getByRole("application", { name: "Design canvas" });
       const card = page.getByTestId("empty-canvas");
       await card.waitFor();
+      // Until the engine is there the canvas takes nothing, as the test above says.
+      await page.getByTestId("canvas-loading").waitFor({ state: "detached" });
       const box = (await canvas.boundingBox())!;
       const write = async (words: string) => {
         await canvas.focus();

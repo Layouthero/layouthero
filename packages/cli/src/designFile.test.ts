@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { FORMAT_VERSION, encodeArchiveBytes, packArchive, packArchiveSync, parseId, sha256HexSync, unpackArchiveBytes, type AssetManifest } from "@layouthero/core";
 import { ApprovalChannel, runApprovals } from "./approvals";
+import { DocumentFile } from "./documentFile";
 import { buildMcpServeServer, main } from "./index";
 import { encodePng } from "./png";
 
@@ -170,8 +171,14 @@ describe("designs as files", () => {
       // A picture the archive does not hold would make a file nobody can open.
       const before = fs.readFileSync(file);
       const lost = "0".repeat(64);
-      const refused = await apply({ kind: "CreateNode", page_id: parseId("page-1"), parent_id: null, index: 0, node: node("other", { kind: "image", asset_ref: lost }) });
-      expect(refused.error).toMatch(/ASSET_MISSING/);
+      // It is refused when it is proposed, so nobody is asked to approve it, and again by the file that saves.
+      const refused = await call("propose", { operations: [{ kind: "CreateNode", page_id: parseId("page-1"), parent_id: null, index: 0, node: node("other", { kind: "image", asset_ref: lost }) }] });
+      expect(refused.error).toMatch(/does not hold this picture/);
+      const saver = new DocumentFile(file);
+      const held = (await saver.load()) as unknown as ReturnType<typeof makeDoc>;
+      held.manifest.pages[0]!.nodes.push(node("other", { kind: "image", asset_ref: lost }));
+      held.manifest.pages[0]!.ordered_root_ids.push(parseId("other"));
+      expect(() => saver.save(held as never)).toThrow(/ASSET_MISSING/);
       expect(fs.readFileSync(file).equals(before)).toBe(true);
       expect(served.store.getRevision()).toBe(5);
       expect(fs.readdirSync(dir).sort()).toEqual(["Shop.lhproj", "private"]);

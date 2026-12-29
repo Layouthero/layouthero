@@ -8,7 +8,7 @@
  * A layer whose id fits neither is new, and gets the first form. Nothing is guessed from names or places.
  */
 import { isIconLayer } from "./icons";
-import type { Component, Document, Id, Node, Page } from "./index";
+import { cutId, type Component, type Document, type Id, type Node, type Page } from "./index";
 import {
   detectComponentCycles,
   parsePropertyPath,
@@ -44,7 +44,7 @@ function fit(id: string): string {
     b = Math.imul(b ^ id.charCodeAt(id.length - 1 - i), 0x01000193) >>> 0;
   }
   const mark = `-${a.toString(16).padStart(8, "0")}${b.toString(16).padStart(8, "0")}`;
-  return `${id.slice(0, MAX_ID - mark.length)}${mark}`;
+  return `${cutId(id, MAX_ID - mark.length)}${mark}`;
 }
 
 /** Ids made elsewhere can begin alike ("button-small", "button-large"), so only a UUID is shortened. */

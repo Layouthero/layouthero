@@ -3633,16 +3633,11 @@ pub fn build_detached_subtree(
             continue;
         }
         let base = format!("{}__detached__{}", instance_node.id, item.template_node_id);
-        let mut candidate = if base.len() <= 128 {
-            base.clone()
-        } else {
-            base[..128].to_string()
-        };
+        let mut candidate = crate::cut_id(&base, crate::MAX_ID_LENGTH).to_string();
         let mut suffix = 1usize;
         while used_ids.contains(&candidate) {
             let tag = format!("_{suffix}");
-            let max_prefix = 128usize.saturating_sub(tag.len());
-            let prefix: String = base.chars().take(max_prefix).collect();
+            let prefix = crate::cut_id(&base, crate::MAX_ID_LENGTH.saturating_sub(tag.len()));
             candidate = format!("{prefix}{tag}");
             suffix += 1;
         }

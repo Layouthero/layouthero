@@ -46,6 +46,20 @@ describe("FollowingStore", () => {
     expect(store.getDocument().components[0]!.nodes.find((n) => n.id.value === "tpl-card-l0")?.geometry.x).toBe(12);
   });
 
+  it("answers a repeated edit with its first result, and refuses another edit under the same key", () => {
+    const store = createFollowingStore({ document: makeDocument() });
+    const move = (x: number) => ({
+      expected_revision: 1,
+      idempotency_key: "move",
+      operations: [{ kind: "UpdateNode" as const, id: parseId("src-tpl-card-l0"), patch: { geometry: { x, y: 0, width: 40, height: 40, rotation: 0 } } }],
+    });
+    const first = store.applyBatch(move(12));
+    expect(first).toMatchObject({ ok: true, value: { revision: 2 } });
+    expect(store.applyBatch(move(12))).toEqual(first);
+    expect(store.getRevision()).toBe(2);
+    expect(store.applyBatch(move(13))).toMatchObject({ ok: false, error: { code: "IDEMPOTENCY_MISMATCH" } });
+  });
+
   it("lands the edit without the follow when the followed batch is refused", () => {
     const store = createFollowingStore({
       document: makeDocument(),

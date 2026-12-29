@@ -6196,7 +6196,10 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; 
 .lh-library .lh-library-editor > .lh-library-form { padding: 0 0 var(--space-2); border: 0; }
 .lh-library .lh-library-dtcg > .lh-inspector-actions > .lh-inspector-button, .lh-library .lh-library-dtcg > .lh-file-field > .lh-inspector-button { justify-content: center; width: 100%; }
 .lh-library .lh-library-dtcg > .lh-file-field { justify-items: stretch; }
-.lh-library .lh-library-dtcg > label { margin-top: 4px; font-size: 12px; font-weight: 550; line-height: 1.4; color: var(--muted); }
+/* The gap of a grid does not reach what a details holds, so its parts keep their distance themselves. */
+.lh-library .lh-library-dtcg { gap: 0; }
+.lh-library .lh-library-dtcg > :not(summary) + * { margin-top: 6px; }
+.lh-library .lh-library-dtcg > label { display: block; margin-top: 8px; font-size: 12px; font-weight: 550; line-height: 1.4; color: var(--muted); }
 .lh-library .lh-library-usage-card > .lh-library-editor > summary, .lh-library .lh-library-dtcg > summary { font-size: 12px; font-weight: 600; }
 .lh-library :is(.lh-library-form, .lh-library-dtcg, .lh-library-usage-card, .lh-library-titled) > :is(h3, h4, .lh-inspector-group-label) { margin: 0; font-size: 12px; font-weight: 600; color: var(--text); }
 @media (pointer: coarse) { .lh-library :is(.lh-library-open, .lh-library-seg, .lh-library-row, .lh-inspector-input, select) { min-height: var(--touch-target); } }
