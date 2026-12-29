@@ -16,6 +16,8 @@ export type ChipSpot = ChipPlace | "inside" | { x: number; y: number };
 const NEAR = 48;
 /** A box this many chips high and wide still shows what is in it with a chip at its lower edge. */
 const ROOMY = 3;
+/** The room around the middle of a handle of spacing that the chip leaves to it, in points of the screen. */
+const HANDLE = 16;
 
 const overlaps = (a: Rect, b: Rect): boolean => a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
 
@@ -60,12 +62,14 @@ export function chipPlaces(page: Page, selection: readonly string[], box: Rect, 
  * The first of the free places that is in view. The size is always shown, never cut and always at the layer: with no
  * free place beside it, it stands just off the frame that holds the layer (`roots`, that frame first) when its edge is
  * near, else at the lower edge inside a large layer, else over what lies beside a small one: where no words are
- * (`onPictures`), or under it.
+ * (`onPictures`), or under it. A place where a handle (`keep`, their middles) would be under it comes after all others.
  */
-export function chipInView(places: readonly ChipPlace[], box: Rect, zoom: number, view: Rect, roots: readonly Rect[] = [], onPictures: readonly ChipPlace[] = []): ChipSpot {
+export function chipInView(places: readonly ChipPlace[], box: Rect, zoom: number, view: Rect, roots: readonly Rect[] = [], onPictures: readonly ChipPlace[] = [], keep: readonly { x: number; y: number }[] = []): ChipSpot {
   const within = (chip: Rect): boolean =>
     chip.x >= view.x && chip.y >= view.y && chip.x + chip.width <= view.x + view.width && chip.y + chip.height <= view.y + view.height;
-  const inView = (place: ChipPlace): boolean => within(chipRect(box, place, zoom));
+  const handles = keep.map(({ x, y }) => ({ x: x - HANDLE / zoom / 2, y: y - HANDLE / zoom / 2, width: HANDLE / zoom, height: HANDLE / zoom }));
+  const clear = (chip: Rect): boolean => !handles.some((handle) => overlaps(chip, handle));
+  const inView = (place: ChipPlace): boolean => within(chipRect(box, place, zoom)) && clear(chipRect(box, place, zoom));
   const beside = places.find(inView);
   if (beside) return beside;
   const [width, height, gap] = [WIDTH / zoom, HEIGHT / zoom, CHIP_GAP / zoom];
@@ -78,11 +82,12 @@ export function chipInView(places: readonly ChipPlace[], box: Rect, zoom: number
     ];
     const spot = spots.find(({ x, far }) => {
       const chip = { x, y: level, width, height };
-      return far * zoom <= NEAR && within(chip) && !roots.some((frame) => overlaps(chip, frame));
+      return far * zoom <= NEAR && within(chip) && clear(chip) && !roots.some((frame) => overlaps(chip, frame));
     });
     if (spot) return { x: spot.x + width / 2, y: level };
   }
   const inside = { x: box.x + (box.width - width) / 2, y: box.y + box.height - gap - height, width, height };
-  if (box.width >= ROOMY * width && box.height >= ROOMY * height && within(inside)) return "inside";
-  return onPictures.find(inView) ?? (["below", "above", "right", "left"] as const).find(inView) ?? "below";
+  if (box.width >= ROOMY * width && box.height >= ROOMY * height && within(inside) && clear(inside)) return "inside";
+  const all = ["below", "above", "right", "left"] as const;
+  return onPictures.find(inView) ?? all.find(inView) ?? all.find((place) => within(chipRect(box, place, zoom))) ?? "below";
 }

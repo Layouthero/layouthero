@@ -14,12 +14,17 @@ import {
 } from "@layouthero/renderer";
 import { translateNow, type MessageKey } from "../i18n/index.ts";
 import { describeSelectionBlock, selectionBlock, topmostIds } from "./selection.ts";
+import { lineOf, otherGaps, spaceOut, tidyUp, type TidyBox } from "./tidy.ts";
 import { turnPoint, turnedBounds } from "./turnedBox.ts";
 import type { CanvasBatch, SceneBox } from "./types.ts";
 
 export type ArrangeAction =
-  | { kind: "align"; mode: AlignMode }
+  /** `to`: one layer of the selection that stays, and the others are aligned to it. */
+  | { kind: "align"; mode: AlignMode; to?: string }
   | { kind: "distribute"; axis: DistributeAxis }
+  /** Even rows and columns, or one gap along a row or column (tidy.ts). */
+  | { kind: "tidy" }
+  | { kind: "space"; gap: number }
   | { kind: "rotate"; degrees: number };
 
 export type ArrangeResult =
@@ -52,12 +57,21 @@ function positionBlock(byId: ReadonlyMap<string, Node>, node: Node): ArrangeResu
   return null;
 }
 
+/** True when two neighbors of a row or column lie on each other. */
+function overlaps(boxes: readonly TidyBox[], axis: "x" | "y"): boolean {
+  const size = axis === "x" ? "width" : "height";
+  const line = [...boxes].sort((a, b) => a[axis] - b[axis]);
+  return line.some((box, index) => index > 0 && box[axis] < line[index - 1]![axis] + line[index - 1]![size] - 1e-3);
+}
+
 export function buildArrange(input: {
   document: Document;
   pageId: string;
   selection: readonly string[];
   sceneNodes: readonly SceneBox[] | null;
   action: ArrangeAction;
+  /** Positions on whole px (pixel snapping is on). */
+  whole?: boolean;
 }): ArrangeResult {
   const { document, pageId, action } = input;
   const page = document.manifest.pages.find((item) => item.id.value === pageId);
@@ -67,7 +81,10 @@ export function buildArrange(input: {
     .map((id) => byId.get(id))
     .filter((node): node is Node => node !== undefined);
   if (nodes.length === 0) return fail("arrange.noSelection");
-  for (const node of nodes) {
+  const reference = action.kind === "align" && action.to && nodes.length > 1 ? nodes.find((node) => node.id.value === action.to) : undefined;
+  // These move what can be moved and say what stayed; the others refuse as a whole.
+  const partly = action.kind === "tidy" || action.kind === "space" || reference !== undefined;
+  for (const node of partly ? [] : nodes) {
     const block = selectionBlock(page, node.id.value);
     if (!block.ok) return { ok: false, message: describeSelectionBlock(page, node.id.value, block.reason) };
   }
@@ -97,6 +114,112 @@ export function buildArrange(input: {
 
   if (action.kind === "distribute" && nodes.length < 3) return fail("arrange.needThree");
   const scene = new Map((input.sceneNodes ?? []).map((box) => [box.id, box]));
+  /** Writes where each layer now covers the page, as moves of its own geometry. */
+  const moveTo = (from: readonly BoundsItem[], to: ReadonlyMap<string, { x: number; y: number }>) => {
+    for (const item of from) {
+      const place = to.get(item.id);
+      if (!place) continue;
+      const node = byId.get(item.id)!;
+      const move = { x: place.x - item.bounds.x, y: place.y - item.bounds.y };
+      // The authored position counts along the sides of the parent, which may be turned on the page.
+      const turn = (node.parent_id && scene.get(node.parent_id.value)?.rotation) || 0;
+      const { x: dx, y: dy } = turnPoint(move, { x: 0, y: 0 }, -turn);
+      if (Math.abs(dx) < 1e-4 && Math.abs(dy) < 1e-4) continue;
+      update(node, { x: round(node.geometry.x + dx, 4), y: round(node.geometry.y + dy, 4) });
+    }
+  };
+
+  if (partly) {
+    const items: BoundsItem[] = [];
+    const stays = new Set<string>();
+    let leftOut = 0;
+    let locked = 0;
+    let hidden = 0;
+    for (const node of nodes) {
+      const id = node.id.value;
+      const box = scene.get(id);
+      const block = selectionBlock(page, id);
+      // A hidden layer is not on the canvas: it is left out and said as hidden, not as locked.
+      if (node !== reference && !block.ok && block.reason.startsWith("hidden")) hidden += 1;
+      else if (node !== reference && positionBlock(byId, node)) leftOut += 1;
+      else if (box) {
+        items.push({ id, bounds: turnedBounds(box) });
+        if (node !== reference && !block.ok) {
+          stays.add(id);
+          locked += 1;
+        }
+      } else return fail("arrange.notDrawn", { name: node.name });
+    }
+    const moving = items.filter((item) => !stays.has(item.id) && item.id !== reference?.id.value);
+    const notes = () => [
+      locked > 0 ? translateNow("arrange.lockedStayed", { count: locked }) : "",
+      hidden > 0 ? translateNow("arrange.hiddenStayed", { count: hidden }) : "",
+      leftOut > 0 ? translateNow("arrange.layoutLeftOut", { count: leftOut }) : "",
+    ];
+    const said = (first: string, ...more: string[]) => done([first, ...notes(), ...more].filter(Boolean).join(" "));
+    const boxes = items.map((item) => ({ id: item.id, ...item.bounds }));
+    const whole = Boolean(input.whole);
+    if (reference) {
+      const target = items.find((item) => item.id === reference.id.value)!.bounds;
+      const aligned = alignBounds(moving, (action as { mode: AlignMode }).mode, target);
+      moveTo(moving, new Map(aligned.map((item) => [item.id, item.bounds])));
+      return said(translateNow("arrange.alignedTo", { name: reference.name, count: operations.length }));
+    }
+    // Each parent's layers are arranged among themselves, so that none leaves its frame.
+    const parentOf = (id: string) => byId.get(id)!.parent_id?.value ?? null;
+    const groups = new Map<string | null, TidyBox[]>();
+    for (const box of boxes) {
+      const group = groups.get(parentOf(box.id));
+      if (group) group.push(box);
+      else groups.set(parentOf(box.id), [box]);
+    }
+    // Locked layers beside them are in the way whether or not they are chosen; a locked one usually cannot be.
+    const lockedBeside = (parent: string | null) => page.nodes.flatMap((node) => {
+      const box = node.locked && node.visible && (node.parent_id?.value ?? null) === parent ? scene.get(node.id.value) : undefined;
+      return box ? [{ id: node.id.value, ...turnedBounds(box) }] : [];
+    });
+    const places = new Map<string, { x: number; y: number }>();
+    const free = (group: readonly TidyBox[]) => group.filter((box) => !stays.has(box.id));
+
+    if (action.kind === "tidy") {
+      const worked = [...groups].filter(([, group]) => free(group).length > 1);
+      if (worked.length === 0) return fail("arrange.needTwoFree");
+      let [rows, columns] = [0, 0];
+      for (const [parent, group] of worked) {
+        const tidied = tidyUp(free(group), whole, lockedBeside(parent));
+        for (const [id, place] of tidied.places) places.set(id, place);
+        [rows, columns] = [tidied.rows, tidied.columns];
+      }
+      moveTo(moving, places);
+      return said(worked.length === 1
+        ? translateNow("arrange.tidied", { rows, columns, count: operations.length })
+        : translateNow("arrange.tidiedEach", { count: operations.length }));
+    }
+    const asked = (action as { gap: number }).gap;
+    if (!Number.isFinite(asked)) return fail("arrange.badGap");
+    const gap = whole ? Math.round(asked) : asked;
+    const worked = [...groups].filter(([, group]) => group.length > 1 && free(group).length > 0);
+    if (worked.length === 0) return fail("arrange.needTwoFree");
+    const name = (id: string) => byId.get(id)!.name;
+    const others: string[] = [];
+    let overlapped = false;
+    for (const [parent, group] of worked) {
+      const line = lineOf(group);
+      if (!line) return fail("arrange.notLine");
+      const spaced = spaceOut(group, line.axis, gap, whole, stays, lockedBeside(parent));
+      const after = group.map((box) => ({ ...box, ...spaced.get(box.id) }));
+      overlapped ||= gap >= 0 && overlaps(group, line.axis) && !overlaps(after, line.axis);
+      others.push(...otherGaps(after, line.axis, gap, whole).map(([a, b]) => `${name(a.id)} – ${name(b.id)}`));
+      for (const [id, place] of spaced) places.set(id, place);
+    }
+    moveTo(moving, places);
+    return said(
+      translateNow("arrange.spaced", { gap, count: operations.length }),
+      overlapped ? translateNow("arrange.separated") : "",
+      others.length > 0 ? translateNow("arrange.gapInTheWay", { pairs: others.slice(0, 3).join(", ") + (others.length > 3 ? ", …" : "") }) : "",
+    );
+  }
+
   const items: BoundsItem[] = [];
   for (const node of nodes) {
     const blocked = positionBlock(byId, node);
@@ -121,15 +244,7 @@ export function buildArrange(input: {
     arranged = alignBounds(items, action.mode, reference);
   }
 
-  arranged.forEach((item, index) => {
-    const node = byId.get(item.id)!;
-    const move = { x: item.bounds.x - items[index]!.bounds.x, y: item.bounds.y - items[index]!.bounds.y };
-    // The authored position counts along the sides of the parent, which may be turned on the page.
-    const turn = (node.parent_id && scene.get(node.parent_id.value)?.rotation) || 0;
-    const { x: dx, y: dy } = turnPoint(move, { x: 0, y: 0 }, -turn);
-    if (Math.abs(dx) < 1e-4 && Math.abs(dy) < 1e-4) return;
-    update(node, { x: round(node.geometry.x + dx, 4), y: round(node.geometry.y + dy, 4) });
-  });
+  moveTo(items, new Map(arranged.map((item) => [item.id, item.bounds])));
   return done(
     translateNow(action.kind === "align" ? "arrange.aligned" : "arrange.distributed", { count: operations.length }),
   );

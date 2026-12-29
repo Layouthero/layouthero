@@ -1,10 +1,11 @@
 // M6-10.03: what a layer snaps to on the canvas — the other layers, and the grids and guides that are shown.
-import type { Document, Page } from "@layouthero/core";
+import type { Document, Node, Page } from "@layouthero/core";
 import { collectVisibleBaselineGrids } from "./baselineGrid.ts";
 import { collectGuideLines } from "./guideLines.ts";
 import { collectVisibleLayoutGrids, squareGridShows } from "./layoutGrid.ts";
 import { collectSnapTargets, type SnapBox } from "./snap.ts";
-import type { SceneBox } from "./types.ts";
+import { turnedBounds } from "./turnedBox.ts";
+import type { Rect, SceneBox } from "./types.ts";
 
 /** Which helps are on the screen: hidden ones attract nothing. */
 export interface SnapHelps {
@@ -87,4 +88,28 @@ function computeTargets(
     }
   }
   return extra.length > 0 ? [...layers, ...extra] : layers;
+}
+
+const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+/**
+ * The layers beside which a moved one can stand: those of the same parent that are on the screen (in `view`, and not
+ * cut away by their frame), as their boxes look.
+ */
+export function siblingBoxes(page: Page, sceneNodes: readonly SceneBox[] | null, parentId: string | null, excluded: readonly string[], view: Rect | null): Rect[] {
+  const moved = new Set(excluded);
+  const drawn = new Map((sceneNodes ?? []).map((node) => [node.id, node]));
+  const looks = (box: SceneBox | Node["geometry"]) => turnedBounds({ x: box.x, y: box.y, width: box.width, height: box.height, rotation: box.rotation });
+  const parent = page.nodes.find((node) => node.id.value === parentId);
+  const frame = parent?.kind === "frame" ? drawn.get(parent.id.value) : undefined;
+  const windows = [view, frame ? looks(frame) : null].filter((rect): rect is Rect => rect !== null);
+  return page.nodes.flatMap((node) => {
+    const id = node.id.value;
+    if (!node.visible || moved.has(id) || (node.parent_id?.value ?? null) !== parentId) return [];
+    // A position in the file counts from the parent; only a layer of the page is where the file says.
+    const box = drawn.get(id) ?? (parentId === null ? node.geometry : undefined);
+    if (!box || box.width <= 0 || box.height <= 0) return [];
+    const shown = looks(box);
+    return windows.every((rect) => overlaps(shown, rect)) ? [shown] : [];
+  });
 }

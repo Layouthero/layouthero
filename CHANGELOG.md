@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.7, pre-alpha, 2026-12-29
+
+- **Equal spacing**: while you move a layer, it snaps to the distance its neighbors have, and the equal distances show their number.
+- **Tidy up**: put the selected layers into even rows and columns with one button (Alt+Shift+T).
+- **Spacing**: set one gap for a row or column, or pack it together (Alt+Shift+P).
+- **Align to one layer**: choose the layer that stays, and the others line up with it.
+- **Gap and padding on the canvas**: drag a handle of an auto layout, or click it and type a number. The outline, the size and the numbers in the panel follow the handle.
+- **Even spacing by handle**: change the spacing of evenly placed layers, or drag one onto another to swap them.
+- **Fit and fill**: double-click a side of a layer to fit its content or fill its parent.
+- **Repeat**: drag the handle at a layer's corner to copy it into columns and rows.
+- **Arrange by links**: screens that links connect line up in the order a viewer reaches them.
+
 ## 0.4.6, pre-alpha, 2026-12-29
 
 - **Guides**: drag a guide from a ruler onto the page or a frame. Set its exact position and color, lock it, or drag it back to remove it.

@@ -320,3 +320,23 @@ describe("PrototypeInspector variant changes and transitions", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Instancja do zmiany już nie istnieje.");
   });
 });
+
+// V5-F08: the frames that links connect are arranged from here as well as from the command palette.
+describe("PrototypeInspector, arrange by links", () => {
+  const view = (doc: Document, onArrange: () => void) => {
+    const page = doc.manifest.pages[0]!;
+    return <PrototypeInspector document={doc} page={page} node={page.nodes[1]!} disabled={false} apply={() => false} onArrange={onArrange} />;
+  };
+
+  it("has the button only when the page has a link", async () => {
+    const user = userEvent.setup();
+    const onArrange = vi.fn();
+    const doc = makeDoc();
+    const { rerender } = render(view(doc, onArrange));
+    expect(screen.queryByTestId("prototype-arrange")).not.toBeInTheDocument();
+    doc.manifest.pages[0]!.prototype = { links: [{ id: parseId("l1"), source_node_id: parseId("btn"), trigger: "click", target_frame_id: parseId("fb") }] };
+    rerender(view({ ...doc }, onArrange));
+    await user.click(screen.getByTestId("prototype-arrange"));
+    expect(onArrange).toHaveBeenCalledOnce();
+  });
+});

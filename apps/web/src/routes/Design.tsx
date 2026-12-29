@@ -1,4 +1,5 @@
 import { shownDocument } from "../canvas/boundValues.ts";
+import { useStateOf } from "../components/useStateOf.ts";
 import { withHandDetach } from "../canvas/handDetach.ts";
 import { withOwnSize } from "../canvas/ownSizeByHand.ts";
 import * as React from "react";
@@ -280,6 +281,8 @@ export const Design: React.FC<DesignProps> = ({
     const known = new Set(page.nodes.map((node) => node.id.value));
     return initialSelection.filter((id) => known.has(id));
   });
+  // V5-F08: the layer to align to is chosen among the layers selected now.
+  const [alignTo, setAlignTo] = useStateOf<string | null>(selection.join(" "), null);
   const selectionObserver = React.useRef(onSelectionChange);
   selectionObserver.current = onSelectionChange;
   React.useEffect(() => {
@@ -1984,6 +1987,7 @@ export const Design: React.FC<DesignProps> = ({
                 onSelectionChange={setSelection}
                 guide={guide}
                 onGuideChange={setGuide}
+                alignTo={alignTo}
                 onCommand={onCommand}
                 // The switch is a value of the stored document, not an edit of what is shown.
                 onDrawEmoji={onProposal && storedDocument ? () => void onProposal({ expected_revision: storedDocument.manifest.revision, operations: [{ kind: "SetFallbackFonts", emoji: true }] }) : undefined}
@@ -2113,6 +2117,11 @@ export const Design: React.FC<DesignProps> = ({
                     guide={guide}
                     onGuideChange={setGuide}
                     onArrange={(action) => canvasActions.current?.arrange(action)}
+                    onFitFill={(how) => canvasActions.current?.fitFill(how)}
+                    onRepeat={(columns, rows, gap) => canvasActions.current?.repeatLayer(columns, rows, gap)}
+                    onArrangeByLinks={() => canvasActions.current?.arrangeByLinks()}
+                    alignTo={alignTo}
+                    onAlignToChange={setAlignTo}
                     onSelectInstances={selectInstances}
                     projectedNodes={projectedNodes}
                     rendererDiagnostics={rendererDiagnostics}
@@ -2264,6 +2273,11 @@ export const Design: React.FC<DesignProps> = ({
                     guide={guide}
                     onGuideChange={setGuide}
                     onArrange={(action) => canvasActions.current?.arrange(action)}
+                    onFitFill={(how) => canvasActions.current?.fitFill(how)}
+                    onRepeat={(columns, rows, gap) => canvasActions.current?.repeatLayer(columns, rows, gap)}
+                    onArrangeByLinks={() => canvasActions.current?.arrangeByLinks()}
+                    alignTo={alignTo}
+                    onAlignToChange={setAlignTo}
                     onSelectInstances={selectInstances}
                     projectedNodes={projectedNodes}
                     rendererDiagnostics={rendererDiagnostics}

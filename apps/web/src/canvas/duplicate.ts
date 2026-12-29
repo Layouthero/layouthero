@@ -1,7 +1,9 @@
 import { createId, MAX_COORDINATE, parseId, pointToCopies, withUsableText, type Document, type Node, type Operation, type Page } from "@layouthero/core";
 import { ChildOrder, shiftPlacement } from "./hierarchyCommand.ts";
 import { paintOrder, selectionBlock, topmostIds } from "./selection.ts";
-import type { CanvasBatch } from "./types.ts";
+import { isLaidOut } from "./shownGeometry.ts";
+import { turnedBounds, turnPoint } from "./turnedBox.ts";
+import type { CanvasBatch, SceneBox } from "./types.ts";
 import { translateNow } from "../i18n/index.ts";
 
 export interface DuplicateOffset {
@@ -166,5 +168,84 @@ export function duplicateSelectionCommand(input: {
     newIds,
     offset,
     memory,
+  };
+}
+
+/** As many copies as one step of "make a grid" may add. */
+export const REPEAT_LIMIT = 200;
+
+/** From one layer of a grid to the next; with `whole` in whole px, so that the copies stand as the original does. */
+export function repeatStep(size: number, gap: number, whole: boolean): number {
+  return whole ? Math.ceil(size - 1e-3) + Math.round(gap) : size + gap;
+}
+
+export type RepeatCommandResult = { ok: true; batch: CanvasBatch; newIds: string[]; message: string } | { ok: false; message: string };
+
+/**
+ * V5-F08: one layer repeated into `columns` and `rows`, `gap` apart on the page. The layer itself is the first of the
+ * grid; the copies follow it row by row, right above it. All of it is one batch.
+ */
+export function repeatCommand(input: {
+  document: Document;
+  pageId: string;
+  id: string;
+  columns: number;
+  rows: number;
+  gap: number;
+  sceneNodes: readonly SceneBox[] | null;
+  /** Pixel snapping is on. */
+  whole?: boolean;
+  makeId?: () => string;
+}): RepeatCommandResult {
+  const { columns, rows, gap } = input;
+  const page = findPage(input.document, input.pageId);
+  const byId = new Map(page?.nodes.map((node) => [node.id.value, node]));
+  const source = byId.get(input.id);
+  if (!page || !source) return { ok: false, message: translateNow("cmd.node.nodeIsNotOnThis", { id: input.id }) };
+  if (!Number.isInteger(columns) || !Number.isInteger(rows) || columns < 1 || rows < 1 || !Number.isFinite(gap) || gap < 0) {
+    return { ok: false, message: translateNow("repeat.badNumbers") };
+  }
+  if (columns * rows < 2) return { ok: false, message: translateNow("repeat.one") };
+  if (columns * rows - 1 > REPEAT_LIMIT) return { ok: false, message: translateNow("repeat.tooMany", { limit: REPEAT_LIMIT }) };
+  const block = selectionBlock(page, input.id);
+  if (!block.ok) return { ok: false, message: translateNow("cmd.duplicate.cannotBeDuplicated", { name: source.name, reason: block.reason }) };
+  if (isLaidOut(page, source)) return { ok: false, message: translateNow("repeat.placedByLayout") };
+
+  // The step of the grid is what the layer covers on the page, and the gap; a turned parent counts in its own axes.
+  const scene = new Map((input.sceneNodes ?? []).map((box) => [box.id, box]));
+  const covered = turnedBounds(scene.get(input.id) ?? source.geometry);
+  const turn = (source.parent_id && scene.get(source.parent_id.value)?.rotation) || 0;
+  const round = (value: number) => Math.round(value * 10000) / 10000;
+  const [across, down] = [repeatStep(covered.width, gap, Boolean(input.whole)), repeatStep(covered.height, gap, Boolean(input.whole))];
+  const places = new ChildOrder(page);
+  const parentId = source.parent_id?.value ?? null;
+  const operations: Operation[] = [];
+  const newIds: string[] = [];
+  let above = input.id;
+  for (let row = 0; row < rows; row += 1) {
+    for (let column = 0; column < columns; column += 1) {
+      if (row === 0 && column === 0) continue;
+      const by = turnPoint({ x: column * across, y: row * down }, { x: 0, y: 0 }, -turn);
+      const idOf = copyIds(page, [input.id], input.makeId);
+      const copies = copySubtree(byId, input.id, idOf);
+      const top = copies[0]!;
+      const [x, y] = [round(top.geometry.x + by.x), round(top.geometry.y + by.y)];
+      if (Math.abs(x) > MAX_COORDINATE || Math.abs(y) > MAX_COORDINATE) return { ok: false, message: translateNow("cmd.duplicate.copyPositionExceedsTheCoordinate") };
+      top.geometry = { ...top.geometry, x, y };
+      if (top.placement) top.placement = shiftPlacement(top.placement, by.x, by.y);
+      for (const node of copies) operations.push({ kind: "CreateNode", node, page_id: parseId(input.pageId) });
+      const before = places.after(above, parentId, new Set());
+      places.listOf(parentId).push(top.id.value);
+      const index = places.place(top.id.value, parentId, parentId, before);
+      if (index !== null) operations.push({ kind: "MoveNode", id: top.id, parent_id: top.parent_id, index });
+      newIds.push(top.id.value);
+      above = top.id.value;
+    }
+  }
+  return {
+    ok: true,
+    batch: { expected_revision: input.document.manifest.revision, operations },
+    newIds,
+    message: translateNow("repeat.done", { count: newIds.length }),
   };
 }

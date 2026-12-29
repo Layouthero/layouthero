@@ -216,6 +216,8 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
       pasteStyle: clipboard?.pasteStyle,
       swapPaint: () => canvasActions.current?.swapPaint(),
       arrange: (action) => void canvasActions.current?.arrange(action),
+      fitFill: (how) => canvasActions.current?.fitFill(how),
+      arrangeByLinks: () => canvasActions.current?.arrangeByLinks(),
       group: () => canvasActions.current?.groupSelection(),
       ungroup: () => canvasActions.current?.ungroupSelection(),
       stack: (move) => canvasActions.current?.stackSelection(move),

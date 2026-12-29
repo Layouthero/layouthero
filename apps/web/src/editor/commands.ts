@@ -72,6 +72,9 @@ export interface EditorCommandActions {
   toggleGuides?: () => void;
   /** M6-10.04: align / distribute / rotate. Omit to hide those commands. */
   arrange?: (action: ArrangeAction) => void;
+  /** V5-F08: the chosen layer closes around its content, or fills the layer it is in. */
+  fitFill?: (how: "fit" | "fill") => void;
+  arrangeByLinks?: () => void;
   setPreviewWidth?: (width: number) => void;
   focusLayers: () => void;
   focusInspector: () => void;
@@ -600,6 +603,29 @@ const SEEDS: readonly CommandSeed[] = [
     run: (actions) => actions.arrange?.(command.action),
     requires: "arrange",
   })),
+  ...(
+    [
+      ["fit", "hug-content", "fitFill.fitContent", "fit hug content dopasuj zawartość"],
+      ["fill", "fill-parent", "fitFill.fillParent", "fill parent stretch wypełnij rodzica"],
+    ] as const
+  ).map(([how, id, label, keywords]): CommandSeed => ({
+    id,
+    label,
+    shortcut: null,
+    keywords,
+    unavailable: selectionMutation,
+    run: (actions) => actions.fitFill?.(how),
+    requires: "fitFill",
+  })),
+  {
+    id: "arrange-by-links",
+    label: "arrange.byLinks",
+    shortcut: null,
+    keywords: "arrange links flow prototype tree rozmieść łącza prototyp przepływ",
+    unavailable: (ctx) => (ctx.canEdit ? null : EDITING),
+    run: (actions) => actions.arrangeByLinks?.(),
+    requires: "arrangeByLinks",
+  },
   {
     id: "duplicate",
     label: "command.duplicate",

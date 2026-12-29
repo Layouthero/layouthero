@@ -70,6 +70,19 @@ describe("the chip with the size", () => {
     expect(chipInView([], title, 1, { x: 0, y: 200, width: 900, height: 400 }, [root])).toBe("below");
   });
 
+  it("gives way to a handle drawn where it would lie", () => {
+    // Three layers in one row: the middle one has its handle where a size inside the box would be.
+    const row = { x: 0, y: 0, width: 650, height: 120 };
+    const view = { x: -100, y: -100, width: 1000, height: 600 };
+    const handle = { x: 325, y: 60 };
+    expect(chipInView([], row, 0.47, view, [], ["below"])).toBe("inside");
+    expect(chipInView([], row, 0.47, view, [], ["below"], [handle])).toBe("below");
+    // The handle of a grid stands beside the corner of a narrow layer, where the size would be under it.
+    const narrow = { x: 100, y: 100, width: 60, height: 60 };
+    expect(chipInView(["below", "above"], narrow, 1, view, [], [], [{ x: 170, y: 176 }])).toBe("above");
+    expect(chipInView(["below", "above"], narrow, 1, view, [], [], [{ x: 400, y: 176 }])).toBe("below");
+  });
+
   it("the size is always shown and never cut: a free place in view first, then any place in view, under the layer when it can be", () => {
     const box = local("Alone");
     const view = { x: 0, y: 0, width: 400, height: 345 };

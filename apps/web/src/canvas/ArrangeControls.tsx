@@ -23,6 +23,15 @@ import type { ArrangeAction } from "./arrange.ts";
 
 export type ArrangeHandler = (action: ArrangeAction) => { ok: boolean; message: string } | undefined;
 
+/** What several layers have beside the buttons: the layer to align to, their spacing, tidy up. */
+export interface ArrangeTools {
+  alignTo: string | null;
+  layers: readonly { id: string; name: string }[];
+  onAlignTo: (id: string | null) => void;
+  /** Set when the layers stand in one row or column; null gap: their gaps differ. */
+  line: { gap: number | null } | null;
+}
+
 const ICONS: Readonly<Record<string, LucideIcon>> = {
   "align-left": AlignStartVertical,
   "align-hcenter": AlignCenterVertical,
@@ -89,9 +98,10 @@ export const ArrangeControls: React.FC<{
   count: number;
   /** Why these layers cannot be aligned, or nothing. */
   blocked?: string | null;
+  tools?: ArrangeTools;
   /** The numbers of the place and the size: the sides stand over them, the turn under them. */
   children?: React.ReactNode;
-}> = ({ onArrange, revision, disabled, count, blocked, children }) => {
+}> = ({ onArrange, revision, disabled, count, blocked, tools, children }) => {
   const { t } = useI18n();
   const id = React.useId();
   const [status, setStatus] = React.useState<{ ok: boolean; message: string } | null>(null);
@@ -121,6 +131,47 @@ export const ArrangeControls: React.FC<{
           </div>
         ))}
       </div>
+      )}
+      {blocked || !tools || count < 2 ? null : (
+        <div className="lh-arrange-tools">
+          <label className="lh-arrange-to" htmlFor={`${id}-align-to`}>{t("arrange.alignTo")}</label>
+          <select
+            id={`${id}-align-to`}
+            className="lh-inspector-input"
+            value={tools.alignTo ?? ""}
+            disabled={disabled}
+            onChange={(event) => tools.onAlignTo(event.target.value || null)}
+          >
+            <option value="">{t("arrange.alignToSelection")}</option>
+            {tools.layers.map((layer) => (
+              <option key={layer.id} value={layer.id}>{layer.name}</option>
+            ))}
+          </select>
+          {tools.line ? (
+            <>
+              <label className="lh-arrange-to" htmlFor={`${id}-spacing`}>{t("arrange.spacing")}</label>
+              <div className="lh-arrange-spacing">
+                <NumberField
+                  id={`${id}-spacing`}
+                  className="lh-inspector-input"
+                  ariaLabel={t("arrange.spacing")}
+                  value={tools.line.gap}
+                  mixedPlaceholder={t("arrange.mixed")}
+                  disabled={disabled}
+                  onCommit={(gap) => run({ kind: "space", gap })}
+                  onInvalid={() => setStatus({ ok: false, message: t("arrange.badGap") })}
+                  onRevert={() => setStatus(null)}
+                />
+                <Button variant="ghost" size="compact" data-arrange-action="pack-layers" disabled={disabled} onClick={() => run({ kind: "space", gap: 0 })}>
+                  {t("arrange.pack")}
+                </Button>
+              </div>
+            </>
+          ) : null}
+          <Button variant="ghost" size="compact" className="lh-arrange-tidy" data-arrange-action="tidy-up" disabled={disabled} onClick={() => run({ kind: "tidy" })}>
+            {t("arrange.tidy")}
+          </Button>
+        </div>
       )}
       {children}
       {/* Several layers have no common angle: the field adds one to each and reads 0 again. One layer has its angle among its numbers. */}
