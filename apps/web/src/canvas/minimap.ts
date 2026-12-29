@@ -42,7 +42,8 @@ export function minimapModel(input: {
   const roots: Array<{ id: string; name: string; box: Rect }> = [];
   for (const root of page.ordered_root_ids) {
     const node = nodeById.get(root.value);
-    if (!node) continue;
+    // A frame that is not drawn has no place on the map, and Page Down does not lead to it.
+    if (!node || node.visible === false) continue;
     const scene = sceneById.get(root.value);
     const box = scene
       ? { x: scene.x, y: scene.y, width: scene.width, height: scene.height }

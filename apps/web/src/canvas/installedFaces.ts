@@ -6,6 +6,7 @@ import { familyForNewFont, type ProjectFont } from "@layouthero/core";
 export interface InstalledFace {
   style: string;
   fullName: string;
+  postscriptName: string;
 }
 
 export interface InstalledFamily {
@@ -60,18 +61,26 @@ export const ownFamilyOfFace = (family: string, style: string): string => `${fam
 /** "Regular", "Roman" or only a slant: the style that has the first right to its weight, before "Book". */
 export const isPlainStyle = (style: string): boolean => /^(regular|normal|roman|plain)?$/i.test(tidy(style.replace(SLANT, " ")));
 
+const sharedBy = (family: InstalledFamily, face: InstalledFace, key: "style" | "fullName"): boolean =>
+  family.faces.some((other) => other.postscriptName !== face.postscriptName && tidy(other[key]).toLowerCase() === tidy(face[key]).toLowerCase());
+
+/** The style as a person reads it. Fonts of two makers can carry one family name: the PostScript name tells their "Bold" apart. */
+export const styleName = (family: InstalledFamily, face: InstalledFace): string =>
+  sharedBy(family, face, "style") ? `${face.style} (${face.postscriptName})`.trim() : face.style;
+
 /** The name an added style has in the list of the project. */
-export const faceFileName = (face: InstalledFace): string => `${face.fullName}.ttf`;
+export const faceFileName = (family: InstalledFamily, face: InstalledFace): string =>
+  `${sharedBy(family, face, "fullName") ? face.postscriptName : face.fullName}.ttf`;
 
 /** Whether the project has this very style: by the name of its file, or a file for its weight that is not another style of the family. */
 export function faceInProject(fonts: readonly ProjectFont[], family: InstalledFamily, face: InstalledFace): boolean {
-  if (fonts.some((font) => font.name === faceFileName(face))) return true;
+  if (fonts.some((font) => font.name === faceFileName(family, face))) return true;
   const weight = styleWeight(face.style);
   if (weight === null) return false;
   const wanted = familyForNewFont(familyOfFace(family.name, face.style), face.fullName, isSlanted(face.style)).toLowerCase();
   return fonts.some((font) => {
     if (font.family.toLowerCase() !== wanted) return false;
     if (font.weight_range) return weight >= font.weight_range[0] && weight <= font.weight_range[1];
-    return font.weight === weight && !family.faces.some((other) => faceFileName(other) === font.name);
+    return font.weight === weight && !family.faces.some((other) => faceFileName(family, other) === font.name);
   });
 }

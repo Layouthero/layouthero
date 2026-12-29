@@ -36,7 +36,7 @@ describe("the style names of installed fonts", () => {
 
   it("knows a style by its file, by its weight, and by the range of a variable file", () => {
     const font = (extra: Partial<ProjectFont>): ProjectFont => ({ sha256: "ab".repeat(32), family: "Box", name: "picked.ttf", weight: 400, license: "x", source: { kind: "file" }, ...extra });
-    const face = (style: string) => ({ style, fullName: `Box ${style}` });
+    const face = (style: string) => ({ style, fullName: `Box ${style}`, postscriptName: `Box-${style.replace(" ", "")}` });
     const family = { name: "Box", faces: ["Regular", "Book", "Bold", "Condensed Bold"].map(face) };
     const has = (fonts: ProjectFont[]) => family.faces.filter((entry) => faceInProject(fonts, family, entry)).map((entry) => entry.style);
     expect(has([])).toEqual([]);

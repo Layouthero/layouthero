@@ -55,8 +55,14 @@ export function clearMissingKeyReport(): void {
   missingKeys.length = 0;
 }
 
-function interpolate(template: string, params?: MessageParams): string {
-  if (!params) return template;
+/** A value may come in the marks that keep it in one piece on a page from right to left. */
+const isOne = (value: unknown): boolean => String(value).replace(/[\u2066-\u2069]/g, "") === "1";
+
+/** `{count}` is the value; `{count|layer|layers}` is the first word for 1 and the second for any other number. */
+function interpolate(message: string, params?: MessageParams): string {
+  if (!params) return message;
+  const template = message.replace(/\{([a-zA-Z0-9_]+)\|([^{}|]*)\|([^{}|]*)\}/g, (match, name: string, one: string, more: string) =>
+    params[name] === undefined ? match : isOne(params[name]) ? one : more);
   return template.replace(/\{([a-zA-Z0-9_]+)\}/g, (match, name: string) => {
     const value = params[name];
     return value === undefined ? match : String(value);

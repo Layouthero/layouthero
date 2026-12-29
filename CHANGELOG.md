@@ -11,6 +11,9 @@
 - **Fit and fill**: double-click a side of a layer to fit its content or fill its parent.
 - **Repeat**: drag the handle at a layer's corner to copy it into columns and rows.
 - **Arrange by links**: screens that links connect line up in the order a viewer reaches them.
+- Fixed: when fonts of two makers are installed under one family name, each style now shows the font's own name, and every one of them can be added to the project. Before, their rows looked the same.
+- Fixed: messages with a number are right in English: "Deleted 1 layer", no longer "1 layers", and no more "4 layers is".
+- Fixed: the overview map in the corner of the canvas leaves out hidden frames, and Page Down in it no longer leads to them.
 
 ## 0.4.6, pre-alpha, 2026-12-29
 

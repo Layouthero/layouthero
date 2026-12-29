@@ -180,6 +180,51 @@ describe("the installed fonts of the computer", () => {
     expect((onAdd.mock.calls as unknown as [{ font: ProjectFont }][]).map(([made]) => made.font.family)).toEqual(["Box Sans", "Box Sans Condensed"]);
   });
 
+  it("tells the styles of two makers under one family name apart, and adds each of them", async () => {
+    // One file for each: the same letters with other bytes at the end.
+    const bold = (extra: number): Uint8Array => new Uint8Array([...fixture("box-bold.ttf"), ...new Uint8Array(extra)]);
+    const from = (extra: number, fullName: string, postscriptName: string): LocalFontStub => ({ ...localFont(bold(extra), "Box Sans", "Bold", postscriptName), fullName });
+    // @ts-expect-error stand-in
+    window.queryLocalFonts = vi.fn(async () => [from(0, "Box Sans Bold", "BoxSans-Bold"), from(4, "Box Sans Bold BT", "BoxSansBT-Bold"), from(8, "Box Sans Bold", "BoxSansBold")]);
+    const added: ProjectFont[] = [];
+    const Project: React.FC = () => {
+      const [fonts, setFonts] = React.useState<ProjectFont[]>([]);
+      const onAdd = async (made: { font: ProjectFont }) => {
+        added.push(made.font);
+        setFonts((now) => [...now, made.font]);
+        await new Promise((done) => setTimeout(done, 0));
+        return null;
+      };
+      return <ProjectFontsDialog open onClose={() => {}} document={{ fonts } as unknown as Document} sizes={{}} dropped={[]} onDroppedTaken={() => {}} onAdd={onAdd} onChange={() => ({ ok: true })} />;
+    };
+    render(<Project />);
+    await openInstalled();
+    fireEvent.click(await screen.findByRole("button", { name: /^Box Sans\b/ }));
+    for (const name of ["BoxSans-Bold", "BoxSansBT-Bold", "BoxSansBold"]) expect(screen.getByLabelText(`Bold (${name}) · Proste, grubość 700`)).toBeChecked();
+    fireEvent.change(screen.getByLabelText("Licencja"), { target: { value: "OFL-1.1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Dodaj do projektu" }));
+    await waitFor(() => expect(added).toHaveLength(3));
+    expect(added.map((font) => [font.family, font.name])).toEqual([
+      ["Box Sans", "BoxSans-Bold.ttf"],
+      ["Box Sans Bold", "Box Sans Bold BT.ttf"],
+      ["BoxSansBold", "BoxSansBold.ttf"],
+    ]);
+    // Each is known as added now, by itself.
+    fireEvent.click(await screen.findByRole("button", { name: /^Box Sans\b/ }));
+    for (const name of ["BoxSans-Bold", "BoxSansBT-Bold", "BoxSansBold"]) expect(screen.getByLabelText(`Bold (${name}) · Proste, grubość 700 (jest w projekcie)`)).toBeDisabled();
+  });
+
+  it("knows the one that was added from its namesake that was not", async () => {
+    const existing: ProjectFont = { sha256: "ab".repeat(32), family: "Box Sans", name: "BoxSans-Bold.ttf", weight: 700, license: "not stated", source: { kind: "file" } };
+    // @ts-expect-error stand-in
+    window.queryLocalFonts = vi.fn(async () => ["BoxSans-Bold", "BoxSansBold"].map((name) => localFont(fixture("box-bold.ttf"), "Box Sans", "Bold", name)));
+    setup({ document: { fonts: [existing] } as unknown as Document });
+    await openInstalled();
+    fireEvent.click(await screen.findByRole("button", { name: /^Box Sans\b/ }));
+    expect(screen.getByLabelText("Bold (BoxSans-Bold) · Proste, grubość 700 (jest w projekcie)")).toBeDisabled();
+    expect(screen.getByLabelText("Bold (BoxSansBold) · Proste, grubość 700")).toBeChecked();
+  });
+
   it("gives a style whose weight is taken a family of its own", async () => {
     const regular: ProjectFont = { sha256: "ab".repeat(32), family: "Box Sans", name: "Box Sans Regular.ttf", weight: 400, license: "not stated", source: { kind: "file" } };
     // @ts-expect-error stand-in

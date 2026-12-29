@@ -93,7 +93,7 @@ withWasm("ED10 distant frames", () => {
 
 describe("ED10 minimap visibility", () => {
   it("is needed only while part of the page is outside the view", () => {
-    const page = JSON.parse(fs.readFileSync(fixturePath, "utf8")).manifest.pages[0];
+    const page = fromJson(fs.readFileSync(fixturePath, "utf8")).manifest.pages[0]!;
     const at = (x: number) =>
       contentOutsideView(
         minimapModel({ page, sceneNodes: null, camera: { x, y: -1000, zoom: 0.1 }, viewSize: VIEW, width: 168, height: 112 })!,

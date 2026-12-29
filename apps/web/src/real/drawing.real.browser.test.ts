@@ -88,7 +88,7 @@ describe("the order of layers", () => {
       await key(page, "[");
       await inOrder(page, id, "Red Green Blue");
       await key(page, "[");
-      await page.getByText("Red is already at the back.").first().waitFor();
+      await page.getByText("Already at the back: Red.").first().waitFor();
       await key(page, "ControlOrMeta+z");
       await inOrder(page, id, "Green Blue Red");
       await key(page, "ControlOrMeta+z");
