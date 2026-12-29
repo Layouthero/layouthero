@@ -1,0 +1,1006 @@
+{
+ "document": {
+  "components": [
+   {
+    "id": "Chip",
+    "name": "Chip",
+    "nodes": [
+     {
+      "asset_ref": null,
+      "children": [
+       "tpl-Chip-chip-label"
+      ],
+      "component_ref": null,
+      "geometry": {
+       "height": 40,
+       "rotation": 0,
+       "width": 100,
+       "x": 0,
+       "y": 0
+      },
+      "id": "tpl-Chip-chip",
+      "kind": "frame",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "chip",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "a": 255,
+        "b": 128,
+        "g": 128,
+        "r": 128
+       }
+      },
+      "parent_id": null,
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     },
+     {
+      "asset_ref": null,
+      "children": [],
+      "component_ref": null,
+      "geometry": {
+       "height": 40,
+       "rotation": 0,
+       "width": 100,
+       "x": 0,
+       "y": 0
+      },
+      "id": "tpl-Chip-chip-label",
+      "kind": "rect",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "chip-label",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "a": 255,
+        "b": 128,
+        "g": 128,
+        "r": 128
+       }
+      },
+      "parent_id": "tpl-Chip-chip",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     }
+    ],
+    "overrides_whitelist": [
+     "paint",
+     "tpl-Chip-chip-label.paint"
+    ],
+    "root_node_id": "tpl-Chip-chip"
+   },
+   {
+    "id": "Card",
+    "name": "Card",
+    "nodes": [
+     {
+      "asset_ref": null,
+      "children": [
+       "tpl-Card-chip-in-card"
+      ],
+      "component_ref": null,
+      "geometry": {
+       "height": 100,
+       "rotation": 0,
+       "width": 200,
+       "x": 0,
+       "y": 0
+      },
+      "id": "tpl-Card-card",
+      "kind": "frame",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "card",
+      "overrides": {},
+      "paint": "none",
+      "parent_id": null,
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     },
+     {
+      "asset_ref": null,
+      "children": [],
+      "component_ref": "Chip",
+      "geometry": {
+       "height": 40,
+       "rotation": 0,
+       "width": 100,
+       "x": 0,
+       "y": 0
+      },
+      "id": "tpl-Card-chip-in-card",
+      "kind": "instance",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "Chip Instance",
+      "overrides": {
+       "paint": {
+        "a": 255,
+        "b": 40,
+        "g": 30,
+        "kind": "solid",
+        "r": 200
+       },
+       "tpl-Chip-chip-label.paint": {
+        "a": 255,
+        "b": 40,
+        "g": 30,
+        "kind": "solid",
+        "r": 200
+       }
+      },
+      "paint": "none",
+      "parent_id": "tpl-Card-card",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     }
+    ],
+    "overrides_whitelist": [
+     "paint"
+    ],
+    "root_node_id": "tpl-Card-card"
+   }
+  ],
+  "manifest": {
+   "active_branch": null,
+   "created_at": "2026-12-26T00:00:00Z",
+   "document_id": "doc",
+   "format_version": 1,
+   "pages": [
+    {
+     "id": "page-1",
+     "name": "Main",
+     "nodes": [
+      {
+       "asset_ref": null,
+       "children": [
+        "chip-label"
+       ],
+       "component_ref": null,
+       "geometry": {
+        "height": 40,
+        "rotation": 0,
+        "width": 100,
+        "x": 0,
+        "y": 0
+       },
+       "id": "chip",
+       "kind": "frame",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "chip",
+       "overrides": {},
+       "paint": {
+        "solid": {
+         "a": 255,
+         "b": 128,
+         "g": 128,
+         "r": 128
+        }
+       },
+       "parent_id": null,
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": null,
+       "geometry": {
+        "height": 40,
+        "rotation": 0,
+        "width": 100,
+        "x": 0,
+        "y": 0
+       },
+       "id": "chip-label",
+       "kind": "rect",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "chip-label",
+       "overrides": {},
+       "paint": {
+        "solid": {
+         "a": 255,
+         "b": 128,
+         "g": 128,
+         "r": 128
+        }
+       },
+       "parent_id": "chip",
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [
+        "chip-in-card"
+       ],
+       "component_ref": null,
+       "geometry": {
+        "height": 100,
+        "rotation": 0,
+        "width": 200,
+        "x": 200,
+        "y": 0
+       },
+       "id": "card",
+       "kind": "frame",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "card",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": null,
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": "Chip",
+       "geometry": {
+        "height": 40,
+        "rotation": 0,
+        "width": 100,
+        "x": 0,
+        "y": 0
+       },
+       "id": "chip-in-card",
+       "kind": "instance",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "Chip Instance",
+       "overrides": {
+        "paint": {
+         "a": 255,
+         "b": 40,
+         "g": 30,
+         "kind": "solid",
+         "r": 200
+        },
+        "tpl-Chip-chip-label.paint": {
+         "a": 255,
+         "b": 40,
+         "g": 30,
+         "kind": "solid",
+         "r": 200
+        }
+       },
+       "paint": "none",
+       "parent_id": "card",
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": null,
+       "geometry": {
+        "height": 40,
+        "rotation": 0,
+        "width": 100,
+        "x": 0,
+        "y": 200
+       },
+       "id": "title",
+       "kind": "text",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "title",
+       "overrides": {},
+       "paint": {
+        "solid": {
+         "a": 255,
+         "b": 128,
+         "g": 128,
+         "r": 128
+        }
+       },
+       "parent_id": null,
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "text": {
+        "characters": "Big news",
+        "font_id": "inter-regular-4.0",
+        "font_size": 16,
+        "runs": [
+         {
+          "end": 3,
+          "start": 0,
+          "underline": true,
+          "underline_color": {
+           "a": 255,
+           "b": 40,
+           "g": 30,
+           "r": 200
+          }
+         }
+        ]
+       },
+       "visible": true
+      }
+     ],
+     "ordered_root_ids": [
+      "chip",
+      "card",
+      "title"
+     ]
+    }
+   ],
+   "project_id": "project",
+   "required_features": [
+    "text.runs.1"
+   ],
+   "revision": 9,
+   "title": "Colors",
+   "updated_at": "2026-12-26T07:26:36.260Z"
+  },
+  "tokens": [
+   {
+    "alias": null,
+    "id": "t-hex",
+    "kind": "color",
+    "modes": {
+     "dark": "#C81E28FF"
+    },
+    "name": "Written",
+    "value": "#c81e28"
+   }
+  ]
+ },
+ "operations": [
+  {
+   "kind": "UpdateNode",
+   "id": {
+    "value": "chip-in-card"
+   },
+   "patch": {
+    "overrides": {
+     "paint": {
+      "a": 255,
+      "b": 220,
+      "g": 60,
+      "kind": "solid",
+      "r": 10
+     },
+     "tpl-Chip-chip-label.paint": {
+      "a": 255,
+      "b": 220,
+      "g": 60,
+      "kind": "solid",
+      "r": 10
+     }
+    }
+   }
+  },
+  {
+   "kind": "UpdateNode",
+   "id": {
+    "value": "title"
+   },
+   "patch": {
+    "text": {
+     "characters": "Big news",
+     "font_id": "inter-regular-4.0",
+     "font_size": 16,
+     "runs": [
+      {
+       "end": 3,
+       "start": 0,
+       "underline": true,
+       "underline_color": {
+        "a": 255,
+        "b": 220,
+        "g": 60,
+        "r": 10
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "kind": "UpdateComponent",
+   "id": {
+    "value": "Card"
+   },
+   "patch": {
+    "node_patches": [
+     {
+      "id": {
+       "value": "tpl-Card-chip-in-card"
+      },
+      "patch": {
+       "overrides": {
+        "paint": {
+         "a": 255,
+         "b": 220,
+         "g": 60,
+         "kind": "solid",
+         "r": 10
+        },
+        "tpl-Chip-chip-label.paint": {
+         "a": 255,
+         "b": 220,
+         "g": 60,
+         "kind": "solid",
+         "r": 10
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "kind": "UpdateToken",
+   "id": {
+    "value": "t-hex"
+   },
+   "patch": {
+    "value": "#0a3cdc",
+    "modes": {
+     "dark": "#0a3cdc"
+    }
+   }
+  }
+ ],
+ "expected": {
+  "pages": [
+   {
+    "id": "page-1",
+    "name": "Main",
+    "nodes": [
+     {
+      "asset_ref": null,
+      "children": [
+       "chip-label"
+      ],
+      "component_ref": null,
+      "geometry": {
+       "height": 40,
+       "rotation": 0,
+       "width": 100,
+       "x": 0,
+       "y": 0
+      },
+      "id": "chip",
+      "kind": "frame",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "chip",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "a": 255,
+        "b": 128,
+        "g": 128,
+        "r": 128
+       }
+      },
+      "parent_id": null,
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     },
+     {
+      "asset_ref": null,
+      "children": [],
+      "component_ref": null,
+      "geometry": {
+       "height": 40,
+       "rotation": 0,
+       "width": 100,
+       "x": 0,
+       "y": 0
+      },
+      "id": "chip-label",
+      "kind": "rect",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "chip-label",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "a": 255,
+        "b": 128,
+        "g": 128,
+        "r": 128
+       }
+      },
+      "parent_id": "chip",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     },
+     {
+      "asset_ref": null,
+      "children": [
+       "chip-in-card"
+      ],
+      "component_ref": null,
+      "geometry": {
+       "height": 100,
+       "rotation": 0,
+       "width": 200,
+       "x": 200,
+       "y": 0
+      },
+      "id": "card",
+      "kind": "frame",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "card",
+      "overrides": {},
+      "paint": "none",
+      "parent_id": null,
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     },
+     {
+      "asset_ref": null,
+      "children": [],
+      "component_ref": "Chip",
+      "geometry": {
+       "height": 40,
+       "rotation": 0,
+       "width": 100,
+       "x": 0,
+       "y": 0
+      },
+      "id": "chip-in-card",
+      "kind": "instance",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "Chip Instance",
+      "overrides": {
+       "paint": {
+        "a": 255,
+        "b": 220,
+        "g": 60,
+        "kind": "solid",
+        "r": 10
+       },
+       "tpl-Chip-chip-label.paint": {
+        "a": 255,
+        "b": 220,
+        "g": 60,
+        "kind": "solid",
+        "r": 10
+       }
+      },
+      "paint": "none",
+      "parent_id": "card",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     },
+     {
+      "asset_ref": null,
+      "children": [],
+      "component_ref": null,
+      "geometry": {
+       "height": 40,
+       "rotation": 0,
+       "width": 100,
+       "x": 0,
+       "y": 200
+      },
+      "id": "title",
+      "kind": "text",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "title",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "a": 255,
+        "b": 128,
+        "g": 128,
+        "r": 128
+       }
+      },
+      "parent_id": null,
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "text": {
+       "characters": "Big news",
+       "font_id": "inter-regular-4.0",
+       "font_size": 16,
+       "runs": [
+        {
+         "end": 3,
+         "start": 0,
+         "underline": true,
+         "underline_color": {
+          "a": 255,
+          "b": 220,
+          "g": 60,
+          "r": 10
+         }
+        }
+       ]
+      },
+      "visible": true
+     }
+    ],
+    "ordered_root_ids": [
+     "chip",
+     "card",
+     "title"
+    ]
+   }
+  ],
+  "components": [
+   {
+    "id": "Chip",
+    "name": "Chip",
+    "nodes": [
+     {
+      "asset_ref": null,
+      "children": [
+       "tpl-Chip-chip-label"
+      ],
+      "component_ref": null,
+      "geometry": {
+       "height": 40,
+       "rotation": 0,
+       "width": 100,
+       "x": 0,
+       "y": 0
+      },
+      "id": "tpl-Chip-chip",
+      "kind": "frame",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "chip",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "a": 255,
+        "b": 128,
+        "g": 128,
+        "r": 128
+       }
+      },
+      "parent_id": null,
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     },
+     {
+      "asset_ref": null,
+      "children": [],
+      "component_ref": null,
+      "geometry": {
+       "height": 40,
+       "rotation": 0,
+       "width": 100,
+       "x": 0,
+       "y": 0
+      },
+      "id": "tpl-Chip-chip-label",
+      "kind": "rect",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "chip-label",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "a": 255,
+        "b": 128,
+        "g": 128,
+        "r": 128
+       }
+      },
+      "parent_id": "tpl-Chip-chip",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     }
+    ],
+    "overrides_whitelist": [
+     "paint",
+     "tpl-Chip-chip-label.paint"
+    ],
+    "root_node_id": "tpl-Chip-chip"
+   },
+   {
+    "id": "Card",
+    "name": "Card",
+    "nodes": [
+     {
+      "asset_ref": null,
+      "children": [
+       "tpl-Card-chip-in-card"
+      ],
+      "component_ref": null,
+      "geometry": {
+       "height": 100,
+       "rotation": 0,
+       "width": 200,
+       "x": 0,
+       "y": 0
+      },
+      "id": "tpl-Card-card",
+      "kind": "frame",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "card",
+      "overrides": {},
+      "paint": "none",
+      "parent_id": null,
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     },
+     {
+      "asset_ref": null,
+      "children": [],
+      "component_ref": "Chip",
+      "geometry": {
+       "height": 40,
+       "rotation": 0,
+       "width": 100,
+       "x": 0,
+       "y": 0
+      },
+      "id": "tpl-Card-chip-in-card",
+      "kind": "instance",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "Chip Instance",
+      "overrides": {
+       "paint": {
+        "a": 255,
+        "b": 220,
+        "g": 60,
+        "kind": "solid",
+        "r": 10
+       },
+       "tpl-Chip-chip-label.paint": {
+        "a": 255,
+        "b": 220,
+        "g": 60,
+        "kind": "solid",
+        "r": 10
+       }
+      },
+      "paint": "none",
+      "parent_id": "tpl-Card-card",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     }
+    ],
+    "overrides_whitelist": [
+     "paint"
+    ],
+    "root_node_id": "tpl-Card-card"
+   }
+  ],
+  "tokens": [
+   {
+    "alias": null,
+    "id": "t-hex",
+    "kind": "color",
+    "modes": {
+     "dark": "#0a3cdc"
+    },
+    "name": "Written",
+    "value": "#0a3cdc"
+   }
+  ]
+ }
+}

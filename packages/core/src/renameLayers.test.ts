@@ -1,12 +1,12 @@
 // V5-F11: renaming many layers (A175). Names only; the words of texts have their own find and replace.
 import { describe, expect, it, vi } from "vitest";
-import { apply, layer, mixedDocument } from "./renameLayers.fixture";
+import { apply, colorDocument, layer } from "./colorChange.fixture";
 import { DocumentStore, MAX_RENAME_PATTERN, RenameGaveUp, parseId, planRenames, renameIssue, renameRule, type Document, type RenameRule } from "./index";
 
 /** `Card 1`, `card 2` in a frame, a locked one, a hidden one, one on the second page. */
 function cards(): Document {
   const named = (id: string, name: string, extra: Record<string, unknown> = {}) => ({ ...layer(id, extra as never), name });
-  return apply(mixedDocument(),
+  return apply(colorDocument(),
     { kind: "CreateNode", page_id: parseId("page-2"), node: named("list", "list", { kind: "frame" }) },
     { kind: "CreateNode", page_id: parseId("page-2"), node: named("c1", "Card 1", { parent_id: parseId("list") }) },
     { kind: "CreateNode", page_id: parseId("page-2"), node: named("c2", "card 2", { parent_id: parseId("list") }) },
@@ -28,7 +28,7 @@ describe("planRenames", () => {
   });
 
   it("renames 5,000 layers in one step", () => {
-    const document = structuredClone(mixedDocument());
+    const document = structuredClone(colorDocument());
     const page = document.manifest.pages[0]!;
     for (let i = 0; i < 5000; i += 1) {
       const name = `many-${i}`;

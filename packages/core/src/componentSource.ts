@@ -94,6 +94,12 @@ export function componentSource(document: Document, component: Component): Compo
   return sourceIn(component, pageLayers(document));
 }
 
+/** `componentSource` for many components of one document: the page layers are gone through once. */
+export function componentSources(document: Document): (component: Component) => ComponentSource | null {
+  const layers = pageLayers(document);
+  return (component) => sourceIn(component, layers);
+}
+
 /** The components made from each layer that is a source, by the id of that layer. */
 export function componentsBySource(document: Document): Map<string, Component[]> {
   const found = new Map<string, Component[]>();

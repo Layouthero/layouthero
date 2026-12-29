@@ -1,13 +1,14 @@
 /**
  * @vitest-environment node
  *
- * V5-F11, release 0.4.12: layers renamed by a rule across pages (A175), in the built app with its own storage, engine
- * and worker.
+ * V5-F11, release 0.4.11: layers renamed by a rule across pages (A175) and one color changed everywhere (C100), in the
+ * built app with its own storage, engine and worker.
  */
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { BrowserContextOptions, Page } from "playwright";
-import { fromPalette } from "../test/designBarPage.ts";
+import { RED, colorDocument } from "../../../../packages/core/src/colorChange.fixture.ts";
+import { fromPalette, fromProjectMenu } from "../test/designBarPage.ts";
 import { documentOf, layer } from "../test/realDoc.ts";
 import { canvasOf, cutOffByNextPage, importFile, pack, startRealApp, storedJson, until, withScreen, type RealApp } from "../test/realApp.ts";
 import { importDocument } from "../test/browserApp.ts";
@@ -63,7 +64,7 @@ const undo = async (page: Page) => {
   await page.keyboard.press("ControlOrMeta+z");
 };
 
-describe("names in the built app", () => {
+describe("names and colors in the built app", () => {
   it("renames by a regular expression on all pages, after showing every new name, and undoes it at once", T, () =>
     inContext({}, async (page) => {
       const project = await importFile(page, app.base, await pack(cards()));
@@ -130,9 +131,48 @@ describe("names in the built app", () => {
       expect(await dialog.getByRole("button", { name: "Apply rename" }).isDisabled()).toBe(true);
     }));
 
-  it("on a phone the rename window fits, with controls of 44 px", T, () =>
+  it("changes one color everywhere after naming the places, and one undo brings the file back", T, () =>
+    inContext({}, async (page) => {
+      const project = await importFile(page, app.base, await pack(colorDocument()));
+      const before = await stored(page, project);
+      await fromPalette(page, "Replace a color…");
+      const dialog = page.getByRole("dialog", { name: "Replace a color" });
+      await dialog.getByLabel("Color to replace").selectOption("#C81E28");
+      const said = await dialog.getByRole("status").innerText();
+      expect(said).toContain("Places that will change: 16");
+      expect(said).toContain("Components that change: Badge");
+      expect(await dialog.innerText()).toContain("Left as they are: 4");
+      expect(await dialog.getByRole("button", { name: "Replace color" }).isDisabled()).toBe(true);
+      const field = dialog.getByRole("textbox", { name: "New color" });
+      // The old color again: the window says so, keeps the token choice, and the button stays off.
+      await field.fill("#C81E28");
+      await field.press("Enter");
+      await until(() => dialog.getByRole("status").innerText(), (text) => text.trim() === "The new color is the same as the old one.", "the same color");
+      expect(await dialog.getByRole("group", { name: "Also change tokens with this color" }).getByRole("checkbox").count()).toBeGreaterThan(0);
+      expect(await dialog.getByRole("button", { name: "Replace color" }).isDisabled()).toBe(true);
+      await field.fill("#00AA55");
+      await field.press("Enter");
+      await shot(page, "replace-1440");
+      await dialog.getByRole("button", { name: "Replace color" }).click();
+      const changed = await storedWhen(page, project, (document) => JSON.stringify(content(document)) !== JSON.stringify(content(before)), "the new color");
+      const red = (value: unknown): number => {
+        if (value === null || typeof value !== "object") return 0;
+        const color = value as Partial<typeof RED>;
+        const here = color.r === RED.r && color.g === RED.g && color.b === RED.b ? 1 : 0;
+        return Object.values(value).reduce<number>((sum, item) => sum + red(item), here);
+      };
+      // The 16 named places no longer are; the places left and the variables keep the color.
+      expect(red(content(before)) - red(content(changed))).toBeGreaterThanOrEqual(12);
+      await canvasOf(page).waitFor();
+      await shot(page, "replaced-1440");
+      await undo(page);
+      const back = await storedWhen(page, project, (document) => red(content(document)) === red(content(before)), "the old color");
+      expect(content(back)).toEqual(content(before));
+    }));
+
+  it("on a phone both windows fit, with controls of 44 px", T, () =>
     inContext(PHONE, async (page) => {
-      await importDocument(page, app.base, cards());
+      await importDocument(page, app.base, colorDocument());
       await canvasOf(page).waitFor();
       const fits = async (name: string, picture: string) => {
         const dialog = page.getByRole("dialog", { name });
@@ -150,6 +190,9 @@ describe("names in the built app", () => {
         expect(low).toEqual([]);
         return dialog;
       };
+      await fromProjectMenu(page, "Replace a color…");
+      const colors = await fits("Replace a color", "replace-390");
+      await colors.getByRole("button", { name: "Cancel" }).click();
       await fromPalette(page, "Rename layers…");
       const rename = await fits("Rename layers", "rename-390");
       await rename.getByLabel("Rename by").selectOption("replace");
@@ -157,7 +200,7 @@ describe("names in the built app", () => {
       await fits("Rename layers", "rename-replace-390");
     }));
 
-  it("renames 5,000 layers without a long wait", T, () =>
+  it("renames and recolors 5,000 layers without a long wait", T, () =>
     inContext({}, async (page) => {
       const many = documentOf("Many", [Array.from({ length: 5000 }, (_, index) => layer("rect", `Row ${index}`, [(index % 100) * 12, Math.floor(index / 100) * 12, 10, 10], { rgb: [200, 30, 40] }))]);
       const project = await importFile(page, app.base, await pack(many));
@@ -179,5 +222,17 @@ describe("names in the built app", () => {
         await dialog.waitFor({ state: "hidden" });
       })).toBeLessThan(15_000);
       await storedWhen(page, project, (document) => names(document)[0]![0] === "Card-01", "the names");
+      const colors = page.getByRole("dialog", { name: "Replace a color" });
+      expect(await timed("open the color window", async () => {
+        await fromPalette(page, "Replace a color…");
+        await colors.getByRole("status").waitFor();
+      })).toBeLessThan(10_000);
+      const field = colors.getByRole("textbox", { name: "New color" });
+      await field.fill("#00AA55");
+      await field.press("Enter");
+      expect(await timed("recolor", async () => {
+        await colors.getByRole("button", { name: "Replace color" }).click();
+        await colors.waitFor({ state: "hidden" });
+      })).toBeLessThan(15_000);
     }));
 });

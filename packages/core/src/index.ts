@@ -4595,6 +4595,7 @@ export * from "./gridSpan";
 export * from "./ownSize";
 export * from "./withheld";
 export * from "./withoutPrivateLayers";
+export * from "./colorChange";
 export * from "./renameLayers";
 export * from "./pageEdits";
 export * from "./textParagraph";

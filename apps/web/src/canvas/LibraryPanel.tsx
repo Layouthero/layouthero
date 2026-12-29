@@ -96,6 +96,8 @@ export interface LibraryPanelProps {
   /** The boxes drawn on the page: a component is as large as its layer is seen. */
   sceneNodes?: readonly SceneBox[] | null;
   onStatus?: (message: string) => void;
+  /** Opens the window that changes one color everywhere; null: no color chosen yet. */
+  onReplaceColor?: (color: ColorValue | null) => void;
   /** Renderer for component previews (DS14); defaults to the canvas WASM renderer. */
   loadRenderer?: (signal?: AbortSignal) => Promise<RustRenderer>;
   assetUrls?: Readonly<Record<string, string>>;
@@ -156,6 +158,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   onInsert,
   sceneNodes,
   onStatus,
+  onReplaceColor,
   loadRenderer,
   assetUrls,
   editorHost = null,
@@ -1646,6 +1649,11 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                         >
                           {entry.token ? t("library.unlinked.link", { token: entry.token.name }) : t("library.unlinked.create")}
                         </button>
+                        {onReplaceColor ? (
+                          <button type="button" className="lh-inspector-button" aria-label={t("library.replaceColorAria", { color: entry.hex })} onClick={() => onReplaceColor(entry.color)}>
+                            {t("library.replaceColor")}
+                          </button>
+                        ) : null}
                       </span>
                     </li>
                   );
@@ -1719,6 +1727,11 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
           aria-labelledby={sectionNameId}
         >
           <h3>{t("library.colorTokens")}</h3>
+          {onReplaceColor ? (
+            <button type="button" className="lh-inspector-button" onClick={() => onReplaceColor(null)}>
+              {t("library.replaceColor")}
+            </button>
+          ) : null}
           {colorTokens.length === 0 ? <p className="lh-inspector-hint">{t("library.color.about")}</p> : <SwatchLegend />}
           {colorGroups((token, group) => {
             const { text, swatches } = shownValue(token);

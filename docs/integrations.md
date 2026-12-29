@@ -28,9 +28,15 @@ The server should provide project resources and structured errors. Use the offic
 
 `<document>` is a `.lhproj` file as the app downloads it, or the document alone as JSON. An applied change is saved in the same form; a `.lhproj` keeps its images and its brief.
 
-The agent is not told of private, confidential or hidden layers, nor of anything inside them: `inspect`, `audit` and the answers of `propose`, `rename_layers` and `apply` leave them out and say how many there are, and an operation that names one is answered as if there were no such layer. `mcp serve --include-hidden` shows the hidden ones; private and confidential ones are never shown. This is the rule of the built-in assistant. It covers what the server says, not the file: a program that can read the file reads all of it. A change to something visible can still reach withheld layers inside it (deleting a frame deletes them); the person's preview before approval shows everything.
+The agent is not told of private, confidential or hidden layers, nor of anything inside them: `inspect`, `audit`, `colors` and the answers of `propose`, `change_color`, `rename_layers` and `apply` leave them out and say how many there are, and an operation that names one is answered as if there were no such layer. `mcp serve --include-hidden` shows the hidden ones; private and confidential ones are never shown. This is the rule of the built-in assistant. It covers what the server says, not the file: a program that can read the file reads all of it. A change to something visible can still reach withheld layers inside it (deleting a frame deletes them); the person's preview before approval shows everything.
 
-A change of names that reaches across a file is planned by the server, so the agent sends a rule and not the commands: `rename_layers` renames by find and replace, letter case or a numbering pattern, on all pages, one page or given layers, and returns every new name. A regular expression is stopped after 2 seconds. It makes an ordinary proposal: the same approval, one undo step, at most 500 operations. A larger change is refused with the counts, and a person makes it in the editor.
+Changes that reach across a file are planned by the server, so the agent sends a rule and not the commands:
+
+- `colors` lists the colors in use, and the ones close to a given one.
+- `change_color` changes one exact color in fills, gradient stops, strokes, shadows, text, components, instances, saved styles and page canvases, and in the tokens the agent names (`variables`), also in the values of their modes and in shadow tokens. The answer names the places and what is left because it is locked or from a library release. It says how many layers are withheld in the whole design, but not whether one of them has this color.
+- `rename_layers` renames by find and replace, letter case or a numbering pattern, on all pages, one page or given layers, and returns every new name. A regular expression is stopped after 2 seconds.
+
+Each makes an ordinary proposal: the same approval, one undo step, at most 500 operations. A larger change is refused with the counts, and a person makes it in the editor.
 
 A client of `layouthero mcp serve --file <document>` can propose, but `apply` needs a person's approval. The person gives it in their own terminal:
 
@@ -42,7 +48,7 @@ layouthero mcp approvals reject|revoke <proposal> --file <document>
 
 `approve` shows every changed value and the exact operations, then asks for a typed phrase; it refuses redirected input or output. The approval covers that one proposal, project and revision, works once and expires after 15 minutes. A revoked approval is refused on the agent's next call. Requests and decisions are files in `~/.layouthero/mcp-approvals`, readable by that user only, and are removed when the server closes.
 
-The server never writes over work it has not read. If the document file was changed by another server, the app or a person, `propose`, `rename_layers` and `apply` answer `DOCUMENT_CHANGED`, nothing is written, and the server says so on stderr. The agent then calls `reload`, which reads the file again and drops open proposals, and proposes anew. While saving, the server holds `<document>.lock`; if a killed server left it behind, saving answers `DOCUMENT_BUSY` until a person deletes it.
+The server never writes over work it has not read. If the document file was changed by another server, the app or a person, `propose`, `change_color`, `rename_layers` and `apply` answer `DOCUMENT_CHANGED`, nothing is written, and the server says so on stderr. The agent then calls `reload`, which reads the file again and drops open proposals, and proposes anew. While saving, the server holds `<document>.lock`; if a killed server left it behind, saving answers `DOCUMENT_BUSY` until a person deletes it.
 
 Limits: the web app cannot show or decide these requests, because there is no channel between it and the process. The separation holds against the MCP client, not against another program running as the same user with access to a terminal or the home folder, for example an agent with an unrestricted shell. Such a program can also edit the document file directly.
 

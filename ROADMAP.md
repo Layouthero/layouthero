@@ -19,7 +19,8 @@ Handing work over and daily edits take less time. One small version after anothe
 - [x] Copy a look (0.4.10)
 - [x] Pages (0.4.11)
 - [x] Names (0.4.12)
-- [ ] **Colors and a design check.** Change one color everywhere, and check a design against its own design system.
+- [x] One color everywhere (0.4.13)
+- [ ] **A design check.** Check a design against its own design system.
 
 ## Next
 

@@ -20,6 +20,8 @@ export interface FindReplaceDialogProps {
   onPreview?: (batch: CanvasBatch) => CommandResult<PreviewResult>;
   onClose: () => void;
   onStatus?: (message: string) => void;
+  /** Leads to the window for colors: this one finds words. */
+  onReplaceColor?: () => void;
 }
 
 export const FindReplaceDialog: React.FC<FindReplaceDialogProps> = ({
@@ -31,6 +33,7 @@ export const FindReplaceDialog: React.FC<FindReplaceDialogProps> = ({
   onPreview,
   onClose,
   onStatus,
+  onReplaceColor,
 }) => {
   const { t } = useI18n();
   const baseId = React.useId();
@@ -206,6 +209,11 @@ export const FindReplaceDialog: React.FC<FindReplaceDialogProps> = ({
               </li>
             ))}
           </ul>
+        ) : null}
+        {onReplaceColor ? (
+          <button type="button" className="lh-button lh-button--ghost lh-button--compact" onClick={onReplaceColor}>
+            {t("findReplace.replaceColor")}
+          </button>
         ) : null}
         {error ? <p role="alert" className="lh-inspector-status lh-inspector-status--error">{error}</p> : null}
         {status && !error ? <p role="status" className="lh-inspector-status">{status}</p> : null}

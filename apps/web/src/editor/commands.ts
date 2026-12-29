@@ -989,7 +989,7 @@ export type CommandGroupId = "tools" | "edit" | "project" | "view" | "panels";
 export const COMMAND_GROUP_ORDER: readonly CommandGroupId[] = ["tools", "edit", "project", "view", "panels"];
 
 const TOOL_IDS = new Set(["select", "frame", "rect", "ellipse", "line", "text", "hand", "pen", "slice", "zoom-tool"]);
-const PROJECT_IDS = new Set(["save", "history", "search-projects", "open-file", "save-as", "import", "assets", "icons", "rename-project", "batch-rename", "find-replace", "export-project", "export-picture", "duplicate-page", "delete-pages"]);
+const PROJECT_IDS = new Set(["save", "history", "search-projects", "open-file", "save-as", "import", "assets", "icons", "rename-project", "batch-rename", "find-replace", "export-project", "export-picture", "replace-color", "duplicate-page", "delete-pages"]);
 const VIEW_IDS = new Set(["zoom-100", "outline", "pixel-snap", "toggle-grids", "toggle-guides", "zoom-in", "zoom-out", "fit-page", "fit-selection", "zoom-50", "zoom-200", "zoom-value", "next-frame", "previous-frame"]);
 
 /** Palette group of a command. The registry has no category field, so it is derived from the id. */
@@ -1250,6 +1250,7 @@ const WINDOW_KEYWORDS = {
   "rename-project": "nazwa projektu rename project title",
   "batch-rename": "nazwa warstwy rename layers",
   "find-replace": "szukaj tekst find replace text",
+  "replace-color": "kolor barwa replace color colour everywhere",
   "export-project": "zapisz plik kopia pobierz export download copy",
   "see-all-components": "komponenty pokaż wszystkie components show all",
   "duplicate-page": "powiel strona kopia duplicate page copy",

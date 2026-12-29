@@ -1,5 +1,4 @@
-// V5-F11 (A175): a document with layers of many sorts: locked, hidden, private, in a locked frame, on two pages,
-// and components with an instance.
+// V5-F11: a document with the color RED in every place a color can stand, and in places that are left alone.
 import {
   DocumentStore,
   componentLayersFrom,
@@ -10,9 +9,9 @@ import {
   type Operation,
 } from "./index";
 
-const RED = { r: 200, g: 30, b: 40, a: 255 };
-const BLUE = { r: 10, g: 60, b: 220, a: 255 };
-const NEAR_RED = { r: 204, g: 30, b: 40, a: 255 };
+export const RED = { r: 200, g: 30, b: 40, a: 255 };
+export const BLUE = { r: 10, g: 60, b: 220, a: 255 };
+export const NEAR_RED = { r: 204, g: 30, b: 40, a: 255 };
 const GREY = { r: 128, g: 128, b: 128, a: 255 };
 
 const id = parseId;
@@ -39,7 +38,7 @@ export function apply(document: Document, ...operations: Operation[]): Document 
 function empty(): Document {
   const parsed = parseDocumentJson(JSON.stringify({
     manifest: {
-      format_version: 1, document_id: "doc", project_id: "project", title: "Mixed", revision: 1,
+      format_version: 1, document_id: "doc", project_id: "project", title: "Colors", revision: 1,
       created_at: "2026-12-26T00:00:00Z", updated_at: "2026-12-26T00:00:00Z", active_branch: null,
       pages: [{ id: "page-1", name: "Main", nodes: [], ordered_root_ids: [] }],
     },
@@ -59,7 +58,16 @@ const shadow = (name: string, color: typeof RED) => ({ id: name, visible: true, 
 const words = (characters: string, runs?: unknown) => ({ characters, font_size: 16, font_id: "inter-regular-4.0", ...(runs ? { runs } : {}) });
 const coloured = (start: number, end: number, color: typeof RED) => ({ start, end, color });
 
-export function mixedDocument(): Document {
+/**
+ * Where RED stands, by the name of the layer:
+ * `plain` paint; `deep` two fills (one switched off) and one gradient stop, its paint hidden under the fills;
+ * `edged` a stroke, a stroke gradient stop and a shadow, the color of its painted stroke not drawn;
+ * `headline` its text color and one run; `hidden` paint, hidden layer;
+ * `bound` follows the variable "Brand"; `safe` in the locked `frame`; `secret` private; the canvas of page 2;
+ * the component "Badge" (made from `badge`), its variant and one instance's own values;
+ * the component "Seal" made from the locked layer `seal`.
+ */
+export function colorDocument(): Document {
   let document = apply(
     empty(),
     { kind: "CreatePage", id: id("page-2"), name: "Second" },
@@ -96,4 +104,23 @@ export function mixedDocument(): Document {
     { kind: "UpdateNode", id: id("seal"), patch: { locked: true } },
   );
   return document;
+}
+
+/** A component "Chip" with a label, and a component "Card" with a Chip in it that has paints of its own: RED. */
+export function nestedDocument(): Document {
+  let document = apply(empty(),
+    create(layer("chip", { kind: "frame", paint: solid(GREY) })),
+    create(layer("chip-label", { parent_id: id("chip"), paint: solid(GREY) })),
+  );
+  const made = (name: string, root: string, whitelist: string[]): Operation => {
+    const page = document.manifest.pages[0]!;
+    const nodes = componentLayersFrom(name, page, page.nodes.find((node) => node.id.value === root)!);
+    return { kind: "CreateComponent", component: { id: id(name), name, root_node_id: nodes[0]!.id, nodes, overrides_whitelist: whitelist } };
+  };
+  document = apply(document, made("Chip", "chip", ["paint", "tpl-Chip-chip-label.paint"]));
+  document = apply(document,
+    create(layer("card", { kind: "frame", geometry: { x: 200, y: 0, width: 200, height: 100, rotation: 0 } })),
+    { kind: "CreateInstance", id: id("chip-in-card"), component_id: id("Chip"), page_id: id("page-1"), parent_id: id("card"), overrides: { paint: solid(RED), "tpl-Chip-chip-label.paint": solid(RED) } },
+  );
+  return apply(document, made("Card", "card", ["paint"]));
 }

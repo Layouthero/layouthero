@@ -107,11 +107,11 @@ describe("mcp serve leaves withheld layers out", () => {
     const listed = JSON.parse((await served.server.handleRequest(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" })))!)
       .result.tools.map((t: any) => t.name).sort();
     // A new tool must be sorted into one of these two lists.
-    const reading = ["audit", "inspect", "read", "reload"];
+    const reading = ["audit", "colors", "inspect", "read", "reload"];
     // "icons" searches the built-in sets and otherwise proposes; it has its own case below.
     // `export_picture` reads too, but answers with a picture: mcp-picture-withheld.test.ts covers what it shows.
     // `export_all` and `export_assets` answer with files: exportAllSvg.test.ts and exportAssets.test.ts compare them.
-    expect(listed).toEqual([...reading, "apply", "export_all", "export_assets", "export_picture", "icons", "missing_fonts", "propose", "reject", "rename_layers", "replace_fonts", "undo", "values"].sort());
+    expect(listed).toEqual([...reading, "apply", "change_color", "export_all", "export_assets", "export_picture", "icons", "missing_fonts", "propose", "reject", "rename_layers", "replace_fonts", "undo", "values"].sort());
     for (const name of ["export_all", "export_assets"]) {
       const answer = await served.server.handleRequest(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: { list_only: true } } }));
       toldNone(answer!, [...SECRETS_OF_HIDDEN, ...SECRETS_OF_PRIVATE]);
@@ -148,7 +148,7 @@ describe("mcp serve leaves withheld layers out", () => {
     expect(inspect.data.pages[0].nodes.map((n: any) => n.id)).toEqual(["board", "title", "zz-hidden", "zz-hidden-group", "zz-hidden-child"]);
     const audit = await call(served, "audit");
     expect(audit.text).toContain("Zebra Sans");
-    for (const name of ["audit", "inspect", "read", "reload"]) toldNone((await call(served, name)).text, SECRETS_OF_PRIVATE);
+    for (const name of ["audit", "colors", "inspect", "read", "reload"]) toldNone((await call(served, name)).text, SECRETS_OF_PRIVATE);
   });
 
   it("answers a proposal that names a withheld layer as it answers one that names no layer", async () => {
@@ -167,20 +167,29 @@ describe("mcp serve leaves withheld layers out", () => {
     expect(open.error).toBeUndefined();
   });
 
-  it("says nothing of them when the names change across the file", async () => {
-    const served = await serve();
+  it("says nothing of them when a color or the names change across the file", async () => {
+    const file = path.join(tmp, "painted.json");
+    const document = makeDoc();
+    for (const node of [...document.manifest.pages[0]!.nodes, ...document.components[0]!.nodes]) node.paint = { kind: "solid", r: 9, g: 9, b: 9, a: 255 } as never;
+    fs.writeFileSync(file, JSON.stringify(document));
+    const served = await buildMcpServeServer(file);
     const secrets = [...SECRETS_OF_HIDDEN, ...SECRETS_OF_PRIVATE];
+    const colored = await call(served, "change_color", { from: "#090909", to: "#FFFFFF" });
     const renamed = await call(served, "rename_layers", { mode: "case", to: "upper" });
-    expect(renamed.error).toBeUndefined();
-    expect(renamed.data.withheld).toBe("8 layers withheld");
-    toldNone(renamed.text.toLowerCase(), secrets.map((secret) => secret.toLowerCase()));
+    for (const answer of [colored, renamed, await call(served, "colors", { like: "#090909" })]) {
+      expect(answer.error).toBeUndefined();
+      expect(answer.data.withheld).toBe("8 layers withheld");
+      toldNone(answer.text.toLowerCase(), secrets.map((secret) => secret.toLowerCase()));
+    }
+    // Two layers in sight and the component's open one.
+    expect(colored.data).toMatchObject({ place_count: 3 });
+    expect(colored.text).not.toContain("withheld_places");
     for (const id of ["zz-private", "zz-hidden"]) expect((await call(served, "rename_layers", { mode: "case", to: "upper", ids: [id] })).error).toContain(`Node ${id} not found`);
-    // The hidden layers keep their names.
-    const names = () => served.store.getDocument().manifest.pages[0]!.nodes.filter((node) => [...HIDDEN, ...PRIVATE].some((l) => l.id === node.id.value)).map((node) => node.name);
-    const before = names();
-    const approval = served.approvals.createApproval(1, renamed.data.operations_digest);
-    expect((await call(served, "apply", { proposal_id: renamed.data.proposal_id, actor_id: "x", approval_id: approval.id })).error).toBeUndefined();
-    expect(names()).toEqual(before);
+    // The hidden layers keep their color and their names.
+    const approval = served.approvals.createApproval(1, colored.data.operations_digest);
+    expect((await call(served, "apply", { proposal_id: colored.data.proposal_id, actor_id: "x", approval_id: approval.id })).error).toBeUndefined();
+    const kept = served.store.getDocument().manifest.pages[0]!.nodes.filter((node) => node.paint.kind === "solid" && node.paint.r === 9);
+    expect(kept.map((node) => node.id.value)).toEqual([...HIDDEN, ...PRIVATE].map((l) => l.id));
   });
 
   it("leaves withheld layers out of what it says about a change that reaches them", async () => {
