@@ -2,7 +2,7 @@ import * as React from "react";
 import type { ApplyResult, CommandResult, Document, PreviewResult } from "@layouthero/core";
 import type { SelectionMenuEntry } from "../canvas/useSmartSelection.ts";
 import { ContextMenu, type MenuItem } from "../components/Menu.tsx";
-import { useI18n } from "../i18n/index.ts";
+import { translateNow, useI18n, type MessageKey } from "../i18n/index.ts";
 import { localizeCommandResult } from "../i18n/commandErrors.ts";
 import type { CanvasBatch } from "../canvas/types.ts";
 import { countDetachInstances, detachBatch, detachLockedReason, detachTargets, DetachDialog, hasNestedInstance, needsDetachConfirm } from "../canvas/detachMenu.tsx";
@@ -16,13 +16,13 @@ export type OpenCanvasMenu = (at: { x: number; y: number }) => void;
  * that takes layers away stands alone at the end, where no other is pressed by mistake.
  */
 const GROUPS: ReadonlyArray<readonly string[]> = [
-  ["cut", "copy", "paste", "paste-in-place", "duplicate"],
+  ["cut", "copy", "paste", "paste-in-place", "duplicate", "paste-replace", "paste-style-parts"],
   ["copy-png", "copy-svg", "export-picture"],
   ["copy-style", "paste-style", "swap-paint"],
   ["select-all", "select-menu", "fit-selection", "show-only", "fit-page"],
   ["stack-front", "stack-forward", "stack-backward", "stack-back"],
-  ["group", "ungroup", "frame-selection", "auto-layout", "create-component", "update-component", "edit-component"],
-  ["mask-make", "mask-release", "bool-union", "bool-subtract", "bool-intersect", "bool-xor", "bool-release"],
+  ["group", "ungroup", "frame-selection", "auto-layout", "create-component", "update-component", "edit-component", "mask-make", "mask-release"],
+  ["bool-union", "bool-subtract", "bool-intersect", "bool-xor", "bool-release"],
   ["batch-rename", "toggle-visible", "toggle-locked"],
   ["delete"],
 ];
@@ -36,14 +36,26 @@ const NOT_FOR_LAYERS = new Set(["fit-page", "select-all", "paste-in-place"]);
 /**
  * On a phone the commands known by their sign stand four in a row and short pairs in two, so the whole menu is in sight.
  * The two copies are signs as well: they share one row with the export. So do the styles with the swap of paints, and
- * the selection with "Show only": a list that grows must not push Delete out of sight.
+ * the selection with "Show only": a list that grows must not push Delete out of sight. The four ways to join shapes
+ * share a row under their short names.
  */
 const SPANS: Readonly<Record<string, 1 | 2>> = Object.fromEntries([
-  ...["cut", "copy", "paste", "duplicate", "copy-png", "copy-svg", "copy-style", "paste-style", "select-menu", "fit-selection", "stack-front", "stack-forward", "stack-backward", "stack-back"].map((id) => [id, 1]),
-  ...["export-picture", "swap-paint", "show-only", "group", "ungroup", "frame-selection", "auto-layout", "create-component", "toggle-visible", "toggle-locked"].map((id) => [id, 2]),
+  ...["cut", "copy", "paste", "duplicate", "copy-png", "copy-svg", "copy-style", "paste-style", "select-menu", "fit-selection", "stack-front", "stack-forward", "stack-backward", "stack-back", "bool-union", "bool-subtract", "bool-intersect", "bool-xor", "group", "ungroup", "frame-selection", "auto-layout", "create-component", "mask-make", "batch-rename", "toggle-visible", "toggle-locked"].map((id) => [id, 1]),
+  ...["paste-replace", "paste-style-parts", "export-picture", "swap-paint", "show-only", "update-component", "edit-component"].map((id) => [id, 2]),
 ]);
 
-export function canvasMenuItems(commands: readonly EditorCommand[], selected: number): MenuItem[] {
+/** What is under the sign where the whole name is too long for a quarter of the row. */
+const SHORT: Readonly<Record<string, MessageKey>> = {
+  duplicate: "surface.short.duplicate",
+  "batch-rename": "surface.short.rename",
+  "mask-make": "surface.short.mask",
+  "bool-union": "surface.short.union",
+  "bool-subtract": "surface.short.subtract",
+  "bool-intersect": "surface.short.intersect",
+  "bool-xor": "surface.short.exclude",
+};
+
+export function canvasMenuItems(commands: readonly EditorCommand[], selected: number, replaceLabel?: () => string | null): MenuItem[] {
   const byId = new Map(commands.map((command) => [command.id, command]));
   return GROUPS.flatMap((group) =>
     group
@@ -51,7 +63,8 @@ export function canvasMenuItems(commands: readonly EditorCommand[], selected: nu
       .filter((command) => (command.available || command.settled) && (selected > 1 || !FOR_SEVERAL.has(command.id)) && (selected > 0 ? !NOT_FOR_LAYERS.has(command.id) : PAGE_COMMANDS.has(command.id)))
       .map((command, index): MenuItem => ({
         id: command.id,
-        label: command.label,
+        // It says what goes before it is pressed.
+        label: (command.id === "paste-replace" && replaceLabel?.()) || command.label,
         icon: <CommandIcon id={command.id} />,
         shortcut: formatShortcut(command.shortcut ?? command.keyHint ?? null),
         onSelect: command.run,
@@ -60,13 +73,14 @@ export function canvasMenuItems(commands: readonly EditorCommand[], selected: nu
         separatorBefore: index === 0,
         // Without a selection there are three or four commands: each has its row.
         span: selected > 0 ? SPANS[command.id] : undefined,
+        shortLabel: SHORT[command.id] ? translateNow(SHORT[command.id]!) : undefined,
         testId: `canvas-menu-${command.id}`,
       })),
   ).map((item, index) => (index === 0 ? { ...item, separatorBefore: false } : item));
 }
 
 /** P2-B-02: the menu of the canvas, with the commands of the registry: a right click, Shift+F10 or the menu key. */
-export function CanvasMenu({ opener, commands, selected, focusCanvas, selectionMenu, detach }: {
+export function CanvasMenu({ opener, commands, selected, focusCanvas, selectionMenu, replaceLabel, detach }: {
   opener: React.RefObject<OpenCanvasMenu | null>;
   commands: readonly EditorCommand[];
   selected: number;
@@ -81,6 +95,8 @@ export function CanvasMenu({ opener, commands, selected, focusCanvas, selectionM
   };
   /** V5-F11: the list that "Select…" swaps in at the same place. */
   selectionMenu?: () => readonly SelectionMenuEntry[];
+  /** V5-F11: "Replace 1 layer (12 inside, 2 links)". */
+  replaceLabel?: () => string | null;
 }): React.ReactNode {
   const { t } = useI18n();
   const [anchor, setAnchor] = React.useState<{ x: number; y: number; select?: boolean } | null>(null);
@@ -136,7 +152,7 @@ export function CanvasMenu({ opener, commands, selected, focusCanvas, selectionM
       unavailableReason: null, shortcutConflict: false, repeatable: false, rebindable: false,
       run: () => setAnchor({ x: anchor.x, y: anchor.y, select: true }),
     };
-    items = canvasMenuItems(selectionMenu ? [...commands, open] : commands, selected);
+    items = canvasMenuItems(selectionMenu ? [...commands, open] : commands, selected, replaceLabel);
   }
   if (anchor && !anchor.select && detach && detachTargets(detach.document, detach.pageId, detach.selection).length > 0) {
     const locked = detachLockedReason(detach.document, detach.pageId, detach.selection);

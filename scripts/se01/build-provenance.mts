@@ -363,6 +363,14 @@ const allMaterials: MaterialRecord[] = [
     version: null,
   },
   {
+    path: "packages/core/src/__fixtures__/v41-styles-corners",
+    name: "Saved styles with corners baseline: an invented design and its rendered picture (original)",
+    author: "whereapp",
+    license: "AGPL-3.0-only",
+    distribution: "this repository (packages/core/src/__fixtures__/v41-styles-corners)",
+    version: null,
+  },
+  {
     path: "packages/core/src/__fixtures__/v41-modes",
     name: "Modes and saved styles baseline: an invented design and its rendered picture (original)",
     author: "whereapp",

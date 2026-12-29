@@ -17,7 +17,7 @@ const FIXTURES = path.join(ROOT, "packages/core/src/__fixtures__");
 interface Stored { name: string; file: string; origin: string; pictures: string[] }
 
 /** The sets whose one picture is the scene itself at the picture's size; the rest are drawn as `check` draws. */
-const SCENE = new Set(["make-kinds-set.ts", "make-library-set.ts", "make-variables-set.ts", "make-modes-set.ts", "make-properties-set.ts", "make-sets-set.ts", "make-slots-set.ts", "make-own-size-set.ts", "make-description-set.ts"]);
+const SCENE = new Set(["make-kinds-set.ts", "make-library-set.ts", "make-variables-set.ts", "make-modes-set.ts", "make-properties-set.ts", "make-sets-set.ts", "make-slots-set.ts", "make-own-size-set.ts", "make-description-set.ts", "make-styles-corners-set.ts"]);
 
 const sets = readdirSync(FIXTURES, { withFileTypes: true })
   .filter((entry) => entry.isDirectory() && readdirSync(path.join(FIXTURES, entry.name)).includes("set.json"))

@@ -6,6 +6,8 @@ import {
   FORMAT_VERSION,
   PINNED_FONT_ID,
   packArchive,
+  componentLayerId,
+  componentLayersFrom,
   parseId,
   sha256Hex,
   type Component,
@@ -750,7 +752,8 @@ describe("editor clipboard wiring (ED01–ED05)", () => {
       expect(a.geometry).toEqual({ x: 110, y: 220, width: 140, height: 40, rotation: 15 });
       expect(a.name).toBe("Target A");
       expect(a.paint).toEqual(source.paint);
-      expect(a.layout).toEqual(source.layout);
+      // Layout and sizes are not a part of the look (0.4.10).
+      expect(a.layout).toEqual({ kind: "none" });
       expect(a.text?.font_size).toBe(28);
       expect(a.text?.font_id).toBe("inter-bold-4.0");
       expect(a.token_bindings).toEqual({ fill: parseId("tok-color") });
@@ -777,6 +780,87 @@ describe("editor clipboard wiring (ED01–ED05)", () => {
       expect(rectAfter.geometry).toEqual({ x: 20, y: 30, width: 50, height: 60, rotation: 0 });
       expect(rectAfter.text ?? null).toBeNull();
       expect(rectAfter.paint).toEqual(source.paint);
+    } finally {
+      unmountProject(mounted);
+    }
+  }, 30_000);
+
+  it("Paste parts lists what was copied, says what the layer cannot hold, and pastes the ticked parts", async () => {
+    const source = makeNode("from", {
+      kind: "rect",
+      name: "Source",
+      paint: { kind: "solid", r: 200, g: 10, b: 10, a: 255 },
+      size_mode: ["hug", "fixed"],
+    });
+    source.opacity = 0.5;
+    source.surface = { corners: { radii: [8, 8, 8, 8], smooth: 0, proportion_lock: true } };
+    const target = makeNode("to", { kind: "ellipse", name: "Target" });
+    const doc = makeDocument([makePage("page-1", [source, target], ["from", "to"])], { docId: "doc-parts", projectId: "proj-parts" });
+    const repo = makeRepo();
+    const created = await repo.createProject({ title: "Parts", projectId: "proj-parts", documentId: "doc-parts", initialDocument: doc });
+    if (!created.ok) throw new Error(created.error.message);
+    allowTextSystemClipboard();
+    const mounted = await mountProject(repo, "proj-parts");
+    try {
+      await selectLayer(/Source, prostokąt/i);
+      fireEvent.keyDown(window, { key: "c", ctrlKey: true, altKey: true });
+      expect(await screen.findByText("Skopiowano styl.")).toBeInTheDocument();
+      await selectLayer(/Target, elipsa/i);
+      await runPaletteCommand("Wklej części…");
+      const dialog = await screen.findByRole("dialog", { name: "Wklej części" });
+      const boxes = [...dialog.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
+      expect(boxes.map((box) => [box.getAttribute("aria-label"), box.checked])).toEqual([
+        ["Wypełnienie", true],
+        ["Narożniki", true],
+        ["Krycie", true],
+        ["Układ i rozmiary", false],
+      ]);
+      expect(dialog).toHaveTextContent("Ta warstwa tego nie przyjmie.");
+      expect(mounted.commands.getRevision()).toBe(1);
+      fireEvent.click(screen.getByRole("checkbox", { name: "Wypełnienie" }));
+      fireEvent.click(screen.getByRole("button", { name: "Wklej" }));
+      await waitFor(() => expect(mounted.commands.getRevision()).toBe(2));
+      const after = mounted.commands.getDocument().manifest.pages[0]!.nodes.find((node) => node.id.value === "to")!;
+      expect(after.opacity).toBe(0.5);
+      expect(after.paint).toEqual({ kind: "none" });
+      expect(after.size_mode).toEqual(["fixed", "fixed"]);
+      expect(screen.queryByRole("dialog", { name: "Wklej części" })).toBeNull();
+    } finally {
+      unmountProject(mounted);
+    }
+  }, 30_000);
+
+  it("copies one shadow and the corners from the inspector, and Paste style puts them on another layer", async () => {
+    const source = makeNode("from", { kind: "rect", name: "Source" });
+    source.surface = {
+      shadows: [{ id: "d", visible: true, kind: "outer", blur: 8, spread: 0, offset_x: 0, offset_y: 4, color: { r: 0, g: 0, b: 0, a: 64 } }],
+      corners: { radii: [8, 8, 8, 8], smooth: 0, proportion_lock: true },
+    };
+    const target = makeNode("to", { kind: "rect", name: "Target" });
+    target.surface = { shadows: [{ ...source.surface.shadows![0]!, id: "old", blur: 2 }] };
+    const doc = makeDocument([makePage("page-1", [source, target], ["from", "to"])], { docId: "doc-piece", projectId: "proj-piece" });
+    const repo = makeRepo();
+    const created = await repo.createProject({ title: "Piece", projectId: "proj-piece", documentId: "doc-piece", initialDocument: doc });
+    if (!created.ok) throw new Error(created.error.message);
+    allowTextSystemClipboard();
+    const mounted = await mountProject(repo, "proj-piece");
+    const after = () => mounted.commands.getDocument().manifest.pages[0]!.nodes.find((node) => node.id.value === "to")!.surface!;
+    try {
+      await selectLayer(/Source, prostokąt/i);
+      fireEvent.click(await screen.findByRole("button", { name: "Kopiuj cień 1" }));
+      expect(await screen.findByText("Skopiowano. Użyj polecenia „Wklej styl”.")).toBeInTheDocument();
+      await selectLayer(/Target, prostokąt/i);
+      fireEvent.keyDown(window, { key: "v", ctrlKey: true, altKey: true });
+      await waitFor(() => expect(mounted.commands.getRevision()).toBe(2));
+      expect(after().shadows!.map((shadow) => shadow.id)).toEqual(["old", "d"]);
+
+      await selectLayer(/Source, prostokąt/i);
+      fireEvent.click(await screen.findByRole("button", { name: "Kopiuj narożniki" }));
+      await selectLayer(/Target, prostokąt/i);
+      fireEvent.keyDown(window, { key: "v", ctrlKey: true, altKey: true });
+      await waitFor(() => expect(mounted.commands.getRevision()).toBe(3));
+      expect(after().corners).toEqual(source.surface.corners);
+      expect(after().shadows).toHaveLength(2);
     } finally {
       unmountProject(mounted);
     }
@@ -1424,25 +1508,92 @@ describe("picture fills pasted into another project", () => {
     resetSessionClipboardForTests();
     await paste(repo);
     expect(await reopened(repo)).toEqual(hashes);
+  });
+});
+
+describe("V5-F11 paste into place", () => {
+  /** Frames `One`, `Two` and `Three`; `Badge` lies in the first, `Old` in the second. */
+  const mountFrames = async (key: string, components: (page: Page) => Component[] = () => []) => {
+    const frame = (id: string, name: string, x: number, child?: string) =>
+      makeNode(id, { kind: "frame", name, children: child ? [parseId(child)] : [], geometry: { x, y: 0, width: 200, height: 200, rotation: 0 } });
+    const page = makePage("page-1", [
+      frame("one", "One", 0, "badge"),
+      frame("two", "Two", 300, "old"),
+      frame("three", "Three", 600),
+      makeNode("badge", { name: "Badge", parent_id: parseId("one"), geometry: { x: 12, y: 16, width: 40, height: 20, rotation: 0 } }),
+      makeNode("old", { name: "Old", parent_id: parseId("two"), geometry: { x: 50, y: 60, width: 90, height: 90, rotation: 0 } }),
+    ], ["one", "two", "three"]);
+    const doc = makeDocument([page], { docId: `doc-${key}`, projectId: `proj-${key}`, components: components(page) });
+    const repo = makeRepo();
+    const created = await repo.createProject({ title: key, projectId: `proj-${key}`, documentId: `doc-${key}`, initialDocument: doc });
+    if (!created.ok) throw new Error(created.error.message);
+    denySystemClipboard();
+    const mounted = await mountProject(repo, `proj-${key}`);
+    const nodes = () => mounted.commands.getDocument().manifest.pages[0]!.nodes;
+    const inside = (id: string) => nodes().filter((node) => node.parent_id?.value === id).map((node) => [node.name, node.geometry.x, node.geometry.y]);
+    selectLayer(/^Badge,/);
+    fireEvent.keyDown(window, { key: "c", ctrlKey: true });
+    await screen.findByText(/Kopia pozostała w schowku tej sesji/);
+    return { mounted, nodes, inside };
+  };
+
+  it("puts a copy into each of several chosen frames, at the same place, in one step", async () => {
+    const { mounted, inside } = await mountFrames("into");
+    try {
+      selectLayer(/^Two,/);
+      fireEvent.click(screen.getByRole("treeitem", { name: /^Three,/ }), { ctrlKey: true });
+      await runPaletteCommand("Wklej");
+      expect(await screen.findByText("Wklejono do 2 ramek.")).toBeInTheDocument();
+      expect(inside("two")).toEqual([["Old", 50, 60], ["Badge", 12, 16]]);
+      expect(inside("three")).toEqual([["Badge", 12, 16]]);
+      expect(mounted.commands.getRevision()).toBe(2);
+      mounted.commands.undo();
+      expect([inside("two").length, inside("three").length]).toEqual([1, 0]);
+    } finally {
+      unmountProject(mounted);
+    }
+  }, 30_000);
+
+  it("replaces the chosen layer and says what went", async () => {
+    const { mounted, inside } = await mountFrames("replace");
+    try {
+      selectLayer(/^Old,/);
+      await runPaletteCommand("Wklej w miejsce zaznaczonych");
+      expect(await screen.findByText("Zastąpiono: 1 warstwa.")).toBeInTheDocument();
+      expect(inside("two")).toEqual([["Badge", 50, 60]]);
+      mounted.commands.undo();
+      expect(inside("two")).toEqual([["Old", 50, 60]]);
+    } finally {
+      unmountProject(mounted);
+    }
+  }, 30_000);
+
+  it("asks before it replaces what a component is made from", async () => {
+    const { mounted, inside } = await mountFrames("source", (page) => {
+      const old = page.nodes.find((node) => node.id.value === "old")!;
+      return [{ id: parseId("cmp"), name: "Card", root_node_id: parseId(componentLayerId("cmp", "old")), nodes: componentLayersFrom("cmp", page, old), overrides_whitelist: [] }];
+    });
+    try {
+      selectLayer(/^Old,/);
+      await runPaletteCommand("Wklej w miejsce zaznaczonych");
+      expect(await screen.findByText("Card powstał z tej warstwy. Instancje: 0.")).toBeInTheDocument();
+      expect(mounted.commands.getRevision()).toBe(1);
+      fireEvent.click(screen.getByRole("button", { name: "Zastąp" }));
+      await waitFor(() => expect(inside("two")).toEqual([["Badge", 50, 60]]));
+      expect(mounted.commands.getDocument().components[0]!.nodes).toHaveLength(1);
+    } finally {
+      unmountProject(mounted);
+    }
   }, 30_000);
 
   it("does not write copied layers it cannot read into a text layer", async () => {
-    const { repo } = await setup();
-    resetSessionClipboardForTests();
-    const unreadable = JSON.stringify({ kind: "layouthero.clipboard", format_version: 999 });
-    Object.defineProperty(navigator, "clipboard", {
-      value: { writeText: vi.fn(() => Promise.resolve()), readText: vi.fn(() => Promise.resolve(unreadable)) },
-      configurable: true,
-    });
-    const mounted = await mountProject(repo, "proj-dst");
+    const { mounted, nodes } = await mountFrames("unreadable");
     try {
-      const nodes = () => mounted.commands.getDocument().manifest.pages[0]!.nodes;
-      dispatchPasteEvent(makeClipboardData([{ kind: "string", type: "text/plain", text: unreadable }]));
+      resetSessionClipboardForTests();
+      dispatchPasteEvent(makeClipboardData([{ kind: "string", type: "text/plain", text: JSON.stringify({ kind: "layouthero.clipboard", format_version: 999 }) }]));
       expect(await screen.findByText(/^Nie wklejono skopiowanych warstw/)).toBeInTheDocument();
-      expect(nodes()).toHaveLength(0);
-      await runPaletteCommand("Wklej w miejscu");
-      expect(await screen.findAllByText(/^Nie wklejono skopiowanych warstw/)).not.toHaveLength(0);
-      expect(nodes()).toHaveLength(0);
+      expect(mounted.commands.getRevision()).toBe(1);
+      expect(nodes()).toHaveLength(5);
     } finally {
       unmountProject(mounted);
     }

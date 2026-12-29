@@ -1,0 +1,20 @@
+{
+  "files": [
+    {
+      "name": "styles-corners",
+      "file": "packages/core/src/__fixtures__/v41-styles-corners/styles-corners.lhproj",
+      "origin": "scripts/v5-f05/make-styles-corners-set.ts",
+      "stored": "styles-corners.json",
+      "pictures": [
+        "styles-corners.png"
+      ],
+      "features": [
+        "document.format.1",
+        "paint.corners",
+        "styles.corners.1",
+        "styles.saved.1",
+        "text.body"
+      ]
+    }
+  ]
+}

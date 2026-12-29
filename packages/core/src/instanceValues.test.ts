@@ -147,3 +147,24 @@ describe("places that look inside values", () => {
     expect(opened.archive?.document).toEqual(doc);
   });
 });
+
+describe("corners in a style named by a value", () => {
+  const corners = { radii: [8, 8, 8, 8] as [number, number, number, number], smooth: 0.5, proportion_lock: true };
+  it("detaching writes the style's corners as a covered value", () => {
+    const doc = makeDocument({ "box.style": "look" });
+    doc.styles![0]!.corners = corners;
+    const store = new DocumentStore({ document: doc });
+    const result = store.applyBatch({ expected_revision: store.getRevision(), operations: [{ kind: "DeleteStyle", id: parseId("look"), detach: true }] });
+    expect(result.ok ? "" : result.error.message).toBe("");
+    expect(store.getDocument().manifest.pages[0]!.nodes[0]!.overrides["box.surface.corners"]).toEqual(corners);
+  });
+
+  it("detaching writes no corners where the style has none, but takes the layer's own away", () => {
+    const doc = makeDocument({ "box.style": "look" });
+    doc.components[0]!.nodes[1]!.surface = { corners };
+    const store = new DocumentStore({ document: doc });
+    const result = store.applyBatch({ expected_revision: store.getRevision(), operations: [{ kind: "DeleteStyle", id: parseId("look"), detach: true }] });
+    expect(result.ok ? "" : result.error.message).toBe("");
+    expect(store.getDocument().manifest.pages[0]!.nodes[0]!.overrides["box.surface.corners"]).toBeNull();
+  });
+});

@@ -65,12 +65,18 @@ fn layers(document: &Document) -> Value {
             .iter()
             .map(|node| {
                 let id = node["id"].as_str().expect("id").to_string();
+                // The web drops an emptied `token_bindings` on write; the native core writes `{}`.
+                let bindings = match &node["token_bindings"] {
+                    Value::Object(map) if map.is_empty() => Value::Null,
+                    other => other.clone(),
+                };
                 let look = json!([
                     node["paint"],
                     node["surface"],
                     node["fill_color_opacity"],
                     node["style"],
-                    node["effect_style"]
+                    node["effect_style"],
+                    bindings
                 ]);
                 (id, look)
             })
@@ -113,6 +119,34 @@ fn the_others_are_refused() {
         let refused = from_json(&changed(&case["set"])).and_then(|document| validate(&document));
         let message = refused.expect_err(why).to_string().to_lowercase();
         assert!(message.contains(&said), "{why}: {message}");
+    }
+}
+
+#[test]
+fn the_accepted_are_read_and_written_back_without_the_null() {
+    for case in file()["accepted"].as_array().expect("cases") {
+        let why = case["why"].as_str().expect("why");
+        let document = from_json(&changed(&case["set"])).expect(why);
+        validate(&document).expect(why);
+        let written: Value =
+            serde_json::from_str(&to_json(&document).expect("writes")).expect("json");
+        assert!(
+            written["styles"]
+                .as_array()
+                .expect("styles")
+                .iter()
+                .all(|style| style.get("corners").is_none()),
+            "{why}: {written}"
+        );
+        let needs = written["manifest"]["required_features"]
+            .as_array()
+            .expect("required_features");
+        assert!(
+            !needs.iter().any(|name| name == "styles.corners.1"),
+            "{why}: {needs:?}"
+        );
+        let again = from_json(&to_json(&document).expect("writes")).expect("reads its own file");
+        assert_eq!(again, document, "{why}");
     }
 }
 
@@ -193,4 +227,199 @@ fn the_style_commands_of_the_fixture_answer_as_it_says() {
             assert_eq!(&looks[id], look, "{at}: {id}");
         }
     }
+}
+
+#[test]
+fn an_instance_value_naming_a_cornered_style_draws_its_corners_through_push_and_reset() {
+    let mut raw = file()["document"].clone();
+    raw["components"] = json!([{
+        "id": "chip", "name": "Chip", "root_node_id": "root", "overrides_whitelist": ["root.style"],
+        "nodes": [json!({
+            "id": "root", "kind": "frame", "name": "root", "parent_id": Value::Null, "children": [],
+            "visible": true, "locked": false,
+            "geometry": {"x": 0, "y": 0, "width": 100, "height": 80, "rotation": 0},
+            "layout": "none", "size_mode": ["fixed", "fixed"], "min": [0, 0], "max": [10000, 10000],
+            "paint": {"solid": {"r": 1, "g": 2, "b": 3, "a": 255}}, "asset_ref": Value::Null,
+            "component_ref": Value::Null, "overrides": {}, "semantic_role": Value::Null,
+            "surface": {"corners": {"radii": [3.0, 3.0, 3.0, 3.0], "smooth": 0.0, "proportion_lock": false}},
+        })],
+    }]);
+    raw["styles"].as_array_mut().expect("styles").push(json!({
+        "id": "cornered", "name": "Cornered", "kind": "appearance",
+        "fills": [{"id": "f", "visible": true, "opacity": 1, "blend": "normal", "paint": {"kind": "solid", "color": {"r": 9, "g": 9, "b": 9, "a": 255}}}],
+        "corners": {"radii": [8.0, 8.0, 8.0, 8.0], "smooth": 0.5, "proportion_lock": true},
+    }));
+    let page = &mut raw["manifest"]["pages"][0];
+    page["nodes"].as_array_mut().expect("nodes").push(json!({
+        "id": "inst", "kind": "instance", "name": "inst", "parent_id": Value::Null, "children": [],
+        "visible": true, "locked": false,
+        "geometry": {"x": 0, "y": 0, "width": 100, "height": 80, "rotation": 0},
+        "layout": "none", "size_mode": ["fixed", "fixed"], "min": [0, 0], "max": [10000, 10000],
+        "paint": {"solid": {"r": 1, "g": 2, "b": 3, "a": 255}}, "asset_ref": Value::Null,
+        "component_ref": "chip", "overrides": {"root.style": "cornered"}, "semantic_role": Value::Null,
+    }));
+    page["ordered_root_ids"]
+        .as_array_mut()
+        .expect("roots")
+        .push(Value::String("inst".to_owned()));
+    let mut store =
+        DocumentStore::new(from_json(&raw.to_string()).expect("document")).expect("store");
+    let drawn = |store: &DocumentStore| {
+        let instance = store.current.manifest.pages[0]
+            .nodes
+            .iter()
+            .find(|node| node.id.as_str() == "inst")
+            .expect("inst");
+        let resolved =
+            lh_core::components::resolve_instance(&store.current, instance, ArtworkTheme::Light);
+        resolved.resolved_nodes[0]
+            .node
+            .surface
+            .as_ref()
+            .and_then(|surface| surface.corners.clone())
+            .expect("corners")
+    };
+    let style_corners = lh_core::surface::CornerRadii {
+        radii: [8.0, 8.0, 8.0, 8.0],
+        smooth: 0.5,
+        proportion_lock: true,
+    };
+    assert_eq!(drawn(&store), style_corners);
+    store
+        .apply_batch(&Batch {
+            expected_revision: store.revision,
+            idempotency_key: None,
+            operations: operations(
+                &json!([{"kind": "PushOverrides", "instance_id": "inst", "confirm": true}]),
+            ),
+        })
+        .expect("push");
+    assert_eq!(
+        store.current.components[0].nodes[0].style.as_deref(),
+        Some("cornered")
+    );
+    assert!(
+        store.current.manifest.pages[0]
+            .nodes
+            .iter()
+            .find(|node| node.id.as_str() == "inst")
+            .expect("inst")
+            .overrides
+            .is_empty()
+    );
+    assert_eq!(drawn(&store), style_corners);
+    store
+        .apply_batch(&Batch {
+            expected_revision: store.revision,
+            idempotency_key: None,
+            operations: operations(
+                &json!([{"kind": "ResetOverride", "instance_id": "inst", "key": "root.style"}]),
+            ),
+        })
+        .expect("reset");
+    assert_eq!(drawn(&store), style_corners);
+}
+
+#[test]
+fn taking_the_corners_away_leaves_the_feature_and_gives_layers_their_own_back() {
+    let mut raw = file()["document"].clone();
+    raw["styles"][0]["corners"] =
+        json!({"radii": [8.0, 8.0, 8.0, 8.0], "smooth": 0.5, "proportion_lock": true});
+    let nodes = raw["manifest"]["pages"][0]["nodes"]
+        .as_array_mut()
+        .expect("nodes");
+    let box_node = nodes
+        .iter_mut()
+        .find(|node| node["id"] == "box")
+        .expect("box");
+    box_node["surface"] = json!({"corners": {"radii": [3.0, 3.0, 3.0, 3.0], "smooth": 0.0, "proportion_lock": false}});
+    let mut store =
+        DocumentStore::new(from_json(&raw.to_string()).expect("document")).expect("store");
+    let needs = |store: &DocumentStore| -> Vec<String> {
+        let written: Value =
+            serde_json::from_str(&to_json(&store.current).expect("writes")).expect("json");
+        written["manifest"]["required_features"]
+            .as_array()
+            .map(|list| {
+                list.iter()
+                    .filter_map(|name| name.as_str().map(str::to_owned))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    assert!(needs(&store).iter().any(|name| name == "styles.corners.1"));
+    store
+        .apply_batch(&Batch {
+            expected_revision: store.revision,
+            idempotency_key: None,
+            operations: operations(
+                &json!([{"kind": "UpdateStyle", "id": "card", "patch": {"corners": null}}]),
+            ),
+        })
+        .expect("corners removed");
+    assert!(
+        !needs(&store).iter().any(|name| name == "styles.corners.1"),
+        "{:?}",
+        needs(&store)
+    );
+    assert!(store.current.styles[0].corners.is_none());
+    let node = store.current.manifest.pages[0]
+        .nodes
+        .iter()
+        .find(|node| node.id.as_str() == "box")
+        .expect("box");
+    let shown = lh_core::styles::styled_node(&store.current, node);
+    assert_eq!(
+        shown
+            .surface
+            .as_ref()
+            .and_then(|surface| surface.corners.as_ref())
+            .expect("own corners"),
+        &lh_core::surface::CornerRadii {
+            radii: [3.0, 3.0, 3.0, 3.0],
+            smooth: 0.0,
+            proportion_lock: false
+        }
+    );
+}
+
+#[test]
+fn move_style_puts_a_style_at_the_index_and_undo_takes_it_back() {
+    let document = from_json(&file()["document"].to_string()).expect("document");
+    let mut store = DocumentStore::new(document).expect("store");
+    let ids = |store: &DocumentStore| -> Vec<String> {
+        store
+            .current
+            .styles
+            .iter()
+            .map(|style| style.id.to_string())
+            .collect()
+    };
+    assert_eq!(
+        ids(&store).join(","),
+        "card,raised,bare,soft,sided,fills-only"
+    );
+    let apply = |store: &mut DocumentStore, index: usize| {
+        store.apply_batch(&Batch {
+            expected_revision: store.revision,
+            idempotency_key: None,
+            operations: operations(&json!([{"kind": "MoveStyle", "id": "bare", "index": index}])),
+        })
+    };
+    apply(&mut store, 0).expect("to the front");
+    assert_eq!(
+        ids(&store).join(","),
+        "bare,card,raised,soft,sided,fills-only"
+    );
+    apply(&mut store, 5).expect("to the end");
+    assert_eq!(
+        ids(&store).join(","),
+        "card,raised,soft,sided,fills-only,bare"
+    );
+    assert!(apply(&mut store, 6).is_err());
+    store.undo().expect("undo");
+    assert_eq!(
+        ids(&store).join(","),
+        "bare,card,raised,soft,sided,fills-only"
+    );
 }

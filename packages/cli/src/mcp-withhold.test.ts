@@ -112,7 +112,7 @@ describe("mcp serve leaves withheld layers out", () => {
     // "icons" searches the built-in sets and otherwise proposes; it has its own case below.
     // `export_picture` reads too, but answers with a picture: mcp-picture-withheld.test.ts covers what it shows.
     // `export_all` and `export_assets` answer with files: exportAllSvg.test.ts and exportAssets.test.ts compare them.
-    expect(listed).toEqual([...reading, "apply", "export_all", "export_assets", "export_picture", "icons", "missing_fonts", "propose", "reject", "replace_fonts", "undo"].sort());
+    expect(listed).toEqual([...reading, "apply", "export_all", "export_assets", "export_picture", "icons", "missing_fonts", "propose", "reject", "replace_fonts", "undo", "values"].sort());
     for (const name of ["export_all", "export_assets"]) {
       const answer = await served.server.handleRequest(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: { list_only: true } } }));
       toldNone(answer!, [...SECRETS_OF_HIDDEN, ...SECRETS_OF_PRIVATE]);
@@ -126,6 +126,11 @@ describe("mcp serve leaves withheld layers out", () => {
       expect(answer.error, name).toBeUndefined();
       toldNone(answer.text, [...SECRETS_OF_HIDDEN, ...SECRETS_OF_PRIVATE]);
     }
+    const values = await call(served, "values", { page_id: "page-1", ids: ["board", "title", "zz-hidden", "zz-private"] });
+    expect(values.error).toBeUndefined();
+    toldNone(values.text, [...SECRETS_OF_HIDDEN, ...SECRETS_OF_PRIVATE]);
+    expect(values.data.withheld).toBe("8 layers withheld");
+    expect(values.data.rows.flatMap((row: any) => row.uses).map((use: any) => use.layer)).not.toContain("zz-hidden");
     const inspect = (await call(served, "inspect")).data;
     expect(inspect.withheld).toBe("8 layers withheld");
     expect(inspect.pages[0].nodes.map((n: any) => n.id)).toEqual(["board", "title"]);

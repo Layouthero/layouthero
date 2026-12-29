@@ -294,7 +294,7 @@ describe("operation kinds and sources", () => {
     DeleteComponentSet: false, DeleteExportArea: true, DeleteNode: true, DeletePage: false, DeletePrototypeLink: true,
     DeleteSection: false, DeleteStyle: false, DeleteToken: false, DeleteTokenCollection: false,
     DetachInstance: true, FormatList: true, FormatText: true, MigrateInstances: false, MoveNode: true, MoveTokens: false,
-    MoveTokenCollection: false, PinLibraryRelease: false, PublishLibraryRelease: false, PushOverrides: true,
+    MoveStyle: false, MoveTokenCollection: false, PinLibraryRelease: false, PublishLibraryRelease: false, PushOverrides: true,
     RecordCodeConsistency: false, RemoveProjectFont: false, RenamePage: false, RenameSection: false,
     ReorderPage: false, ResetOverride: true, SetArtworkTheme: false, SetExportPresets: false, SetFallbackFonts: false, SetGridSpan: true, SetIconStyle: true,
     SetAnimatedPictures: false, SetInstanceVariant: true, SetLayout: true, SetOverride: true, SetPageCanvas: false, SetPageModes: false, SetPlacement: true,

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::surface::{BlurEffect, FillLayer, NodeSurface, ShadowEffect, StrokeLayer};
+use crate::surface::{BlurEffect, CornerRadii, FillLayer, NodeSurface, ShadowEffect, StrokeLayer};
 use crate::surface_tokens::{ItemTokenProperty, item_token_uses};
 use crate::{
     Document, Id, Node, NodeKind, Paint, TokenBindingProperty, TokenKind, ValidationError,
@@ -35,6 +35,9 @@ pub struct SavedStyle {
     /// The blurs after the first one, as on a layer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub more_blur: Option<Vec<BlurEffect>>,
+    /// The corners of a layer, as on a layer; only an appearance style holds them (`styles.corners.1`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub corners: Option<CornerRadii>,
 }
 
 impl SavedStyle {
@@ -47,6 +50,7 @@ impl SavedStyle {
             shadows: self.shadows.clone(),
             blur: self.blur.clone(),
             more_blur: self.more_blur.clone(),
+            corners: self.corners.clone(),
             ..NodeSurface::default()
         }
     }
@@ -71,6 +75,7 @@ struct Styled {
     paint: Paint,
     surface: Option<NodeSurface>,
     appearance: bool,
+    corners: bool,
 }
 
 /// The paint and the surface that the styles of a layer give it; `None`: it names none.
@@ -82,6 +87,7 @@ fn styled(document: &Document, node: &Node) -> Option<Styled> {
     }
     let mut surface = drawn_surface(node);
     let mut paint = node.paint.clone();
+    let mut corners = false;
     if let Some(style) = appearance {
         let own_fills = node.surface.as_ref().is_some_and(|surface| {
             surface
@@ -89,6 +95,12 @@ fn styled(document: &Document, node: &Node) -> Option<Styled> {
                 .as_ref()
                 .is_some_and(|fills| !fills.is_empty())
         });
+        // A text and an ellipse draw no corners of their own; every other layer takes the style's,
+        // as it takes a surface's corners today.
+        if style.corners.is_some() && !matches!(node.kind, NodeKind::Text | NodeKind::Ellipse) {
+            surface.corners.clone_from(&style.corners);
+            corners = true;
+        }
         surface.fills.clone_from(&style.fills);
         surface.strokes.clone_from(&style.strokes);
         surface.shadows.clone_from(&style.shadows);
@@ -124,6 +136,7 @@ fn styled(document: &Document, node: &Node) -> Option<Styled> {
         paint,
         surface: normalized(surface),
         appearance: appearance.is_some(),
+        corners,
     })
 }
 
@@ -177,6 +190,10 @@ pub fn styled_node<'a>(document: &Document, node: &'a Node) -> Cow<'a, Node> {
         if given.appearance {
             bindings.set(TokenBindingProperty::Fill, None);
         }
+        // The style's corners are the layer's now; a radius variable would paint over them.
+        if given.corners {
+            bindings.set(TokenBindingProperty::Radius, None);
+        }
     }
     Cow::Owned(out)
 }
@@ -200,10 +217,18 @@ pub fn detach_styles(document: &Document, node: &mut Node, fields: &[StyleField]
             surface.fills.clone_from(&from.fills);
             surface.strokes.clone_from(&from.strokes);
             surface.on_content = from.on_content;
+            // The corners came from the style only when it gave them (`seen.corners`);
+            // a style with no corners leaves the layer's own corners and radius variable alone.
+            if seen.corners {
+                surface.corners.clone_from(&from.corners);
+            }
             node.paint = seen.paint;
             node.fill_color_opacity = None;
             if let Some(bindings) = &mut node.token_bindings {
                 bindings.set(TokenBindingProperty::Fill, None);
+                if seen.corners {
+                    bindings.set(TokenBindingProperty::Radius, None);
+                }
             }
         }
         // The shadows and the blur come from the effect style where there is one, else from the appearance.
@@ -261,6 +286,11 @@ pub(crate) fn validate_styles(document: &Document) -> Result<(), ValidationError
         if style.kind == EFFECTS && (style.fills.is_some() || style.strokes.is_some()) {
             return Err(invalid(format!(
                 "style '{name}': an effect style holds shadows and blur only"
+            )));
+        }
+        if style.kind == EFFECTS && style.corners.is_some() {
+            return Err(invalid(format!(
+                "style '{name}': an effect style holds shadows and blur only, not corners"
             )));
         }
         let items = style.items();

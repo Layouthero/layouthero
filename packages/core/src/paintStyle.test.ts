@@ -1,7 +1,7 @@
 // V5-F04: copy and paste of a style carries the new paint fields, and nothing it did not carry before.
 import { describe, expect, it } from "vitest";
 import { applyNodeStyle, copyNodeStyle } from "./clipboard";
-import { parseId, type Document, type Node, type StrokeLayer, type FillLayer } from "./index";
+import { parseId, type Document, type Node, type StrokeLayer } from "./index";
 
 const stroke = (over: Partial<StrokeLayer> = {}): StrokeLayer => ({ id: "s", visible: true, thickness: 2, align: "inner", cap: "butt", join: "miter", dash: [], color: { r: 1, g: 2, b: 3, a: 255 }, ...over });
 const fill = { id: "f", visible: true, opacity: 1, blend: "normal", paint: { kind: "solid" as const, color: { r: 9, g: 9, b: 9, a: 255 } } };
@@ -15,15 +15,16 @@ const document = { tokens: [], components: [] } as unknown as Document;
 const paste = (from: Node, to: Node) => applyNodeStyle(document, copyNodeStyle(from), to);
 
 describe("a copied style and the paint fields", () => {
-  it("leaves strokes and fills alone for a layer without a new field, as before", () => {
+  it("carries plain strokes and the fills of a box, which an older version does not paint on letters", () => {
     const style = copyNodeStyle(node("rect", { surface: { strokes: [stroke()], fills: [fill] } }));
-    expect(Object.keys(style.fields)).not.toContain("strokes");
+    expect(style.fields.strokes).toEqual([stroke()]);
+    expect(style.fields.fills).toEqual([fill]);
     expect(Object.keys(style.fields)).not.toContain("content_fills");
   });
 
   it("carries strokes of chosen sides, without what the target cannot hold", () => {
     const source = node("rect", { surface: { strokes: [stroke({ sides: ["top"], dash: [4, 2], dash_fit: "corners" })] } });
-    expect(paste(source, node("rect")).patch.surface).toEqual({ strokes: source.surface!.strokes });
+    expect(paste(source, node("rect", { surface: { fills: [fill] } })).patch.surface).toEqual({ strokes: source.surface!.strokes });
     const round = paste(source, node("ellipse"));
     expect(round.patch.surface?.strokes).toEqual([stroke({ dash: [4, 2] })]);
     expect(round.skipped).toContain("surface.strokes.sides");
@@ -35,7 +36,7 @@ describe("a copied style and the paint fields", () => {
     expect(paste(source, target).patch.surface).toEqual({ on_content: true, fills: [fill], strokes: [stroke()] });
     const box = paste(source, node("rect"));
     expect(box.patch.surface).toEqual({ fills: [fill], strokes: [stroke()] });
-    expect(box.skipped).not.toContain("surface.fills");
+    expect(box.skipped).toEqual(["text.font_size", "text.font_id"]);
   });
 
   it("does not take a picture with it, which another project may not have", () => {
@@ -58,14 +59,14 @@ const blur = { kind: "layer" as const, radius: 3 };
 const behindToo = { kind: "background" as const, radius: 6 };
 
 describe("a copied style and the shadows, blur and blend mode", () => {
-  it("leaves them alone for a layer without a new field, as before", () => {
-    const style = copyNodeStyle(node("rect", { surface: { shadows: [shadow()], blur, blend: { mode: "multiply", isolated: false } } }));
-    expect(style.fields).not.toHaveProperty("effects");
+  it("carries those of a layer without a new field too", () => {
+    const effects = { shadows: [shadow()], blur, blend: { mode: "multiply" as const, isolated: false } };
+    expect(copyNodeStyle(node("rect", { surface: effects })).fields.effects).toEqual(effects);
   });
 
   it("carries all of them once the layer uses one of 0.2.6", () => {
     const source = node("rect", { surface: { shadows: [shadow({ behind: true })], blur, more_blur: [behindToo], blend: { mode: "overlay", isolated: false } } });
-    const pasted = paste(source, node("rect"));
+    const pasted = paste(source, node("rect", { surface: { fills: [fill] } }));
     expect(pasted.patch.surface).toEqual(source.surface);
     expect(pasted.applied).toContain("surface.effects");
     expect(pasted.skipped).toEqual([]);
@@ -98,42 +99,5 @@ describe("a copied style and the shadows, blur and blend mode", () => {
     expect(paste(source, node("group")).patch.surface).toEqual({ blend: { mode: "hue", isolated: true } });
     expect(paste(source, node("instance")).patch.surface).toEqual({ on_content: true, blend: { mode: "hue", isolated: true } });
     expect(paste(source, node("group")).skipped).toEqual(["surface.shadows"]);
-  });
-});
-
-describe("the fills of a copied style", () => {
-  const red = { kind: "solid" as const, r: 200, g: 0, b: 0, a: 255 };
-  const gradient = { ...fill, id: "g", paint: { kind: "gradient" as const, gradient: { kind: "linear", x0: 0, y0: 0, x1: 1, y1: 0, stops: [{ id: "a", offset: 0, color: fill.paint.color }, { id: "b", offset: 1, color: { ...fill.paint.color, r: 200 } }] } } } as unknown as FillLayer;
-  const picture = { ...fill, id: "p", paint: { kind: "image" as const, asset_ref: "x", status: "ok" } } as unknown as FillLayer;
-
-  it("come along from a shape with a gradient, which gave an empty paint before", () => {
-    const source = node("rect", { surface: { fills: [gradient] } });
-    for (const kind of ["frame", "rect", "ellipse"] as const) {
-      expect(paste(source, node(kind, { paint: red })).patch, kind).toMatchObject({ paint: { kind: "none" }, surface: { fills: [gradient] } });
-    }
-    expect(paste(source, node("text", { paint: red })).patch.surface).toEqual({ on_content: true, fills: [gradient] });
-  });
-
-  it("give way to a plain color, which they would hide", () => {
-    const source = node("rect", { paint: red });
-    const box = paste(source, node("rect", { surface: { fills: [gradient], strokes: [stroke()] } }));
-    expect(box.patch).toMatchObject({ paint: red });
-    expect(box.patch.surface).toEqual({ strokes: [stroke()] });
-    const text = paste(source, node("text", { surface: { on_content: true, fills: [gradient] } }));
-    expect(text.patch.surface).toBeNull();
-  });
-
-  it("leave the target its color where only a picture was seen, which stays behind", () => {
-    const { patch } = paste(node("rect", { surface: { fills: [picture] } }), node("rect", { paint: red, surface: { fills: [gradient] } }));
-    expect(patch).not.toHaveProperty("paint");
-    expect(patch).not.toHaveProperty("surface");
-  });
-
-  it("do not lie over a picture, and an old copy without them changes no fill", () => {
-    const over = paste(node("rect", { surface: { fills: [gradient] } }), node("image"));
-    expect(over.patch.surface).toBeUndefined();
-    const old = copyNodeStyle(node("rect", { paint: red }));
-    delete old.fields.fills;
-    expect(applyNodeStyle(document, old, node("rect", { surface: { fills: [gradient] } })).patch.surface).toBeUndefined();
   });
 });

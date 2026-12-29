@@ -152,6 +152,13 @@ pub(crate) const ADDED_FEATURES: &[AddedFeature] = &[
         component: paint_fields::no_component_field,
         document: |document| !document.styles.is_empty(),
     },
+    // A style that holds corners: an older build would drop them, so it refuses the document.
+    AddedFeature {
+        name: "styles.corners.1",
+        node: |_| false,
+        component: paint_fields::no_component_field,
+        document: |document| document.styles.iter().any(|style| style.corners.is_some()),
+    },
     AddedFeature {
         name: crate::component_properties::COMPONENT_PROPERTIES_2_FEATURE,
         node: |_| false,

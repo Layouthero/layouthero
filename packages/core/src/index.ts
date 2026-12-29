@@ -3785,7 +3785,11 @@ function rustWireToDocument(raw: Record<string, unknown>): ValidationResult<Docu
     ...(fonts && fonts.length > 0 ? { fonts } : {}),
     ...(tokenCollections ? { token_collections: tokenCollections } : {}),
     // Checked with the raw document, before this conversion.
-    ...(Array.isArray(raw.styles) ? { styles: (raw.styles as Array<Omit<SavedStyle, "id"> & { id: string }>).map(({ id, ...style }) => ({ id: { value: id }, ...style })) } : {}),
+    ...(Array.isArray(raw.styles) ? { styles: (raw.styles as Array<Omit<SavedStyle, "id"> & { id: string }>).map(({ id, ...style }) => {
+      // `corners: null` in a file means absent, as in the native core: drop it, so saving does not write it back.
+      if ((style as { corners?: unknown }).corners === null) delete (style as { corners?: unknown }).corners;
+      return { id: { value: id }, ...style };
+    }) } : {}),
     ...(componentSets ? { component_sets: componentSets } : {}),
     ...(scriptFonts ? { script_fonts: { ...(scriptFonts as ScriptFonts) } } : {}),
     ...(animatedPictures ? { animated_pictures: [...animatedPictures] } : {}),
@@ -4628,6 +4632,7 @@ export * from "./surfaceTokens";
 export * from "./variables";
 export * from "./modes";
 export * from "./styles";
+export * from "./textStyleReset";
 export * from "./hiddenByTokens";
 export * from "./counterparts";
 export * from "./variableRanges";
@@ -4636,6 +4641,7 @@ export * from "./tokensStudio";
 export * from "./dtcgModeFiles";
 export * from "./tokenMerge";
 export * from "./layout";
+export * from "./selectionValues";
 export * from "./turnedBox";
 
 // M2-02: Assets and safe import/export archive.

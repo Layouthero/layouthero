@@ -1880,6 +1880,7 @@ pub const SUPPORTED_FORMAT_FEATURES: &[&str] = &[
     "tokens.modes.2",
     "tokens.bindings.4",
     "styles.saved.1",
+    "styles.corners.1",
     "components.properties.2",
     "components.sets.1",
     "components.overrides.2",

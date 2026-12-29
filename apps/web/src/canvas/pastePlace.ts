@@ -54,6 +54,20 @@ export function chosenParent(page: Page, selection: readonly string[], sources: 
   return parents.size === 1 ? [...parents][0] : undefined;
 }
 
+/**
+ * V5-F11: several chosen frames and nothing else, none of them copied: each takes a copy of its own. An instance among
+ * them takes none, its content comes from its component. Null when the paste goes to one place, as before.
+ */
+export function chosenFrames(page: Page, selection: readonly string[], sources: readonly string[]): { frames: string[]; instances: number } | null {
+  const nodes = new Map(page.nodes.map((node) => [node.id.value, node]));
+  const chosen = [...new Set(selection)].flatMap((id) => nodes.get(id) ?? []);
+  const frames = chosen.filter((node) => node.kind === "frame" && !node.surface?.boolean);
+  const instances = chosen.filter((node) => node.kind === "instance").length;
+  if (chosen.length < 2 || frames.length === 0 || frames.length + instances !== chosen.length) return null;
+  if (chosen.some((node) => sources.includes(node.id.value))) return null;
+  return { frames: frames.map((node) => node.id.value), instances };
+}
+
 const overlap = (a: Rect, b: Rect): boolean => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 export function pastePlace(input: { page: Page; sceneNodes: readonly SceneBox[] | null; view: Rect; selection: readonly string[] } & PasteRequest): PastePlace {
@@ -109,7 +123,7 @@ export function pastePlace(input: { page: Page; sceneNodes: readonly SceneBox[] 
 const pair = ({ x, y }: { x: number; y: number }): [number, number] => [x, y];
 
 /** The geometry that a layer needs in `parent` to be drawn in `box`. */
-function inBox(parent: TurnedBox, box: TurnedBox): Geometry {
+export function inBox(parent: TurnedBox, box: TurnedBox): Geometry {
   const { x, y, width, height } = rectInParent(box, parent);
   return { x: round(x), y: round(y), width: round(width), height: round(height), rotation: round((box.rotation ?? 0) - (parent.rotation ?? 0)) };
 }

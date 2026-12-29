@@ -1,5 +1,6 @@
 // V5-F05 (0.3.2): saved styles of appearance and of effects.
 import { describe, expect, it } from "vitest";
+import { addedFeaturesOf } from "./addedFeatures";
 import {
   applyNodeStyle,
   copyNodeStyle,
@@ -266,5 +267,213 @@ describe("a saved style and the effects of 0.2.7", () => {
     const made = store.applyBatch({ expected_revision: store.getRevision(), operations: [{ kind: "UpdateNode", id: parseId("box"), patch }] });
     expect(made.ok ? "" : made.error.message).toBe("");
     expect(shown(store.getDocument())!.shadows).toEqual([{ ...shadow("o", 2), behind: true }]);
+  });
+});
+
+describe("corners in an appearance style (styles.corners.1)", () => {
+  const corners = { radii: [8, 8, 8, 8] as [number, number, number, number], smooth: 0.5, proportion_lock: true };
+  const withCorners = (doc: Document) => { doc.styles![0]!.corners = structuredClone(corners); return doc; };
+
+  it("gives the corners, and the layer's radius variable no longer paints over", () => {
+    const doc = withCorners(document());
+    const layer = node("box", { style: "card", surface: { corners: { radii: [1, 1, 1, 1], smooth: 0, proportion_lock: false } }, token_bindings: { radius: parseId("round"), fill: parseId("brand-color") } });
+    const shown = styledNode(doc, layer);
+    expect(shown.surface?.corners).toEqual(corners);
+    expect(shown.token_bindings?.radius).toBeUndefined();
+  });
+
+  it("detaches with the corners, and takes the radius binding off", () => {
+    const doc = withCorners(document());
+    const layer = node("box", { style: "card", token_bindings: { radius: parseId("round") } });
+    const patch = detachedStylePatch(doc, layer, ["style"]);
+    expect(patch.surface?.corners).toEqual(corners);
+    expect(patch.token_bindings).toEqual({});
+    const doc2 = document();
+    const layer2 = node("box", { style: "card", surface: { corners: { radii: [2, 2, 2, 2], smooth: 0, proportion_lock: false } }, token_bindings: { radius: parseId("round") } });
+    const untouched = detachedStylePatch(doc2, layer2, ["style"]);
+    expect(untouched.surface?.corners).toEqual({ radii: [2, 2, 2, 2], smooth: 0, proportion_lock: false });
+    expect(untouched.token_bindings).toBeUndefined();
+  });
+
+  it("is ignored by a text and by an ellipse, and keeps their own corners", () => {
+    const doc = withCorners(document());
+    const own = { radii: [3, 3, 3, 3] as [number, number, number, number], smooth: 0, proportion_lock: false };
+    const text = node("t", { kind: "text", style: "card", surface: { corners: own }, text: { characters: "Hi", font_size: 16, font_id: "f" } });
+    expect(styledNode(doc, text).surface?.corners).toEqual(own);
+    const ellipse = node("e", { kind: "ellipse", style: "card", surface: { corners: own } });
+    expect(styledNode(doc, ellipse).surface?.corners).toEqual(own);
+    const image = node("i", { kind: "image", style: "card" });
+    expect(styledNode(doc, image).surface?.corners).toEqual(corners);
+  });
+
+  it("taking the corners away leaves the feature and gives layers their own corners back", () => {
+    const own = { radii: [3, 3, 3, 3] as [number, number, number, number], smooth: 0, proportion_lock: false };
+    const doc = withCorners(document());
+    layers(doc)[0]!.surface = { corners: structuredClone(own) };
+    expect(styledNode(doc, layers(doc)[0]!).surface?.corners).toEqual(corners);
+    expect(addedFeaturesOf(JSON.parse(toJson(doc)))).toContain("styles.corners.1");
+    const store = new DocumentStore({ document: doc });
+    const applied = store.applyBatch({ expected_revision: store.getRevision(), operations: [{ kind: "UpdateStyle", id: parseId("card"), patch: { corners: null } }] });
+    expect(applied.ok ? "" : applied.error.message).toBe("");
+    const after = store.getDocument();
+    expect(after.styles![0]!.corners).toBeUndefined();
+    const written = JSON.parse(toJson(after)) as { manifest: { required_features?: string[] } };
+    expect(written.manifest.required_features ?? []).not.toContain("styles.corners.1");
+    expect(styledNode(after, layers(after)[0]!).surface?.corners).toEqual(own);
+  });
+
+  it("an instance value naming a cornered style draws its corners, through push and reset", () => {
+    const own = { radii: [3, 3, 3, 3] as [number, number, number, number], smooth: 0, proportion_lock: false };
+    const doc = document();
+    doc.styles = [{ id: parseId("cornered"), name: "Cornered", kind: "appearance", fills: [solid("f")], corners: structuredClone(corners) }];
+    doc.components = [{ id: parseId("chip"), name: "Chip", root_node_id: parseId("root"), nodes: [node("root", { surface: { corners: structuredClone(own) } })], overrides_whitelist: ["root.style"] }];
+    const instance = node("inst", { kind: "instance", component_ref: parseId("chip"), overrides: { "root.style": "cornered" } });
+    doc.manifest.pages[0]!.nodes = [instance];
+    doc.manifest.pages[0]!.ordered_root_ids = [instance.id];
+    const drawn = () => resolveInstance(storeDoc(), instance).resolved_nodes[0]!.node.surface?.corners;
+    const storeDoc = () => store.getDocument();
+    const store = new DocumentStore({ document: doc });
+    expect(drawn()).toEqual(corners);
+    const pushed = store.applyBatch({ expected_revision: store.getRevision(), operations: [{ kind: "PushOverrides", instance_id: parseId("inst"), confirm: true }] });
+    expect(pushed.ok ? "" : pushed.error.message).toBe("");
+    expect(storeDoc().components[0]!.nodes[0]!.style).toBe("cornered");
+    expect(storeDoc().manifest.pages[0]!.nodes[0]!.overrides).toEqual({});
+    expect(drawn()).toEqual(corners);
+    const reset = store.applyBatch({ expected_revision: store.getRevision(), operations: [{ kind: "ResetOverride", instance_id: parseId("inst"), key: "root.style" }] });
+    expect(reset.ok ? "" : reset.error.message).toBe("");
+    expect(drawn()).toEqual(corners);
+  });
+
+  it("refuses corners in an effect style and bad numbers, and needs the feature", () => {
+    const effect = document((doc) => { doc.styles![1]!.corners = structuredClone(corners); });
+    const heldEffect = validate(effect);
+    expect(heldEffect.ok ? "accepted" : heldEffect.error.message).toContain("corners");
+    const bad = document((doc) => { doc.styles![0]!.corners = { radii: [1, 2, 3], smooth: 0, proportion_lock: false } as unknown as typeof corners; });
+    const heldBad = validate(bad);
+    expect(heldBad.ok ? "accepted" : heldBad.error.message).toContain("corners");
+    const fromAdded = addedFeaturesOf(JSON.parse(toJson(withCorners(document()))));
+    expect(fromAdded).toContain("styles.corners.1");
+    expect(fromAdded).toContain("styles.saved.1");
+  });
+});
+
+describe("MoveStyle", () => {
+  const apply = (store: DocumentStore, ...operations: Operation[]) => store.applyBatch({ expected_revision: store.getRevision(), operations });
+  const order = (store: DocumentStore) => store.getDocument().styles!.map((style) => style.id.value);
+
+  it("moves to both ends and onto itself, and undo takes it back", () => {
+    const store = new DocumentStore({ document: document() });
+    expect(apply(store, { kind: "MoveStyle", id: parseId("raised"), index: 0 }).ok).toBe(true);
+    expect(order(store)).toEqual(["raised", "card"]);
+    expect(apply(store, { kind: "MoveStyle", id: parseId("raised"), index: 1 }).ok).toBe(true);
+    expect(order(store)).toEqual(["card", "raised"]);
+    expect(apply(store, { kind: "MoveStyle", id: parseId("raised"), index: 1 }).ok).toBe(true);
+    expect(order(store)).toEqual(["card", "raised"]);
+    store.undo();
+    expect(order(store)).toEqual(["card", "raised"]);
+    store.undo();
+    expect(order(store)).toEqual(["raised", "card"]);
+  });
+
+  it("refuses an index out of range and an unknown id", () => {
+    const store = new DocumentStore({ document: document() });
+    const tooFar = apply(store, { kind: "MoveStyle", id: parseId("card"), index: 2 });
+    expect(tooFar.ok ? "applied" : tooFar.error.code).toBe("VALIDATION");
+    const negative = apply(store, { kind: "MoveStyle", id: parseId("card"), index: -1 });
+    expect(negative.ok ? "applied" : negative.error.code).toBe("VALIDATION");
+    const unknown = apply(store, { kind: "MoveStyle", id: parseId("gone"), index: 0 });
+    expect(unknown.ok ? "applied" : unknown.error.code).toBe("VALIDATION");
+    expect(order(store)).toEqual(["card", "raised"]);
+  });
+});
+
+describe("style folders by name", () => {
+  const named = (id: string, name: string): SavedStyle => ({ id: parseId(id), name, kind: "appearance" });
+  const folders = (doc: Document) => doc.styles!.map((style) => style.name);
+
+  it("gives the tree in the order of the list, a folder where its first style stands", async () => {
+    const { styleFolders } = await import("./styles");
+    const tree = styleFolders([named("a", "Card"), named("b", "Buttons/Primary"), named("c", "Buttons/Secondary"), named("d", "Forms/Input"), named("e", "Buttons/Ghost")]);
+    expect(tree.map((entry) => entry.kind === "style" ? entry.style.name : entry.name)).toEqual(["Card", "Buttons", "Forms"]);
+    const buttons = tree[1] as { children: { style: SavedStyle }[] };
+    expect(buttons.children.map((child) => child.style.name)).toEqual(["Buttons/Primary", "Buttons/Secondary", "Buttons/Ghost"]);
+  });
+
+  it("empty parts and spaces do not make a nameless folder; a name of only slashes stays a name", async () => {
+    const { styleFolders } = await import("./styles");
+    const tree = styleFolders([named("a", " / Primary / "), named("b", "///"), named("c", "Buttons//Secondary")]);
+    expect(tree).toHaveLength(3);
+    expect((tree[0] as { style: SavedStyle }).style.id.value).toBe("a");
+    expect((tree[1] as { style: SavedStyle }).style.name).toBe("///");
+    expect((tree[2] as { children: { style: SavedStyle }[] }).children[0]!.style.id.value).toBe("c");
+  });
+
+  it("renameStyleFolder gives one batch of UpdateStyle, and to empty leaves the folder", async () => {
+    const { renameStyleFolder } = await import("./styles");
+    const doc = document((doc) => { doc.manifest.pages[0]!.nodes = []; doc.manifest.pages[0]!.ordered_root_ids = []; doc.styles = [named("a", "Buttons/Primary"), named("b", "Buttons/Secondary"), named("c", "Card")]; });
+    const batch = renameStyleFolder(doc, "Buttons", "Actions");
+    expect(batch.operations).toEqual([
+      { kind: "UpdateStyle", id: parseId("a"), patch: { name: "Actions/Primary" } },
+      { kind: "UpdateStyle", id: parseId("b"), patch: { name: "Actions/Secondary" } },
+    ]);
+    const store = new DocumentStore({ document: doc });
+    const left = renameStyleFolder(doc, "Buttons", "");
+    expect(store.applyBatch(left!).ok).toBe(true);
+    expect(folders(store.getDocument())).toEqual(["Primary", "Secondary", "Card"]);
+  });
+
+  it("renameStyleFolder renames a folder at any depth, part by part, and empty to lifts one level", async () => {
+    const { renameStyleFolder } = await import("./styles");
+    const doc = document((doc) => { doc.manifest.pages[0]!.nodes = []; doc.manifest.pages[0]!.ordered_root_ids = []; doc.styles = [
+      named("a", "Buttons/Small/Primary"), named("b", "Buttons/Small/Deep/X"), named("c", "Buttons/Primary"),
+      named("d", "Other/Small/Y"), named("e", "Buttons/Small"), named("f", " Buttons / Small / Primary "),
+    ]; });
+    const batch = renameStyleFolder(doc, " Buttons / Small ", "Buttons/Tiny");
+    expect(batch.operations).toEqual([
+      { kind: "UpdateStyle", id: parseId("a"), patch: { name: "Buttons/Tiny/Primary" } },
+      { kind: "UpdateStyle", id: parseId("b"), patch: { name: "Buttons/Tiny/Deep/X" } },
+      { kind: "UpdateStyle", id: parseId("f"), patch: { name: "Buttons/Tiny/Primary" } },
+    ]);
+    const lifted = renameStyleFolder(doc, "Buttons/Small", "");
+    expect(lifted.operations).toEqual([
+      { kind: "UpdateStyle", id: parseId("a"), patch: { name: "Buttons/Primary" } },
+      { kind: "UpdateStyle", id: parseId("b"), patch: { name: "Buttons/Deep/X" } },
+      { kind: "UpdateStyle", id: parseId("f"), patch: { name: "Buttons/Primary" } },
+    ]);
+    const moved = renameStyleFolder(doc, "Buttons/Small", " Actions / Mini ");
+    expect(moved.operations[0]).toEqual({ kind: "UpdateStyle", id: parseId("a"), patch: { name: "Actions/Mini/Primary" } });
+  });
+
+  it("renameStyleFolder with a kind renames only the styles of that kind", async () => {
+    const { renameStyleFolder } = await import("./styles");
+    const doc = document((doc) => { doc.manifest.pages[0]!.nodes = []; doc.manifest.pages[0]!.ordered_root_ids = []; doc.styles = [
+      named("a", "Brand/Primary"), { ...named("b", "Brand/Soft"), kind: "effects" as const }, named("c", "Brand/Other"),
+    ]; });
+    const batch = renameStyleFolder(doc, "Brand", "Actions", "appearance");
+    expect(batch.operations).toEqual([
+      { kind: "UpdateStyle", id: parseId("a"), patch: { name: "Actions/Primary" } },
+      { kind: "UpdateStyle", id: parseId("c"), patch: { name: "Actions/Other" } },
+    ]);
+    const effectsOnly = renameStyleFolder(doc, "Brand", "Actions", "effects");
+    expect(effectsOnly.operations).toEqual([{ kind: "UpdateStyle", id: parseId("b"), patch: { name: "Actions/Soft" } }]);
+  });
+
+  it("duplicateStyle copies with new item ids and puts the copy right after the original", async () => {
+    const { duplicateStyle } = await import("./styles");
+    const doc = document();
+    const batch = duplicateStyle(doc, "card", "Card copy");
+    expect(batch).not.toBeNull();
+    const ops = batch!.operations;
+    expect(ops[0]!.kind).toBe("CreateStyle");
+    const created = (ops[0] as { style: SavedStyle }).style;
+    expect(created.name).toBe("Card copy");
+    expect(created.id.value).not.toBe("card");
+    expect(created.fills![0]!.id).not.toBe("f");
+    expect(created.strokes![0]!.id).not.toBe("s");
+    expect(created.shadows![0]!.id).not.toBe("a");
+    expect(ops[1]).toEqual({ kind: "MoveStyle", id: created.id, index: 1 });
+    const store = new DocumentStore({ document: doc });
+    expect(store.applyBatch(batch!).ok).toBe(true);
+    expect(store.getDocument().styles!.map((style) => style.name)).toEqual(["Card", "Card copy", "Raised"]);
   });
 });

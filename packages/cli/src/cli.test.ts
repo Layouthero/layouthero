@@ -74,6 +74,35 @@ describe("M4-05 CLI", () => {
       const code = await cmdInspect([path.join(dir, "nonexistent.json")]);
       expect(code).toBe(EXIT_FATAL);
     });
+    it("lists the values of chosen layers with --values", async () => {
+      const file = path.join(dir, "values.json");
+      const doc = {
+        manifest: {
+          format_version: 1, document_id: parseId("doc"), project_id: parseId("proj"), title: "t", created_at: "0", updated_at: "0",
+          pages: [{
+            id: parseId("page-1"), name: "Page 1",
+            nodes: [
+              makeRect("red", { paint: { kind: "solid", r: 200, g: 0, b: 0, a: 255 } }),
+              makeRect("private", { semantic_role: "private", paint: { kind: "solid", r: 12, g: 34, b: 56, a: 255 } }),
+            ],
+            ordered_root_ids: [parseId("red"), parseId("private")],
+          }],
+          active_branch: null, revision: 1,
+        },
+        tokens: [], components: [],
+      };
+      fs.writeFileSync(file, JSON.stringify(doc));
+      const lines: string[] = [];
+      const log = vi.spyOn(console, "log").mockImplementation((line: string) => void lines.push(line));
+      try {
+        expect(await cmdInspect([file, "--values", "red,private"])).toBe(0);
+      } finally {
+        log.mockRestore();
+      }
+      const result = JSON.parse(lines.join("\n")).selectionValues;
+      expect(result).toMatchObject({ layers_read: 1, values: [{ kind: "color", places: 1, layer_ids: ["red"] }] });
+      expect(JSON.stringify(result)).not.toContain("private");
+    });
     it("returns fatal for missing file (valid doc not on disk)", async () => {
       makeRect("root", { kind: "frame" });
       const code = await cmdInspect([path.join(dir, "test-doc.json")]);

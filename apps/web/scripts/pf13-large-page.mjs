@@ -29,7 +29,7 @@ const webDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoDir = path.resolve(webDir, "../..");
 const LAYERS = Number(process.env.PF13_LAYERS ?? 20_000);
 const RUNS = Number(process.env.PF13_RUNS ?? 3);
-/** Height of the browser window. Builds up to e3bbb674 lose the canvas at 900 (evidence/PF13). */
+/** Height of the browser window. Early builds lost the canvas at 900 (evidence/PF13). */
 const HEIGHT = Number(process.env.PF13_HEIGHT ?? 900);
 const evidence = process.env.PF13_WRITE && path.join(repoDir, "docs/production-plan/evidence/PF13", path.basename(process.env.PF13_WRITE));
 if (evidence && fs.existsSync(evidence)) throw new Error(`${evidence} exists; measurements are not overwritten`);

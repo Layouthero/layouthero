@@ -1,5 +1,7 @@
 import * as React from "react";
-import { ArrowDown, ArrowUp, Eye, EyeOff, Minus, SquareRoundCorner } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, Eye, EyeOff, Minus, SquareRoundCorner } from "lucide-react";
+import type { StylePiece } from "@layouthero/core";
+import { CopyLookContext } from "./copyLook.ts";
 import {
   IMAGE_SCALE_MODES,
   MAX_TILE_SCALE,
@@ -193,6 +195,15 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
 }) => {
   const { t } = useI18n();
   const gradientEdit = React.useContext(GradientEditContext);
+  const asked = React.useContext(CopyLookContext);
+  // The values of an instance are shown on a layer of its component: a copy of those would take the component's.
+  const copy = asked && !override ? (piece: StylePiece) => asked(node.id.value, piece) : null;
+  const copyAll = (piece: StylePiece, label: MessageKey) =>
+    copy ? (
+      <button type="button" className="lh-inspector-button lh-surface-quiet" aria-label={t(label)} onClick={() => copy(piece)}>
+        {t("copyLook.all")}
+      </button>
+    ) : null;
   const surface = shownSurface(node);
   const fills = surface.fills ?? [];
   const strokes = surface.strokes ?? [];
@@ -701,6 +712,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
               })
             }
           />
+          {copy ? <Tool label={t("copyLook.fill", { n })} icon={Copy} disabled={disabled} onClick={() => copy({ kind: "fill", id: fill.id })} /> : null}
           {orderTools("fills", "fill", index, fills.length)}
         </div>
         {imageHash && assetBytes?.[imageHash] && (
@@ -893,6 +905,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
               </select>
             </>
           ) : null}
+          {copy ? <Tool label={t("copyLook.stroke", { n })} icon={Copy} disabled={disabled} onClick={() => copy({ kind: "stroke", id: stroke.id })} /> : null}
           {orderTools("strokes", "stroke", index, strokes.length)}
         </div>
         {paint?.kind === "gradient"
@@ -1067,6 +1080,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
             <option value="outer">{t("surface.shadow.outer")}</option>
             <option value="inner">{t("surface.shadow.inner")}</option>
           </select>
+          {copy ? <Tool label={t("copyLook.shadow", { n })} icon={Copy} disabled={disabled} onClick={() => copy({ kind: "shadow", id: shadow.id })} /> : null}
           {orderTools("shadows", "shadow", index, shadows.length)}
         </div>
         {shadow.kind === "outer" && boxShadows ? (
@@ -1149,7 +1163,9 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
               disabled={disabled}
               onInvalid={invalidNumber}
               onChange={(blurs) => edit((s) => setBlurs(s, blurs))}
+              onCopy={copy ? (index) => copy({ kind: "blur", index }) : undefined}
             />
+            {surface.blur ? copyAll({ kind: "blurs" }, "copyLook.allBlurs") : null}
           </fieldset>
         </InspectorSection>
         )}
@@ -1271,6 +1287,11 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
             </>
             ) : null}
           </fieldset>
+          {copy && corners.radii.some((radius) => radius > 0) ? (
+            <button type="button" className="lh-inspector-button lh-surface-quiet" onClick={() => copy({ kind: "corners" })}>
+              {t("copyLook.corners")}
+            </button>
+          ) : null}
         </InspectorSection>
       ) : null}
 
@@ -1292,6 +1313,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
                 .reverse()
                 .map(({ fill, index }) => renderFill(fill, index))}
             </ul>
+            {copyAll({ kind: "fills" }, "copyLook.allFills")}
           </fieldset>
         ) : null}
         {fills.length === 0 || (base?.colour?.a ?? 0) > 0 ? base?.field : null}
@@ -1339,6 +1361,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
               .reverse()
               .map(({ stroke, index }) => renderStroke(stroke, index))}
           </ul>
+          {strokes.length > 0 ? copyAll({ kind: "strokes" }, "copyLook.allStrokes") : null}
         </fieldset>
         {override?.listNotes?.strokes}
       </InspectorSection>
@@ -1362,6 +1385,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
           <button type="button" className="lh-inspector-button lh-surface-quiet" onClick={() => addShadow("inner")}>
             {t("surface.shadows.addInner")}
           </button>
+          {shadows.length > 0 ? copyAll({ kind: "shadows" }, "copyLook.allShadows") : null}
         </fieldset>
         {override?.listNotes?.shadows}
       </InspectorSection>

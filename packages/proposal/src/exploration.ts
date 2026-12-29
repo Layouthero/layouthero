@@ -461,6 +461,10 @@ function splitChanges(operations: readonly Operation[], base: Document): BranchC
       case "DeleteStyle":
         add(op.id.value, "style", op);
         break;
+      // The order of the whole list of styles is one value.
+      case "MoveStyle":
+        add(documentId, "style_order", op);
+        break;
       default: {
         const loose = op as { id?: { value: string }; node_id?: { value: string }; instance_id?: { value: string } };
         add(loose.id?.value ?? loose.node_id?.value ?? loose.instance_id?.value ?? documentId, op.kind, op);

@@ -18,6 +18,12 @@ import { FEATURES, HAS_EMOJI_FONT, type Feature } from "./svgLooks.fixtures.test
 import { measure, squares } from "./svgMeasure.test.util.ts";
 
 const engine = process.env.LH_ENGINE === "firefox" ? firefox : process.env.LH_ENGINE === "webkit" ? webkit : chromium;
+/**
+ * A dark ring lies over the edge of a fill there, and a browser covers the pixels of that edge in another way than the
+ * engine. Both sides are also drawn 8 times as large and made smaller, so a px of an edge counts as what covers it
+ * (measured in the three browsers: no pixel is off then; without it 0.5 to 1.3 %, inside at most 2 levels). The limits stay.
+ */
+const SMOOTHED = new Set(["v41-styles-corners/styles-corners.lhproj"]);
 const ready = fs.existsSync(wasmPath) || process.env.CI;
 
 (ready ? describe : describe.skip)("an SVG shows what the engine's picture shows", () => {
@@ -85,7 +91,7 @@ const ready = fs.existsSync(wasmPath) || process.env.CI;
       for (const item of document.manifest.pages) {
         const roots = shownRoots(item);
         if (roots.length === 0) continue;
-        const found = await compare(`${name} ${item.name}`, document, assets, renderer, { page_id: item.id.value, source: { kind: "layers", layer_ids: roots }, outside: false });
+        const found = await compare(`${name} ${item.name}`, document, assets, renderer, { page_id: item.id.value, source: { kind: "layers", layer_ids: roots }, size: { by: "scale", value: 1 }, outside: false }, SMOOTHED.has(name));
         if (found) different[item.name] = found;
       }
     } finally {
@@ -100,7 +106,7 @@ const ready = fs.existsSync(wasmPath) || process.env.CI;
     try {
       for (const item of document.manifest.pages) {
         for (const root of item.nodes.filter((node) => !node.parent_id && node.visible)) {
-          const found = await compare(`${name} ${item.name} ${root.name}`, document, assets, renderer, { page_id: item.id.value, source: { kind: "layers", layer_ids: [root.id.value] }, size: { by: "scale", value: 2 } });
+          const found = await compare(`${name} ${item.name} ${root.name}`, document, assets, renderer, { page_id: item.id.value, source: { kind: "layers", layer_ids: [root.id.value] }, size: { by: "scale", value: 2 } }, SMOOTHED.has(name));
           if (found) different[`${item.name} / ${root.name}`] = found;
         }
       }

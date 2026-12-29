@@ -152,7 +152,7 @@ export function pointModeValues(token: Token, tokenIds: Readonly<Record<string, 
   );
 }
 
-const content = (style: SavedStyle) => canonicalJson({ kind: style.kind, fills: style.fills ?? [], strokes: style.strokes ?? [], shadows: style.shadows ?? [], blur: style.blur ?? null, more_blur: style.more_blur ?? null });
+const content = (style: SavedStyle) => canonicalJson({ kind: style.kind, fills: style.fills ?? [], strokes: style.strokes ?? [], shadows: style.shadows ?? [], blur: style.blur ?? null, more_blur: style.more_blur ?? null, corners: style.corners ?? null });
 
 /** The id of the target's style for each copied one, and the styles that have to be made. */
 export function fitStyles(

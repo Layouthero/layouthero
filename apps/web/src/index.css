@@ -2158,6 +2158,12 @@ input[type="radio"]:checked { border: 5px solid var(--primary); }
   border-top: 1px solid var(--line);
 }
 
+/* V5-F11: "Paste parts…". Every row is a target for a finger on a narrow screen; the note stands under its name. */
+.lh-paste-parts-list { list-style: none; margin: var(--space-2) 0 var(--space-3); padding: 0; }
+.lh-paste-parts-list label { min-height: 32px; }
+.lh-paste-parts-note { margin: 0 0 var(--space-2) 24px; color: var(--muted); font-size: var(--type-label-size); }
+@media (max-width: 720px), (pointer: coarse) { .lh-paste-parts-list label { min-height: var(--touch-target, 44px); } }
+
 .lh-command-list {
   list-style: none;
   margin: 0;
@@ -3272,6 +3278,8 @@ body.dark .lh-modal { box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55); }
 .lh-menu-item > .lh-menu-icon + span { flex: 1; margin-inline-start: -7px; }
 .lh-menu-item:is(:hover:not(:disabled), :focus-visible, .lh-menu-item--danger) > .lh-menu-icon { color: inherit; }
 
+.lh-menu-item > .lh-menu-short { display: none; }
+
 .lh-menu-sep { height: 1px; margin: 6px -6px; background: var(--line); }
 
 .lh-menu-hint { flex: none; color: var(--muted); font-size: 12px; }
@@ -3333,6 +3341,8 @@ kbd { direction: ltr; unicode-bidi: isolate; }
   /* The sign over the name, four in a row. */
   .lh-menu-pop--context > .lh-menu-item[data-span="1"] { grid-column: auto / span 1; flex-direction: column; justify-content: flex-start; gap: 4px; padding: 8px 2px; font-size: 12px; line-height: 1.25; text-align: center; }
   .lh-menu-pop--context > .lh-menu-item[data-span="1"] > span { flex: none; margin: 0; max-width: 100%; }
+  .lh-menu-pop--context > .lh-menu-item[data-span="1"] > span:has(+ .lh-menu-short) { display: none; }
+  .lh-menu-pop--context > .lh-menu-item[data-span="1"] > .lh-menu-short { display: block; }
 }
 /* On a phone it comes from the lower edge, over everything, and scrolls in itself. */
 @media (pointer: coarse) and (max-width: 700px) {
@@ -3340,7 +3350,7 @@ kbd { direction: ltr; unicode-bidi: isolate; }
     inset: auto 0 0;
     width: auto;
     max-width: none;
-    max-height: min(80vh, 640px);
+    max-height: min(84vh, 680px);
     padding-bottom: env(safe-area-inset-bottom);
     border-width: 1px 0 0;
     border-radius: 14px 14px 0 0;
@@ -5933,7 +5943,7 @@ summary:hover::before { border-color: var(--text); }
 summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 :is(.lh-inspector-section, .lh-library-editor, .lh-library-dtcg, .lh-surface-more, .lh-ai-dock-more, .lh-ai-dock :where(details), .lh-export-single) > summary { display: flex; align-items: center; gap: 6px; min-height: 34px; }
 :is(.lh-inspector-section, .lh-library-editor, .lh-library-dtcg, .lh-surface-more, .lh-ai-dock-more, .lh-ai-dock :where(details), .lh-export-single) > summary::before { margin-inline: 2px 3px; }
-.lh-inspector-panel .lh-inspector-section > summary > .lh-inspector-heading { margin: 0; padding: 0; border: 0; font-size: 12.5px; font-weight: 600; }
+.lh-inspector-panel .lh-inspector-section > summary > .lh-inspector-heading { flex: none; max-width: 100%; margin: 0; padding: 0; border: 0; font-size: 12.5px; font-weight: 600; }
 .lh-inspector-note { min-width: 0; margin-inline-start: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 /* The plus of a part lies in its heading, next to the summary and not in it: a button there would not be one for everybody. */
 .lh-inspector-part { position: relative; }
@@ -5943,6 +5953,57 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; 
 .lh-inspector-button.lh-inspector-add { position: absolute; top: 4px; inset-inline-end: 0; width: 28px; min-width: 28px; min-height: 28px; border-color: transparent; background: transparent; color: var(--muted); }
 .lh-inspector-button.lh-inspector-add:hover:not(:disabled) { background: var(--hover); color: var(--text); }
 .lh-inspector-section-body { display: flex; flex-direction: column; gap: var(--space-2); padding-bottom: var(--space-3); }
+
+/* In the selection: rows of values seen in the chosen layers, grouped by kind. */
+.lh-selection-values { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.lh-selection-values-group { min-width: 0; }
+.lh-selection-values-heading { margin: 0 0 4px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.lh-selection-values-list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.lh-selection-values-row { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 12.5px; }
+.lh-selection-values-row-main { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.lh-selection-values-value { min-width: 0; margin-inline-start: -4px; padding: 2px 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.lh-selection-values-value:hover { text-decoration: underline; }
+.lh-selection-values-editor { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.lh-selection-values-loss { margin: 0; font-size: 12px; color: var(--warning, var(--muted)); }
+.lh-selection-values-excluded { margin: 0; font-size: 11.5px; color: var(--muted); }
+.lh-selection-values-editor-fields { display: flex; gap: 6px; min-width: 0; }
+.lh-selection-values-editor-fields > * { min-width: 0; flex: 1 1 0; }
+.lh-selection-values-editor-fields--four { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.lh-selection-values-hex { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.lh-selection-values-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lh-selection-values-source { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.lh-selection-values-count { margin-inline-start: auto; flex: none; padding: 2px 4px; border: 0; background: transparent; color: var(--muted); font: inherit; font-variant-numeric: tabular-nums; cursor: pointer; }
+.lh-selection-values-count:hover:not(:disabled) { color: var(--text); text-decoration: underline; }
+.lh-selection-values-count:disabled { cursor: default; opacity: 0.7; }
+
+/* On touch every row action is a 44 px target; the panel never grows past its width. */
+@media (pointer: coarse) {
+  .lh-selection-values .lh-selection-values-count,
+  .lh-selection-values .lh-selection-values-value,
+  .lh-selection-values .lh-selection-values-show-all,
+  .lh-selection-values .lh-selection-values-hex {
+    min-height: var(--touch-target, 44px);
+  }
+  .lh-selection-values .lh-selection-values-value {
+    min-width: var(--touch-target, 44px);
+    margin-inline-start: -10px;
+    padding: 8px 10px;
+  }
+  .lh-selection-values .lh-selection-values-swatch {
+    width: var(--touch-target, 44px);
+    height: var(--touch-target, 44px);
+  }
+  .lh-selection-values .lh-selection-values-hex {
+    padding: 8px 10px;
+  }
+}
+.lh-selection-values-swatch-wrap { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.lh-selection-values-swatch { flex: none; width: 20px; height: 20px; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 4px; background: conic-gradient(var(--panel) 25%, var(--hover) 0 50%, var(--panel) 0 75%, var(--hover) 0); background-size: 8px 8px; }
+.lh-selection-values-swatch > span { display: block; width: 100%; height: 100%; }
+.lh-selection-values-hex, .lh-selection-values-alpha { font-variant-numeric: tabular-nums; }
+.lh-selection-values-hex { flex: none; }
+.lh-selection-values-alpha { min-width: 0; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+.lh-selection-values-show-all { align-self: flex-start; }
 
 .lh-inspector-panel .lh-inspector-grid { gap: 6px var(--space-2); }
 .lh-inspector-panel .lh-inspector-field { gap: 2px; }
@@ -6979,7 +7040,26 @@ p.lh-icons-name { display: flex; flex-direction: column; gap: var(--space-1); }
   .lh-mode-table tbody th { max-width: 130px; }
   .lh-mode-cell-form { min-width: 0; }
 }
+/* Reset to text style: a list in the panel's own measures, the field on the left, the part and the two values on the right; no hanging bullet. */
+.lh-text-reset { display: flex; flex-direction: column; gap: 6px; }
+.lh-text-reset-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.lh-text-reset-item { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); gap: 2px 10px; font-size: 12.5px; line-height: 1.4; overflow-wrap: anywhere; }
+.lh-text-reset-field { font-weight: 550; color: var(--muted); }
+.lh-text-reset-detail { min-width: 0; }
 .lh-style-row { display: flex; align-items: center; gap: 8px; }
+.lh-style-folder { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
+/* Each folder moves what is in it by the step of the layer tree; a style has no chevron, so its name starts where a folder's does. */
+.lh-style-folder-children { flex-basis: 100%; min-width: 0; margin-inline-start: 12px; }
+.lh-style-folder-children > .lh-style-row { padding-inline-start: 22px; }
+/* The toggle is a row, not a button beside a button: no border, the name takes the room and the menu stands at the edge. */
+.lh-style-folder-toggle { display: inline-flex; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0; padding: 4px 2px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.lh-style-folder-toggle:hover { background: var(--hover); }
+.lh-style-folder-toggle > svg { flex: none; color: var(--muted); }
+.lh-style-folder-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lh-style-folder-menu { flex: none; margin-inline-start: auto; }
+@media (pointer: coarse) {
+  .lh-style-folder-toggle { min-height: var(--touch-target); }
+}
 .lh-style-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lh-mode-files { display: grid; gap: 6px; margin: 0; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
 /* V5-F14: the window that exports a picture: the picture itself beside its choices. */

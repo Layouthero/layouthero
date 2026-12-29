@@ -2891,13 +2891,15 @@ fn keep_own_look(node: &mut Node, radius: Option<f32>) {
     }
 }
 
-const STYLE_COVERS: [&str; 6] = [
+const STYLE_COVERS: [&str; 8] = [
     "paint",
+    "radius",
     "surface.fills",
     "surface.strokes",
     "surface.shadows",
     "surface.blur",
     "surface.more_blur",
+    "surface.corners",
 ];
 const EFFECT_STYLE_COVERS: [&str; 3] = ["surface.shadows", "surface.blur", "surface.more_blur"];
 

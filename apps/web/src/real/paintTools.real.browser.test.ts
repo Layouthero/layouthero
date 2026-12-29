@@ -159,6 +159,16 @@ describe("tools of color in the built app", () => {
           return input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - context.measureText("0.375").width;
         });
         expect(room, `room for a stop position at ${width}px`).toBeGreaterThanOrEqual(0);
+        // The opacity beside the code is read whole too.
+        const opacity = inspector.locator("[data-section=fills] .lh-surface-stop ~ .lh-colour .lh-colour-opacity input").first();
+        const left = await opacity.evaluate((input) => {
+          const style = getComputedStyle(input);
+          const context = document.createElement("canvas").getContext("2d")!;
+          context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+          return input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - context.measureText("100").width;
+        });
+        expect(left, `room for the opacity of a stop at ${width}px`).toBeGreaterThanOrEqual(0);
+        await shot(page, `stops-${width}`);
       }
       // The end goes to the lower right corner of the layer and snaps there.
       const from = await middle(canvas.getByRole("button", { name: "Gradient start: 0%, 50%" }));
@@ -373,6 +383,47 @@ describe("tools of color in the built app", () => {
           expect(c!.x, `${part} ${n} at ${width}`).toBeGreaterThanOrEqual(b!.x + b!.width);
         }
         if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `order-arrows-${width}.png`) });
+      }
+    } finally {
+      await page.context().close();
+    }
+  });
+
+  it("shows the type and the blend mode of each of several fills whole, in both languages", { timeout: 300_000 }, async () => {
+    const picture = encodePng(16, 8, gridRgba(16, 8, () => [40, 40, 40, 255]));
+    const base = makeInspectDocument();
+    const model = base.manifest.pages[0]!.nodes.find((node) => node.kind === "text")!;
+    const one = (id: string, blend: "normal" | "multiply", paint: unknown) => ({ id, visible: true, opacity: 1, blend, paint }) as unknown as ReturnType<typeof fill>;
+    base.manifest.pages[0]!.nodes = [{
+      ...model, id: { value: "card" }, name: "Card", kind: "rect", parent_id: null, children: [], semantic_role: null, text: null,
+      geometry: { x: 0, y: 0, width: 200, height: 120, rotation: 0 }, size_mode: ["fixed", "fixed"], paint: { kind: "none" },
+      surface: { fills: [one("f1", "normal", { kind: "solid", color: RED }), one("f2", "multiply", { kind: "solid", color: GREEN }), { ...fill(across(RED, BLUE)), id: "f3" }, one("f4", "normal", { kind: "image", asset_ref: await sha256Hex(picture), status: "ok" })] },
+    }];
+    base.manifest.pages[0]!.ordered_root_ids = [{ value: "card" }];
+    delete (base.manifest.pages[0] as { prototype?: unknown }).prototype;
+    const page = await (await app.context({ viewport: { width: 1440, height: 1400 } })).newPage();
+    try {
+      await importFile(page, app.base, await pack(base, [picture]));
+      for (const locale of ["en", "pl"]) {
+        await page.evaluate((value) => localStorage.setItem("layouthero:locale-v1", value), locale);
+        await page.reload();
+        await page.locator('[data-testid="canvas-loading"]').waitFor({ state: "detached" });
+        await page.getByRole("tree").getByText("Card", { exact: true }).first().click();
+        const lists = page.locator("aside[data-panel=inspector] .lh-surface-item > .lh-surface-row:has(> .lh-surface-order) > select");
+        await expect.poll(() => lists.count(), { timeout: 15_000 }).toBe(10);
+        // The name of a stored picture is a code of any length, so only that list may cut its words.
+        const cut = await lists.evaluateAll((all) => {
+          const pen = document.createElement("canvas").getContext("2d")!;
+          return (all as HTMLSelectElement[]).flatMap((list) => {
+            const style = getComputedStyle(list);
+            pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+            const words = list.selectedOptions[0]!.text.trim();
+            const room = list.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 2;
+            return words.startsWith("asset-") || pen.measureText(words).width <= room ? [] : [`${words}: ${pen.measureText(words).width} in ${room}`];
+          });
+        });
+        expect(cut, locale).toEqual([]);
+        if (SHOTS) await page.locator("aside[data-panel=inspector]").screenshot({ path: path.join(SHOTS, `fill-lists-${locale}.png`) });
       }
     } finally {
       await page.context().close();

@@ -690,7 +690,7 @@ function keepOwnLook(document: Document, node: Node, theme: ArtworkTheme): void 
   if (covered.length > 0) dropBindings(node, covered);
 }
 
-const STYLE_COVERS = ["paint", "surface.fills", "surface.strokes", "surface.shadows", "surface.blur", "surface.more_blur"];
+const STYLE_COVERS = ["paint", "radius", "surface.fills", "surface.strokes", "surface.shadows", "surface.blur", "surface.more_blur", "surface.corners"];
 const EFFECT_STYLE_COVERS = ["surface.shadows", "surface.blur", "surface.more_blur"];
 
 /**

@@ -34,6 +34,14 @@ describe("P2-B-02 the menu of the canvas", () => {
     expect(items.at(-1)).toMatchObject({ id: "delete", danger: true, separatorBefore: true });
   });
 
+  it("the four ways to join shapes share a row on a phone, under short names that are part of the full ones", () => {
+    const items = canvasMenuItems(commandsFor(2, {}), 2).filter((item) => ["bool-union", "bool-subtract", "bool-intersect", "bool-xor"].includes(item.id));
+    expect(items.map((item) => item.span)).toEqual(items.map(() => 1));
+    const short = canvasMenuItems(commandsFor(2, { batchRename: () => undefined }), 2).filter((item) => item.shortLabel);
+    expect(short.map((item) => item.id)).toEqual(expect.arrayContaining(["duplicate", "mask-make", "bool-union"]));
+    for (const { label, shortLabel } of short) expect(label.toLowerCase()).toContain(shortLabel!.toLowerCase());
+  });
+
   it("says what hiding and locking will do to the selected layers", () => {
     const labels = (flags?: { hidden: boolean; locked: boolean }) =>
       canvasMenuItems(commandsFor(1, { toggleFlag: () => undefined }, flags), 1).filter((item) => item.id.startsWith("toggle-")).map((item) => item.label);

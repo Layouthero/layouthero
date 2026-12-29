@@ -12,6 +12,8 @@ export interface InspectorSectionProps {
   title: string;
   /** Open until the user decides. Pass whether the part holds something, or `true` for the everyday ones. */
   open: boolean;
+  /** Increment to open the part programmatically. */
+  openRequest?: number;
   /** Short content of the part, readable while it is closed. */
   note?: string | number | undefined;
   /** A plus in the heading that adds one item and opens the part, so an empty part takes one row. */
@@ -19,17 +21,26 @@ export interface InspectorSectionProps {
   /** What the part is for, behind a "?" in the heading. Not together with `add`: both stand in the same place. */
   help?: string;
   "data-testid"?: string;
+  /** Told when the person opens or closes the part, so a caller can read only while it is open. */
+  onOpenChange?: (open: boolean) => void;
   children: React.ReactNode;
 }
 
-export const InspectorSection: React.FC<InspectorSectionProps> = ({ id, title, open: byContent, note, add, help, children, ...rest }) => {
+export const InspectorSection: React.FC<InspectorSectionProps> = ({ id, title, open: byContent, openRequest, note, add, help, onOpenChange, children, ...rest }) => {
   const [helped, setHelped] = React.useState(false);
   const [choice, setChoice] = React.useState(() => chosen.get(id));
   const open = choice ?? byContent;
   const choose = (next: boolean) => {
     chosen.set(id, next);
     setChoice(next);
+    onOpenChange?.(next);
   };
+  React.useLayoutEffect(() => {
+    if (!openRequest) return;
+    chosen.set(id, true);
+    setChoice(true);
+    onOpenChange?.(true);
+  }, [openRequest, id, onOpenChange]);
   const part = (
     <details
       {...rest}

@@ -171,6 +171,28 @@ describe("ED01 structural clipboard", () => {
     expect(copyOf("lone").surface?.mask?.mask_id).toBe("cut");
   });
 
+  it("plans several copies at once, each with its own ids and its own references", () => {
+    const surface = (value: object) => value as unknown as Node["surface"];
+    const shape = { ...makeNode("shape", { kind: "frame", children: [parseId("left"), parseId("right")] }), surface: surface({ boolean: { op: "union", argument_ids: ["left", "right"] } }) } as Node;
+    const left = { ...makeNode("left", { parent_id: parseId("shape") }), surface: surface({ mask: { kind: "alpha", mask_id: "right" } }) } as Node;
+    const right = makeNode("right", { parent_id: parseId("shape") });
+    const document = makeDocument([makePage("page-1", [shape, left, right, makeNode("lone")], ["shape", "lone"])]);
+    const planned = planClipboardPaste({ document, pageId: "page-1", payload: serializeClipboard(document, "page-1", ["shape", "lone"]), idFactory: idFactory(), copies: 3 });
+    if (!planned.ok) throw new Error(planned.message);
+    const store = new DocumentStore({ document });
+    expect(store.applyBatch({ expected_revision: 1, operations: planned.operations })).toMatchObject({ ok: true });
+    const nodes = store.getDocument().manifest.pages[0]!.nodes;
+    expect(new Set(nodes.map((node) => node.id.value)).size).toBe(4 * 4);
+    // Copy by copy, the roots in the order they were copied.
+    const roots = planned.root_ids.map((id) => nodes.find((node) => node.id.value === id.value)!);
+    expect(roots.map((node) => node.name)).toEqual(["rect-shape", "rect-lone", "rect-shape", "rect-lone", "rect-shape", "rect-lone"]);
+    for (const root of roots.filter((node) => node.name === "rect-shape")) {
+      const own = root.children.map((child) => child.value);
+      expect(root.surface?.boolean?.argument_ids).toEqual(own);
+      expect(nodes.find((node) => node.id.value === own[0])!.surface?.mask?.mask_id).toBe(own[1]);
+    }
+  });
+
   it("copies a group with three children and pastes it with new ids and identical layout", () => {
     const { document, pageId, groupId } = groupWithThreeChildren();
     const store = new DocumentStore({ document });
@@ -752,7 +774,7 @@ describe("ED04 copy style", () => {
     expect(planned.operations).toHaveLength(2);
     expect(planned.applications.every((app) => app.skipped.length === 0)).toBe(true);
     expect(planned.applications[0]!.applied).toEqual(
-      expect.arrayContaining(["paint", "layout", "text.font_size", "text.font_id", "token_bindings.fill", "token_bindings.typography"]),
+      expect.arrayContaining(["paint", "text.font_size", "text.font_id", "token_bindings.fill", "token_bindings.typography"]),
     );
 
     const applied = store.applyBatch({
@@ -774,7 +796,8 @@ describe("ED04 copy style", () => {
       expect(target.geometry).toEqual(geometry);
       expect(target.name).toBe(id === targetA ? "Target A" : "Target B");
       expect(target.paint).toEqual(sourceBefore.paint);
-      expect(target.layout).toEqual(sourceBefore.layout);
+      // Layout and sizes are not a part of the look (0.4.10).
+      expect(target.layout).toEqual({ kind: "none" });
       expect(target.text?.font_size).toBe(28);
       expect(target.text?.font_id).toBe("inter-bold-4.0");
       expect(target.token_bindings).toEqual({
@@ -800,7 +823,7 @@ describe("ED04 copy style", () => {
     );
     expect(application.patch.text).toBeUndefined();
     expect(application.patch.paint).toEqual(source.paint);
-    expect(application.patch.layout).toEqual(source.layout);
+    expect(application.patch).not.toHaveProperty("layout");
 
     // Target document without the typography token: preserve the compatible fill binding and skip the other.
     const withoutTokens = makeDocument([makePage("page-1", [rect], ["rect-target"])]);

@@ -1865,7 +1865,8 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
       {section === "styles" && (
         <div id={`${idPrefix}-panel-styles`} className="lh-library-section" role="region" aria-labelledby={sectionNameId}>
           <StyleList document={document} pageId={pageId} selectedNode={selectedNode} run={runTokenCommand} onShowLayers={onSelectionChange ?? null} />
-          {statusLine}
+          {/* Without an open side panel the line stands at the end of the library. */}
+          {editorHost && aside ? statusLine : null}
         </div>
       )}
 

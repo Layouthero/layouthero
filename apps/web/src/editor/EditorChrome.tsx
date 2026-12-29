@@ -35,7 +35,11 @@ export interface EditorChromeProps {
   onFocusLayers?: () => void;
   /** Opens the number, text and on/off tokens of the library. */
   onTokenValues?: (() => void) | undefined;
+  onSaveAsStyle?: () => void;
+  onResetToTextStyle?: () => void;
   onFocusInspector?: () => void;
+  /** V5-F11: opens "In the selection" of the inspector. */
+  onSelectionValues?: (() => void) | undefined;
   /** V5-F11: the commands that choose other layers from the chosen ones. */
   smartSelection?: SmartSelection;
   /** V5-F11: "Show only selection", and whether it is on. */
@@ -47,6 +51,9 @@ export interface EditorChromeProps {
   /** Whether hiding or locking the selection would show or unlock it. */
   selectionFlags?: { hidden: boolean; locked: boolean };
   selectionIsInstance?: boolean;
+  selectionIsText?: boolean;
+  selectionIsLocked?: boolean;
+  selectionInsideInstance?: boolean;
   /** Puts the one selected layer into the library as a component. */
   onCreateComponent?: () => void;
   /** V5-F14: the selection as a picture. */
@@ -126,13 +133,19 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
   clipboard,
   onFocusLayers,
   onTokenValues,
+  onSaveAsStyle,
+  onResetToTextStyle,
   onFocusInspector,
+  onSelectionValues,
   smartSelection,
   showOnly,
   surfaceActions,
   selectionHasGroup,
   selectionFlags,
   selectionIsInstance,
+  selectionIsText,
+  selectionIsLocked,
+  selectionInsideInstance,
   onCreateComponent,
   onCopyPng,
   onCopySvg,
@@ -184,6 +197,9 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
       selectionHasGroup,
       selectionFlags,
       selectionIsInstance,
+      selectionIsText,
+      selectionIsLocked,
+      selectionInsideInstance,
       componentSource,
       showingOnly: showOnly?.on,
       // Asked only while the list is open: it reads every chosen layer.
@@ -217,14 +233,19 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
       setPreviewWidth: (width) => canvasActions.current?.setPreviewWidth(width),
       focusLayers: onFocusLayers ?? focusLayers,
       ...(onTokenValues ? { openTokenValues: onTokenValues } : {}),
+      ...(onSaveAsStyle ? { saveAsStyle: onSaveAsStyle } : {}),
+      ...(onResetToTextStyle ? { resetToTextStyle: onResetToTextStyle } : {}),
       focusInspector: onFocusInspector ?? focusInspector,
+      ...(onSelectionValues ? { openSelectionValues: onSelectionValues } : {}),
       copy: clipboard?.copy,
       cut: clipboard?.cut,
       selectAll: () => canvasActions.current?.selectAll(),
       paste: clipboard?.paste,
       pasteInPlace: clipboard?.pasteInPlace,
+      pasteReplace: clipboard?.pasteReplace,
       copyStyle: clipboard?.copyStyle,
       pasteStyle: clipboard?.pasteStyle,
+      pasteStyleParts: clipboard?.pasteStyleParts,
       swapPaint: () => canvasActions.current?.swapPaint(),
       arrange: (action) => void canvasActions.current?.arrange(action),
       fitFill: (how) => canvasActions.current?.fitFill(how),
@@ -380,7 +401,7 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
       {editor?.notice && !paletteOpen && !historyOpen ? (
         <Notice key={`${editor.noticeLevel}:${editor.notice}`} level={editor.noticeLevel} onClose={editor.dismissNotice} action={editor.noticeAction}>{editor.notice}</Notice>
       ) : null}
-      {canvasMenu ? <CanvasMenu opener={canvasMenu} commands={allCommands} selected={selectionCount} selectionMenu={smartSelection?.menu} focusCanvas={() => canvasActions.current?.focus()} detach={detach} /> : null}
+      {canvasMenu ? <CanvasMenu opener={canvasMenu} commands={allCommands} selected={selectionCount} selectionMenu={smartSelection?.menu} replaceLabel={clipboard?.replaceLabel} detach={detach} focusCanvas={() => canvasActions.current?.focus()} /> : null}
       <CommandPalette open={paletteOpen} commands={allCommands} selected={selectionCount} findComponents={findComponents} onClose={() => setPaletteOpen(false)} />
       {editor ? (
         <HistoryDialog

@@ -104,7 +104,7 @@ function makeDoc(): Document {
       breakpoints: [{ id: id("bp-mobile"), name: "Mobile", min_width: 0, max_width: 600 }],
     },
     token_collections: [{ id: id("col-1"), name: "Brand" }, { id: id("col-2"), name: "Sizes", modes: [{ id: "s", name: "S" }, { id: "l", name: "L" }] }],
-    styles: [{ id: id("style-1"), name: "Panel", kind: "appearance", fills: [] }],
+    styles: [{ id: id("style-1"), name: "Panel", kind: "appearance", fills: [] }, { id: id("style-2"), name: "Lift", kind: "effects", shadows: [] }],
     tokens: [color("brand.primary", "tok-primary", 88), color("brand.secondary", "tok-secondary", 226), color("brand.spare", "tok-spare", 5)],
     components: [component("comp-btn", "btn-root", "btn-label"), component("comp-spare", "spare-root", "spare-label"), component("comp-third", "third-root", "third-label")],
     component_sets: [{ id: id("set-1"), name: "Cards", axes: [{ name: "size", values: ["small"] }], members: [{ component_id: id("comp-third"), values: ["small"] }] }],
@@ -175,6 +175,7 @@ const CASES: Record<OperationKind, Operation[]> = {
   CreateStyle: [{ kind: "CreateStyle", style: { id: id("style-new"), name: "Lift", kind: "effects", shadows: [] } }],
   UpdateStyle: [{ kind: "UpdateStyle", id: id("style-1"), patch: { name: "Card" } }],
   DeleteStyle: [{ kind: "DeleteStyle", id: id("style-1") }],
+  MoveStyle: [{ kind: "MoveStyle", id: id("style-1"), index: 1 }],
   SetPageModes: [{ kind: "SetPageModes", id: id("page-1"), modes: { "col-2": "l" } }],
 };
 

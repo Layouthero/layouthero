@@ -83,16 +83,30 @@ describe("copying the style of a layer that uses a saved style", () => {
 });
 
 describe("pasting a style onto a layer that uses a saved style", () => {
+  /** A text that says the paint alone, as an older version wrote it. */
+  function pastePaintAlone(to: string): Document {
+    const doc = document();
+    const style = parseClipboardStyle(JSON.stringify({ kind: "layouthero.style", format_version: 1, source_kind: "frame", fields: { paint: green } }))!;
+    const plan = buildApplyStyleOperations(doc, style, [to]);
+    if (!plan.ok) throw new Error(plan.message);
+    const store = new DocumentStore({ document: doc });
+    expect(store.applyBatch({ expected_revision: store.getRevision(), operations: plan.operations }).ok).toBe(true);
+    return store.getDocument();
+  }
+
   it("is seen: the style is taken off, and what was not pasted stays", () => {
-    const after = paste("plain", "box").after;
+    const after = pastePaintAlone("box");
     expect(layer(after, "box").style ?? null).toBeNull();
     expect(seen(after, "box")).toEqual({ paint: green, surface: { strokes: card.strokes, shadows: card.shadows } });
+    // A whole look takes what the source does not have.
+    expect(seen(paste("plain", "box").after, "box")).toEqual({ paint: green, surface: undefined });
   });
 
   it("keeps the effect style, which the paste brings nothing against", () => {
-    const after = paste("plain", "lifted").after;
+    const after = pastePaintAlone("lifted");
     expect(layer(after, "lifted").effect_style).toBe("raised");
     expect(seen(after, "lifted").surface?.shadows).toEqual(raised.shadows);
+    expect(layer(paste("plain", "lifted").after, "lifted").effect_style ?? null).toBeNull();
   });
 
   it("shows the pasted colour on letters too", () => {

@@ -83,8 +83,9 @@ fn seen(document: &Document, node: &Node) -> Value {
         Paint::Solid { r, g, b, a } => json!({"kind": "solid", "r": r, "g": g, "b": b, "a": a}),
         Paint::None => json!({"kind": "none"}),
     };
-    let corners = resolve_node_corners(document, node, theme)
-        .or_else(|| node.surface.as_ref().and_then(|s| s.corners.clone()));
+    let drawn = styled_node(document, node);
+    let corners = resolve_node_corners(document, &drawn, theme)
+        .or_else(|| drawn.surface.as_ref().and_then(|s| s.corners.clone()));
     let font_size = node.text.as_ref().map(|text| {
         resolve_node_typography(document, node, theme).map_or(text.font_size, |typo| typo.font_size)
     });

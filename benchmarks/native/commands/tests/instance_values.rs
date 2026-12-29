@@ -178,3 +178,65 @@ fn detaching_a_style_named_by_a_value_keeps_the_look_as_covered_values() {
     assert_eq!(items.len(), 1);
     assert_eq!(items[0]["id"], "sf");
 }
+
+#[test]
+fn detaching_writes_the_corners_of_a_style_named_by_a_value() {
+    let mut doc = document();
+    doc.styles[0].corners = Some(lh_core::surface::CornerRadii {
+        radii: [8.0, 8.0, 8.0, 8.0],
+        smooth: 0.5,
+        proportion_lock: true,
+    });
+    let mut store = DocumentStore::new(doc).expect("store");
+    store
+        .apply_batch(&Batch {
+            expected_revision: store.revision(),
+            idempotency_key: None,
+            operations: vec![Operation::DeleteStyle {
+                id: Id::parse("look").unwrap(),
+                detach: true,
+            }],
+        })
+        .expect("detach deletes the style");
+    let instance = &store.current.manifest.pages[0].nodes[0];
+    let corners = serde_json::to_value(
+        instance
+            .overrides
+            .get("box.surface.corners")
+            .expect("covered corners"),
+    )
+    .expect("json");
+    assert_eq!(
+        corners,
+        json!({"radii": [8.0, 8.0, 8.0, 8.0], "smooth": 0.5, "proportion_lock": true})
+    );
+}
+
+#[test]
+fn detaching_takes_a_layers_own_corners_away_when_the_style_has_none() {
+    let mut doc = document();
+    doc.components[0].nodes[1].surface = Some(lh_core::surface::NodeSurface {
+        corners: Some(lh_core::surface::CornerRadii {
+            radii: [8.0, 8.0, 8.0, 8.0],
+            smooth: 0.5,
+            proportion_lock: true,
+        }),
+        ..Default::default()
+    });
+    let mut store = DocumentStore::new(doc).expect("store");
+    store
+        .apply_batch(&Batch {
+            expected_revision: store.revision(),
+            idempotency_key: None,
+            operations: vec![Operation::DeleteStyle {
+                id: Id::parse("look").unwrap(),
+                detach: true,
+            }],
+        })
+        .expect("detach deletes the style");
+    let instance = &store.current.manifest.pages[0].nodes[0];
+    assert_eq!(
+        instance.overrides.get("box.surface.corners"),
+        Some(&serde_json::Value::Null)
+    );
+}

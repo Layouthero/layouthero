@@ -444,6 +444,7 @@ function requiredToolForOperation(op: Operation): AgentTool {
     case "CreateStyle":
     case "UpdateStyle":
     case "DeleteStyle":
+    case "MoveStyle":
       return "write_tokens";
     case "CreateComponent":
     case "UpdateComponent":
@@ -555,6 +556,7 @@ function operationTargets(op: Operation): {
     case "MoveTokenCollection":
     case "UpdateStyle":
     case "DeleteStyle":
+    case "MoveStyle":
       return { nodeIds: [], tokenIds: [op.id.value], documentLevel: false };
     case "MoveTokens":
       return { nodeIds: [], tokenIds: op.ids.map((id) => id.value), documentLevel: false };

@@ -1,7 +1,13 @@
 import * as React from "react";
 import {
   buildApplyStyleOperations,
+  clipboardStyleParts,
+  styleTargetGaps,
+  type StylePart,
+  type StyleTargetGaps,
   copyNodeStyle,
+  copyStylePiece as pieceOfStyle,
+  type StylePiece,
   createId,
   MAX_ASSET_BYTES,
   importSystemClipboard,
@@ -33,20 +39,24 @@ import type { LoadedAsset, ProjectAssetDraft, StorageResult } from "../storage/i
 import { assetDataUrl } from "../canvas/assetLayers.ts";
 import type { CanvasActions } from "../canvas/CanvasViewport.tsx";
 import { byId } from "../canvas/byId.ts";
-import { leftOutText, splitChangeable, withLeftOut } from "../canvas/changeable.ts";
-import { chosenParent, putPasted, type PastePlace } from "../canvas/pastePlace.ts";
+import { leftOutText, splitChangeable } from "../canvas/changeable.ts";
+import { unionBounds } from "../canvas/camera.ts";
+import { chosenFrames, chosenParent, putPasted, type PastePlace } from "../canvas/pastePlace.ts";
+import { planReplace, replaceFacts, type ReplaceRisk } from "../canvas/pasteReplace.ts";
 import { describeSelectionBlock, selectionBlockIn, topmostIds } from "../canvas/selection.ts";
 import type { CanvasBatch } from "../canvas/types.ts";
 import { Button } from "../components/Button.tsx";
+import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
 import { loadSharedAsset, shareClipboardAssets } from "./clipboardAssetShare.ts";
 import { formatShortcut } from "./commands.ts";
 import type { NoticeLevel } from "./useEditorSession.ts";
 import { EditorDialog } from "./EditorDialog.tsx";
+import { PasteStyleDialog } from "./PasteStyleDialog.tsx";
 import { pasteStyleMessage } from "./pasteStyleMessage.ts";
 import { coreMessageText } from "../i18n/coreMessages.ts";
 import { commandErrorText } from "../i18n/commandErrors.ts";
 import { isTextEntry } from "./inputGuard.ts";
-import { getLocaleSnapshot, pluralLayers, translate, useI18n, type MessageKey, type MessageParams } from "../i18n/index.ts";
+import { getLocaleSnapshot, pluralLayers, translate, translateCount, useI18n, type MessageKey, type MessageParams } from "../i18n/index.ts";
 
 /** Non-hook translate for async callbacks: always reads the active locale at call time. */
 const tr = (key: MessageKey, params?: MessageParams): string => translate(getLocaleSnapshot(), key, params);
@@ -113,6 +123,13 @@ export interface ClipboardCommandActions {
   pasteInPlace: () => void;
   copyStyle: () => void;
   pasteStyle: () => void;
+  pasteStyleParts: () => void;
+  /** One item of a list, a whole list or the corners of a layer. */
+  copyStylePiece: (nodeId: string, piece: StylePiece) => void;
+  /** V5-F11: a copy of the clipboard takes the place of each chosen layer. */
+  pasteReplace: () => void;
+  /** "Replace 1 layer (12 inside, 2 links)", for the menus; null when there is nothing to replace. */
+  replaceLabel: () => string | null;
 }
 
 export interface EditorClipboardController {
@@ -132,10 +149,43 @@ interface ComponentPromptState {
   payload: ClipboardPayload;
   conflicts: ComponentConflict[];
   mode: PastePlanMode;
-  parentId: string | null;
+  /** Undefined: the paste finds its place again, as with several frames or layers to replace. */
+  parentId: string | null | undefined;
   assetBytes: Record<string, Uint8Array>;
   choices: Record<string, ComponentConflictChoice>;
+  replace?: readonly string[];
+  replaceConfirmed?: boolean;
 }
+
+/** A question before a paste that takes away something or adds very much. */
+interface ConfirmState {
+  title: string;
+  lines: string[];
+  yes: string;
+  run: () => void;
+}
+
+/** A paste that makes more layers than this is asked about. */
+export const MANY_PASTED_LAYERS = 2000;
+
+interface StructuralPasteOptions {
+  mode: PastePlanMode;
+  parentId?: string | null;
+  componentChoices?: Record<string, ComponentConflictChoice>;
+  assetBytes?: Record<string, Uint8Array>;
+  zoom?: number;
+  /** The layers that the copy takes the place of. */
+  replace?: readonly string[];
+  replaceConfirmed?: boolean;
+  manyConfirmed?: boolean;
+}
+
+const riskText = (risk: ReplaceRisk): string =>
+  risk.kind === "source"
+    ? tr("paste.riskSource", { component: risk.component, instances: String(risk.instances) })
+    : risk.kind === "slot"
+      ? tr("paste.riskSlot", { component: risk.component, name: risk.name!, filled: String(risk.filled) })
+      : tr("paste.riskProperty", { component: risk.component, name: risk.name! });
 
 function manifestFromAssets(assets: readonly ClipboardAssetView[]): Record<string, AssetEntry> {
   const out: Record<string, AssetEntry> = {};
@@ -340,6 +390,16 @@ async function shown(latest: React.RefObject<EditorClipboardOptions>, before: Do
   for (let turn = 0; turn < 50 && latest.current.document === before; turn += 1) await new Promise((next) => setTimeout(next, 10));
 }
 
+/** "Pasted into 6 frames. 1 instance takes no pasted layers: …" */
+function sayInto(frames: number, instances: number, leftOut: number): string {
+  const locale = getLocaleSnapshot();
+  return [
+    translateCount(locale, "paste.intoFrames", frames),
+    ...(instances > 0 ? [translateCount(locale, "paste.instancesLeft", instances)] : []),
+    ...(leftOut > 0 ? [leftOutText(locale, leftOut)] : []),
+  ].join(" ");
+}
+
 /** Text from outside has no colour of its own: it takes the one that can be read where it lands. */
 function withInk(operations: readonly Operation[], place: PastePlace | undefined): Operation[] {
   const ink = place?.ink;
@@ -353,7 +413,9 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
   const latest = React.useRef(options);
   latest.current = options;
   const [parentPrompt, setParentPrompt] = React.useState<ParentPromptState | null>(null);
+  const [partsPrompt, setPartsPrompt] = React.useState<{ style: ClipboardStyle; parts: StylePart[]; gaps: StyleTargetGaps; layers: number } | null>(null);
   const [componentPrompt, setComponentPrompt] = React.useState<ComponentPromptState | null>(null);
+  const [confirm, setConfirm] = React.useState<ConfirmState | null>(null);
 
   const storeAsset = React.useCallback(
     async (entry: AssetEntry, bytes: Uint8Array): Promise<boolean> => {
@@ -404,27 +466,38 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
   );
 
   const executeStructuralPaste = React.useCallback(
-    async (
-      payload: ClipboardPayload,
-      pasteOptions: {
-        mode: PastePlanMode;
-        parentId?: string | null;
-        componentChoices?: Record<string, ComponentConflictChoice>;
-        assetBytes?: Record<string, Uint8Array>;
-        zoom?: number;
-      },
-    ): Promise<void> => {
+    async (payload: ClipboardPayload, pasteOptions: StructuralPasteOptions): Promise<void> => {
       const opts = latest.current;
       if (!opts.canEdit || !opts.document || !opts.pageId) return;
       const page = pageOf(opts.document, opts.pageId);
       const sources = payload.source.document_id === opts.document.manifest.document_id.value ? payload.subtrees.map(({ root }) => root.id.value) : [];
-      const place = opts.canvas?.current?.pastePlace({
-        layers: payload.subtrees.map(({ root, page_place }) => ({ geometry: root.geometry, drawn: page_place })),
-        sources,
-        mode: pasteOptions.mode === "in-place" ? "same" : "kept",
-        ...(pasteOptions.parentId !== undefined ? { parentId: pasteOptions.parentId } : {}),
-      });
-      const parentId = place ? place.parentId : parentWithoutCanvas(page, opts.selection, sources, pasteOptions.parentId);
+      const layers = payload.subtrees.map(({ root, page_place }) => ({ geometry: root.geometry, drawn: page_place }));
+      const mode = pasteOptions.mode === "in-place" ? ("same" as const) : ("kept" as const);
+      // Where it goes: in place of layers, into each of several chosen frames, or to one place.
+      const replaced = pasteOptions.replace && page ? splitChangeable(page, topmostIds(page, [...pasteOptions.replace])) : null;
+      const several = !replaced && pasteOptions.parentId === undefined && page ? chosenFrames(page, opts.selection, sources) : null;
+      const into = several && page ? { ...splitChangeable(page, several.frames), instances: several.instances } : null;
+      const places = replaced ?? into;
+      if (places && places.ids.length === 0) {
+        opts.notify(leftOutText(getLocaleSnapshot(), places.leftOut.length));
+        return;
+      }
+      if (replaced && page && !pasteOptions.replaceConfirmed) {
+        const { risks } = replaceFacts(opts.document, page, replaced.ids);
+        if (risks.length > 0) {
+          setConfirm({
+            title: tr("paste.riskTitle"),
+            lines: [tr("paste.riskBody"), ...risks.map(riskText)],
+            yes: tr("paste.replaceAnyway"),
+            run: () => void executeStructuralPaste(payload, { ...pasteOptions, replaceConfirmed: true }),
+          });
+          return;
+        }
+      }
+      const place = places
+        ? undefined
+        : opts.canvas?.current?.pastePlace({ layers, sources, mode, ...(pasteOptions.parentId !== undefined ? { parentId: pasteOptions.parentId } : {}) });
+      const parentId = places ? null : place ? place.parentId : parentWithoutCanvas(page, opts.selection, sources, pasteOptions.parentId);
       const plan = planClipboardPaste({
         labels: pasteLabels(),
         document: opts.document,
@@ -433,6 +506,7 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
         parentId,
         mode: pasteOptions.mode,
         componentChoices: pasteOptions.componentChoices,
+        ...(places ? { copies: places.ids.length } : {}),
         targetAssetHashes: opts.assets.map((asset) => asset.sha256),
         targetFontBytes: (opts.document.fonts ?? []).reduce(
           (total, font) => total + (opts.assets.find((asset) => asset.sha256 === font.sha256)?.byte_size ?? 0),
@@ -447,9 +521,10 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
             payload,
             conflicts: plan.conflicts ?? [],
             mode: pasteOptions.mode,
-            parentId,
+            parentId: places ? pasteOptions.parentId : parentId,
             assetBytes: pasteOptions.assetBytes ?? {},
             choices: {},
+            ...(pasteOptions.replace ? { replace: pasteOptions.replace, replaceConfirmed: pasteOptions.replaceConfirmed } : {}),
           });
           return;
         }
@@ -466,6 +541,16 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
           return;
         }
         opts.notify(coreMessageText(plan.message), "error");
+        return;
+      }
+      const made = plan.operations.filter((operation) => operation.kind === "CreateNode").length;
+      if (made > MANY_PASTED_LAYERS && !pasteOptions.manyConfirmed) {
+        setConfirm({
+          title: tr("paste.manyTitle"),
+          lines: [tr("paste.manyBody", { layers: pluralLayers(made) })],
+          yes: tr("paste.manyConfirm"),
+          run: () => void executeStructuralPaste(payload, { ...pasteOptions, manyConfirmed: true }),
+        });
         return;
       }
       const storedHashes = new Set(opts.assets.map((asset) => asset.sha256));
@@ -495,11 +580,41 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
         return;
       }
       const rootIds = plan.root_ids.map((id) => id.value);
-      const operations = plan.operations.filter((op) => !(op.kind === "AddProjectFont" && lost.has(op.font.sha256)));
-      if (!applyPaste(current, opts.document, operations, rootIds, page, place)) return;
-      const said = place?.parentName
-        ? tr("clip.pastedInto", { name: place.parentName })
-        : plan.mode === "in-place" ? tr("clip.pastedInPlace") : tr("clip.pasted");
+      let operations = plan.operations.filter((op) => !(op.kind === "AddProjectFont" && lost.has(op.font.sha256)));
+      let said: string;
+      if (replaced && page) {
+        const facts = replaceFacts(opts.document, page, replaced.ids);
+        const swap = planReplace({ page, targets: replaced.ids, operations, rootIds, layers: payload.subtrees.map(({ root, page_place }) => ({ geometry: root.geometry, drawn: page_place })), newId: createId });
+        if (!applyPaste(current, opts.document, swap.operations, rootIds, page, undefined)) return;
+        said = [
+          tr("paste.replaced", { layers: pluralLayers(replaced.ids.length) }),
+          ...(facts.inside > 0 ? [tr("paste.replacedInside", { layers: pluralLayers(facts.inside) })] : []),
+          ...(swap.linksMoved > 0 ? [tr("paste.linksMoved", { count: String(swap.linksMoved) })] : []),
+          ...(swap.linksRemoved > 0 ? [tr("paste.linksRemoved", { count: String(swap.linksRemoved) })] : []),
+          ...(replaced.leftOut.length > 0 ? [leftOutText(getLocaleSnapshot(), replaced.leftOut.length)] : []),
+        ].join(" ");
+      } else if (into && page) {
+        // One copy into each frame, each placed there as a paste with that frame alone chosen would place it.
+        const each = payload.subtrees.length;
+        const bounds: PastePlace["bounds"][] = [];
+        into.ids.forEach((frame, index) => {
+          const roots = rootIds.slice(index * each, (index + 1) * each);
+          operations = operations.map((op) => (op.kind === "CreateNode" && roots.includes(op.node.id.value) ? { ...op, node: { ...op.node, parent_id: { value: frame } } } : op));
+          const there = current.canvas?.current?.pastePlace({ layers, sources, mode, parentId: frame });
+          if (!there) return;
+          operations = putPasted(operations, page, roots, there);
+          bounds.push(there.bounds);
+        });
+        if (!applyPaste(current, opts.document, operations, rootIds, page, undefined)) return;
+        const all = unionBounds(bounds);
+        if (all) current.canvas?.current?.reveal(all);
+        said = sayInto(into.ids.length, into.instances, into.leftOut.length);
+      } else {
+        if (!applyPaste(current, opts.document, operations, rootIds, page, place)) return;
+        said = place?.parentName
+          ? tr("clip.pastedInto", { name: place.parentName })
+          : plan.mode === "in-place" ? tr("clip.pastedInPlace") : tr("clip.pasted");
+      }
       const missing = [...plan.missing_fonts, ...[...lost].map((hash) => fonts.get(hash)!)];
       // Layers, those of components too, whose fill or stroke names a picture the project did not get.
       const written = operations.flatMap((op) => (op.kind === "CreateNode" ? [op.node] : op.kind === "CreateComponent" ? op.component.nodes : op.kind === "UpdateComponent" ? (op.patch.nodes ?? []) : []));
@@ -575,24 +690,34 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
         return entry;
       });
       // Several things from one clipboard lie in a row of steps, so that each one can be taken.
-      const place = opts.canvas?.current?.pastePlace({
-        layers: named.map(({ width, height }, index) => ({ geometry: { x: index * 16, y: index * 16, width, height, rotation: 0 } })),
-        mode: "free",
-      });
-      const parentId = place ? place.parentId : parentWithoutCanvas(target, opts.selection, [], undefined);
-      const plan = planSystemClipboardPaste({
-        labels: pasteLabels(),
-        document: opts.document,
-        pageId: opts.pageId,
-        entries: named,
-        ...(parentId !== null ? { parentId } : {}),
-        idFactory: createId,
-        targetAssetHashes: opts.assets.map((asset) => asset.sha256),
-      });
-      if (!plan.ok) {
-        opts.notify(coreMessageText(plan.message), "error");
+      const several = target ? chosenFrames(target, opts.selection, []) : null;
+      const into = several && target ? { ...splitChangeable(target, several.frames), instances: several.instances } : null;
+      if (into && into.ids.length === 0) {
+        opts.notify(leftOutText(getLocaleSnapshot(), into.leftOut.length));
         return;
       }
+      const layers = named.map(({ width, height }, index) => ({ geometry: { x: index * 16, y: index * 16, width, height, rotation: 0 } }));
+      // One plan for each place that takes the content: one chosen frame after another, or the one place there is.
+      const plans = [];
+      for (const frame of into?.ids ?? [undefined]) {
+        const place = opts.canvas?.current?.pastePlace({ layers, mode: "free", ...(frame !== undefined ? { parentId: frame } : {}) });
+        const parentId = place ? place.parentId : (frame ?? parentWithoutCanvas(target, opts.selection, [], undefined));
+        const plan = planSystemClipboardPaste({
+          labels: pasteLabels(),
+          document: opts.document,
+          pageId: opts.pageId,
+          entries: named,
+          ...(parentId !== null ? { parentId } : {}),
+          idFactory: createId,
+          targetAssetHashes: opts.assets.map((asset) => asset.sha256),
+        });
+        if (!plan.ok) {
+          opts.notify(coreMessageText(plan.message), "error");
+          return;
+        }
+        plans.push({ plan, place });
+      }
+      const [{ plan }] = plans as [(typeof plans)[number]];
       const storedHashes = new Set(opts.assets.map((asset) => asset.sha256));
       for (const [hash, entry] of Object.entries(plan.assets)) {
         if (storedHashes.has(hash)) continue;
@@ -610,14 +735,21 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
         current.notify(tr("clip.commandMissing"), "error");
         return;
       }
-      const rootIds = plan.root_ids.map((id) => id.value);
-      if (!applyPaste(current, opts.document, withInk(plan.operations, place), rootIds, target, place)) return;
+      const rootIds = plans.flatMap((each) => each.plan.root_ids.map((id) => id.value));
+      const operations = plans.flatMap(({ plan: each, place }) => {
+        const inked = withInk(each.operations, place);
+        return place && target ? putPasted(inked, target, each.root_ids.map((id) => id.value), place) : inked;
+      });
+      if (!applyPaste(current, opts.document, operations, rootIds, target, undefined)) return;
+      const bounds = unionBounds(plans.flatMap(({ place }) => (place ? [place.bounds] : [])));
+      if (bounds) current.canvas?.current?.reveal(bounds);
       const labels: Record<string, string> = {
         text: tr("clip.kind.text"),
         bitmap: tr("clip.kind.bitmap"),
         svg: tr("clip.kind.svg"),
       };
       let message = tr("clip.pastedSystem", { kinds: plan.order.map((kind) => labels[kind]).join(", ") });
+      if (into) message += ` ${sayInto(into.ids.length, into.instances, into.leftOut.length)}`;
       for (const note of new Set(read.flatMap((entry) => entry.notes ?? []))) message += ` ${note}`;
       if (reasons) message += tr("clip.rejectedSuffix", { reasons });
       current.notify(message, reasons ? "info" : "done");
@@ -720,9 +852,9 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
     if (!canEdit || !page) return;
     const ids = topmostIds(page, selection);
     if (ids.length === 0) return notify(tr("clip.selectToCut"));
-    const nodes = byId(page.nodes);
+    const indexed = byId(page.nodes);
     for (const id of ids) {
-      const block = selectionBlockIn(nodes, id);
+      const block = selectionBlockIn(indexed, id);
       if (!block.ok) return notify(describeSelectionBlock(page, id, block.reason), "error");
     }
     const finish = beginCopy();
@@ -830,6 +962,70 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
     if (!pasteAfterCopy("in-place", now)) void now();
   }, [executeStructuralPaste, pasteAfterCopy]);
 
+  /** Holds a copied style for this window and gives it to the system clipboard. */
+  const keepStyle = React.useCallback((style: ClipboardStyle, said: string): void => {
+    copySessionStyle(style);
+    const system = openSystemClipboardText();
+    copyInLine(async () => {
+      const ok = await system.give(serializeClipboardStyle(style));
+      latest.current.notify(ok ? said : tr("clip.styleSystemUnavailable"), ok ? "done" : "info");
+      return "style";
+    });
+  }, []);
+
+  const pasteReplace = React.useCallback((): void => {
+    void (async () => {
+      const opts = latest.current;
+      if (!opts.canEdit || !opts.document || !opts.pageId) return;
+      const page = pageOf(opts.document, opts.pageId);
+      const chosen = page ? topmostIds(page, opts.selection) : [];
+      if (chosen.length === 0) {
+        opts.notify(tr("paste.chooseToReplace"));
+        return;
+      }
+      const read = newerSessionStructure() ? null : await readSystemClipboardItems();
+      if (read?.state === "items") {
+        for (const item of read.items) {
+          if (item.kind !== "text") continue;
+          const parsed = parseClipboardPayload(item.text);
+          if (parsed.ok) {
+            await executeStructuralPaste(parsed.payload, { mode: "default", assetBytes: sessionBytesFor(parsed.payload), replace: chosen });
+            return;
+          }
+          if (parsed.reason !== "not-structural") {
+            opts.notify(tr("clip.unreadable"), "error");
+            return;
+          }
+        }
+        // Something else was copied since: what this window copied before must not take the place of layers.
+        opts.notify(tr("paste.copyFirst"));
+        return;
+      }
+      const session = getSessionStructureClipboard();
+      if (session) {
+        await executeStructuralPaste(session.payload, { mode: "default", assetBytes: session.asset_bytes, replace: chosen });
+        return;
+      }
+      opts.notify(tr(read?.state === "refused" ? "paste.readRefused" : "paste.copyFirst"), read?.state === "refused" ? "error" : "info");
+    })();
+  }, [executeStructuralPaste]);
+
+  const replaceLabel = React.useCallback((): string | null => {
+    const opts = latest.current;
+    const page = opts.document && opts.pageId ? pageOf(opts.document, opts.pageId) : undefined;
+    if (!opts.document || !page) return null;
+    const { ids } = splitChangeable(page, topmostIds(page, opts.selection));
+    if (ids.length === 0) return null;
+    const { layers, inside, links } = replaceFacts(opts.document, page, ids);
+    const facts = [
+      ...(inside > 0 ? [tr("paste.inside", { count: String(inside) })] : []),
+      ...(links > 0 ? [translateCount(getLocaleSnapshot(), "paste.links", links)] : []),
+    ];
+    return facts.length > 0
+      ? tr("paste.replaceMenuFacts", { layers: pluralLayers(layers), facts: facts.join(", ") })
+      : tr("paste.replaceMenu", { layers: pluralLayers(layers) });
+  }, []);
+
   const copyStyle = React.useCallback((): void => {
     const opts = latest.current;
     if (!opts.canEdit || !opts.document) return;
@@ -842,82 +1038,96 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
       opts.notify(tr("clip.layerNotFound"));
       return;
     }
-    const style: ClipboardStyle = copyNodeStyle(source, opts.document);
-    copySessionStyle(style);
-    const system = openSystemClipboardText();
-    copyInLine(async () => {
-      const ok = await system.give(serializeClipboardStyle(style));
-      opts.notify(
-        ok
-          ? tr("clip.styleCopied")
-          : tr("clip.styleSystemUnavailable"),
-        ok ? "done" : "info",
-      );
-      return "style";
+    keepStyle(copyNodeStyle(source, opts.document), tr("clip.styleCopied"));
+  }, [keepStyle]);
+
+  const copyStylePiece = React.useCallback((nodeId: string, piece: StylePiece): void => {
+    const opts = latest.current;
+    if (!opts.canEdit || !opts.document) return;
+    const source = findPageNode(opts.document, nodeId);
+    if (!source) {
+      opts.notify(tr("clip.layerNotFound"));
+      return;
+    }
+    keepStyle(pieceOfStyle(source, opts.document, piece), tr("clip.pieceCopied"));
+  }, [keepStyle]);
+
+  /** The copied style, of this window or of the system clipboard; null: there is none, and the reason was said. */
+  const copiedStyle = React.useCallback(async (): Promise<ClipboardStyle | null> => {
+    const opts = latest.current;
+    let style = getSessionStyleClipboard();
+    let refused = false;
+    if (!style) {
+      const read = await readSystemClipboardItems();
+      refused = read.state === "refused";
+      for (const item of read.state === "items" ? read.items : []) {
+        if (item.kind !== "text") continue;
+        const parsed = parseClipboardStyle(item.text);
+        if (parsed) {
+          style = parsed;
+          setSessionStyleClipboard(parsed);
+          break;
+        }
+      }
+    }
+    if (!style) sayNothingRead(opts, refused ? { state: "refused" } : null, tr("clip.noStyle"), tr("clip.refusedStyle", { keys: formatShortcut("Mod+V") ?? "" }));
+    else if (opts.selection.length === 0) opts.notify(tr("clip.selectToPasteStyle"));
+    else return style;
+    return null;
+  }, []);
+
+  const applyStyle = React.useCallback((style: ClipboardStyle, parts?: ReadonlySet<StylePart>): void => {
+    const opts = latest.current;
+    if (!opts.canEdit || !opts.document) return;
+    const plan = buildApplyStyleOperations(opts.document, style, opts.selection, parts);
+    if (!plan.ok) {
+      opts.notify(coreMessageText(plan.message), "error");
+      return;
+    }
+    const said = pasteStyleMessage(plan);
+    if (plan.operations.length === 0) {
+      // Layers left out or parts not taken are the reason; without one, there was nothing in the style for them.
+      const reason = plan.left.locked + plan.left.hidden > 0 || plan.applications.some((application) => application.skipped.length > 0);
+      opts.notify(reason ? said.text : tr("clip.noStyleFields"), "info");
+      return;
+    }
+    const result = opts.onCommand?.({
+      expected_revision: opts.document.manifest.revision,
+      operations: plan.operations,
     });
+    if (!result) {
+      opts.notify(tr("clip.commandMissing"), "error");
+      return;
+    }
+    if (!result.ok) {
+      opts.notify(commandErrorText(result.error), "error");
+      return;
+    }
+    opts.notify(said.text, said.level);
   }, []);
 
   const pasteStyle = React.useCallback((): void => {
     void (async () => {
-      const opts = latest.current;
-      if (!opts.canEdit || !opts.document) return;
-      let style = getSessionStyleClipboard();
-      let refused = false;
-      if (!style) {
-        const read = await readSystemClipboardItems();
-        refused = read.state === "refused";
-        for (const item of read.state === "items" ? read.items : []) {
-          if (item.kind !== "text") continue;
-          const parsed = parseClipboardStyle(item.text);
-          if (parsed) {
-            style = parsed;
-            setSessionStyleClipboard(parsed);
-            break;
-          }
-        }
-      }
-      if (!style) {
-        sayNothingRead(opts, refused ? { state: "refused" } : null, tr("clip.noStyle"), tr("clip.refusedStyle", { keys: formatShortcut("Mod+V") ?? "" }));
-        return;
-      }
-      if (opts.selection.length === 0) {
-        opts.notify(tr("clip.selectToPasteStyle"));
-        return;
-      }
-      // A locked or hidden layer among several keeps its style, and the message counts it.
-      const page = opts.document.manifest.pages.find((candidate) => candidate.nodes.some((node) => node.id.value === opts.selection[0]));
-      const split = page && opts.selection.length > 1 ? splitChangeable(page, opts.selection) : { ids: opts.selection, leftOut: [] };
-      if (split.ids.length === 0) {
-        opts.notify(leftOutText(getLocaleSnapshot(), split.leftOut.length));
-        return;
-      }
-      const plan = buildApplyStyleOperations(opts.document, style, split.ids);
-      if (!plan.ok) {
-        opts.notify(coreMessageText(plan.message), "error");
-        return;
-      }
-      const said = pasteStyleMessage(plan);
-      if (plan.operations.length === 0) {
-        // Parts not taken are the reason; without one, there was nothing in the style for these layers.
-        const reason = plan.applications.some((application) => application.skipped.length > 0);
-        opts.notify(reason ? said.text : tr("clip.noStyleFields"), "info");
-        return;
-      }
-      const result = opts.onCommand?.({
-        expected_revision: opts.document.manifest.revision,
-        operations: plan.operations,
-      });
-      if (!result) {
-        opts.notify(tr("clip.commandMissing"), "error");
-        return;
-      }
-      if (!result.ok) {
-        opts.notify(commandErrorText(result.error), "error");
-        return;
-      }
-      opts.notify(withLeftOut(getLocaleSnapshot(), said.text, split.leftOut.length), said.level);
+      if (!latest.current.canEdit || !latest.current.document) return;
+      const style = await copiedStyle();
+      if (style) applyStyle(style);
     })();
-  }, []);
+  }, [applyStyle, copiedStyle]);
+
+  const pasteStyleParts = React.useCallback((): void => {
+    void (async () => {
+      if (!latest.current.canEdit || !latest.current.document) return;
+      const style = await copiedStyle();
+      const opts = latest.current;
+      if (!style || !opts.document) return;
+      const parts = clipboardStyleParts(style);
+      if (parts.length === 0) opts.notify(tr("clip.noStyleFields"));
+      else {
+        const plan = buildApplyStyleOperations(opts.document, style, opts.selection);
+        setPartsPrompt({ style, parts, gaps: styleTargetGaps(opts.document, style, opts.selection), layers: plan.ok ? plan.applications.length : opts.selection.length });
+      }
+    })();
+  }, [copiedStyle]);
 
   React.useEffect(followStylesOfOtherTabs, []);
 
@@ -967,9 +1177,22 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
   }, [executeStructuralPaste, importAndPaste, pasteAfterCopy, tryStructuralItems]);
 
   const actions = React.useMemo<ClipboardCommandActions>(
-    () => ({ copy, cut, paste, pasteInPlace, copyStyle, pasteStyle }),
-    [copy, cut, paste, pasteInPlace, copyStyle, pasteStyle],
+    () => ({ copy, cut, paste, pasteInPlace, copyStyle, pasteStyle, pasteStyleParts, copyStylePiece, pasteReplace, replaceLabel }),
+    [copy, cut, paste, pasteInPlace, copyStyle, pasteStyle, pasteStyleParts, copyStylePiece, pasteReplace, replaceLabel],
   );
+
+  const partsDialog = partsPrompt ? (
+    <PasteStyleDialog
+      parts={partsPrompt.parts}
+      gaps={partsPrompt.gaps}
+      layers={partsPrompt.layers}
+      onClose={() => setPartsPrompt(null)}
+      onPaste={(parts) => {
+        setPartsPrompt(null);
+        applyStyle(partsPrompt.style, parts);
+      }}
+    />
+  ) : null;
 
   const parentDialog = parentPrompt ? (
     <EditorDialog open title={t("clip.parentTitle")} onClose={() => setParentPrompt(null)}>
@@ -1062,16 +1285,48 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
     setComponentPrompt(null);
     void executeStructuralPaste(prompt.payload, {
       mode: prompt.mode,
-      parentId: prompt.parentId,
+      ...(prompt.parentId !== undefined ? { parentId: prompt.parentId } : {}),
       componentChoices: choices,
       assetBytes: prompt.assetBytes,
+      ...(prompt.replace ? { replace: prompt.replace, replaceConfirmed: prompt.replaceConfirmed } : {}),
     });
   }
+
+  const confirmDialog = confirm ? (
+    <ConfirmDialog
+      open
+      title={confirm.title}
+      onClose={() => setConfirm(null)}
+      actions={
+        <>
+          <Button type="button" variant="ghost" data-autofocus onClick={() => setConfirm(null)}>
+            {t("sections.cancel")}
+          </Button>
+          <Button
+            type="button"
+            variant="primary"
+            onClick={() => {
+              setConfirm(null);
+              confirm.run();
+            }}
+          >
+            {confirm.yes}
+          </Button>
+        </>
+      }
+    >
+      {confirm.lines.map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+    </ConfirmDialog>
+  ) : null;
 
   return {
     actions,
     dialog: (
       <>
+        {partsDialog}
+        {confirmDialog}
         {parentDialog}
         {componentDialog}
       </>

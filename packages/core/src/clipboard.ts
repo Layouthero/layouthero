@@ -6,7 +6,7 @@
 // `validateImage`, `sanitizeSvg`, `validateSvgXml`, `sha256Hex`, `MAX_ASSET_BYTES`
 // and the `AssetEntry` / `AssetManifest` types.
 import { ownSizeError } from "./ownSize";
-import { dropItemTokens, itemTokenIds, itemTokenUses, remapItemTokens } from "./surfaceTokens";
+import { itemTokenIds, remapItemTokens } from "./surfaceTokens";
 import {
   MAX_COORDINATE,
   MAX_NODE_DEPTH,
@@ -20,38 +20,26 @@ import {
   type FormatVersion,
   type Geometry,
   type Id,
-  type Layout,
   type Node,
-  type NodeKind,
-  type Paint,
-  type SizeMode,
   type TextBody,
   type Token,
 } from "./index";
-import { componentAtPath, resolveInstance, slotComponent, swapValues, validateOverrideEntry } from "./components";
+import { componentAtPath, slotComponent, swapValues, validateOverrideEntry } from "./components";
 import { applySlotKeys } from "./slotCommands";
 import { followSlots } from "./slots";
 import { componentSetsIssue, matchLayer, ownRuleChoices, ownsKey, restsFor, setComponents, setOfComponent, siblingsOf, type ComponentSet, type ComponentSetMember } from "./componentSets";
 import { findProperty, propertyKey, tokenValueId } from "./componentProperties";
-import type { NodePatch, Operation } from "./commands";
+import type { Operation } from "./commands";
 import { fitCollections, fitStyles, leanedOnCollections, modeAliases, namedStyles, pointModeValues, sameOrCopy, styleTokenIds } from "./clipboardLibrary";
 import { modeListShapeError } from "./modes";
-import { detachedStylePatch, styledNode, styleShapeError, type SavedStyle, type StyleField, type StyleKind } from "./styles";
+import { styleShapeError, type SavedStyle } from "./styles";
 import { instanceValueUses, overrideProperty } from "./instanceValues";
-import { scopeAllows, type TokenCollection } from "./tokenLibrary";
+import { type TokenCollection } from "./tokenLibrary";
 import { componentWithUsableOpacity, withUsableOpacity } from "./opacity";
-import { TEXT_LAYOUT_KEYS } from "./textLayout";
-import { componentWithUsableText, usableTextBody, withUsableText } from "./textParagraph";
+import { componentWithUsableText, withUsableText } from "./textParagraph";
 import {
-  effectiveArtworkTheme,
-  resolveNodePaint,
-  resolveNodeLayout,
-  resolveNodeTypography,
-  bindingAccepts,
-  TEXT_BINDING_PROPERTIES,
   TOKEN_BINDING_PROPERTIES,
   parseModeAlias,
-  type TokenBindingProperty,
   type TokenBindings,
 } from "./tokens";
 import { pictureRefs } from "./assetRefs";
@@ -63,14 +51,9 @@ import { sanitizeSvg } from "./svg";
 import { svgSize } from "./svgSize";
 import { isSvgText, validateSvgXml } from "./image";
 import { sha256Hex } from "./hash";
-import { ADDED_BLEND_MODES, normalizedSurface, pointToCopies, type FillLayer, type BlurEffect, type NodeSurface, type ShadowEffect, type StrokeLayer } from "./surface";
-import { instanceSurface, nodeUsesAddedEffects, nodeUsesTextEffects } from "./paintFields";
-import { instanceSizeMode } from "./ownSize";
-import { keepModes } from "./modes";
-import { boundNode } from "./variables";
-import { familyFace } from "./variableRanges";
+import { pointToCopies } from "./surface";
 import { FONT_LIMITS } from "./fontFile";
-import { parseProjectFace, projectFontsError, type ProjectFont } from "./projectFonts";
+import { projectFontsError, type ProjectFont } from "./projectFonts";
 import { namedFontFiles } from "./fontUses";
 
 export const CLIPBOARD_FORMAT_VERSION = 1 as const;
@@ -88,8 +71,6 @@ const VALID_NODE_KINDS = new Set<string>([
   "instance",
 ]);
 const VALID_SIZE_MODES = new Set<string>(["fixed", "fill", "hug"]);
-/** Bindings that are what a layer says, how it is turned or how large it is, not how it looks: a style leaves them alone. */
-const CONTENT_BINDING_PROPS: readonly TokenBindingProperty[] = ["width", "height", "visible", "characters", "rotation"];
 
 // ---------------------------------------------------------------------------
 // Small cloning / id helpers
@@ -979,6 +960,11 @@ export interface PastePlanOptions {
   zoom?: number;
   /** Optional translation for regular (not in-place) paste. Defaults to 0,0. */
   offset?: { x: number; y: number };
+  /**
+   * How many copies of the layers to make, one for each place that takes them. Tokens, components and files go
+   * once. `root_ids` lists the roots copy by copy; `id_map` is that of the first copy.
+   */
+  copies?: number;
   /** Words for the names this writes into the document; English when left out. */
   labels?: Partial<PasteLabels>;
 }
@@ -1549,11 +1535,6 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
   );
 
   // --- Node remap + geometry + operations --------------------------------------
-  const remapped = remapClipboardPayload(payload, {
-    newId: () => nextFreshId(),
-    reservedIds: reserved,
-  });
-  for (const id of Object.values(remapped.id_map)) reserved.add(id);
   const usedAssetHashes = new Set<string>();
   const operations: Operation[] = [...tokenOps, ...styles.creations, ...componentOps, ...setOps];
   const rootIds: Id[] = [];
@@ -1563,82 +1544,92 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
   }
   const defaultOffset = options.offset ?? { x: 0, y: 0 };
 
-  const target = targetParentId === null ? undefined : page.nodes.find((node) => node.id.value === targetParentId);
+  const target = targetParentId === null ? undefined : pageNodes.get(targetParentId);
   const targetSlots = target?.kind === "instance" && target.component_ref ? slotComponent(document, target.component_ref.value)?.slots : undefined;
   const slotNames = new Set((targetSlots ?? []).flatMap((slot) => slot.id ?? []));
-  for (const subtree of remapped.payload.subtrees) {
-    // Before the layers are pointed to the components here: the content says its slot by the copied ones.
-    followAdopted(subtree.nodes, "source");
-    for (const node of subtree.nodes) {
-      keepKnownRanges(node, document);
-      pointToCopies(node, (id) => remapped.id_map[id], (id) => pageNodes.has(id));
-      if (node.asset_ref) usedAssetHashes.add(node.asset_ref);
-      for (const hash of instanceValueUses(node.overrides).assets) usedAssetHashes.add(hash);
-      if (node.component_ref) {
-        node.overrides = remapInstanceValues(node.component_ref.value, node.overrides, payloadComponents, layerIds, propertyKeys, componentIdMap, tokenIdMap, payload.component_sets, styleIdMap);
-        const mappedId = componentIdMap[node.component_ref.value];
-        if (!mappedId) {
-          const exists = document.components.some((c) => c.id.value === node.component_ref!.value);
-          if (!exists) {
-            return {
-              ok: false,
-              code: "MISSING_COMPONENT",
-              message: `Component ${node.component_ref.value} is missing from the target document.`,
-            };
+  let firstIds: Record<string, string> | undefined;
+  for (let copy = 0; copy < Math.max(1, options.copies ?? 1); copy += 1) {
+    const remapped = remapClipboardPayload(payload, {
+      newId: () => nextFreshId(),
+      reservedIds: reserved,
+    });
+    for (const id of Object.values(remapped.id_map)) reserved.add(id);
+    firstIds ??= remapped.id_map;
+
+    for (const subtree of remapped.payload.subtrees) {
+      // Before the layers are pointed to the components here: the content says its slot by the copied ones.
+      followAdopted(subtree.nodes, "source");
+      for (const node of subtree.nodes) {
+        keepKnownRanges(node, document);
+        pointToCopies(node, (id) => remapped.id_map[id], (id) => pageNodes.has(id));
+        if (node.asset_ref) usedAssetHashes.add(node.asset_ref);
+        for (const hash of instanceValueUses(node.overrides).assets) usedAssetHashes.add(hash);
+        if (node.component_ref) {
+          node.overrides = remapInstanceValues(node.component_ref.value, node.overrides, payloadComponents, layerIds, propertyKeys, componentIdMap, tokenIdMap, payload.component_sets, styleIdMap);
+          const mappedId = componentIdMap[node.component_ref.value];
+          if (!mappedId) {
+            const exists = document.components.some((c) => c.id.value === node.component_ref!.value);
+            if (!exists) {
+              return {
+                ok: false,
+                code: "MISSING_COMPONENT",
+                message: `Component ${node.component_ref.value} is missing from the target document.`,
+              };
+            }
+          } else {
+            node.component_ref = { value: mappedId };
           }
-        } else {
-          node.component_ref = { value: mappedId };
         }
-      }
-      if (node.token_bindings) {
-        const nextBindings: TokenBindings = {};
-        for (const prop of TOKEN_BINDING_PROPERTIES) {
-          const ref = node.token_bindings[prop];
-          if (!ref) continue;
-          const mapped = tokenIdMap[ref.value] ?? ref.value;
-          const targetToken = document.tokens.find((token) => token.id.value === mapped);
-          if (!targetToken && !tokensToCreate.some((entry) => entry.targetId.value === mapped)) {
-            return {
-              ok: false,
-              code: "MISSING_TOKEN",
-              message: `Token ${ref.value} is missing from the target document.`,
-            };
+        if (node.token_bindings) {
+          const nextBindings: TokenBindings = {};
+          for (const prop of TOKEN_BINDING_PROPERTIES) {
+            const ref = node.token_bindings[prop];
+            if (!ref) continue;
+            const mapped = tokenIdMap[ref.value] ?? ref.value;
+            const targetToken = document.tokens.find((token) => token.id.value === mapped);
+            if (!targetToken && !tokensToCreate.some((entry) => entry.targetId.value === mapped)) {
+              return {
+                ok: false,
+                code: "MISSING_TOKEN",
+                message: `Token ${ref.value} is missing from the target document.`,
+              };
+            }
+            nextBindings[prop] = { value: mapped };
           }
-          nextBindings[prop] = { value: mapped };
+          node.token_bindings = nextBindings;
         }
-        node.token_bindings = nextBindings;
-      }
-      remapItemTokens(node.surface, (id) => tokenIdMap[id] ?? id);
-      remapVariantTokens(node, tokenIdMap);
-      place(node);
-      const lost = itemTokenIds(node.surface).find((id) => !document.tokens.some((token) => token.id.value === id) && !tokensToCreate.some((entry) => entry.targetId.value === id));
-      if (lost !== undefined) {
-        return { ok: false, code: "MISSING_TOKEN", message: `Token ${lost} is missing from the target document.` };
-      }
-      const isRoot = node.id.value === subtree.root.id.value;
-      // Coordinates are relative to the parent: in place keeps them as they are, and only the root takes an offset.
-      if (isRoot && mode !== "in-place" && (defaultOffset.x !== 0 || defaultOffset.y !== 0)) {
-        const geometry: Geometry = {
-          ...node.geometry,
-          x: node.geometry.x + defaultOffset.x,
-          y: node.geometry.y + defaultOffset.y,
-        };
-        if (Math.abs(geometry.x) > MAX_COORDINATE || Math.abs(geometry.y) > MAX_COORDINATE) {
-          return { ok: false, code: "INVALID_PAYLOAD", message: "The paste goes past the coordinate limit." };
+        remapItemTokens(node.surface, (id) => tokenIdMap[id] ?? id);
+        remapVariantTokens(node, tokenIdMap);
+        place(node);
+        const lost = itemTokenIds(node.surface).find((id) => !document.tokens.some((token) => token.id.value === id) && !tokensToCreate.some((entry) => entry.targetId.value === id));
+        if (lost !== undefined) {
+          return { ok: false, code: "MISSING_TOKEN", message: `Token ${lost} is missing from the target document.` };
         }
-        node.geometry = geometry;
+        const isRoot = node.id.value === subtree.root.id.value;
+        // Coordinates are relative to the parent: in place keeps them as they are, and only the root takes an offset.
+        if (isRoot && mode !== "in-place" && (defaultOffset.x !== 0 || defaultOffset.y !== 0)) {
+          const geometry: Geometry = {
+            ...node.geometry,
+            x: node.geometry.x + defaultOffset.x,
+            y: node.geometry.y + defaultOffset.y,
+          };
+          if (Math.abs(geometry.x) > MAX_COORDINATE || Math.abs(geometry.y) > MAX_COORDINATE) {
+            return { ok: false, code: "INVALID_PAYLOAD", message: "The paste goes past the coordinate limit." };
+          }
+          node.geometry = geometry;
+        }
+        if (isRoot) {
+          // A copied layer stays in its slot where the instance it goes into has that slot, else it goes to the first.
+          if (node.slot !== undefined && !slotNames.has(node.slot)) delete node.slot;
+          node.parent_id = targetParentId === null ? null : cloneId(targetParentId);
+          rootIds.push(cloneId(node.id));
+        }
+        operations.push({
+          kind: "CreateNode",
+          node: withUsableOpacity(withUsableText(deepClone(node))),
+          page_id: cloneId(page.id),
+        });
       }
-      if (isRoot) {
-        // A copied layer stays in its slot where the instance it goes into has that slot, else it goes to the first.
-        if (node.slot !== undefined && !slotNames.has(node.slot)) delete node.slot;
-        node.parent_id = targetParentId === null ? null : cloneId(targetParentId);
-        rootIds.push(cloneId(node.id));
-      }
-      operations.push({
-        kind: "CreateNode",
-        node: withUsableOpacity(withUsableText(deepClone(node))),
-        page_id: cloneId(page.id),
-      });
     }
   }
 
@@ -1695,7 +1686,7 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
     ok: true,
     // A collection stands before the tokens that are in it.
     operations: [...fontOps, ...collections.creations(writtenTokens, written), ...operations, ...animatedOps],
-    id_map: remapped.id_map,
+    id_map: firstIds!,
     root_ids: rootIds,
     assets,
     used_asset_hashes: [...usedAssetHashes].sort(),
@@ -1705,773 +1696,7 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
   };
 }
 
-// ---------------------------------------------------------------------------
-// ED04 — copy style
-// ---------------------------------------------------------------------------
-
-export interface ClipboardTypography {
-  font_size: number;
-  font_id: string;
-  /** The family of a font of the project, to name it where the other project does not have the file. */
-  family?: string;
-  extras: Record<string, unknown>;
-}
-
-export interface ClipboardStyleFields {
-  paint?: Paint;
-  layout?: Layout;
-  size_mode?: [SizeMode, SizeMode];
-  min?: [number, number];
-  max?: [number, number];
-  typography?: ClipboardTypography;
-  token_bindings?: TokenBindings;
-  /** The factor of the fill token (`tokens.types.2`). */
-  fill_color_opacity?: number;
-  /** Strokes, when one has chosen sides, fitted dashes or a paint, or they lie on letters. */
-  strokes?: StrokeLayer[];
-  /** Fills drawn on the letters of a text or over a picture (`paint.on-content.1`). */
-  content_fills?: FillLayer[];
-  /** All fills that are drawn on a frame, a shape or a text, without the pictures; empty where only the paint shows. */
-  fills?: FillLayer[];
-  /** Of a frame: whether it cuts what is outside it (`paint.clip.1`). */
-  clip_content?: boolean;
-  /** Shadows, blurs and the blend mode, when one of them is of 0.2.6. */
-  effects?: Pick<NodeSurface, "shadows" | "blur" | "more_blur" | "blend">;
-  /** The saved styles of the layer (`styles.saved.1`), in place of the values that they cover. */
-  style?: ClipboardSavedStyle;
-  effect_style?: ClipboardSavedStyle;
-  /** The names of the variables used, by id, to name one that the other project does not have. */
-  variables?: Record<string, string>;
-  /** An older version does not know it and keeps what the target has. */
-  seen?: ClipboardSeenValues;
-}
-
-const SEEN_TEXT_KEYS = ["font_size", "font_id", "line_height", "letter_spacing", "paragraph_spacing", "paragraph_indent"] as const;
-type SeenTextKey = (typeof SEEN_TEXT_KEYS)[number];
-/** What of a text each variable sets. */
-const TEXT_KEYS_OF: Partial<Record<TokenBindingProperty, readonly SeenTextKey[]>> = {
-  typography: ["font_size", "font_id", "line_height", "letter_spacing"],
-  font_size: ["font_size"],
-  line_height: ["line_height"],
-  letter_spacing: ["letter_spacing"],
-  paragraph_spacing: ["paragraph_spacing"],
-  paragraph_indent: ["paragraph_indent"],
-  font_weight: ["font_id"],
-  font_family: ["font_id"],
-};
-const LAYOUT_BINDING_PROPS: readonly TokenBindingProperty[] = ["gap", "row_gap", "padding", "padding_top", "padding_right", "padding_bottom", "padding_left"];
-
-/** What was seen of a layer: written where its saved style or a variable does not come along. */
-export interface ClipboardSeenValues {
-  /** Absent under a picture that stays behind: nobody saw that paint. */
-  paint?: Paint;
-  fills?: FillLayer[];
-  /** A later version leaves out what its source could not hold. */
-  strokes?: StrokeLayer[];
-  shadows?: ShadowEffect[];
-  blurs?: BlurEffect[];
-  layout?: Layout;
-  min?: [number, number];
-  max?: [number, number];
-  typography?: Partial<Pick<TextBody, SeenTextKey>>;
-  /** The family of the seen font, where it is a font of the project. */
-  family?: string;
-}
-
-/** A saved style by id and name: another project may have another style under the same id. */
-export interface ClipboardSavedStyle {
-  id: string;
-  name: string;
-}
-
-export interface ClipboardStyle {
-  kind: typeof STYLE_CLIPBOARD_KIND;
-  format_version: typeof CLIPBOARD_FORMAT_VERSION;
-  source_kind: NodeKind;
-  fields: ClipboardStyleFields;
-}
-
-/**
- * The paint fields of a layer that a style takes along. Strokes and fills were never part of a style, so
- * they go only with a layer that uses one of the newer ones. A picture stays behind: the project that the
- * style is pasted into may not have it.
- */
-function copiedPaintFields(node: Node): Pick<ClipboardStyleFields, "strokes" | "content_fills" | "clip_content" | "effects"> {
-  const out: Pick<ClipboardStyleFields, "strokes" | "content_fills" | "clip_content" | "effects"> = {};
-  if (node.kind === "frame") out.clip_content = node.clip_content !== false;
-  const surface = node.surface;
-  if (!surface) return out;
-  const onContent = surface.on_content === true;
-  // What an unmarked text or instance holds was never drawn.
-  if ((node.kind === "text" || node.kind === "instance") && !onContent) return out;
-  // Like strokes, these were never part of a style: they go only with a layer that uses a newer one.
-  const raw = node as unknown as Record<string, unknown>;
-  if (nodeUsesAddedEffects(raw) || nodeUsesTextEffects(raw) || (surface.blend != null && ADDED_BLEND_MODES.has(surface.blend.mode))) {
-    const effects = {
-      ...(surface.shadows?.length ? { shadows: surface.shadows } : {}),
-      ...(surface.blur ? { blur: surface.blur } : {}),
-      ...(surface.more_blur?.length ? { more_blur: surface.more_blur } : {}),
-      ...(surface.blend ? { blend: surface.blend } : {}),
-    };
-    if (Object.keys(effects).length > 0) out.effects = deepClone(effects);
-  }
-  if (node.kind === "instance") return out;
-  const strokes = surface.strokes ?? [];
-  if (strokes.length > 0 && (onContent || strokes.some((stroke) => stroke.sides !== undefined || stroke.dash_fit !== undefined || stroke.paint !== undefined))) {
-    out.strokes = deepClone(strokes).map((stroke) => {
-      if (stroke.paint?.kind === "image") delete stroke.paint;
-      return stroke;
-    });
-  }
-  const fills = onContent ? (surface.fills ?? []).filter((fill) => fill.paint.kind !== "image") : [];
-  if (fills.length > 0) out.content_fills = deepClone(fills);
-  return out;
-}
-
-/** Layers that lie their fills over their paint. */
-const FILLED_KINDS: ReadonlySet<NodeKind> = new Set(["frame", "rect", "ellipse", "text"]);
-
-/** Puts the copied paint fields on `target`, each without what a layer of its kind cannot hold. */
-function applyPaintFields(fields: ClipboardStyleFields, target: Node, patch: NodePatch, applied: string[], skipped: string[], tokens: readonly Token[]): void {
-  // A style that says nothing about clipping is that of a layer which is not a frame.
-  if (fields.clip_content !== undefined && target.kind === "frame" && fields.clip_content !== (target.clip_content !== false)) {
-    patch.clip_content = fields.clip_content ? null : false;
-    applied.push("clip_content");
-  }
-  const { strokes } = fields;
-  // Over a picture go only the fills that lay on a picture or on letters, as before.
-  const fills = target.kind === "image" ? fields.content_fills : (fields.fills ?? fields.content_fills);
-  if (!strokes && !fills) return;
-  const text = target.kind === "text";
-  const takesStrokes = text || target.kind === "frame" || target.kind === "rect" || target.kind === "ellipse" || target.kind === "image";
-  const takesFills = target.kind === "image" || FILLED_KINDS.has(target.kind);
-  // A text that is not painted keeps entries that nothing draws; painting it starts without them.
-  const dormant = text && target.surface?.on_content !== true;
-  const { fills: oldFills, strokes: oldStrokes, shadows, blur, blend, ...rest } = target.surface ?? {};
-  const surface: NodeSurface = dormant
-    ? rest
-    : { ...rest, ...(oldFills ? { fills: oldFills } : {}), ...(oldStrokes ? { strokes: oldStrokes } : {}), ...(shadows ? { shadows } : {}), ...(blur ? { blur } : {}), ...(blend ? { blend } : {}) };
-  let changed = false;
-  if (strokes && !takesStrokes) {
-    if (strokes.length > 0) skipped.push("surface.strokes");
-  } else if (strokes && strokes.length === 0) {
-    if (surface.strokes?.length) {
-      delete surface.strokes;
-      applied.push("surface.strokes");
-      changed = true;
-    }
-  } else if (strokes) {
-    const path = surface.path_open === true || (surface.curves?.length ?? 0) > 0 || surface.network != null;
-    const sided = !path && (target.kind === "frame" || target.kind === "rect" || target.kind === "image");
-    surface.strokes = deepClone(strokes).map((stroke) => {
-      if (!sided && (stroke.sides !== undefined || stroke.dash_fit !== undefined)) {
-        delete stroke.sides;
-        delete stroke.dash_fit;
-        if (!skipped.includes("surface.strokes.sides")) skipped.push("surface.strokes.sides");
-      }
-      if (text && stroke.dash.length > 0) {
-        stroke.dash = [];
-        if (!skipped.includes("surface.strokes.dash")) skipped.push("surface.strokes.dash");
-      }
-      return stroke;
-    });
-    applied.push("surface.strokes");
-    changed = true;
-  }
-  if (fills && !takesFills) {
-    if (fills.length > 0) skipped.push("surface.fills");
-  } else if (fills && fills.length === 0) {
-    // Fills lie over the paint, so those of the target would hide the pasted one.
-    if (surface.fills?.length) {
-      delete surface.fills;
-      applied.push("surface.fills");
-      changed = true;
-    }
-  } else if (fills) {
-    surface.fills = deepClone(fills);
-    applied.push("surface.fills");
-    changed = true;
-  }
-  if (!changed) return;
-  // A token that this project does not have, or that is of another kind here, stays behind. So does one that
-  // may not be used at that place, unless the layer has it there already: the command would refuse the whole paste.
-  const held = new Set(itemTokenUses(target.surface).map((use) => `${use.scope} ${use.token_id}`));
-  const gone = dropItemTokens(surface, (use) => {
-    const token = tokens.find((entry) => entry.id.value === use.token_id);
-    if (!token || !(use.property === "width" ? bindingAccepts("width", token.kind.kind) : token.kind.kind === "color")) return false;
-    return held.has(`${use.scope} ${use.token_id}`) || scopeAllows(token, use.scope);
-  });
-  if (gone > 0) skipped.push("surface.tokens");
-  if (text || (target.kind === "image" && fills)) surface.on_content = true;
-  patch.surface = surface;
-  if (text && !surface.fills?.length && !surface.strokes?.length && !surface.shadows?.length && !surface.blur && !surface.blend) {
-    delete surface.on_content;
-    patch.surface = normalizedSurface(surface) ?? null;
-  }
-}
-
-/** Puts the copied shadows, blurs and blend mode on `target`, on top of what `applyPaintFields` made. */
-function applyEffectFields(fields: ClipboardStyleFields, target: Node, patch: NodePatch, applied: string[], skipped: string[]): void {
-  const effects = fields.effects;
-  if (!effects) return;
-  const text = target.kind === "text";
-  const onContent = text || target.kind === "instance";
-  const box = target.kind === "frame" || target.kind === "rect" || target.kind === "ellipse" || target.kind === "image";
-  let before: NodeSurface = patch.surface ?? target.surface ?? {};
-  // A text or an instance that is not marked holds entries that nothing draws; mixing or casting starts without them.
-  if (onContent && before.on_content !== true) {
-    const { fills: _fills, strokes: _strokes, shadows: _shadows, blur: _blur, more_blur: _more, blend: _blend, ...rest } = before;
-    before = rest;
-  }
-  const surface: NodeSurface = { ...before };
-  let changed = false;
-  const skip = (name: string) => {
-    if (!skipped.includes(name)) skipped.push(name);
-  };
-  if (effects.shadows?.length) {
-    if (!box && !text) skip("surface.shadows");
-    else {
-      const path = surface.path_open === true || (surface.curves?.length ?? 0) > 0 || surface.network != null;
-      surface.shadows = deepClone(effects.shadows).map((shadow) => {
-        if (text && shadow.spread !== 0) {
-          shadow.spread = 0;
-          skip("surface.shadows.spread");
-        }
-        if (shadow.behind && (text || (path && target.kind !== "image"))) {
-          delete shadow.behind;
-          skip("surface.shadows.behind");
-        }
-        return shadow;
-      });
-      changed = true;
-    }
-  }
-  const blurs = [...(effects.blur ? [effects.blur] : []), ...(effects.more_blur ?? [])];
-  if (blurs.length > 0) {
-    const taken = !box && !text ? [] : blurs.filter((blur) => !text || blur.kind !== "background");
-    if (taken.length < blurs.length) skip(box || text ? "surface.blur.background" : "surface.blur");
-    if (taken.length > 0) {
-      surface.blur = deepClone(taken[0]!);
-      if (taken.length > 1) surface.more_blur = deepClone(taken.slice(1));
-      else delete surface.more_blur;
-      changed = true;
-    }
-  }
-  if (effects.blend) {
-    const { mode } = effects.blend;
-    // A layer that holds others mixes as one picture, as the editor writes it.
-    const holds = target.kind === "group" || target.kind === "instance" || target.children.length > 0;
-    const isolated = text || target.kind === "image" ? false : effects.blend.isolated || (holds && mode !== "normal");
-    surface.blend = { mode, isolated };
-    changed = true;
-  }
-  if (!changed) return;
-  if (onContent) surface.on_content = true;
-  patch.surface = surface;
-  applied.push("surface.effects");
-}
-
-/** The layer that stands for an instance, as it is seen; null where its component is not there. */
-function seenInstance(document: Document, instance: Node): Node | null {
-  const resolved = resolveInstance(document, instance, effectiveArtworkTheme(document));
-  const component = document.components.find((item) => item.id.value === resolved.component_id?.value);
-  const root = component && resolved.resolved_nodes.find((item) => item.template_node_id.value === component.root_node_id.value);
-  if (!root) return null;
-  const layer: Node = {
-    ...root.node,
-    paint: root.effective_paint,
-    layout: root.effective_layout,
-    size_mode: instanceSizeMode(root.node, instance),
-    min: instance.min,
-    max: instance.max,
-  };
-  if (instance.surface?.on_content) layer.surface = instanceSurface(instance, layer) ?? null;
-  // The opacity variable of an instance stays on the instance and does not go onto its root.
-  const faded = instance.token_bindings?.opacity;
-  if (faded) layer.token_bindings = { ...layer.token_bindings, opacity: faded };
-  keepModes(root.node, layer);
-  return layer;
-}
-
-/** `fields` with the value that was seen in every place where a variable of the source is not here. */
-function withoutLostVariables(document: Document, fields: ClipboardStyleFields): ClipboardStyleFields {
-  const seen = fields.seen;
-  if (!seen) return fields;
-  const tokenOf = (id: string) => document.tokens.find((token) => token.id.value === id);
-  const lost = new Set(
-    Object.entries(fields.token_bindings ?? {}).flatMap(([name, ref]) => {
-      const token = ref && tokenOf(ref.value);
-      return token && bindingAccepts(name as TokenBindingProperty, token.kind.kind) ? [] : [name as TokenBindingProperty];
-    }),
-  );
-  const out: ClipboardStyleFields = { ...fields };
-  if (lost.has("fill") && seen.paint && out.paint) out.paint = seen.paint;
-  if (LAYOUT_BINDING_PROPS.some((property) => lost.has(property)) && seen.layout) out.layout = seen.layout;
-  if ((lost.has("min_width") || lost.has("min_height")) && seen.min) out.min = seen.min;
-  if ((lost.has("max_width") || lost.has("max_height")) && seen.max) out.max = seen.max;
-  if (out.typography && seen.typography) {
-    const keys = new Set([...lost].flatMap((property) => TEXT_KEYS_OF[property] ?? []));
-    const typography = { ...out.typography, extras: { ...out.typography.extras } };
-    for (const key of keys) {
-      const value = seen.typography[key];
-      if (value === undefined) continue;
-      if (key === "font_size") typography.font_size = value as number;
-      else if (key === "font_id") {
-        typography.font_id = value as string;
-        if (seen.family) typography.family = seen.family;
-        else delete typography.family;
-      }
-      else typography.extras[key] = value;
-    }
-    out.typography = typography;
-  }
-  // Items keep the variables that are here; where one is not, the items come as they were seen.
-  const gone = (surface: NodeSurface) =>
-    itemTokenUses(surface).some((use) => {
-      const token = tokenOf(use.token_id);
-      return !token || !(use.property === "width" ? bindingAccepts("width", token.kind.kind) : token.kind.kind === "color");
-    });
-  if (out.strokes && gone({ strokes: out.strokes })) out.strokes = seen.strokes;
-  if (out.content_fills && seen.fills && gone({ fills: out.content_fills })) out.content_fills = seen.fills;
-  if (out.fills && seen.fills && gone({ fills: out.fills })) out.fills = seen.fills;
-  if (lost.has("shadow") || (out.effects?.shadows && gone({ shadows: out.effects.shadows }))) {
-    if (out.effects?.shadows || seen.shadows?.length) out.effects = { ...out.effects, shadows: seen.shadows ?? [] };
-  }
-  return out;
-}
-
-/** Takes off the target what casts or blurs where nothing did on the source. */
-function dropUnseenCast(seen: ClipboardSeenValues, target: Node, patch: NodePatch, applied: string[]): void {
-  const surface = patch.surface === undefined ? target.surface : patch.surface;
-  const shadows = !seen.shadows?.length && surface?.shadows !== undefined;
-  const blurs = !seen.blurs?.length && (surface?.blur !== undefined || surface?.more_blur !== undefined);
-  if (!surface || (!shadows && !blurs)) return;
-  const next: NodeSurface = { ...surface };
-  if (shadows) delete next.shadows;
-  if (blurs) {
-    delete next.blur;
-    delete next.more_blur;
-  }
-  patch.surface = normalizedSurface(next) ?? null;
-  if (!applied.includes("surface.effects")) applied.push("surface.effects");
-}
-
-/** What a layer shows, in the modes it stands in. Pictures stay behind, as everywhere here. */
-function seenLook(document: Partial<Document>, full: Document | null, node: Node): ClipboardSeenValues {
-  const theme = full ? effectiveArtworkTheme(full) : "light";
-  const shown = full ? boundNode(full, node, theme) : styledNode({ styles: document.styles ?? [] }, node);
-  const surface = shown.surface ?? {};
-  const unmarked = surface.on_content !== true;
-  const dormant = unmarked && (shown.kind === "text" || shown.kind === "instance");
-  const drawn = dormant || (unmarked && shown.kind === "image") ? [] : (surface.fills ?? []);
-  const fills = drawn.filter((fill) => fill.paint.kind !== "image");
-  // Under a picture that stays behind lies a paint that nobody saw.
-  const covered = drawn.some((fill) => fill.visible) && !fills.some((fill) => fill.visible);
-  // A text style from a variable lies over the stored values.
-  const type = full && shown.kind === "text" ? resolveNodeTypography(full, shown, theme) : null;
-  const face = type ? familyFace(type.font_family, type.font_weight, full!.fonts) : undefined;
-  const text: Record<string, unknown> = {
-    ...(shown.text ?? {}),
-    ...(type ? { font_size: type.font_size, line_height: type.line_height, ...(type.letter_spacing === undefined ? {} : { letter_spacing: type.letter_spacing }) } : {}),
-    ...(face ? { font_id: face.id } : {}),
-  };
-  const seenFace = parseProjectFace(text.font_id);
-  const family = seenFace && document.fonts?.find((font) => font.sha256 === seenFace.sha256)?.family;
-  return deepClone({
-    ...(family ? { family } : {}),
-    layout: full ? resolveNodeLayout(full, shown, theme) : shown.layout,
-    min: shown.min,
-    max: shown.max,
-    ...(shown.kind === "text" ? { typography: Object.fromEntries(SEEN_TEXT_KEYS.flatMap((key) => (text[key] === undefined ? [] : [[key, text[key]]]))) } : {}),
-    ...(covered ? {} : { paint: full ? resolveNodePaint(full, shown, theme) : shown.paint, fills }),
-    strokes: (dormant ? [] : (surface.strokes ?? [])).map((stroke) => {
-      if (stroke.paint?.kind !== "image") return stroke;
-      const { paint: _picture, ...rest } = stroke;
-      return rest;
-    }),
-    shadows: dormant ? [] : (surface.shadows ?? []),
-    blurs: dormant ? [] : [...(surface.blur ? [surface.blur] : []), ...(surface.more_blur ?? [])],
-  });
-}
-
-/**
- * Extract appearance only: no position, content, name, id or bindings to assets. `document` holds the saved
- * styles of the layer; where one is used, the style goes along and the layer's own hidden values stay behind.
- * An instance is a shell: with its components in `document`, what is copied is what it shows.
- */
-export function copyNodeStyle(picked: Node, document?: Partial<Document>): ClipboardStyle {
-  const full = document?.manifest && document.tokens && document.components ? (document as Document) : null;
-  const node = (picked.kind === "instance" && full && seenInstance(full, picked)) || picked;
-  const fields: ClipboardStyleFields = {
-    paint: deepClone(node.paint),
-    layout: deepClone(node.layout),
-    size_mode: deepClone(node.size_mode),
-    min: deepClone(node.min),
-    max: deepClone(node.max),
-  };
-  if (node.token_bindings) {
-    const bindings: TokenBindings = deepClone(node.token_bindings);
-    for (const prop of CONTENT_BINDING_PROPS) delete bindings[prop];
-    if (Object.keys(bindings).length > 0) fields.token_bindings = bindings;
-    if (bindings.fill && node.fill_color_opacity !== undefined) fields.fill_color_opacity = node.fill_color_opacity;
-  }
-  if (node.kind === "text") {
-    const body: Partial<TextBody> = usableTextBody(node.text) ?? {
-      characters: "",
-      font_size: 16,
-      font_id: PINNED_FONT_ID,
-    };
-    const extras: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(body)) {
-      // Ranges and the language belong to the letters of their text, not to the look of a layer.
-      if (key === "characters" || key === "font_size" || key === "font_id" || key === "runs" || key === "language") continue;
-      extras[key] = deepClone(value);
-    }
-    const face = parseProjectFace(body.font_id);
-    const family = face && document?.fonts?.find((font) => font.sha256 === face.sha256)?.family;
-    fields.typography = {
-      font_size: body.font_size ?? 16,
-      font_id: body.font_id ?? PINNED_FONT_ID,
-      ...(family ? { family } : {}),
-      extras,
-    };
-  }
-  Object.assign(fields, copiedPaintFields(node));
-  if (FILLED_KINDS.has(node.kind)) {
-    const drawn = node.kind === "text" && node.surface?.on_content !== true ? [] : (node.surface?.fills ?? []);
-    const kept = drawn.filter((fill) => fill.paint.kind !== "image");
-    // Under a picture that stays behind lies a paint that nobody saw, often none at all: it would empty the target.
-    if (drawn.some((fill) => fill.visible) && !kept.some((fill) => fill.visible)) {
-      delete fields.paint;
-      delete fields.token_bindings?.fill;
-      delete fields.fill_color_opacity;
-    } else fields.fills = deepClone(kept);
-  }
-  const saved = (id: string | null | undefined, kind: StyleKind): ClipboardSavedStyle | undefined => {
-    const found = document?.styles?.find((style) => style.id.value === id && style.kind === kind);
-    return found && { id: found.id.value, name: found.name };
-  };
-  const appearance = saved(node.style, "appearance");
-  const effects = saved(node.effect_style, "effects");
-  if (appearance) {
-    fields.style = appearance;
-    delete fields.paint;
-    delete fields.strokes;
-    delete fields.content_fills;
-    delete fields.fills;
-    delete fields.token_bindings?.fill;
-    delete fields.fill_color_opacity;
-  }
-  if (effects) fields.effect_style = effects;
-  // The shadows and blurs that are seen come from a style; the blend mode is the layer's own.
-  if ((appearance || effects) && fields.effects) {
-    const { blend } = fields.effects;
-    if (blend) fields.effects = { blend };
-    else delete fields.effects;
-  }
-  if (appearance || effects) {
-    delete fields.token_bindings?.shadow;
-  }
-  const bound = Object.keys(fields.token_bindings ?? {}).length > 0 || itemTokenIds(node.surface).length > 0;
-  if (appearance || effects || (full && bound)) fields.seen = seenLook(document!, full, node);
-  if (full && bound) {
-    const uses = new Set([...Object.values(fields.token_bindings ?? {}).map((ref) => ref!.value), ...itemTokenIds(node.surface)]);
-    fields.variables = Object.fromEntries(full.tokens.filter((token) => uses.has(token.id.value)).map((token) => [token.id.value, token.name]));
-  }
-  return {
-    kind: STYLE_CLIPBOARD_KIND,
-    format_version: CLIPBOARD_FORMAT_VERSION,
-    source_kind: picked.kind,
-    fields,
-  };
-}
-
-export function serializeClipboardStyle(style: ClipboardStyle): string {
-  return JSON.stringify(style);
-}
-
-export function parseClipboardStyle(text: string): ClipboardStyle | null {
-  try {
-    const raw = JSON.parse(text) as unknown;
-    if (!isPlainObject(raw)) return null;
-    if (raw.kind !== STYLE_CLIPBOARD_KIND || raw.format_version !== CLIPBOARD_FORMAT_VERSION) {
-      return null;
-    }
-    if (typeof raw.source_kind !== "string" || !isPlainObject(raw.fields)) return null;
-    return deepClone(raw as unknown as ClipboardStyle);
-  } catch {
-    return null;
-  }
-}
-
-export interface StyleApplication {
-  patch: NodePatch;
-  applied: string[];
-  skipped: string[];
-  /** Names of the variables and saved styles that this project does not have. */
-  missing: string[];
-}
-
-/**
- * Build an UpdateNode patch from a copied style. Position, content, name and id
- * are never included. Token bindings are kept only when the target document has
- * a token with the expected kind; incompatible fields are listed in `skipped`.
- */
-export function applyNodeStyle(
-  document: Document,
-  style: ClipboardStyle,
-  target: Node,
-): StyleApplication {
-  const patch: NodePatch = {};
-  const applied: string[] = [];
-  const skipped: string[] = [];
-  let fields = withoutLostVariables(document, style.fields);
-
-  const here = (saved: ClipboardSavedStyle | undefined, kind: StyleKind) =>
-    saved && document.styles?.find((entry) => entry.id.value === saved.id && entry.name === saved.name && entry.kind === kind);
-  let appearance = here(fields.style, "appearance");
-  const effects = here(fields.effect_style, "effects");
-  const noAppearance = fields.style !== undefined && !appearance;
-  const noEffects = fields.effect_style !== undefined && !effects;
-  if (noAppearance) skipped.push("style");
-  if (noEffects) skipped.push("effect_style");
-  const used = [
-    ...Object.values(style.fields.token_bindings ?? {}).map((ref) => ref!.value),
-    ...itemTokenIds({ strokes: style.fields.strokes, fills: style.fields.fills ?? style.fields.content_fills, shadows: style.fields.effects?.shadows } as NodeSurface),
-  ];
-  const missing = [
-    ...(noAppearance ? [style.fields.style!.name] : []),
-    ...(noEffects ? [style.fields.effect_style!.name] : []),
-    ...used.filter((id) => !document.tokens.some((token) => token.id.value === id)).flatMap((id) => style.fields.variables?.[id] ?? []),
-  ];
-
-  // A saved style that is not here: what it gave is written as it was seen. An appearance would lie over those
-  // shadows, so it stays behind together with a missing effect style.
-  const seen = noAppearance || noEffects ? fields.seen : undefined;
-  /** The shadows and blurs that were seen take the place of the target's, also where there were none. */
-  const castSeen = seen && !effects ? seen : undefined;
-  if (seen) {
-    const { style: appearanceName, ...rest } = fields;
-    appearance = undefined;
-    fields = {
-      ...rest,
-      ...(appearanceName ? { ...(seen.paint ? { paint: seen.paint } : {}), ...(seen.fills ? { fills: seen.fills } : {}), strokes: seen.strokes ?? [] } : {}),
-      ...(castSeen
-        ? { effects: { ...rest.effects, shadows: seen.shadows ?? [], ...(seen.blurs?.[0] ? { blur: seen.blurs[0] } : {}), ...((seen.blurs?.length ?? 0) > 1 ? { more_blur: seen.blurs!.slice(1) } : {}) } }
-        : {}),
-    };
-  }
-
-  // A saved style of the target covers what is pasted as plain values, so it comes off first, and the layer keeps
-  // what the paste does not bring.
-  const lift = fields.token_bindings?.shadow;
-  const lifted = document.tokens.some((token) => token.id.value === lift?.value && bindingAccepts("shadow", token.kind.kind));
-  const covering: StyleField[] = [];
-  const takesEffects = target.kind === "text" || target.kind === "frame" || target.kind === "rect" || target.kind === "ellipse" || target.kind === "image";
-  const cast = takesEffects && Boolean(fields.effects?.shadows?.length || fields.effects?.blur);
-  if (target.style && !fields.style && (fields.paint !== undefined || lifted || cast || castSeen)) covering.push("style");
-  if (target.effect_style && (lifted || cast || castSeen)) covering.push("effect_style");
-  const detached: NodePatch = covering.length > 0 ? detachedStylePatch(document, target, covering) : {};
-  if (covering.includes("style") && fields.paint !== undefined && detached.surface) {
-    // Fills lie over the paint, so those of the style would hide the pasted one.
-    const { fills: _fills, ...rest } = detached.surface;
-    if (!rest.strokes?.length && !rest.shadows?.length && !rest.blur) delete rest.on_content;
-    detached.surface = normalizedSurface(rest) ?? null;
-  }
-  const bare = { ...target, ...detached } as Node;
-  for (const [key, value] of Object.entries(detached)) if (value === null) delete (bare as unknown as Record<string, unknown>)[key];
-
-  if (fields.paint !== undefined) {
-    patch.paint = deepClone(fields.paint);
-    applied.push("paint");
-  }
-  if (fields.layout !== undefined) {
-    patch.layout = deepClone(fields.layout);
-    applied.push("layout");
-  }
-  if (fields.size_mode !== undefined) {
-    patch.size_mode = deepClone(fields.size_mode);
-    applied.push("size_mode");
-  }
-  if (fields.min !== undefined) {
-    patch.min = deepClone(fields.min);
-    applied.push("min");
-  }
-  if (fields.max !== undefined) {
-    patch.max = deepClone(fields.max);
-    applied.push("max");
-  }
-
-  if (fields.typography !== undefined) {
-    const typo = fields.typography;
-    if (bare.kind !== "text") {
-      skipped.push("text.font_size", "text.font_id");
-      for (const key of Object.keys(typo.extras ?? {})) skipped.push(`text.${key}`);
-    } else {
-      const current: TextBody = bare.text ?? {
-        characters: "",
-        font_size: typo.font_size,
-        font_id: PINNED_FONT_ID,
-      };
-      const next: TextBody = {
-        ...deepClone(current),
-        characters: current.characters,
-        font_size: typo.font_size,
-        font_id: typo.font_id,
-      };
-      // A source without paragraph values of its own gives the defaults.
-      delete next.align;
-      delete next.line_height;
-      delete next.letter_spacing;
-      for (const key of TEXT_LAYOUT_KEYS) delete next[key];
-      for (const [key, value] of Object.entries(typo.extras ?? {})) {
-        if (key === "characters" || key === "font_size" || key === "font_id" || key === "runs") continue;
-        next[key] = deepClone(value);
-      }
-      // A font file that this project does not hold stays behind: the letters keep their own.
-      const face = parseProjectFace(next.font_id);
-      if (face && !document.fonts?.some((font) => font.sha256 === face.sha256)) {
-        next.font_id = current.font_id;
-        skipped.push("text.font_id");
-        if (typo.family) missing.push(typo.family);
-        applied.push("text.font_size");
-      } else applied.push("text.font_size", "text.font_id");
-      patch.text = usableTextBody(next);
-      for (const key of Object.keys(typo.extras ?? {})) {
-        if (key !== "characters" && key !== "font_size" && key !== "font_id") {
-          applied.push(`text.${key}`);
-        }
-      }
-    }
-  }
-
-  if (fields.token_bindings !== undefined) {
-    const nextBindings: TokenBindings = {};
-    for (const prop of CONTENT_BINDING_PROPS) {
-      const own = bare.token_bindings?.[prop];
-      if (own) nextBindings[prop] = cloneId(own);
-    }
-    for (const prop of TOKEN_BINDING_PROPERTIES) {
-      const ref = fields.token_bindings[prop];
-      if (!ref || CONTENT_BINDING_PROPS.includes(prop)) continue;
-      const token = document.tokens.find((candidate) => candidate.id.value === ref.value);
-      const fits = !TEXT_BINDING_PROPERTIES.includes(prop) || bare.kind === "text" || bare.kind === "instance";
-      if (token && fits && bindingAccepts(prop, token.kind.kind)) {
-        nextBindings[prop] = cloneId(ref);
-        applied.push(`token_bindings.${prop}`);
-      } else {
-        skipped.push(`token_bindings.${prop}`);
-      }
-    }
-    patch.token_bindings = Object.keys(nextBindings).length > 0 ? nextBindings : null;
-  }
-  // The factor goes with the fill token it stands beside.
-  const factor = patch.token_bindings?.fill ? fields.fill_color_opacity : undefined;
-  if (factor !== undefined || bare.fill_color_opacity !== undefined) patch.fill_color_opacity = factor ?? null;
-
-  applyPaintFields(fields, bare, patch, applied, skipped, document.tokens);
-  applyEffectFields(fields, bare, patch, applied, skipped);
-  if (castSeen) dropUnseenCast(castSeen, bare, patch, applied);
-
-  if (appearance) {
-    patch.style = appearance.id.value;
-    applied.push("style");
-    // The source takes its shadows from its appearance, so no effect style of the target may stand over them.
-    if (!fields.effect_style && target.effect_style) patch.effect_style = null;
-  }
-  if (effects) {
-    patch.effect_style = effects.id.value;
-    applied.push("effect_style");
-  }
-
-  return { patch: { ...detached, ...patch }, applied, skipped, missing: [...new Set(missing)] };
-}
-
-export interface CopyStylePlan {
-  ok: true;
-  style: ClipboardStyle;
-  operations: Operation[];
-  applications: Array<{ id: Id; patch: NodePatch; applied: string[]; skipped: string[]; missing: string[] }>;
-}
-
-export type CopyStylePlanResult = CopyStylePlan | { ok: false; message: string };
-
-export interface ApplyStylePlan {
-  ok: true;
-  operations: Operation[];
-  applications: Array<{ id: Id; patch: NodePatch; applied: string[]; skipped: string[]; missing: string[] }>;
-}
-
-export type ApplyStylePlanResult = ApplyStylePlan | { ok: false; message: string };
-
-/** Build one atomic UpdateNode batch applying a copied style to target nodes. */
-export function buildApplyStyleOperations(
-  document: Document,
-  style: ClipboardStyle,
-  targetIds: readonly (string | Id)[],
-): ApplyStylePlanResult {
-  const findNode = (id: string): Node | undefined => {
-    for (const page of document.manifest.pages) {
-      const found = page.nodes.find((node) => node.id.value === id);
-      if (found) return found;
-    }
-    for (const component of document.components) {
-      const found = component.nodes.find((node) => node.id.value === id);
-      if (found) return found;
-    }
-    return undefined;
-  };
-  if (targetIds.length === 0) return { ok: false, message: "Select a layer to paste the style onto." };
-  const operations: Operation[] = [];
-  const applications: ApplyStylePlan["applications"] = [];
-  for (const rawTarget of targetIds) {
-    const targetKey = idString(rawTarget);
-    const target = findNode(targetKey);
-    if (!target) return { ok: false, message: `Style target ${targetKey} was not found.` };
-    const application = applyNodeStyle(document, style, target);
-    applications.push({
-      id: cloneId(target.id),
-      patch: deepClone(application.patch),
-      applied: application.applied,
-      skipped: application.skipped,
-      missing: application.missing,
-    });
-    if (Object.keys(application.patch).length > 0) {
-      operations.push({
-        kind: "UpdateNode",
-        id: cloneId(target.id),
-        patch: deepClone(application.patch),
-      });
-    }
-  }
-  return { ok: true, operations, applications };
-}
-
-/** Build one atomic UpdateNode batch applying a style to one or more target nodes. */
-export function buildCopyStyleOperations(
-  document: Document,
-  sourceId: string | Id,
-  targetIds: readonly (string | Id)[],
-): CopyStylePlanResult {
-  const findNode = (id: string): Node | undefined => {
-    for (const page of document.manifest.pages) {
-      const found = page.nodes.find((node) => node.id.value === id);
-      if (found) return found;
-    }
-    for (const component of document.components) {
-      const found = component.nodes.find((node) => node.id.value === id);
-      if (found) return found;
-    }
-    return undefined;
-  };
-  const sourceKey = idString(sourceId);
-  const source = findNode(sourceKey);
-  if (!source) return { ok: false, message: `Style source ${sourceKey} was not found.` };
-  const style = copyNodeStyle(source, document);
-  const applied = buildApplyStyleOperations(document, style, targetIds);
-  if (!applied.ok) return applied;
-  return { ok: true, style, operations: applied.operations, applications: applied.applications };
-}
+export * from "./clipboardStyle";
 
 // ---------------------------------------------------------------------------
 // ED03 — system clipboard import (text, bitmap, SVG)

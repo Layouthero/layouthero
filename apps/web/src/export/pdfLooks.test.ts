@@ -39,7 +39,7 @@ function pageStart(bytes: Uint8Array): { x: number; y: number } {
  * sides are also drawn 8 times as large and made smaller, so that a px of an edge counts as what covers it (measured:
  * no pixel is off then; at 1x up to 1.2 % are, with every inside area within 2 levels). The limits stay.
  */
-const SMOOTHED = new Set(["pictures and strokes on letters", "shadows of a path", "v41-kinds/kinds.lhproj"]);
+const SMOOTHED = new Set(["pictures and strokes on letters", "shadows of a path", "v41-kinds/kinds.lhproj", "v41-styles-corners/styles-corners.lhproj"]);
 
 (ready ? describe : describe.skip)("a PDF shows what the engine's picture shows", () => {
   let dir: string;
@@ -177,7 +177,7 @@ const SMOOTHED = new Set(["pictures and strokes on letters", "shadows of a path"
     try {
       for (const item of document.manifest.pages) {
         for (const layer of item.nodes.filter((node) => !node.parent_id && node.visible)) {
-          const found = await compare(`${name} ${item.name} ${layer.name}`, document, assets, renderer, { page_id: item.id.value, source: { kind: "layers", layer_ids: [layer.id.value] }, size: { by: "scale", value: 2 } });
+          const found = await compare(`${name} ${item.name} ${layer.name}`, document, assets, renderer, { page_id: item.id.value, source: { kind: "layers", layer_ids: [layer.id.value] }, size: { by: "scale", value: 2 } }, SMOOTHED.has(name));
           if (found) different[`${item.name} / ${layer.name}`] = found;
         }
       }

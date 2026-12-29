@@ -1113,6 +1113,23 @@ pub fn smooth_rounded_rect_contains(
 
 /// What the items of a saved style must satisfy, by the rules of the same items on a layer.
 pub(crate) fn validate_style_items(items: &NodeSurface) -> Result<(), ValidationError> {
+    // The corners of a style are the corners of a surface, checked as such.
+    if let Some(corners) = &items.corners {
+        if corners
+            .radii
+            .iter()
+            .any(|radius| !radius.is_finite() || *radius < 0.0)
+        {
+            return Err(ValidationError::InvalidFormat(
+                "surface.corners.radii must be finite and >= 0".to_string(),
+            ));
+        }
+        if !corners.smooth.is_finite() || !(0.0..=1.0).contains(&corners.smooth) {
+            return Err(ValidationError::InvalidFormat(
+                "surface.corners.smooth must be between 0 and 1".to_string(),
+            ));
+        }
+    }
     if let Some(message) = crate::surface_tokens::item_factor_error(items) {
         return Err(ValidationError::InvalidFormat(message));
     }

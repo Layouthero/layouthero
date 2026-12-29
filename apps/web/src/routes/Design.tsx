@@ -35,6 +35,7 @@ import {
   iconLayer,
   createExportAreaCommand,
   nextExportAreaName,
+  STYLE_KINDS,
 } from "@layouthero/core";
 import { Button } from "../components/Button";
 import { ColourSourceContext } from "../components/ColourField.tsx";
@@ -84,6 +85,7 @@ import { IconSwapContext, useIconLibrary } from "../canvas/iconLibrary.ts";
 import { LibraryInPlace } from "../canvas/LibraryAside.tsx";
 import { SlicePanel } from "../canvas/slice/SlicePanel.tsx";
 import { boxAround } from "../canvas/slice/areaRect.ts";
+import { SelectionValuesRequestContext } from "../canvas/SelectionValuesSection.tsx";
 import { InspectorPanel } from "../canvas/InspectorPanel.tsx";
 import { SelectedLayerBar } from "../canvas/SelectedLayerBar.tsx";
 import { EditAuditPanel } from "../editor/EditAuditPanel.tsx";
@@ -115,10 +117,15 @@ import { hasAnySafeMode } from "../components/viewSafeMode.ts";
 import type { OpenCanvasMenu } from "../editor/CanvasMenu.tsx";
 import { CommandIcon } from "../editor/commandIcons.tsx";
 import { useEditorClipboard } from "../editor/useClipboard.tsx";
+import { CopyLookContext } from "../canvas/copyLook.ts";
 import { createComponentFromNodeCommand, createInstanceCommand, setInstanceOverrideCommand } from "../canvas/componentCommand.ts";
+import { resetToTextStyle } from "@layouthero/core";
 import { replaceWithComponentCommand } from "../canvas/replaceWithComponent.ts";
 import type { DeleteComponentResult } from "../canvas/deleteComponent.ts";
 import { InsertComponentDialog } from "../canvas/InsertComponentDialog.tsx";
+import { SaveStyleDialog } from "../canvas/SaveStyleDialog.tsx";
+import { styleFrom } from "../canvas/styleEdits.ts";
+import { insideInstance } from "../canvas/insideInstance.ts";
 import { COMPONENT_COMMAND } from "../editor/commandIcons.tsx";
 import { useSelectionSurface } from "../canvas/useSelectionSurface.ts";
 import { flagToggle } from "../canvas/changeable.ts";
@@ -950,6 +957,13 @@ export const Design: React.FC<DesignProps> = ({
       setActivePanel("inspector");
     }
   }, []);
+  const [valuesRequest, setValuesRequest] = React.useState<{ handled: boolean } | null>(null);
+  const openSelectionValues = React.useCallback(() => {
+    const aside = window.document.querySelector<HTMLElement>('aside[data-panel="inspector"]');
+    if (window.matchMedia?.(HEADER_BAR_QUERY).matches ?? true) updateLayout({ focus: false, rightCollapsed: false });
+    else if (!aside || window.getComputedStyle(aside).display === "none") setActivePanel("inspector");
+    setValuesRequest({ handled: false });
+  }, []);
   const panel = activePanel && PANELS[activePanel];
   const page = document && pageId
     ? document.manifest.pages.find((item) => item.id.value === pageId) ?? null
@@ -1126,6 +1140,12 @@ export const Design: React.FC<DesignProps> = ({
   const exportPictureOf = (ids: readonly string[]) => {
     if (ids.length > 0) setPictureLayers([...ids]);
   };
+
+  // The one selected layer, for the reset command's reasons: text or not, locked, inside an instance.
+  const selectionNode = selection.length === 1 ? page?.nodes.find((item) => item.id.value === selection[0]) : undefined;
+  const selectionIsText = selectionNode ? selectionNode.kind === "text" : undefined;
+  const selectionIsLocked = selectionNode ? selectionNode.locked : undefined;
+  const selectionInsideInstance = selectionNode && page ? insideInstance(page.nodes, selectionNode) : undefined;
   const createComponent = (nodeId: string) => {
     const source = document?.manifest.pages.find((item) => item.id.value === pageId)?.nodes.find((node) => node.id.value === nodeId);
     if (!document || !pageId || !source || !onCommand) return;
@@ -1133,6 +1153,26 @@ export const Design: React.FC<DesignProps> = ({
     const applied = built.ok ? onCommand(built.batch) : null;
     const fault = built.ok ? (applied!.ok ? null : applied!.error.message) : built.message;
     editor?.notify?.(fault ?? t("complib.msg.created", { name: source.name }), fault === null ? "done" : "error");
+  };
+
+  const [savingStyleNode, setSavingStyleNode] = React.useState<Node | null>(null);
+  const openSaveAsStyle = () => {
+    const node = page?.nodes.find((item) => item.id.value === selection[0]);
+    if (!node) return;
+    // A layer with nothing a style holds opens no empty dialog: say so in words.
+    if (!STYLE_KINDS.some((kind) => styleFrom(node, kind, "-") !== null)) {
+      editor?.notify?.(t("saveStyle.nothing"), "info");
+      return;
+    }
+    setSavingStyleNode(node);
+  };
+  const resetSelectedToTextStyle = () => {
+    if (!document || !page || !onCommand || selection.length !== 1) return;
+    const node = page.nodes.find((item) => item.id.value === selection[0]);
+    if (!node || node.kind !== "text" || node.locked || insideInstance(page.nodes, node)) return;
+    const built = resetToTextStyle(document, node);
+    if (built.batch.operations.length === 0) { editor?.notify?.(t("reset.nothing")); return; }
+    if (onCommand(built.batch).ok) editor?.notify?.(t("reset.done"), "done");
   };
 
   const [insertOpen, setInsertOpen] = React.useState(false);
@@ -1310,7 +1350,7 @@ export const Design: React.FC<DesignProps> = ({
       onSelectOnCanvas={selectOnCanvas}
       clipboard={clipboard.actions}
       onCreateComponent={createComponent}
-                onReplaceWithComponent={(ids) => openInsert(ids, true)}
+      onReplaceWithComponent={(ids) => openInsert(ids, true)}
       onCopyPng={copyPng}
       onCopySvg={copySvgOf}
       onExportPicture={exportPictureOf}
@@ -1714,6 +1754,7 @@ export const Design: React.FC<DesignProps> = ({
       <SymbolPickerContext.Provider value={openSymbols}>
       <ReplaceFontsContext.Provider value={openReplaceFonts}>
       <SmartSelectionContext.Provider value={{ ...smartSelection, showOnly }}>
+      <SelectionValuesRequestContext.Provider value={valuesRequest}>
     <div
       ref={routeRef}
       className={focusMode ? "lh-route lh-design lh-design--focus" : "lh-route lh-design"}
@@ -1777,12 +1818,16 @@ export const Design: React.FC<DesignProps> = ({
         onFocusLayers={focusLayersPanel}
         onTokenValues={safeMode ? undefined : openTokenValues}
         onFocusInspector={focusInspectorPanel}
+        onSelectionValues={openSelectionValues}
         smartSelection={smartSelection}
         showOnly={showOnly}
         surfaceActions={surfaceActions}
         selectionHasGroup={selectionHasGroup}
         selectionFlags={selectionFlags}
         selectionIsInstance={selectionIsInstance}
+        selectionIsText={selectionIsText}
+        selectionIsLocked={selectionIsLocked}
+        selectionInsideInstance={selectionInsideInstance}
         componentSource={selectedSources.length === 0 ? null : selectedSources.some((item) => item.differs) ? "differs" : "same"}
         onUpdateComponent={sourceActions ? () => sourceActions.update(selectedSources) : undefined}
         onEditComponent={
@@ -1794,6 +1839,8 @@ export const Design: React.FC<DesignProps> = ({
             : undefined
         }
         onCreateComponent={() => (selection.length === 1 ? createComponent(selection[0]!) : undefined)}
+        onSaveAsStyle={canEdit && hasPage ? openSaveAsStyle : undefined}
+        onResetToTextStyle={canEdit && hasPage ? resetSelectedToTextStyle : undefined}
         detach={document && pageId && onCommand ? { document, pageId, selection, onCommand, onPreview, onStatus: (message, level) => notifyAsset.current?.(message, level) } : undefined}
         onCopyPng={hasPage ? () => copyPng(selection) : undefined}
         onCopySvg={hasPage ? () => copySvgOf(selection) : undefined}
@@ -2155,6 +2202,7 @@ export const Design: React.FC<DesignProps> = ({
                 />
               ) : (
                 <IconSwapContext.Provider value={icons.ask}>
+                <CopyLookContext.Provider value={clipboard.actions.copyStylePiece}>
                   <InspectorPanel
                     document={writing?.document ?? document!}
                     pageId={pageId!}
@@ -2181,6 +2229,7 @@ export const Design: React.FC<DesignProps> = ({
                     onStatus={sayStatus}
                     {...widthTarget}
                   />
+                </CopyLookContext.Provider>
                 </IconSwapContext.Provider>
               )}
               <EditAuditPanel
@@ -2314,6 +2363,7 @@ export const Design: React.FC<DesignProps> = ({
                 />
               ) : (
                 <IconSwapContext.Provider value={icons.ask}>
+                <CopyLookContext.Provider value={clipboard.actions.copyStylePiece}>
                   <InspectorPanel
                     document={document!}
                     pageId={pageId!}
@@ -2340,6 +2390,7 @@ export const Design: React.FC<DesignProps> = ({
                     onStatus={sayStatus}
                     {...widthTarget}
                   />
+                </CopyLookContext.Provider>
                 </IconSwapContext.Provider>
               )}
               <EditAuditPanel
@@ -2394,6 +2445,17 @@ export const Design: React.FC<DesignProps> = ({
       {sourceDialog}
       {document && canEdit ? (
         <InsertComponentDialog open={insertOpen} document={document} onClose={closeInsert} onInsert={insertComponent} onReplace={replaceComponent} replaceNodeIds={replaceIds} replaceTitle={replaceTitle} assetUrls={assetUrls} />
+      ) : null}
+      {savingStyleNode && document && onCommand ? (
+        <SaveStyleDialog
+          node={savingStyleNode}
+          onClose={() => setSavingStyleNode(null)}
+          apply={(operations, message) => {
+            const applied = onCommand({ expected_revision: document.manifest.revision, operations });
+            if (applied.ok) editor?.notify?.(message, "done");
+            return applied.ok;
+          }}
+        />
       ) : null}
       <ImportWizard
         isOpen={importOpen}
@@ -2465,6 +2527,7 @@ export const Design: React.FC<DesignProps> = ({
         }}
       />
     </div>
+      </SelectionValuesRequestContext.Provider>
       </SmartSelectionContext.Provider>
       </ReplaceFontsContext.Provider>
       </SymbolPickerContext.Provider>

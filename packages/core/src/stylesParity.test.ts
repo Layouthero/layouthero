@@ -2,6 +2,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DocumentStore, parseDocumentJson, parseId, toJson, validate, withBoundValues, resolveInstance, type ArtworkTheme, type Document, type Operation } from "./index";
+import { addedFeaturesOf } from "./addedFeatures";
 
 interface Step {
   operations: unknown[];
@@ -12,6 +13,7 @@ const path = new URL("./__fixtures__/styles-parity.json", import.meta.url);
 const file = JSON.parse(readFileSync(path, "utf8")) as {
   document: Record<string, unknown>;
   refused: { why: string; said: string; set: [(string | number)[], unknown][] }[];
+  accepted: { why: string; set: [(string | number)[], unknown][] }[];
   looks: { theme: ArtworkTheme; layers: unknown }[];
   steps: Step[];
   instances: { component: unknown; style: unknown; nodes: { id: string }[]; fills: Record<string, number[]> };
@@ -36,7 +38,7 @@ function operationsOf(listed: unknown[]): Operation[] {
 type Written = { styles?: unknown; manifest: { pages: { nodes: Record<string, unknown>[] }[] } };
 const layersOf = (document: Document) => {
   const written = JSON.parse(toJson(document)) as Written;
-  return Object.fromEntries(written.manifest.pages[0]!.nodes.map((node) => [node.id as string, [node.paint, node.surface ?? null, node.fill_color_opacity ?? null, node.style ?? null, node.effect_style ?? null]]));
+  return Object.fromEntries(written.manifest.pages[0]!.nodes.map((node) => [node.id as string, [node.paint, node.surface ?? null, node.fill_color_opacity ?? null, node.style ?? null, node.effect_style ?? null, node.token_bindings ?? null]]));
 };
 const seen = (document: Document) => ({ styles: (JSON.parse(toJson(document)) as Written).styles ?? null, layers: layersOf(document) });
 
@@ -62,6 +64,17 @@ describe("the styles of the fixture", () => {
       const parsed = parseDocumentJson(JSON.stringify(changed(entry.set)));
       const held = parsed.ok ? validate(parsed.value) : parsed;
       expect(held.ok ? "accepted" : held.error.message.toLowerCase(), entry.why).toContain(entry.said);
+    }
+  });
+
+  it("accepts what the fixture says, writing it back without the null", () => {
+    for (const entry of file.accepted) {
+      const document = read(changed(entry.set));
+      expect(validate(document).ok, entry.why).toBe(true);
+      const written = JSON.parse(toJson(document)) as { styles?: { corners?: unknown }[] };
+      expect(written.styles?.some((style) => style.corners !== undefined), entry.why).toBe(false);
+      expect(addedFeaturesOf(written), entry.why).not.toContain("styles.corners.1");
+      expect(read(written).styles).toEqual(document.styles);
     }
   });
 

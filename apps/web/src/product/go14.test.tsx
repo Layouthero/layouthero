@@ -592,7 +592,7 @@ function makeComponentLibraryDocument(): Document {
   };
 }
 
-function makeMultiSelectDocument(): Document {
+function makeMultiSelectDocument(lockFrameC = false): Document {
   const iso = "2026-12-19T18:00:00.000Z";
   return {
     manifest: {
@@ -623,6 +623,7 @@ function makeMultiSelectDocument(): Document {
               id: parseId("frame-c"),
               kind: "frame",
               name: "Frame C",
+              locked: lockFrameC,
               geometry: { x: 60, y: 20, width: 200, height: 120, rotation: 0 },
             }),
             makeNode({
@@ -2126,7 +2127,8 @@ describe("GO14 route acceptance matrix", () => {
     expect(named.filter((entry) => !files.has(entry.split(" ")[1]!))).toEqual([]);
   });
 
-  it("Odbiór: runs every probe against the real components and records real statuses", { timeout: 120_000 }, async () => {
+  // About 100 s on a public runner on a normal day, and more than 120 s on a slow one: the limit only ends a run that hangs.
+  it("Odbiór: runs every probe against the real components and records real statuses", { timeout: 240_000 }, async () => {
     await ensureRun();
     const routes = ROUTE_DECLARATIONS.map((d) => need(results.get(d.id), d.id));
     const surfaces = SURFACE_DECLARATIONS.map((d) => need(results.get(d.id), d.id));
@@ -2649,7 +2651,7 @@ describe("GO14 route acceptance matrix", () => {
         cleanup();
       }
     }
-    // Surface S05: invalid width rejects batch edit; a locked frame is left out of multi-selection edits.
+    // Surface S05: an invalid width is rejected; a valid edit skips locked layers and undoes in one step.
     {
       const harness = await renderEditorProject(makeMultiSelectDocument());
       try {
@@ -2661,16 +2663,52 @@ describe("GO14 route acceptance matrix", () => {
         expect(within(screen.getByLabelText("Inspektor")).getByRole("alert")).toBeInTheDocument();
         expect(harness.commands.getRevision()).toBe(revBefore);
         fireEvent.click(screen.getByRole("button", { name: "Wybierz ramki sekcji With Locked" }));
-        // V5-F11: the edit of many changes the rest and says how many it left out; the locked frame stays as it was.
-        await waitFor(
-          () => expect(document.querySelector('[data-selection-left-out="1"]')).toBeInTheDocument(),
-          { timeout: 5000 },
-        );
-        const widthOf = (id: string) => harness.commands.getDocument().manifest.pages[0]!.nodes.find((node) => node.id.value === id)!.geometry.width;
-        fireEvent.change(screen.getByLabelText("Szerokość"), { target: { value: "150" } });
-        fireEvent.keyDown(screen.getByLabelText("Szerokość"), { key: "Enter" });
-        expect([widthOf("frame-c"), widthOf("frame-locked")]).toEqual([150, 200]);
+        const inspector = within(screen.getByLabelText("Inspektor"));
+        const width = inspector.getByLabelText("Szerokość");
+        expect(width).toBeEnabled();
+        const nodes = () => harness.commands.getDocument().manifest.pages[0]!.nodes;
+        const frame = (id: string) => nodes().find((node) => node.id.value === id)!;
+        const before = canonicalJson(nodes());
+        const lockedBefore = canonicalJson(frame("frame-locked"));
+        const undo = screen.getByRole("button", { name: "Cofnij" });
+        expect(undo).toBeDisabled();
+
+        fireEvent.change(width, { target: { value: "240" } });
+        fireEvent.keyDown(width, { key: "Enter" });
+        expect(frame("frame-c").geometry.width).toBe(240);
+        expect(canonicalJson(frame("frame-locked"))).toBe(lockedBefore);
+        expect(inspector.getByRole("status")).toHaveTextContent("Pominięto 1 zablokowaną lub ukrytą warstwę.");
         expect(harness.commands.getRevision()).toBe(revBefore + 1);
+        expect(undo).toBeEnabled();
+
+        fireEvent.click(undo);
+        await waitFor(() => expect(canonicalJson(nodes())).toBe(before));
+        expect(harness.commands.getRevision()).toBe(revBefore + 2);
+        expect(undo).toBeDisabled();
+      } finally {
+        await harness.close();
+        cleanup();
+      }
+    }
+    // Surface S05: with only locked layers selected, the edit stays blocked.
+    {
+      const harness = await renderEditorProject(makeMultiSelectDocument(true));
+      try {
+        const before = canonicalJson(harness.commands.getDocument());
+        const revBefore = harness.commands.getRevision();
+        fireEvent.click(screen.getByRole("button", { name: "Wybierz ramki sekcji With Locked" }));
+        const inspector = within(screen.getByLabelText("Inspektor"));
+        expect(inspector.getByText("Zaznaczone warstwy: 2.")).toBeInTheDocument();
+        expect(inspector.getByText(/^Edycja niedostępna:/)).toBeInTheDocument();
+        const width = inspector.getByLabelText("Szerokość");
+        expect(width).toBeDisabled();
+        for (const label of ["X", "Y", "Wysokość"]) {
+          expect(inspector.getByLabelText(label)).toBeDisabled();
+        }
+        fireEvent.keyDown(width, { key: "Enter" });
+        expect(harness.commands.getRevision()).toBe(revBefore);
+        expect(canonicalJson(harness.commands.getDocument())).toBe(before);
+        expect(screen.getByRole("button", { name: "Cofnij" })).toBeDisabled();
       } finally {
         await harness.close();
         cleanup();

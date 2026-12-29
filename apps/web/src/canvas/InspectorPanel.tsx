@@ -1,43 +1,7 @@
 import * as React from "react";
 import { useSaid } from "../components/saidAt.ts";
 import { layerKindText } from "../i18n/layerKind.ts";
-import {
-  ALargeSmall,
-  AlignCenterHorizontal,
-  AlignCenterVertical,
-  AlignEndHorizontal,
-  AlignEndVertical,
-  AlignHorizontalJustifyCenter,
-  AlignHorizontalJustifyEnd,
-  AlignHorizontalJustifyStart,
-  AlignHorizontalSpaceBetween,
-  AlignStartHorizontal,
-  AlignStartVertical,
-  AlignVerticalJustifyCenter,
-  AlignVerticalJustifyEnd,
-  AlignVerticalJustifyStart,
-  AlignVerticalSpaceBetween,
-  ArrowDown,
-  ArrowDownToLine,
-  ArrowRight,
-  ArrowUp,
-  ArrowUpToLine,
-  Columns3,
-  Eye,
-  EyeOff,
-  LayoutGrid,
-  Lock,
-  LockOpen,
-  Minus,
-  MoveHorizontal,
-  MoveVertical,
-  SquareDashed,
-  SquareRoundCorner,
-  StretchVertical,
-  Trash2,
-  Unlink,
-  WrapText,
-} from "lucide-react";
+import { ALargeSmall, AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalJustifyCenter, AlignHorizontalJustifyEnd, AlignHorizontalJustifyStart, AlignHorizontalSpaceBetween, AlignStartHorizontal, AlignStartVertical, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, AlignVerticalSpaceBetween, ArrowDown, ArrowDownToLine, ArrowRight, ArrowUp, ArrowUpToLine, Columns3, Eye, EyeOff, LayoutGrid, Lock, LockOpen, Minus, MoveHorizontal, MoveVertical, SquareDashed, SquareRoundCorner, StretchVertical, Trash2, Unlink, WrapText, Copy } from "lucide-react";
 import { formatLocaleNumber } from "../i18n/format.ts";
 import { LocaleNumberInput, numberDraft } from "../components/LocaleNumberInput.tsx";
 import {
@@ -98,6 +62,7 @@ import {
 } from "./nodeCommand.ts";
 import { bindNodeTokenCommand } from "./tokenCommand.ts";
 import { ComponentInstanceInspector } from "./ComponentInstanceInspector.tsx";
+import { SelectionValuesRequestContext, SelectionValuesSection } from "./SelectionValuesSection.tsx";
 import { IconSection } from "./IconSection.tsx";
 import { MultiSelectionInspector } from "./MultiSelectionInspector.tsx";
 import { ExportSection } from "../export/rows/ExportSection.tsx";
@@ -119,6 +84,7 @@ import { LayerCode } from "./LayerCode.tsx";
 import { NodeKindIcon, pictureKind } from "./NodeKindIcon.tsx";
 import { shownSurface } from "./surfaceEdit.ts";
 import { SurfaceInspector } from "./SurfaceInspector.tsx";
+import { CopyLookContext } from "./copyLook.ts";
 import { ClipContentField } from "./ClipContentField.tsx";
 import { PageCanvasField } from "./PageCanvasField.tsx";
 import { ModeFields } from "./ModeFields.tsx";
@@ -135,6 +101,7 @@ import type { AssetPixelDecoder } from "./assetPixels.ts";
 import { VectorInspector } from "./VectorInspector.tsx";
 import type { RendererDiagnostic } from "@layouthero/renderer";
 import { TextParagraphFields } from "./TextParagraphFields.tsx";
+import { TextStyleResetSection } from "./TextStyleResetSection.tsx";
 import { withoutRunStyles } from "./textParagraphCommand.ts";
 import { ProjectFontNotice } from "./ProjectFontNotice.tsx";
 import { OpacityField } from "./OpacityField.tsx";
@@ -322,6 +289,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
   ranges,
   rareRanges,
 }) => {
+  const askCopy = React.useContext(CopyLookContext);
   const page = document.manifest.pages.find((item) => item.id.value === pageId) ?? null;
   const idPrefix = React.useId();
   const { t, locale } = useI18n();
@@ -893,6 +861,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
           document={document}
           pageId={pageId}
           selection={selection}
+          onSelectionChange={onSelectionChange}
           projectedNodes={projectedNodes}
           onCommand={onCommand}
           onPreview={onPreview}
@@ -1209,6 +1178,11 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
           <button type="button" className="lh-inspector-button lh-inspector-button--icon lh-surface-tool" title={t("inspector.removeFill")} disabled={disabled} onClick={removeFill}>
             <Minus size={15} aria-hidden="true" />
             <span className="lh-sr-only">{t("inspector.removeFill")}</span>
+          </button>
+        ) : null}
+        {askCopy && resolvedPaint.kind === "solid" ? (
+          <button type="button" className="lh-inspector-button lh-inspector-button--icon lh-surface-tool" aria-label={t("copyLook.paint")} title={t("copyLook.paint")} disabled={disabled} onClick={() => askCopy(node.id.value, { kind: "paint" })}>
+            <Copy size={15} aria-hidden="true" />
           </button>
         ) : null}
       </div>
@@ -1604,6 +1578,24 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
               )}
             </>
           )}
+          {(() => {
+            const stored = storedDocumentOf(document);
+            const storedNode = [...stored.manifest.pages, ...stored.components].flatMap((holder) => holder.nodes).find((item) => item.id.value === nodeId);
+            const storedPage = stored.manifest.pages.find((item) => item.id.value === pageId);
+            return storedNode && storedPage ? (
+              <TextStyleResetSection
+                document={stored}
+                node={storedNode}
+                pageNodes={storedPage.nodes}
+                disabled={disabled}
+                apply={(batch, message) => {
+                  const ok = apply({ ok: true, batch });
+                  if (ok) reportInfo(message);
+                  return ok;
+                }}
+              />
+            ) : null;
+          })()}
         </InspectorSection>
       ) : null}
       {node.kind === "instance" ? (
@@ -1629,6 +1621,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
           {order}
         </>
       )}
+      <SelectionValuesSection document={document} pageId={pageId} selection={selection} onCommand={onCommand} onPreview={onPreview} onStatus={onStatus} onSelectionChange={onSelectionChange} />
       <IconSection document={document} nodes={[node]} disabled={disabled} apply={(batch) => apply({ ok: true, batch })} onError={reportError} onInfo={reportInfo} withColor={false} />
       <InspectorSection id="appearance" title={t("inspector.heading.appearance")} open>
         <OpacityField document={document} pageId={pageId} nodes={[node]} disabled={disabled} apply={apply} onError={reportError} />
@@ -2428,6 +2421,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps & WidthTargetProps> = 
     lastTab = next;
     setTab(next);
   };
+  const valuesRequest = React.useContext(SelectionValuesRequestContext);
+  React.useEffect(() => {
+    if (!valuesRequest) return;
+    lastTab = "design";
+    setTab("design");
+  }, [valuesRequest]);
   const panelRef = useKeptScroll(tab, selection);
   // A document with width ranges says first which one is edited; the list of the ranges is a setting used once.
   const hasRanges = (document.manifest.breakpoints?.length ?? 0) > 0;

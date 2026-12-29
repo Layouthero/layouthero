@@ -47,6 +47,7 @@ import { OpacityField } from "./OpacityField.tsx";
 import { IconSection } from "./IconSection.tsx";
 import { shownGeometry } from "./shownGeometry.ts";
 import { ownSidesOfSelection, resetOwnSizeCommand } from "./componentCommand.ts";
+import { SelectionValuesSection } from "./SelectionValuesSection.tsx";
 
 /** How many layers the steps of an edit are about. */
 const changedLayers = (operations: CanvasBatch["operations"]): number =>
@@ -65,6 +66,7 @@ export interface MultiSelectionInspectorProps {
   arrange?: ((fields: React.ReactNode) => React.ReactNode) | undefined;
   /** What the chosen layers are to the project: it stands above where they are and how they look. */
   lead?: React.ReactNode;
+  onSelectionChange?: ((ids: string[]) => void) | undefined;
 }
 
 interface MultiSelectionStatus {
@@ -118,6 +120,7 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
   projectedNodes,
   arrange,
   lead,
+  onSelectionChange,
 }) => {
   const { t, locale } = useI18n();
   const smart = React.useContext(SmartSelectionContext);
@@ -365,6 +368,7 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
         <p className="lh-inspector-hint">{t("multi.noCommon")}</p>
       ) : null}
       {lead}
+      <SelectionValuesSection document={document} pageId={pageId} selection={selection} onCommand={onCommand} onPreview={onPreview} onStatus={onStatus} onSelectionChange={onSelectionChange} />
       {supportsGeometry || arrange ? (
         <InspectorSection id="position" title={t("inspector.geometryGroup")} open>
           {arrange ? arrange(geometry) : geometry}
