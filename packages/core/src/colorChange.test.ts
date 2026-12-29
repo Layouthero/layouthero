@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import shared from "./__fixtures__/color-change-case.json";
 import nestedCase from "./__fixtures__/color-change-nested-case.json";
 import { BLUE, NEAR_RED, RED, apply, colorDocument, layer, nestedDocument } from "./colorChange.fixture";
-import { DocumentStore, documentColors, parseDocumentJson, parseId, planColorChange, similarColors, toJson, type ColorChangePlan, type Document } from "./index";
+import { DocumentStore, documentColors, layerReasons, parseDocumentJson, parseId, planColorChange, similarColors, toJson, type ColorChangePlan, type Document } from "./index";
 
 const where = (place: { holderName: string; nodeName?: string; kind: string }) => `${place.holderName}/${place.nodeName ?? "-"} ${place.kind}`;
 const count = (plan: ColorChangePlan, kind: string) => plan.places.filter((place) => place.kind === kind).length;
@@ -15,6 +15,22 @@ function change(document: Document, variables?: string[]) {
   if (!result.ok) throw new Error(result.error.message);
   return { plan, store, changed: store.getDocument() };
 }
+
+describe("layerReasons", () => {
+  it("names a layer left by itself or by a layer around it, and an excluded one", () => {
+    const nodes = [
+      layer("parent", { locked: true }),
+      layer("child", { parent_id: parseId("parent") }),
+      layer("own", { locked: true }),
+      layer("secret", { semantic_role: "private" }),
+      layer("plain"),
+      layer("hidden-child", { parent_id: parseId("hidden-parent") }),
+      layer("hidden-parent", { visible: false }),
+    ];
+    const reason = layerReasons(nodes, new Set(["plain"]));
+    expect(["parent", "child", "own", "secret", "plain", "hidden-child"].map((id) => reason(id))).toEqual(["locked", "locked", "locked", "private", "excluded", null]);
+  });
+});
 
 describe("planColorChange", () => {
   it("takes the similar colors a person ticked along, in the same commands", () => {
@@ -148,6 +164,26 @@ describe("planColorChange", () => {
     expect(plan.places.filter((place) => place.where === "component").length).toBeGreaterThan(2000);
     expect(ms).toBeLessThan(2500);
   }, 60_000);
+
+  it("goes through the page the same number of times for 5 components and for 50", () => {
+    const reads = (count: number) => {
+      const document = structuredClone(colorDocument());
+      const page = document.manifest.pages[0]!;
+      const plain = page.nodes.find((node) => node.name === "plain")!;
+      for (let i = 0; i < count; i += 1) {
+        page.nodes.push({ ...plain, id: parseId(`many-${i}`), name: `many-${i}` });
+        page.ordered_root_ids.push(parseId(`many-${i}`));
+        const root = { ...plain, id: parseId(`tpl-K${i}-many-${i}`) };
+        document.components.push({ id: parseId(`K${i}`), name: `K${i}`, root_node_id: root.id, nodes: [root], overrides_whitelist: [] });
+      }
+      let read = 0;
+      const layers = page.nodes;
+      Object.defineProperty(page, "nodes", { get: () => ((read += 1), layers) });
+      expect(planColorChange(document, { from: RED, to: BLUE }).places.length).toBeGreaterThanOrEqual(2 * count);
+      return read;
+    };
+    expect(reads(50)).toBe(reads(5));
+  });
 
   it("changes 5,000 layers in one step", () => {
     const document = structuredClone(colorDocument());

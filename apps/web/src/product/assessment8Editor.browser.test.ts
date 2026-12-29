@@ -85,7 +85,7 @@ describe("the inspector", () => {
       const before = await row.innerText();
       await row.click();
       await page.getByTestId("prototype-trigger").selectOption("after_delay");
-      await page.getByRole("button", { name: "Zapisz łącze" }).click();
+      await page.getByRole("button", { name: "Zapisz link" }).click();
       await expect.poll(() => row.innerText()).not.toBe(before);
       expect(await row.count()).toBe(1);
       expect(await row.evaluate((button) => button === document.activeElement)).toBe(true);

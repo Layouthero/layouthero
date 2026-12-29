@@ -1167,6 +1167,28 @@ function tokenInUseError(before: Document, after: Document, operations: readonly
   return null;
 }
 
+/**
+ * A layer that another one is masked by, or that is a part of a boolean shape, was taken away without it: the error
+ * names both. Null when the document fails for another reason.
+ */
+function layerInUseError(before: Document, after: Document): CommandError | null {
+  const names = new Map([...before.manifest.pages, ...before.components].flatMap((holder) => holder.nodes.map((node) => [node.id.value, node.name] as const)));
+  for (const { nodes } of [...after.manifest.pages, ...after.components]) {
+    const byId = new Map(nodes.map((node) => [node.id.value, node]));
+    for (const { id, name: by, surface } of nodes) {
+      const mask = surface?.mask?.mask_id;
+      const lost = mask !== undefined && !byId.has(mask)
+        ? ([mask, "mask"] as const)
+        : surface?.boolean?.argument_ids.filter((part) => byId.get(part)?.parent_id?.value !== id.value).map((part) => [part, "part"] as const)[0];
+      const name = lost && names.get(lost[0]);
+      if (lost && name !== undefined) {
+        return commandError("VALIDATION", `Layer '${name}' is ${lost[1] === "mask" ? "the mask of" : "a part of the boolean shape"} '${by}'`, { id: lost[0], kind: "layer-in-use", as: lost[1], name, by });
+      }
+    }
+  }
+  return null;
+}
+
 function commandError(
   code: CommandError["code"],
   message: string,
@@ -3111,7 +3133,7 @@ export class DocumentStore {
     if (!validation.ok) {
       return {
         ok: false,
-        error: commandError("VALIDATION", validation.error.message, validation.error.details),
+        error: layerInUseError(this.currentDoc, next) ?? commandError("VALIDATION", validation.error.message, validation.error.details),
       };
     }
 

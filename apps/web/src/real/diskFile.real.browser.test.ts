@@ -589,11 +589,17 @@ describe("0.4.3 disk files on the built app", () => {
           const allow = () => page.getByRole("button", { name: said.allow, exact: true }).click();
           const says = async (en: string, pl: string, name: string) => {
             const text = locale === "en" ? en : pl;
-            await until(() => notice(page).innerText(), (now) => now.includes(text), `the notice says ${name}`);
-            const box = (await notice(page).boundingBox())!;
-            expect(box.x, `${name} inside the window`).toBeGreaterThanOrEqual(0);
-            expect(box.x + box.width).toBeLessThanOrEqual(width);
-            expect(await notice(page).evaluate((el) => el.scrollWidth - el.clientWidth), `${name} cut off`).toBeLessThanOrEqual(1);
+            // Words and place in one reading: an editor being left says it too, and is gone a moment later.
+            const now = await until(
+              () => notice(page).evaluate((el) => {
+                const { left, right } = el.getBoundingClientRect();
+                return { text: (el as HTMLElement).innerText, left, right, cut: el.scrollWidth - el.clientWidth };
+              }),
+              (read) => read.text.includes(text),
+              `the notice says ${name}`);
+            expect(now.left, `${name} inside the window`).toBeGreaterThanOrEqual(0);
+            expect(now.right).toBeLessThanOrEqual(width);
+            expect(now.cut, `${name} cut off`).toBeLessThanOrEqual(1);
             await shot(page, `said-${name}-${width}-${locale}`);
           };
           // The status line, in either language.

@@ -340,6 +340,30 @@ describe("ED28 masks", () => {
   });
 });
 
+describe("a layer that another one needs", () => {
+  const refused = (store: DocumentStore, ids: string[]) =>
+    store.applyBatch({ expected_revision: store.getRevision(), operations: ids.map((id) => ({ kind: "DeleteNode" as const, id: parseId(id) })) });
+
+  it("is not deleted alone when it is a mask, and the refusal names both", () => {
+    const store = storeOf([node("circle", "ellipse", null, 20, 20), { ...node("photo", "rect", null, 100, 20), name: "Photo" }]);
+    applySurface(store, "photo", { mask: { kind: "vector", mask_id: "circle" } });
+    const alone = refused(store, ["circle"]);
+    expect(alone.ok === false && alone.error.code).toBe("VALIDATION");
+    expect(alone.ok === false && alone.error.details).toMatchObject({ kind: "layer-in-use", as: "mask", name: "circle", by: "Photo" });
+    expect(refused(store, ["circle", "photo"]).ok).toBe(true);
+  });
+
+  it("is not deleted alone when it is a part of a boolean shape", () => {
+    const group = node("bool", "group", null, 30, 10);
+    group.children = [parseId("a"), parseId("b")];
+    const store = storeOf([group, node("a", "rect", "bool", 10, 10), node("b", "rect", "bool", 10, 10)]);
+    applySurface(store, "bool", { boolean: { op: "union", argument_ids: ["a", "b"] } });
+    const alone = refused(store, ["b"]);
+    expect(alone.ok === false && alone.error.details).toMatchObject({ kind: "layer-in-use", as: "part", name: "b", by: "bool" });
+    expect(refused(store, ["bool"]).ok).toBe(true);
+  });
+});
+
 describe("ED29 boolean operations", () => {
   it("reports areas 150, 50, 50 and 100 and keeps arguments when the intersection is empty", () => {
     const a = { x: 0, y: 0, width: 10, height: 10 };

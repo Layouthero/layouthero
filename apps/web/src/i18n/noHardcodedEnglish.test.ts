@@ -181,6 +181,15 @@ describe("H1 error codes reach the user in Polish", () => {
     expect(raw.ok === false && raw.error.message).toBe(pl["cmdErr.LOCKED"]);
   });
 
+  it("a refusal to take a mask or a part of a shape away names both layers", () => {
+    const said = (as: string) => {
+      const result = localizeCommandResult({ ok: false, error: new CommandError("VALIDATION", "Layer 'A' is in use", { id: "a", kind: "layer-in-use", as, name: "A", by: "B" }) });
+      return result.ok === false && result.error.message;
+    };
+    expect(said("mask")).toBe(pl["cmdErr.layerIsMask"].replace("{name}", "A").replace("{by}", "B"));
+    expect(said("part")).toBe(pl["cmdErr.layerIsPart"].replace("{name}", "A").replace("{by}", "B"));
+  });
+
   it("a component-named refusal is localized with its names, not the English core sentence", () => {
     const raw = localizeCommandResult({
       ok: false,

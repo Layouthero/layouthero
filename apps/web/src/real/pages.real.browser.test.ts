@@ -249,6 +249,17 @@ describe("pages in the built app", () => {
       expect(await storedPages(page, project)).toEqual(before);
     }));
 
+  it("a page chosen in the panel of a phone leaves the keyboard on the canvas", T, () =>
+    inContext(PHONE, async (page) => {
+      await importDocument(page, app.base, shop());
+      await canvasOf(page).waitFor();
+      const from = page.url();
+      await page.getByRole("button", { name: "Layers", exact: true }).click();
+      await pageRow(page, "Cart").click();
+      await until(async () => page.url() !== from, (moved) => moved, "the other page");
+      await until(() => page.evaluate(() => document.activeElement?.getAttribute("role")), (role) => role === "application", "the canvas has the focus");
+    }));
+
   it("on a phone the pages are chosen with checkboxes and every control is 44 px", T, () =>
     inContext(PHONE, async (page) => {
       // The project list of a phone has no visible sidebar, which `importFile` waits for.

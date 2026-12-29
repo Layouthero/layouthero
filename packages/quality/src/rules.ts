@@ -37,6 +37,7 @@ import {
   textAlignOf,
   type ColorValue,
 } from "@layouthero/core";
+import { designValues } from "./designSystem";
 import { hashCanonicalValue } from "./prototype";
 import { DEFAULT_NODE_BATCH, pauseNow, throwIfAborted, type AsyncAuditControls } from "./asyncWork";
 import { inactiveLayers } from "./inactiveControls";
@@ -47,6 +48,7 @@ import {
   snapshotHashesMatch,
   QUALITY_RULE_VERSION,
   type ContrastEvidence,
+  type DesignFinding,
   type LayoutProjection,
   type ManualReviewReason,
   type QualityIssue,
@@ -909,6 +911,67 @@ export function checkFonts(
   }));
 }
 
+/**
+ * Values written by hand where the file has a variable of that kind: one info finding per value, with its
+ * places. A finding is accepted while a stored review names its first page place with the fingerprint of
+ * the places as they stand now, as a manual-review mark counts while its fingerprint stands.
+ */
+export function checkDesignValues(
+  document: Document,
+  evidence: { revision: number; snapshotHash: string },
+  options: Pick<QualityOptions, "excluded"> = {},
+  scope?: RuleScopeFilter
+): QualityIssue[] {
+  const issues: QualityIssue[] = [];
+  for (const entry of designValues(document, { excluded: options.excluded }).values) {
+    // A place no variable reaches (a border, a shadow, a non-uniform padding) is not a finding: the audit
+    // must not ask for what cannot be done. `designValues` keeps those places for the window that shows them.
+    const places = entry.places.filter((place) => place.left !== "no_binding");
+    if (places.length === 0) continue;
+    // A finding is never cut: with a scope it is returned whole when any of its places is in the scope.
+    if (scope?.nodeIds !== undefined && !places.some((place) => inNodeScope(scope, place.nodeId))) continue;
+    const design: DesignFinding = {
+      key: entry.key,
+      kind: entry.kind,
+      label: entry.label,
+      places,
+      matches: entry.matches,
+      accepted: false,
+    };
+    // The fingerprint names what a judgement depends on and nothing a rename changes: the value, its places
+    // by holder, layer and property, and which variables hold it and where they differ.
+    const fingerprint = hashCanonicalValue({
+      key: entry.key,
+      places: places
+        .map((place) => [place.where, place.holderId, place.nodeId, place.property])
+        .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
+      matches: entry.matches.map((match) => [match.id, match.differsIn ?? null]),
+    });
+    const anchor = places.find((place) => place.where === "layer") ?? places[0]!;
+    // The rule carries the value's key, so two values on the same first layer keep separate marks. A key too
+    // long for the operation (512 characters) leaves the finding without a mark to take.
+    const rule: `VALUE_NOT_LINKED ${string}` = `VALUE_NOT_LINKED ${entry.key}`;
+    if (anchor.where === "layer" && rule.length <= 512) {
+      design.review = { rule, node_id: { value: anchor.nodeId }, fingerprint };
+      design.accepted = (document.quality_reviews ?? []).some(
+        (review) => review.rule === rule && review.node_id.value === anchor.nodeId && review.fingerprint === fingerprint,
+      );
+    }
+    const nodeIds: Id[] = [];
+    const seenNodeIds = new Set<string>();
+    for (const place of places) if (!seenNodeIds.has(place.nodeId)) { seenNodeIds.add(place.nodeId); nodeIds.push({ value: place.nodeId }); }
+    issues.push({
+      ruleId: "VALUE_NOT_LINKED",
+      severity: "info",
+      nodeIds,
+      message: `Value ${entry.label} (${entry.key}) is written by hand in ${places.length} place${places.length === 1 ? "" : "s"} instead of taking a variable.`,
+      design,
+      evidence,
+    });
+  }
+  return issues;
+}
+
 export function checkAssets(
   document: Document,
   options: { assetHashes?: string[] },
@@ -1424,6 +1487,8 @@ function* collectAuditIssuesSteps(
     issues.push(...checkUnresolvedBindings(document, evidence, scope));
     yield;
     issues.push(...checkThemeTokens(document, evidence, scope?.wholeDocumentFindings ? undefined : scope));
+    yield;
+    issues.push(...checkDesignValues(document, evidence, opts, scope?.wholeDocumentFindings ? undefined : scope));
     yield;
   }
   if (opts.includeAssets) {

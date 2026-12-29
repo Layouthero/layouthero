@@ -46,6 +46,9 @@ export function slotProblemText(problem: SlotProblem): string {
 export function commandErrorText(error: { code?: string; details?: unknown; message?: string }): string {
   const details = (error.details ?? {}) as {
     kind?: unknown;
+    as?: unknown;
+    name?: unknown;
+    by?: unknown;
     component?: unknown;
     place?: unknown;
     path?: unknown;
@@ -104,6 +107,10 @@ export function commandErrorText(error: { code?: string; details?: unknown; mess
   if (error.code === "TOKEN_OUT_OF_SCOPE" && Array.isArray(details.allowed)) {
     const scope = (name: unknown) => translateNow(`library.scope.${name as TokenScope}`);
     return translateNow("cmdErr.tokenOutOfScope", { token: String(details.tokenName), scope: scope(details.scope), allowed: details.allowed.map(scope).join(", ") });
+  }
+  // A mask, or a part of a boolean shape, cannot go without the layer that needs it.
+  if (details.kind === "layer-in-use" && typeof details.name === "string" && typeof details.by === "string") {
+    return translateNow(details.as === "mask" ? "cmdErr.layerIsMask" : "cmdErr.layerIsPart", { name: details.name, by: details.by });
   }
   // A component another one names, or holds inside itself, is refused with the place named.
   if (details.kind === "component-named" && typeof details.component === "string" && typeof details.place === "string") {

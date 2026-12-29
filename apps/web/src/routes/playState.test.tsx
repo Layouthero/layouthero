@@ -274,6 +274,6 @@ describe("Play with variant changes and transitions", () => {
     fireEvent.click(screen.getByTestId("play-list-toggle"));
     expect(screen.getByTestId("play-hotspot-item-von")).toBeDisabled();
     expect(screen.getByTestId("play-hotspot-item-von")).toHaveAccessibleDescription("Komponent nie ma takiej wartości wariantu.");
-    expect(screen.getByTestId("play-diagnostics")).toHaveTextContent("Łącze z warstwy „Włącz”: komponent nie ma takiej wartości wariantu.");
+    expect(screen.getByTestId("play-diagnostics")).toHaveTextContent("Link z warstwy „Włącz”: komponent nie ma takiej wartości wariantu.");
   });
 });

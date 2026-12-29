@@ -120,10 +120,10 @@ describe("Play route (prototype preview)", () => {
       expect(screen.getByTestId("where")).toHaveTextContent("/p/p1/play");
 
       await user.click(more);
-      const open = screen.queryByRole("complementary", { name: "Lista łączy" }) !== null;
+      const open = screen.queryByRole("complementary", { name: "Lista linków" }) !== null;
       await user.click(screen.getByTestId("play-list-toggle"));
       expect(screen.queryByTestId("play-more-panel")).toBeNull();
-      expect(screen.queryByRole("complementary", { name: "Lista łączy" }) !== null).toBe(!open);
+      expect(screen.queryByRole("complementary", { name: "Lista linków" }) !== null).toBe(!open);
 
       await user.click(more);
       await user.click(screen.getByTestId("play-stage"));

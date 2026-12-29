@@ -120,10 +120,16 @@ export function findingText(
       return t("finding.noFocusState", { set: /Set '(.*)' has states/.exec(message)?.[1] ?? "—" });
     case "KEYBOARD_PATH_MISSING":
       return t("finding.keyboardName", { layer });
+    case "PROTOTYPE_LINK_DANGLING_TARGET":
+      return t("finding.linkNowhere", { layer });
     case "COORDINATE_OUT_OF_BOUNDS":
       return t("finding.outOfBounds", { layer, field: message.split(" ")[0] ?? "" });
     case "WIDTH_INVALID":
       return t("finding.sizeInvalid", { layer });
+    case "VALUE_NOT_LINKED": {
+      const [, label = "", , count = ""] = /^Value (\S+) \((\S+)\) is written by hand in (\d+) place/.exec(message) ?? [];
+      return t("finding.valueNotLinked", { label, count });
+    }
     default: {
       const bare = found ? message.replace(found[0], "") : message;
       const layout = layoutDiagnosticText({ code: issue.ruleId, message: bare } as LayoutConstraintDiagnostic, locale);
@@ -148,6 +154,7 @@ export function findingFixText(issue: QualityIssue, locale: Locale): string {
     : issue.ruleId === "COMPONENT_MISSING_STATES" ? "findingFix.states"
     : issue.ruleId === "CONTROL_NO_FOCUS_STATE" ? "findingFix.noFocusState"
     : issue.ruleId === "KEYBOARD_PATH_MISSING" ? "findingFix.keyboard"
+    : issue.ruleId === "PROTOTYPE_LINK_DANGLING_TARGET" ? "findingFix.linkNowhere"
     : null;
   return key ? translate(locale, key, { token: quoted, min: /(\d+) by/.exec(description)?.[1] ?? "" }) : description;
 }

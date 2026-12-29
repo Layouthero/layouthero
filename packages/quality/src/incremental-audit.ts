@@ -169,6 +169,14 @@ function cloneIssue(
   if (issue.contrast) cloned.contrast = { ...issue.contrast };
   if (issue.manualReview) cloned.manualReview = { ...issue.manualReview };
   if (issue.clippedEdges) cloned.clippedEdges = issue.clippedEdges.map((edge) => ({ ...edge }));
+  if (issue.design) {
+    cloned.design = {
+      ...issue.design,
+      places: issue.design.places.map((place) => ({ ...place })),
+      matches: issue.design.matches.map((match) => ({ ...match })),
+      ...(issue.design.review ? { review: { ...issue.design.review, node_id: { ...issue.design.review.node_id } } } : {}),
+    };
+  }
   if (issue.overlap) {
     cloned.overlap = {
       node_ids: [
@@ -187,9 +195,9 @@ function cloneIssue(
 /** Scope of the findings that name every layer sharing one cause; see {@link isWholeDocumentFinding}. */
 const SHARED_CAUSE = "shared-cause";
 
-/** One missing font or one token without a theme value is one finding for all its layers, so it cannot be recomputed per frame. */
+/** One missing font, one token without a theme value or one hand-written value is one finding for all its layers, so it cannot be recomputed per frame. */
 function isWholeDocumentFinding(issue: QualityIssue): boolean {
-  return issue.ruleId === "MISSING_FONT" || (issue.ruleId === "TOKEN_UNRESOLVED" && !issue.nodeId);
+  return issue.ruleId === "MISSING_FONT" || issue.ruleId === "VALUE_NOT_LINKED" || (issue.ruleId === "TOKEN_UNRESOLVED" && !issue.nodeId);
 }
 
 export function issueScopeKey(issue: QualityIssue, fingerprints: IncrementalAuditFingerprints): string {

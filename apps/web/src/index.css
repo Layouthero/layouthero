@@ -3926,7 +3926,36 @@ h2.lh-page-bar-label {
   background: var(--panel);
 }
 .lh-replace-color-count > p { margin: 0 0 var(--space-1); overflow-wrap: anywhere; }
+
+/* The design-system window scrolls as one: the lists inside do not scroll or cut rows of their own. */
+.lh-design-system .lh-command-list,
+.lh-design-system .lh-change-list {
+  max-height: none;
+}
+.lh-design-system section > h3 { margin: 0 0 var(--space-2); }
+/* The heading takes the keyboard on opening; it is not a control, so it has no ring. */
+.lh-design-system > h2:focus { outline: none; }
+.lh-design-system-row .lh-design-system-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.lh-design-system-row .lh-design-system-head .lh-button {
+  margin-left: auto;
+}
 .lh-page-choices .lh-library-swatch, .lh-replace-color-from > .lh-library-swatch { flex: none; }
+/* Check against the design system: one row per value, its control under its name. */
+.lh-design-system .lh-editor-dialog-actions > [role="alert"] { flex: 1 1 100%; margin: 0; overflow-wrap: anywhere; }
+.lh-design-system-row { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.lh-design-system-row:focus-visible, .lh-design-system section > h3:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* A long name of a place wraps inside its button: nothing scrolls sideways. */
+.lh-design-system .lh-change-list .lh-button { max-width: 100%; height: auto; justify-content: start; text-align: start; white-space: normal; overflow-wrap: anywhere; }
+/* A button the keyboard is sent to stands clear of the buttons that stay at the bottom of the window. */
+.lh-design-system [data-design-accept] { scroll-margin-bottom: 80px; }
+.lh-design-system-head { display: flex; align-items: center; gap: var(--space-2); min-width: 0; overflow-wrap: anywhere; }
+/* The color of a value: a circle, so that it is not taken for a check box. Its edge is the swatch's own, seen in both themes. */
+.lh-design-system-head .lh-library-swatch { flex: none; width: 16px; height: 16px; border-radius: 50%; }
+.lh-design-system-row select, .lh-design-system-row input:not([type="checkbox"]) { width: 100%; min-width: 0; }
 .lh-page-choice-facts { color: var(--muted); font-size: 12px; }
 @media (pointer: coarse) { .lh-editor-dialog :is(label > select, label:has(> input[type="checkbox"], > input[type="radio"])) { min-height: var(--touch-target, 44px); } }
 

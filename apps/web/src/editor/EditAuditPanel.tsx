@@ -24,7 +24,9 @@ export const EditAuditPanel: React.FC<{
   onCommand: (batch: CanvasBatch) => CommandResult<ApplyResult>;
   /** Renderer for the pictures of a fix; loaded only when that dialog opens. */
   loadRenderer?: () => Promise<RustRenderer>;
-}> = ({ store, document, pageId, onSelect, onCommand, loadRenderer }) => {
+  /** Opens the design-system window at one value. */
+  onOpenDesignSystem?: (key: string) => void;
+}> = ({ store, document, pageId, onSelect, onCommand, loadRenderer, onOpenDesignSystem }) => {
   const { t, locale } = useI18n();
   const audit = React.useSyncExternalStore(store.subscribe, store.get);
   const [open, setOpen] = React.useState(false);
@@ -46,7 +48,8 @@ export const EditAuditPanel: React.FC<{
       readable: (message) => namesInText(message, (id) => names.get(id)),
     });
   const { result } = audit;
-  const issues = result?.issues ?? [];
+  // An accepted VALUE_NOT_LINKED finding is settled: neither counted nor listed here.
+  const issues = (result?.issues ?? []).filter((issue) => !(issue.ruleId === "VALUE_NOT_LINKED" && issue.design?.accepted));
   const current = result !== null && result.revision === document.manifest.revision && !audit.pending;
 
   const outcome =
@@ -83,6 +86,11 @@ export const EditAuditPanel: React.FC<{
                   {onPage.length > 0 ? (
                     <Button variant="ghost" size="compact" onClick={() => onSelect(onPage)}>
                       {t("audit.select")}
+                    </Button>
+                  ) : null}
+                  {issue.ruleId === "VALUE_NOT_LINKED" && issue.design && onOpenDesignSystem ? (
+                    <Button variant="ghost" size="compact" data-testid="edit-audit-open-design-system" onClick={() => onOpenDesignSystem(issue.design!.key)}>
+                      {t("audit.openDesignSystem")}
                     </Button>
                   ) : null}
                   {FIXABLE_RULES.has(issue.ruleId) && result.engine ? (

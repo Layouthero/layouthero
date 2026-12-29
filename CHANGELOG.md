@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.14, pre-alpha, 2026-12-29
+
+- **Check against the design system**: colors, text styles, gaps and padding and corners written by hand where the file has tokens for them, with their places. Link the ticked ones in one step, or accept a value on a page as it is. Fonts, duplicate components and components missing from the library version in use are listed too.
+- Fixed: deleting a layer that masks another one, or that is a part of a boolean shape, says which layer needs it. It said only that the change can't be made.
+- Fixed: on a phone the keyboard focus is on the canvas after a page is chosen in the Layers panel. It was on nothing.
+- Fixed: after a section is made, renamed or deleted, or a frame is taken out of it, the keyboard focus stays in the list of sections.
+- Fixed: in Review and Deliver, the note about a prototype link to a frame that is gone names the layer, in the language of the app. It was in English and showed ids.
+- Polish: a link is "link" everywhere. Prototype links had another word.
+- Fixed: in the form of a color without a color of its own in the dark theme, the field of the dark theme shows the light color. It kept the color from before the change.
+- Fixed: "Replace a color" stays quick in a file with hundreds of components. Before, it read the whole page again for each of them.
+
+Projects open as before, and no project needs a newer version because of these.
+
 ## 0.4.13, pre-alpha, 2026-12-29
 
 - **Replace a color**: change one color everywhere in one step, after seeing where it is and what stays. One undo brings it back.

@@ -233,7 +233,7 @@ describe("the panels", () => {
       const part = page.getByTestId("prototype-section");
       await part.getByTestId("prototype-no-links").waitFor();
       expect(await part.getByRole("combobox").count()).toBe(0);
-      await part.getByRole("button", { name: "Dodaj łącze" }).click();
+      await part.getByRole("button", { name: "Dodaj link" }).click();
       expect(await part.getByRole("combobox").count()).toBeGreaterThanOrEqual(4);
       await page.keyboard.press("Escape");
       expect(await part.getByRole("combobox").count()).toBe(0);

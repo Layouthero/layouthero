@@ -4,6 +4,10 @@ export type {
   QualitySeverity,
   QualityIssue,
   ContrastEvidence,
+  DesignFinding,
+  DesignFindingKind,
+  DesignFindingMatch,
+  DesignFindingPlace,
   QualityReport,
   QualityOptions,
   LayoutProjection,
@@ -36,6 +40,7 @@ export {
   checkAssets,
   checkTextOverlapAndClip,
   checkMissingStates,
+  checkDesignValues,
   checkKeyboardPath,
   checkTargetSize,
   checkPrototypeLinks,
@@ -48,6 +53,7 @@ export {
   evaluateTextContrast,
 } from "./rules";
 export type { TextContrastVerdict } from "./rules";
+export { designValues, foreignValues, planLinkValues, type DesignKind, type DesignLeft, type DesignMatch, type DesignOptions, type DesignPlace, type DesignProperty, type DesignValue, type DesignValues, type ForeignValues, type LinkPick, type LinkPlan, type LinkRefusal } from "./designSystem";
 export type {
   AutoFixKind,
   AutoFixProperty,

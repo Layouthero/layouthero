@@ -777,7 +777,11 @@ async function buildMcpServeServer(path: string, channel?: ApprovalChannel, remo
     handler: async () => {
       const current = session.store.getDocument();
       const report = generateHandoffReport(current as any, {
-        qualityOptions: { layoutProjections: await engineLayout(current, undefined) },
+        // The design-system check names only what the agent may see; `mayTell` still drops what it cannot tell.
+        qualityOptions: {
+          layoutProjections: await engineLayout(current, undefined),
+          excluded: new Set(withheldLayerIds(current, { includeHidden })),
+        },
         includeQuality: true,
         includeExport: false,
         includeUnresolved: true,
