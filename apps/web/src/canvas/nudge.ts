@@ -2,6 +2,7 @@
 import { MAX_COORDINATE, type Document, type Operation, type Page } from "@layouthero/core";
 import { formatLocaleNumber } from "../i18n/format.ts";
 import { translateNow, type Locale } from "../i18n/index.ts";
+import { byId } from "./byId.ts";
 import { splitChangeable, withLeftOut } from "./changeable.ts";
 import { shiftPlacement } from "./hierarchyCommand.ts";
 import { updateNodeCommand } from "./nodeCommand.ts";
@@ -38,15 +39,17 @@ export function nudgeLayers(input: {
   /** Layers whose auto layout gives them their place: an X or Y written there is never read. */
   const laidOut: string[] = [];
   const heldBySlot: string[] = [];
+  const nodes = byId(page.nodes);
+  const components = byId(document.components);
   for (const id of targets) {
-    const node = page.nodes.find((item) => item.id.value === id)!;
+    const node = nodes.get(id)!;
     if (isLaidOut(page, node)) {
       laidOut.push(node.name);
       continue;
     }
-    const parent = node.parent_id ? page.nodes.find((item) => item.id.value === node.parent_id!.value) : undefined;
+    const parent = node.parent_id ? nodes.get(node.parent_id.value) : undefined;
     if (parent?.kind === "instance" && parent.component_ref && !node.placement) {
-      const component = document.components.find((item) => item.id.value === parent.component_ref!.value);
+      const component = components.get(parent.component_ref.value);
       const slot = node.slot !== undefined
         ? component?.slots?.find((item) => item.id === node.slot)
         : component?.slots?.[0];

@@ -1,4 +1,4 @@
-// V5-F14: one small design for each row of the SVG table (DESIGN-0.4.1.md section 2), in the words of the file
+// V5-F14: one small design for each row of the SVG table, in the words of the file
 // format. Each is a frame `root` of 200 x 140 with layers in it.
 import fs from "node:fs";
 import path from "node:path";

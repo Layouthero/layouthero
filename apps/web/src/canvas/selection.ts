@@ -405,6 +405,12 @@ export function toggleSelection(selection: readonly string[], id: string): strin
   return selection.includes(id) ? selection.filter((item) => item !== id) : [...selection, id];
 }
 
+/** The layers of a page that are in the selection, in page order. The selection is read into a set once. */
+export function layersOfSelection(page: Page, selection: readonly string[]): Page["nodes"] {
+  const chosen = new Set(selection);
+  return page.nodes.filter((node) => chosen.has(node.id.value));
+}
+
 /** Selection ids with no selected ancestor. Deleting these covers the whole selection subtrees. */
 export function topmostIds(page: Page, ids: readonly string[]): string[] {
   const selected = new Set(ids);

@@ -83,6 +83,18 @@ describe("withFollowingComponents", () => {
     expect(batch).toHaveLength(1);
   });
 
+  it("follows a layer that leaves its source for another page, which the cut document does not hold", () => {
+    const part = componentWithSource("card");
+    const document = makeDocument([part]);
+    document.manifest.pages.push({ id: parseId("other"), name: "Other", ordered_root_ids: [], nodes: [] });
+    const { batch: followed, waiting } = withFollowingComponents(document, [
+      { kind: "MoveNodeToPage", id: parseId("src-tpl-card-l1"), page_id: parseId("other") },
+    ]);
+    expect(waiting).toEqual([]);
+    const update = followed[1] as Extract<Operation, { kind: "UpdateComponent" }>;
+    expect(update.patch.nodes?.map((item) => item.id.value)).toEqual(["tpl-card-root", "tpl-card-l0"]);
+  });
+
   it("does not follow a source that was already behind", () => {
     const part = componentWithSource("card");
     // The source already differs from the component before the batch.
@@ -290,7 +302,7 @@ describe("operation kinds and sources", () => {
     AddProjectFont: false, BindItemToken: true, BindToken: true, ClearQualityReview: false, ClearWidthOverride: true,
     CreateComponent: false, CreateComponentSet: false, CreateExportArea: true, CreateInstance: true, CreateNode: true,
     CreatePage: false, CreatePrototypeLink: true, CreateSection: false, CreateStyle: false, CreateToken: false,
-    CreateTokenCollection: false, DefineBreakpoint: false, DeleteBreakpoint: false, DeleteComponent: false,
+    CreateTokenCollection: false, DefineBreakpoint: false, DuplicatePage: false, MoveNodeToPage: true, DeleteBreakpoint: false, DeleteComponent: false,
     DeleteComponentSet: false, DeleteExportArea: true, DeleteNode: true, DeletePage: false, DeletePrototypeLink: true,
     DeleteSection: false, DeleteStyle: false, DeleteToken: false, DeleteTokenCollection: false,
     DetachInstance: true, FormatList: true, FormatText: true, MigrateInstances: false, MoveNode: true, MoveTokens: false,

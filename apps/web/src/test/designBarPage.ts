@@ -14,6 +14,16 @@ export async function fromProjectMenu(page: Page, name: string | RegExp): Promis
   await page.getByRole("menuitem", { name }).click();
 }
 
+/** The button of the menu on the row of the open page. */
+export const pageMenuButton = (page: Page): Locator => page.getByRole("button", { name: /^(Akcje strony|Page actions)$/ });
+
+/** Chooses a command from the menu of the open page. A desktop menu names the key after the command. */
+export async function fromPageMenu(page: Page, command: string): Promise<void> {
+  await pageMenuButton(page).click();
+  // Not "Delete pages…" for "Delete page".
+  await page.getByRole("menuitem", { name: new RegExp(`^${command}(?!s)`) }).click();
+}
+
 /** Runs a command from the command palette. */
 export async function fromPalette(page: Page, name: string | RegExp): Promise<void> {
   await page.keyboard.press("ControlOrMeta+k");

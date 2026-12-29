@@ -469,6 +469,8 @@ function requiredToolForOperation(op: Operation): AgentTool {
     case "SetPageCanvas":
     case "ReorderPage":
     case "DeletePage":
+    case "DuplicatePage":
+    case "MoveNodeToPage":
     case "CreateSection":
     case "RenameSection":
     case "DeleteSection":
@@ -613,6 +615,10 @@ function operationTargets(op: Operation): {
       const frames = [op.node_id, to].flatMap((id) => (id ? [id.value] : []));
       return { nodeIds: frames, tokenIds: [], documentLevel: !op.node_id || to === null };
     }
+    case "MoveNodeToPage":
+      // The layers must be in the area; the other page is outside every area.
+      return { nodeIds: [op.id.value, ...(op.with ?? []).map((id) => id.value)], tokenIds: [], documentLevel: true };
+    case "DuplicatePage":
     case "CreatePage":
     case "RenamePage":
     case "SetPageCanvas":

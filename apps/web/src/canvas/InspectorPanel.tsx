@@ -106,7 +106,7 @@ import { withoutRunStyles } from "./textParagraphCommand.ts";
 import { ProjectFontNotice } from "./ProjectFontNotice.tsx";
 import { OpacityField } from "./OpacityField.tsx";
 import { TextCompositionInspector } from "./TextCompositionInspector.tsx";
-import { selectionBlock, topmostIds } from "./selection.ts";
+import { layersOfSelection, selectionBlock, topmostIds } from "./selection.ts";
 import { ownSidesOfSelection, resetOwnSizeCommand } from "./componentCommand.ts";
 import { nextLayoutGridId, validateLayoutGridForFrame } from "./layoutGrid.ts";
 import { GridCard, GRID_KINDS, NewFrameGrids, type GridKind } from "./GridFields.tsx";
@@ -854,6 +854,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
   }
   if (selection.length > 1) {
     const chosen = new Set(selection);
+    const chosenNodes = layersOfSelection(page, selection);
     return (
       <>
         <SlotSourceSection nodeIds={selection} disabled={false} />
@@ -888,8 +889,8 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
             key={selection.join(" ")}
             document={document}
             pageId={pageId}
-            nodes={page.nodes.filter((item) => selection.includes(item.id.value))}
-            disabled={page.nodes.some((item) => selection.includes(item.id.value) && item.locked)}
+            nodes={chosenNodes}
+            disabled={chosenNodes.some((item) => item.locked)}
             apply={apply}
             files={exportFiles}
           />

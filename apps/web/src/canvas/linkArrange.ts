@@ -1,4 +1,4 @@
-// V5-F08, 0.4.7: "Arrange by links" (DESIGN-0.4.5.md, feature 9). The top frames that prototype links connect stand in
+// V5-F08, 0.4.7: "Arrange by links" (feature 9). The top frames that prototype links connect stand in
 // columns by the number of links from the start frame, else from the frames nothing leads to. Frames without links and
 // locked frames stay, and the arrangement goes below them rather than over them. A hidden frame stays as well, and is
 // in nobody's way.

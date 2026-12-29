@@ -1,4 +1,4 @@
-// V5-F08, 0.4.7: layers that stand evenly apart, in one row, one column or a grid (DESIGN-0.4.5.md, handles between
+// V5-F08, 0.4.7: layers that stand evenly apart, in one row, one column or a grid (handles between
 // layers). Boxes are what the layers cover on the page; the answers are new top left corners.
 import { otherGaps, spaceOut, type Places, type TidyBox } from "./tidy.ts";
 

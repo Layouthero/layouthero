@@ -3715,7 +3715,8 @@ aside[data-panel="inspector"] .lh-design-panel-scroll { padding-top: var(--space
 }
 .lh-design-panel-tabs { flex-wrap: nowrap; margin: var(--space-2) var(--space-3) 0; }
 .lh-design-panel-tab { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-[role="dialog"] .lh-design-pages { max-height: none; padding: 0 0 var(--space-3); margin-bottom: var(--space-3); }
+/* In a drawer the drawer scrolls. A box of its own that scrolls would cut off the menu of a page. */
+[role="dialog"] .lh-design-pages { max-height: none; overflow: visible; padding: 0 0 var(--space-3); margin-bottom: var(--space-3); }
 /* The AI assistant stands in the column of the inspector. On a narrow window it floats over the canvas, above the tool
    pill (Design.tsx gives the numbers). */
 .lh-route.lh-design { position: relative; }
@@ -3853,7 +3854,10 @@ aside[data-panel="inspector"] .lh-design-panel-scroll { padding-top: var(--space
   border: 0;
   border-radius: 0;
 }
-.lh-page-bar-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.lh-page-bar-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-width: 0; }
+/* The heading gives way with dots; the new-page button keeps its whole box. */
+.lh-page-bar-head > h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lh-page-bar-head > .lh-page-icon-btn { flex: none; }
 h2.lh-page-bar-label {
   margin: 0;
   font-size: var(--type-body-size);
@@ -3875,25 +3879,36 @@ h2.lh-page-bar-label {
 .lh-page-tab:hover:not(:disabled) { background: var(--raised); border-color: transparent; }
 .lh-page-tab svg { flex: none; color: var(--muted); }
 .lh-page-tab--active svg { color: inherit; }
-/* A long name takes a second line before it is cut: pages of one project often begin with the same words. */
-.lh-page-tab-name { display: -webkit-box; min-width: 0; overflow: hidden; overflow-wrap: anywhere; line-height: 1.3; text-align: start; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+/* A long name takes a second line before it is cut: pages of one project often begin with the same words. The name
+   is a flex item of its own row, so it shrinks inside the button and ends in dots instead of pushing the row wide. */
+.lh-page-tab-name { display: -webkit-box; flex: 1 1 auto; min-width: 0; overflow: hidden; overflow-wrap: anywhere; line-height: 1.3; text-align: start; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .lh-page-tab.lh-button { height: auto; }
-.lh-page-actions { display: flex; gap: 0; margin-inline-start: auto; }
 .lh-page-icon-btn.lh-button { width: 28px; min-height: 28px; height: 28px; padding: 0; }
 .lh-page-bar-head .lh-page-icon-btn.lh-button, .lh-page-sections-head .lh-page-icon-btn.lh-button { border-color: transparent; color: var(--muted); }
 .lh-page-bar-head .lh-page-icon-btn.lh-button:hover:not(:disabled), .lh-page-sections-head .lh-page-icon-btn.lh-button:hover:not(:disabled) { background: var(--hover); color: var(--text); }
-.lh-page-bar-head .lh-page-icon-btn--danger.lh-button:hover:not(:disabled) { color: var(--danger); }
 .lh-page-rename { flex-wrap: wrap; }
 .lh-page-rename input { min-width: 0; flex: 1 1 100%; }
 @media (pointer: coarse) {
   .lh-page-icon-btn.lh-button { width: var(--touch-target); height: var(--touch-target); }
   .lh-page-tab { min-height: var(--touch-target); }
 }
-/* On a touch screen the commands of the open page are a menu at the end of its row. */
+/* The commands of the open page are a menu at the end of its row; the name gives way to it. */
+/* Every row is a flex row, open or not, so a name always shrinks inside its button and the buttons stay whole. */
+.lh-page-slot { display: flex; align-items: center; }
 .lh-page-row { display: flex; align-items: center; border-radius: 6px; background: var(--selection); color: var(--selected-ink); }
-.lh-page-row > .lh-page-tab { flex: 1; min-width: 0; }
+.lh-page-row > .lh-page-tab, .lh-page-slot > .lh-page-tab { flex: 1; min-width: 0; }
 .lh-page-row > .lh-menu > .lh-page-icon-btn.lh-button { border-color: transparent; background: none; color: inherit; }
 [dir="rtl"] .lh-page-tab-name { text-align: right; }
+/* Pages chosen to be deleted together: a mark of their own, apart from the page that is open. */
+.lh-page-tab.lh-page-tab--marked { box-shadow: inset 0 0 0 1px var(--accent); }
+.lh-page-chosen { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.lh-page-chosen > p { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 12px; }
+.lh-page-choices { display: flex; flex-direction: column; max-height: min(44vh, 360px); margin: 0; padding: 0; overflow: auto; border: 0; }
+.lh-page-choices > legend { padding: 0 0 var(--space-2); color: var(--muted); font-size: var(--type-label-size); font-weight: 550; }
+.lh-editor-dialog label.lh-page-choice:has(> input[type="checkbox"]) { flex: none; min-height: var(--touch-target, 44px); padding: 4px 2px; }
+.lh-page-choice + .lh-page-choice { border-top: 1px solid var(--line); }
+.lh-page-choice > span { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.lh-page-choice-facts { color: var(--muted); font-size: 12px; }
 @media (pointer: coarse) { .lh-editor-dialog :is(label > select, label:has(> input[type="checkbox"], > input[type="radio"])) { min-height: var(--touch-target, 44px); } }
 
 /* Canvas column */
@@ -4243,8 +4258,6 @@ h2.lh-page-bar-label {
   .lh-layer-row:hover .lh-layer-action,
   .lh-layer-row:focus-within .lh-layer-action,
   .lh-layer-tree:focus-visible > .lh-layer-row--active .lh-layer-action { opacity: 1; }
-  /* The same for the commands of a page: they act on the open one, so they show where the user works with pages. */
-  .lh-page-bar:not(:hover, :focus-within) .lh-page-actions { opacity: 0; }
 }
 @media (pointer: coarse) {
   .lh-layer-row { min-height: var(--touch-target); height: var(--touch-target); }

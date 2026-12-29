@@ -87,6 +87,8 @@ export interface LayerTreeProps {
   focus?: Focus | null;
   changedOutside?: number;
   onShowAll?: () => void;
+  /** Opens the window that moves these layers to another page. */
+  onMoveToPage?: (ids: string[]) => void;
 }
 
 interface LayerMenuState {
@@ -246,6 +248,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
   focus,
   changedOutside,
   onShowAll,
+  onMoveToPage,
 }) => {
   const { t, dir, locale } = useI18n();
   const componentSource = React.useContext(ComponentSourceContext);
@@ -1151,6 +1154,15 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
       const targets = ids.map((id) => (page ? byId(page.nodes).get(id) : undefined));
       if (targets.some((node) => node?.kind === "group")) {
         run("ungroup", "command.ungroup", () => ungroupSelectionCommand({ document, pageId, selection: ids, sceneNodes }));
+      }
+      if (onMoveToPage) {
+        items.push({
+          id: "move-to-page",
+          label: t("command.moveToPage"),
+          disabled: !row.selectable,
+          testId: "layer-menu-move-to-page",
+          onSelect: () => onMoveToPage(ids),
+        });
       }
       // Figma rule: one decision for the whole selection. Any visible layer -> hide all, otherwise show all;
       // any unlocked layer -> lock all, otherwise unlock all. A single row is the same rule over one node.

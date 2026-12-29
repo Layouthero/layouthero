@@ -3,7 +3,7 @@
  * UX01–UX04 of docs/production-plan/audit/UX-RECHECK-2026-12-22.md: acceptance and negative case of each ID in the
  * production build, real Chromium, real engine and the browser's own IndexedDB. One test per ID.
  */
-import { toggleView } from "../test/designBarPage.ts";
+import { fromPageMenu, toggleView } from "../test/designBarPage.ts";
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from "vitest";
 import type { Page } from "playwright";
 import { parseId, type Document } from "@layouthero/core";
@@ -43,7 +43,7 @@ async function open(): Promise<{ page: Page; end: () => Promise<void> }> {
 const card = (page: Page, title: string) => page.getByTestId("project-card").filter({ has: page.getByRole("heading", { name: title, exact: true }) });
 const sidebar = (page: Page) => page.getByRole("complementary", { name: "Projects sidebar" });
 const titles = (page: Page) => page.getByTestId("project-title").allInnerTexts();
-const pageTabs = (page: Page) => page.getByRole("group", { name: "Switch pages" }).getByRole("button");
+const pageTabs = (page: Page) => page.getByRole("group", { name: "Switch pages" }).locator(".lh-page-tab");
 const pageNames = (page: Page) => pageTabs(page).evaluateAll((items) => items.map((item) => item.getAttribute("title") ?? ""));
 const stage = (page: Page, name: string) => page.getByRole("navigation", { name: /stages/i }).getByRole("link", { name, exact: true });
 const cameraOf = async (page: Page) => (await canvasOf(page).getAttribute("data-camera"))!;
@@ -168,7 +168,7 @@ describe("UX recheck on the real path, UX01–UX04", () => {
     await page.waitForTimeout(400);
     const remembered = (await page.evaluate(() => localStorage.getItem("layouthero:last-context-v1")))!;
     expect(remembered).toContain(secondUrl.split("/").at(-1)!);
-    await page.getByRole("button", { name: "Delete page", exact: true }).click();
+    await fromPageMenu(page, "Delete page");
     await until(() => pageNames(page), (names) => names.length === 1, "one page left");
     await saved(page);
     // The old link says which page opened instead of the deleted one.
@@ -198,7 +198,7 @@ describe("UX recheck on the real path, UX01–UX04", () => {
     await page.getByRole("button", { name: "New page" }).click();
     await until(() => pageNames(page), (names) => names.length === 2, "two pages");
     const order = await pageNames(page);
-    await page.getByRole("button", { name: "Move page up" }).click();
+    await fromPageMenu(page, "Move page up");
     await until(() => pageNames(page), (names) => names.join() === [...order].reverse().join(), "page moved left");
     await saved(page);
     await page.reload();

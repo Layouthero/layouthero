@@ -376,7 +376,7 @@ describe("UX11 browser: button component with variants", () => {
         [["Akcent", AKCENT_2], ["Marka", MARKA_2]],
       );
       // After the reload both pages still render the shared colours, and the label override is intact.
-      const pageTabs = page.getByRole("group", { name: "Przełączanie stron" }).getByRole("button");
+      const pageTabs = page.getByRole("group", { name: "Przełączanie stron" }).locator(".lh-page-tab");
       await pageTabs.nth(0).click();
       await waitPixel(30, 20, rgbOf(MARKA_2), "reloaded page 1 instance");
       await pageTabs.nth(1).click();

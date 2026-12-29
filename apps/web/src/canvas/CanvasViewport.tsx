@@ -47,6 +47,7 @@ import { FONT_LINE_RATIO, drawnText, primeProjectFontMetricsFromDataUrl } from "
 import { newTextOperations, type TextDraft } from "./newText.ts";
 import { InlineTextEditor } from "./InlineTextEditor.tsx";
 import { CanvasNotes } from "./CanvasNotes.tsx";
+import { ManyOutlines } from "./ManyOutlines.tsx";
 import { MissingGlyphNotice } from "./MissingGlyphNotice.tsx";
 import { useMediaQuery } from "../components/useMediaQuery.ts";
 import { hexOf } from "../components/colour.ts";
@@ -214,7 +215,7 @@ const HIT_LIST = { width: 240, maxHeight: 280 };
  * is dropped. A smaller page is laid out within one frame of the screen, so there it shows inside the frame at once.
  */
 const LIVE_PARENT_LAYERS = 1500;
-/** More outlines than this are kept in a box of their own. */
+/** The frames of more chosen layers than this are one drawing. */
 const MANY_OUTLINES = 256;
 /** The height of the first line of a new text, in document px. */
 const NEW_TEXT_LINE = Math.round(DEFAULT_TEXT_FONT_SIZE * FONT_LINE_RATIO);
@@ -669,9 +670,6 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     () => (hidden && page ? { ...page, nodes: page.nodes.map((node) => (hidden.has(node.id.value) ? { ...node, visible: false } : node)) } : page),
     [hidden, page],
   );
-  // A new number for each new selection, for the box that holds the outlines of many layers.
-  const outlineSetRef = React.useRef(0);
-  const outlineSet = React.useMemo(() => (outlineSetRef.current += 1), [selection]);
   const viewRef = React.useRef<HTMLDivElement>(null);
   const bitmapRef = React.useRef<HTMLCanvasElement>(null);
   const deviceRef = React.useRef<RenderDevice | null>(null);
@@ -5023,11 +5021,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           {/* With the area tool the handles on the canvas are the area's: the layers keep their selection unmarked. */}
           {tool === "slice" ? null : (
             <>
-              {/* React puts each new outline before what follows it, and looks for that place past all the other new
-                  ones: 0.2 s of choosing 9,000 layers. In a box that is new with them they are only appended. */}
-              {selectionBoxes.length > MANY_OUTLINES
-                ? <div key={outlineSet} style={{ display: "contents" }}>{selectionBoxes.map(outline)}</div>
-                : selectionBoxes.map(outline)}
+              {selectionBoxes.length > MANY_OUTLINES ? <ManyOutlines boxes={selectionBoxes} camera={camera} /> : selectionBoxes.map(outline)}
               {commonBox ? outline({ id: null, rect: commonBox, rotation: commonBox.rotation, interactive: commonInteractive }) : null}
             </>
           )}

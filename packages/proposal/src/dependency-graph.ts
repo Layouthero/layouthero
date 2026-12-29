@@ -435,6 +435,18 @@ function describeOperation(op: Operation, index: number): OperationDescriptor {
       addTarget("page", op.id.value);
       label = `RenamePage ${op.id.value}`;
       break;
+    case "DuplicatePage":
+      creates = { kind: "page", id: op.new_id.value };
+      targetId = op.new_id.value;
+      addRef("page", op.id.value);
+      label = `DuplicatePage ${op.name}`;
+      break;
+    case "MoveNodeToPage":
+      targetId = op.id.value;
+      for (const id of [op.id, ...(op.with ?? [])]) addTarget("node", id.value);
+      addRef("page", op.page_id.value);
+      label = `MoveNodeToPage ${[op.id, ...(op.with ?? [])].map((id) => id.value).join(", ")} to ${op.page_id.value}`;
+      break;
     case "SetPageCanvas":
       targetId = op.id.value;
       addTarget("page", op.id.value);

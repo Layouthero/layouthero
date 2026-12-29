@@ -70,6 +70,9 @@ it("does not show private layers and refuses a proposal that touches them or mor
   expect(checkProposal(document, [rename("node-1")])).toBeNull();
   expect(checkProposal(document, [rename("node-10"), rename("node-1")])).toBeNull();
   expect(checkProposal(document, [rename("missing")])).toBeNull();
+  // A move to another page is not a change of a layer: the rows would not say it, and it could take a private one along.
+  document.manifest.pages.push({ id: { value: "other" }, name: "Other", nodes: [], ordered_root_ids: [] });
+  expect(checkProposal(document, [rename("node-10"), { kind: "MoveNodeToPage", id: { value: "node-10" }, page_id: { value: "other" } }])).toBeNull();
   expect(checkProposal(document, [{ kind: "DeleteEverything" }])).toBeNull();
   expect(checkProposal(document, "rename")).toBeNull();
   expect(checkProposal(document, [])).toBeNull();

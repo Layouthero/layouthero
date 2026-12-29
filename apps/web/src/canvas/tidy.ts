@@ -1,4 +1,4 @@
-// V5-F08, 0.4.7: rows and columns in scattered layers, and the gaps of one row or column (DESIGN-0.4.5.md).
+// V5-F08, 0.4.7: rows and columns in scattered layers, and the gaps of one row or column.
 // Boxes are what the layers cover on the page; the answers are new top left corners.
 
 export interface TidyBox {

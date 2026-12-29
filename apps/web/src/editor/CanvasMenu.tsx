@@ -23,7 +23,7 @@ const GROUPS: ReadonlyArray<readonly string[]> = [
   ["stack-front", "stack-forward", "stack-backward", "stack-back"],
   ["group", "ungroup", "frame-selection", "auto-layout", "create-component", "update-component", "edit-component", "mask-make", "mask-release"],
   ["bool-union", "bool-subtract", "bool-intersect", "bool-xor", "bool-release"],
-  ["batch-rename", "toggle-visible", "toggle-locked"],
+  ["batch-rename", "move-to-page", "toggle-visible", "toggle-locked"],
   ["delete"],
 ];
 /** What the page itself can do while no layer is selected. */
@@ -40,7 +40,7 @@ const NOT_FOR_LAYERS = new Set(["fit-page", "select-all", "paste-in-place"]);
  * share a row under their short names.
  */
 const SPANS: Readonly<Record<string, 1 | 2>> = Object.fromEntries([
-  ...["cut", "copy", "paste", "duplicate", "copy-png", "copy-svg", "copy-style", "paste-style", "select-menu", "fit-selection", "stack-front", "stack-forward", "stack-backward", "stack-back", "bool-union", "bool-subtract", "bool-intersect", "bool-xor", "group", "ungroup", "frame-selection", "auto-layout", "create-component", "mask-make", "batch-rename", "toggle-visible", "toggle-locked"].map((id) => [id, 1]),
+  ...["cut", "copy", "paste", "duplicate", "copy-png", "copy-svg", "copy-style", "paste-style", "select-menu", "fit-selection", "stack-front", "stack-forward", "stack-backward", "stack-back", "bool-union", "bool-subtract", "bool-intersect", "bool-xor", "group", "ungroup", "frame-selection", "auto-layout", "create-component", "mask-make", "batch-rename", "move-to-page", "toggle-visible", "toggle-locked"].map((id) => [id, 1]),
   ...["paste-replace", "paste-style-parts", "export-picture", "swap-paint", "show-only", "update-component", "edit-component"].map((id) => [id, 2]),
 ]);
 

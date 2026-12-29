@@ -170,7 +170,7 @@ describe("commands under a finger", () => {
     await onExample(PHONE, async (page) => {
       await page.locator(".lh-design-panel-controls").getByRole("button", { name: "Warstwy", exact: true }).click();
       const row = page.locator(".lh-page-row");
-      const more = row.getByRole("button", { name: "Akcje aktywnej strony" });
+      const more = row.getByRole("button", { name: "Akcje strony" });
       const [button, tab] = [await box(more), await box(row.locator(".lh-page-tab"))];
       expect(Math.abs(button.y + button.height / 2 - (tab.y + tab.height / 2))).toBeLessThanOrEqual(1);
       expect(Math.min(button.width, button.height)).toBeGreaterThanOrEqual(44);

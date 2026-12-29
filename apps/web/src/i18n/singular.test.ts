@@ -24,6 +24,8 @@ describe("counts in English", () => {
     expect(translate("en", "findReplace.msg.replaced", { count: 2 })).toBe("Replaced 2 matches.");
     expect(translate("en", "layers.deleted", { count: "\u20681\u2069" })).toBe("Deleted \u20681\u2069 layer.");
     expect(translate("en", "cmd.hier.ungrouped", { count: 1, children: 3 })).toBe("Ungrouped 1 group, 3 layers.");
+    expect(translate("en", "pages.delete.done", { count: 1 })).toBe("Deleted pages: 1. Undo brings it back.");
+    expect(translate("en", "pages.delete.done", { count: 3 })).toBe("Deleted pages: 3. Undo brings them back.");
     expect(translate("en", "instMay.keep", { count: 1 })).toBe("1 instance has changed this. It keeps it.");
     expect(resolveMessage("en", "x", {}, { x: "{count} {count|layer|layers}" })).toBe("{count} {count|layer|layers}");
   });

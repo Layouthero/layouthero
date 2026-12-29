@@ -1,5 +1,5 @@
 // V5-F08, 0.4.7: a moved layer takes the distance that two others stand apart, and the equal distances are shown
-// with their number (DESIGN-0.4.5.md). Neighbors are the layers of the same parent that stand beside the moved one.
+// with their number. Neighbors are the layers of the same parent that stand beside the moved one.
 import { formatMeasure, type Measurement } from "./measure.ts";
 import type { Rect } from "./types.ts";
 

@@ -35,7 +35,7 @@ interface PaletteGroup {
 }
 
 /** What people do with chosen layers, most used first. */
-const FOR_SELECTION = ["update-component", "edit-component", "auto-layout", "create-component", "group", "frame-selection", "duplicate", "copy-style", "fit-selection"];
+const FOR_SELECTION = ["update-component", "edit-component", "auto-layout", "create-component", "group", "frame-selection", "duplicate", "move-to-page", "copy-style", "fit-selection"];
 /** The tools have their buttons and letters in sight all the time, so in the palette they come last. */
 const GROUP_ORDER = [...COMMAND_GROUP_ORDER.filter((id) => id !== "tools"), "tools" as const];
 const RECENT_COUNT = 4;

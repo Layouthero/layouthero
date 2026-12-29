@@ -93,6 +93,11 @@ export function withFittedGroups(document: Document, batch: CanvasBatch, sceneNo
     } else if (operation.kind === "DeleteNode") {
       touch(after.get(operation.id.value)?.parent_id?.value);
       after.remove(operation.id.value);
+    } else if (operation.kind === "MoveNodeToPage") {
+      for (const id of [operation.id, ...(operation.with ?? [])]) {
+        touch(after.get(id.value)?.parent_id?.value);
+        after.remove(id.value);
+      }
     } else if (operation.kind === "MoveNode") {
       const node = after.get(operation.id.value);
       if (!node) continue;
@@ -154,7 +159,7 @@ export function withFittedGroups(document: Document, batch: CanvasBatch, sceneNo
 
 function touchesPage(page: Page, operation: Operation): boolean {
   if (operation.kind === "UpdateNode") return operation.patch.geometry !== undefined && page.nodes.some((node) => node.id.value === operation.id.value);
-  if (operation.kind === "DeleteNode" || operation.kind === "MoveNode") return page.nodes.some((node) => node.id.value === operation.id.value);
+  if (operation.kind === "DeleteNode" || operation.kind === "MoveNode" || operation.kind === "MoveNodeToPage") return page.nodes.some((node) => node.id.value === operation.id.value);
   if (operation.kind !== "CreateNode" || !operation.node.parent_id) return false;
   const parentId = operation.node.parent_id.value;
   return page.nodes.some((node) => node.id.value === parentId);

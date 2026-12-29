@@ -1,0 +1,3040 @@
+{
+ "document": {
+  "components": [
+   {
+    "id": "cmp-1",
+    "name": "Box",
+    "nodes": [
+     {
+      "asset_ref": null,
+      "children": [
+       "tpl-slot"
+      ],
+      "component_ref": null,
+      "geometry": {
+       "height": 120,
+       "rotation": 0,
+       "width": 120,
+       "x": 0,
+       "y": 0
+      },
+      "id": "tpl-root",
+      "kind": "frame",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "tpl-root",
+      "overrides": {},
+      "paint": "none",
+      "parent_id": null,
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     },
+     {
+      "asset_ref": null,
+      "children": [],
+      "component_ref": null,
+      "geometry": {
+       "height": 100,
+       "rotation": 0,
+       "width": 100,
+       "x": 0,
+       "y": 0
+      },
+      "id": "tpl-slot",
+      "kind": "frame",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "tpl-slot",
+      "overrides": {},
+      "paint": "none",
+      "parent_id": "tpl-root",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     }
+    ],
+    "overrides_whitelist": [],
+    "root_node_id": "tpl-root",
+    "slots": [
+     {
+      "allowed_kinds": [
+       "rect"
+      ],
+      "name": "content",
+      "node_id": "tpl-slot"
+     }
+    ]
+   }
+  ],
+  "manifest": {
+   "active_branch": null,
+   "created_at": "2026-12-26T00:00:00Z",
+   "document_id": "doc-move",
+   "format_version": 1,
+   "pages": [
+    {
+     "canvas_color": {
+      "a": 255,
+      "b": 3,
+      "g": 2,
+      "r": 1
+     },
+     "export_areas": [
+      {
+       "id": "area",
+       "name": "Area",
+       "rect": {
+        "height": 300,
+        "width": 900,
+        "x": 0,
+        "y": 0
+       }
+      }
+     ],
+     "guides": [
+      {
+       "axis": "y",
+       "id": "g",
+       "position": 16
+      }
+     ],
+     "id": "p-a",
+     "name": "A",
+     "nodes": [
+      {
+       "asset_ref": null,
+       "children": [
+        "card",
+        "inst"
+       ],
+       "component_ref": null,
+       "geometry": {
+        "height": 300,
+        "rotation": 0,
+        "width": 400,
+        "x": 0,
+        "y": 0
+       },
+       "guides": [
+        {
+         "axis": "x",
+         "id": "g",
+         "position": 8
+        }
+       ],
+       "id": "screen1",
+       "kind": "frame",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "screen1",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": null,
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [
+        "label"
+       ],
+       "component_ref": null,
+       "geometry": {
+        "height": 80,
+        "rotation": 0,
+        "width": 100,
+        "x": 20,
+        "y": 30
+       },
+       "id": "card",
+       "kind": "frame",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "card",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": "screen1",
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": null,
+       "geometry": {
+        "height": 20,
+        "rotation": 0,
+        "width": 50,
+        "x": 5,
+        "y": 5
+       },
+       "id": "label",
+       "kind": "rect",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "label",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": "card",
+       "semantic_role": null,
+       "size_mode": [
+        "fill",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [
+        "fill"
+       ],
+       "component_ref": "cmp-1",
+       "geometry": {
+        "height": 120,
+        "rotation": 0,
+        "width": 120,
+        "x": 200,
+        "y": 30
+       },
+       "id": "inst",
+       "kind": "instance",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "inst",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": "screen1",
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": null,
+       "geometry": {
+        "height": 20,
+        "rotation": 0,
+        "width": 20,
+        "x": 0,
+        "y": 0
+       },
+       "id": "fill",
+       "kind": "rect",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "fill",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": "inst",
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [
+        "back"
+       ],
+       "component_ref": null,
+       "geometry": {
+        "height": 300,
+        "rotation": 0,
+        "width": 400,
+        "x": 500,
+        "y": 0
+       },
+       "id": "screen2",
+       "kind": "frame",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "screen2",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": null,
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": null,
+       "geometry": {
+        "height": 20,
+        "rotation": 0,
+        "width": 40,
+        "x": 10,
+        "y": 10
+       },
+       "id": "back",
+       "kind": "rect",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "back",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": "screen2",
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": null,
+       "geometry": {
+        "height": 50,
+        "rotation": 0,
+        "width": 50,
+        "x": 0,
+        "y": 400
+       },
+       "id": "loose",
+       "kind": "rect",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "loose",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": null,
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": null,
+       "geometry": {
+        "height": 50,
+        "rotation": 0,
+        "width": 50,
+        "x": 100,
+        "y": 400
+       },
+       "id": "pinned",
+       "kind": "rect",
+       "layout": "none",
+       "locked": true,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "pinned",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": null,
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [
+        "held"
+       ],
+       "component_ref": null,
+       "geometry": {
+        "height": 100,
+        "rotation": 0,
+        "width": 100,
+        "x": 200,
+        "y": 400
+       },
+       "id": "holder",
+       "kind": "frame",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "holder",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": null,
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": null,
+       "geometry": {
+        "height": 10,
+        "rotation": 0,
+        "width": 10,
+        "x": 1,
+        "y": 1
+       },
+       "id": "held",
+       "kind": "rect",
+       "layout": "none",
+       "locked": true,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "held",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": "holder",
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      }
+     ],
+     "ordered_root_ids": [
+      "screen1",
+      "screen2",
+      "loose",
+      "pinned",
+      "holder"
+     ],
+     "prototype": {
+      "links": [
+       {
+        "id": "l-across",
+        "source_node_id": "card",
+        "target_frame_id": "screen2",
+        "trigger": "click"
+       },
+       {
+        "id": "l-back",
+        "source_node_id": "back",
+        "target_frame_id": "screen1",
+        "trigger": "click"
+       },
+       {
+        "id": "l-own",
+        "source_node_id": "label",
+        "target_frame_id": "screen1",
+        "trigger": "click"
+       }
+      ],
+      "start_frame_id": "screen1"
+     },
+     "sections": [
+      {
+       "frame_ids": [
+        "screen1",
+        "screen2"
+       ],
+       "id": "sec",
+       "name": "Flow"
+      }
+     ]
+    },
+    {
+     "id": "p-b",
+     "name": "B",
+     "nodes": [
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": null,
+       "geometry": {
+        "height": 300,
+        "rotation": 0,
+        "width": 400,
+        "x": 0,
+        "y": 0
+       },
+       "id": "screen3",
+       "kind": "rect",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "screen3",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": null,
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      }
+     ],
+     "ordered_root_ids": [
+      "screen3"
+     ]
+    }
+   ],
+   "project_id": "proj-move",
+   "required_features": [
+    "guides.1",
+    "page.canvas.1"
+   ],
+   "revision": 1,
+   "title": "move",
+   "updated_at": "2026-12-26T00:00:00Z"
+  },
+  "tokens": []
+ },
+ "cases": [
+  {
+   "name": "a screen with a link to and from the page it leaves is refused without a yes to removing them",
+   "operations": [
+    {
+     "kind": "MoveNodeToPage",
+     "id": {
+      "value": "screen2"
+     },
+     "page_id": {
+      "value": "p-b"
+     }
+    }
+   ],
+   "error": "l-across"
+  },
+  {
+   "name": "with the yes, the two links are removed, the screen keeps its place and leaves its section",
+   "operations": [
+    {
+     "kind": "MoveNodeToPage",
+     "id": {
+      "value": "screen2"
+     },
+     "page_id": {
+      "value": "p-b"
+     },
+     "remove_links": true
+    }
+   ],
+   "pages": [
+    {
+     "roots": [
+      "screen1",
+      "loose",
+      "pinned",
+      "holder"
+     ],
+     "layers": [
+      [
+       "screen1",
+       null,
+       0,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "card",
+       "screen1",
+       20,
+       30,
+       100,
+       80,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "label",
+       "card",
+       5,
+       5,
+       50,
+       20,
+       "fill",
+       "fixed"
+      ],
+      [
+       "inst",
+       "screen1",
+       200,
+       30,
+       120,
+       120,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "fill",
+       "inst",
+       0,
+       0,
+       20,
+       20,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "loose",
+       null,
+       0,
+       400,
+       50,
+       50,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "pinned",
+       null,
+       100,
+       400,
+       50,
+       50,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "holder",
+       null,
+       200,
+       400,
+       100,
+       100,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "held",
+       "holder",
+       1,
+       1,
+       10,
+       10,
+       "fixed",
+       "fixed"
+      ]
+     ],
+     "sections": {
+      "sec": [
+       "screen1"
+      ]
+     },
+     "start": "screen1",
+     "links": {
+      "l-own": [
+       "label",
+       "screen1"
+      ]
+     },
+     "id": "p-a"
+    },
+    {
+     "roots": [
+      "screen3",
+      "screen2"
+     ],
+     "layers": [
+      [
+       "screen3",
+       null,
+       0,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "screen2",
+       null,
+       500,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "back",
+       "screen2",
+       10,
+       10,
+       40,
+       20,
+       "fixed",
+       "fixed"
+      ]
+     ],
+     "sections": {},
+     "start": null,
+     "links": {},
+     "id": "p-b"
+    }
+   ]
+  },
+  {
+   "name": "a screen that would cover another goes right of it; its own link and the start frame follow",
+   "operations": [
+    {
+     "kind": "MoveNodeToPage",
+     "id": {
+      "value": "screen1"
+     },
+     "page_id": {
+      "value": "p-b"
+     },
+     "remove_links": true
+    }
+   ],
+   "pages": [
+    {
+     "roots": [
+      "screen2",
+      "loose",
+      "pinned",
+      "holder"
+     ],
+     "layers": [
+      [
+       "screen2",
+       null,
+       500,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "back",
+       "screen2",
+       10,
+       10,
+       40,
+       20,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "loose",
+       null,
+       0,
+       400,
+       50,
+       50,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "pinned",
+       null,
+       100,
+       400,
+       50,
+       50,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "holder",
+       null,
+       200,
+       400,
+       100,
+       100,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "held",
+       "holder",
+       1,
+       1,
+       10,
+       10,
+       "fixed",
+       "fixed"
+      ]
+     ],
+     "sections": {
+      "sec": [
+       "screen2"
+      ]
+     },
+     "start": null,
+     "links": {},
+     "id": "p-a"
+    },
+    {
+     "roots": [
+      "screen3",
+      "screen1"
+     ],
+     "layers": [
+      [
+       "screen3",
+       null,
+       0,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "screen1",
+       null,
+       440,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "card",
+       "screen1",
+       20,
+       30,
+       100,
+       80,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "label",
+       "card",
+       5,
+       5,
+       50,
+       20,
+       "fill",
+       "fixed"
+      ],
+      [
+       "inst",
+       "screen1",
+       200,
+       30,
+       120,
+       120,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "fill",
+       "inst",
+       0,
+       0,
+       20,
+       20,
+       "fixed",
+       "fixed"
+      ]
+     ],
+     "sections": {},
+     "start": "screen1",
+     "links": {
+      "l-own": [
+       "label",
+       "screen1"
+      ]
+     },
+     "id": "p-b"
+    }
+   ]
+  },
+  {
+   "name": "two screens keep their places to each other, and every link between them follows",
+   "operations": [
+    {
+     "kind": "MoveNodeToPage",
+     "id": {
+      "value": "screen1"
+     },
+     "page_id": {
+      "value": "p-b"
+     },
+     "with": [
+      {
+       "value": "screen2"
+      }
+     ]
+    }
+   ],
+   "pages": [
+    {
+     "roots": [
+      "loose",
+      "pinned",
+      "holder"
+     ],
+     "layers": [
+      [
+       "loose",
+       null,
+       0,
+       400,
+       50,
+       50,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "pinned",
+       null,
+       100,
+       400,
+       50,
+       50,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "holder",
+       null,
+       200,
+       400,
+       100,
+       100,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "held",
+       "holder",
+       1,
+       1,
+       10,
+       10,
+       "fixed",
+       "fixed"
+      ]
+     ],
+     "sections": {
+      "sec": []
+     },
+     "start": null,
+     "links": {},
+     "id": "p-a"
+    },
+    {
+     "roots": [
+      "screen3",
+      "screen1",
+      "screen2"
+     ],
+     "layers": [
+      [
+       "screen3",
+       null,
+       0,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "screen1",
+       null,
+       440,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "card",
+       "screen1",
+       20,
+       30,
+       100,
+       80,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "label",
+       "card",
+       5,
+       5,
+       50,
+       20,
+       "fill",
+       "fixed"
+      ],
+      [
+       "inst",
+       "screen1",
+       200,
+       30,
+       120,
+       120,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "fill",
+       "inst",
+       0,
+       0,
+       20,
+       20,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "screen2",
+       null,
+       940,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "back",
+       "screen2",
+       10,
+       10,
+       40,
+       20,
+       "fixed",
+       "fixed"
+      ]
+     ],
+     "sections": {},
+     "start": "screen1",
+     "links": {
+      "l-across": [
+       "card",
+       "screen2"
+      ],
+      "l-back": [
+       "back",
+       "screen1"
+      ],
+      "l-own": [
+       "label",
+       "screen1"
+      ]
+     },
+     "id": "p-b"
+    }
+   ]
+  },
+  {
+   "name": "a layer in a frame lands where it was seen, from the places of what held it",
+   "operations": [
+    {
+     "kind": "MoveNodeToPage",
+     "id": {
+      "value": "card"
+     },
+     "page_id": {
+      "value": "p-b"
+     },
+     "remove_links": true
+    }
+   ],
+   "pages": [
+    {
+     "roots": [
+      "screen1",
+      "screen2",
+      "loose",
+      "pinned",
+      "holder"
+     ],
+     "layers": [
+      [
+       "screen1",
+       null,
+       0,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "inst",
+       "screen1",
+       200,
+       30,
+       120,
+       120,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "fill",
+       "inst",
+       0,
+       0,
+       20,
+       20,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "screen2",
+       null,
+       500,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "back",
+       "screen2",
+       10,
+       10,
+       40,
+       20,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "loose",
+       null,
+       0,
+       400,
+       50,
+       50,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "pinned",
+       null,
+       100,
+       400,
+       50,
+       50,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "holder",
+       null,
+       200,
+       400,
+       100,
+       100,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "held",
+       "holder",
+       1,
+       1,
+       10,
+       10,
+       "fixed",
+       "fixed"
+      ]
+     ],
+     "sections": {
+      "sec": [
+       "screen1",
+       "screen2"
+      ]
+     },
+     "start": "screen1",
+     "links": {
+      "l-back": [
+       "back",
+       "screen1"
+      ]
+     },
+     "id": "p-a"
+    },
+    {
+     "roots": [
+      "screen3",
+      "card"
+     ],
+     "layers": [
+      [
+       "screen3",
+       null,
+       0,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "card",
+       null,
+       440,
+       30,
+       100,
+       80,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "label",
+       "card",
+       5,
+       5,
+       50,
+       20,
+       "fill",
+       "fixed"
+      ]
+     ],
+     "sections": {},
+     "start": null,
+     "links": {},
+     "id": "p-b"
+    }
+   ]
+  },
+  {
+   "name": "the drawn box wins over the stored place, and a filled side keeps its drawn size",
+   "operations": [
+    {
+     "kind": "MoveNodeToPage",
+     "id": {
+      "value": "label"
+     },
+     "page_id": {
+      "value": "p-b"
+     },
+     "remove_links": true,
+     "drawn": [
+      {
+       "id": {
+        "value": "label"
+       },
+       "x": 25,
+       "y": 35,
+       "width": 90,
+       "height": 24
+      }
+     ]
+    }
+   ],
+   "pages": [
+    {
+     "roots": [
+      "screen1",
+      "screen2",
+      "loose",
+      "pinned",
+      "holder"
+     ],
+     "layers": [
+      [
+       "screen1",
+       null,
+       0,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "card",
+       "screen1",
+       20,
+       30,
+       100,
+       80,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "inst",
+       "screen1",
+       200,
+       30,
+       120,
+       120,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "fill",
+       "inst",
+       0,
+       0,
+       20,
+       20,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "screen2",
+       null,
+       500,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "back",
+       "screen2",
+       10,
+       10,
+       40,
+       20,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "loose",
+       null,
+       0,
+       400,
+       50,
+       50,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "pinned",
+       null,
+       100,
+       400,
+       50,
+       50,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "holder",
+       null,
+       200,
+       400,
+       100,
+       100,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "held",
+       "holder",
+       1,
+       1,
+       10,
+       10,
+       "fixed",
+       "fixed"
+      ]
+     ],
+     "sections": {
+      "sec": [
+       "screen1",
+       "screen2"
+      ]
+     },
+     "start": "screen1",
+     "links": {
+      "l-across": [
+       "card",
+       "screen2"
+      ],
+      "l-back": [
+       "back",
+       "screen1"
+      ]
+     },
+     "id": "p-a"
+    },
+    {
+     "roots": [
+      "screen3",
+      "label"
+     ],
+     "layers": [
+      [
+       "screen3",
+       null,
+       0,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "label",
+       null,
+       440,
+       35,
+       90,
+       20,
+       "fixed",
+       "fixed"
+      ]
+     ],
+     "sections": {},
+     "start": null,
+     "links": {},
+     "id": "p-b"
+    }
+   ]
+  },
+  {
+   "name": "a layer in a pinned frame lands where the pin held the frame",
+   "operations": [
+    {
+     "kind": "SetPlacement",
+     "id": {
+      "value": "card"
+     },
+     "placement": {
+      "x": {
+       "kind": "end",
+       "offset": 10
+      },
+      "y": {
+       "kind": "start",
+       "offset": 40
+      }
+     }
+    },
+    {
+     "kind": "MoveNodeToPage",
+     "id": {
+      "value": "label"
+     },
+     "page_id": {
+      "value": "p-b"
+     },
+     "remove_links": true
+    }
+   ],
+   "pages": [
+    {
+     "roots": [
+      "screen1",
+      "screen2",
+      "loose",
+      "pinned",
+      "holder"
+     ],
+     "layers": [
+      [
+       "screen1",
+       null,
+       0,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "card",
+       "screen1",
+       20,
+       30,
+       100,
+       80,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "inst",
+       "screen1",
+       200,
+       30,
+       120,
+       120,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "fill",
+       "inst",
+       0,
+       0,
+       20,
+       20,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "screen2",
+       null,
+       500,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "back",
+       "screen2",
+       10,
+       10,
+       40,
+       20,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "loose",
+       null,
+       0,
+       400,
+       50,
+       50,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "pinned",
+       null,
+       100,
+       400,
+       50,
+       50,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "holder",
+       null,
+       200,
+       400,
+       100,
+       100,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "held",
+       "holder",
+       1,
+       1,
+       10,
+       10,
+       "fixed",
+       "fixed"
+      ]
+     ],
+     "sections": {
+      "sec": [
+       "screen1",
+       "screen2"
+      ]
+     },
+     "start": "screen1",
+     "links": {
+      "l-across": [
+       "card",
+       "screen2"
+      ],
+      "l-back": [
+       "back",
+       "screen1"
+      ]
+     },
+     "id": "p-a"
+    },
+    {
+     "roots": [
+      "screen3",
+      "label"
+     ],
+     "layers": [
+      [
+       "screen3",
+       null,
+       0,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "label",
+       null,
+       440,
+       45,
+       50,
+       20,
+       "fixed",
+       "fixed"
+      ]
+     ],
+     "sections": {},
+     "start": null,
+     "links": {},
+     "id": "p-b"
+    }
+   ]
+  },
+  {
+   "name": "what held a layer was turned: it keeps its turn and its place without a drawn box",
+   "turn": {
+    "screen1": 90,
+    "card": 90
+   },
+   "operations": [
+    {
+     "kind": "MoveNodeToPage",
+     "id": {
+      "value": "label"
+     },
+     "page_id": {
+      "value": "p-b"
+     },
+     "remove_links": true
+    }
+   ],
+   "rotations": {
+    "label": 180
+   },
+   "pages": [
+    {
+     "roots": [
+      "screen1",
+      "screen2",
+      "loose",
+      "pinned",
+      "holder"
+     ],
+     "layers": [
+      [
+       "screen1",
+       null,
+       0,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "card",
+       "screen1",
+       20,
+       30,
+       100,
+       80,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "inst",
+       "screen1",
+       200,
+       30,
+       120,
+       120,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "fill",
+       "inst",
+       0,
+       0,
+       20,
+       20,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "screen2",
+       null,
+       500,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "back",
+       "screen2",
+       10,
+       10,
+       40,
+       20,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "loose",
+       null,
+       0,
+       400,
+       50,
+       50,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "pinned",
+       null,
+       100,
+       400,
+       50,
+       50,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "holder",
+       null,
+       200,
+       400,
+       100,
+       100,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "held",
+       "holder",
+       1,
+       1,
+       10,
+       10,
+       "fixed",
+       "fixed"
+      ]
+     ],
+     "sections": {
+      "sec": [
+       "screen1",
+       "screen2"
+      ]
+     },
+     "start": "screen1",
+     "links": {
+      "l-across": [
+       "card",
+       "screen2"
+      ],
+      "l-back": [
+       "back",
+       "screen1"
+      ]
+     },
+     "id": "p-a"
+    },
+    {
+     "roots": [
+      "screen3",
+      "label"
+     ],
+     "layers": [
+      [
+       "screen3",
+       null,
+       0,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "label",
+       null,
+       440,
+       35,
+       50,
+       20,
+       "fixed",
+       "fixed"
+      ]
+     ],
+     "sections": {},
+     "start": null,
+     "links": {},
+     "id": "p-b"
+    }
+   ]
+  },
+  {
+   "name": "what held a layer was turned: the drawn box gives the place and the layer keeps the turn",
+   "turn": {
+    "screen1": 90
+   },
+   "operations": [
+    {
+     "kind": "MoveNodeToPage",
+     "id": {
+      "value": "label"
+     },
+     "page_id": {
+      "value": "p-b"
+     },
+     "remove_links": true,
+     "drawn": [
+      {
+       "id": {
+        "value": "label"
+       },
+       "x": 280,
+       "y": -10,
+       "width": 50,
+       "height": 20
+      }
+     ]
+    }
+   ],
+   "rotations": {
+    "label": 90
+   },
+   "pages": [
+    {
+     "roots": [
+      "screen1",
+      "screen2",
+      "loose",
+      "pinned",
+      "holder"
+     ],
+     "layers": [
+      [
+       "screen1",
+       null,
+       0,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "card",
+       "screen1",
+       20,
+       30,
+       100,
+       80,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "inst",
+       "screen1",
+       200,
+       30,
+       120,
+       120,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "fill",
+       "inst",
+       0,
+       0,
+       20,
+       20,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "screen2",
+       null,
+       500,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "back",
+       "screen2",
+       10,
+       10,
+       40,
+       20,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "loose",
+       null,
+       0,
+       400,
+       50,
+       50,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "pinned",
+       null,
+       100,
+       400,
+       50,
+       50,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "holder",
+       null,
+       200,
+       400,
+       100,
+       100,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "held",
+       "holder",
+       1,
+       1,
+       10,
+       10,
+       "fixed",
+       "fixed"
+      ]
+     ],
+     "sections": {
+      "sec": [
+       "screen1",
+       "screen2"
+      ]
+     },
+     "start": "screen1",
+     "links": {
+      "l-across": [
+       "card",
+       "screen2"
+      ],
+      "l-back": [
+       "back",
+       "screen1"
+      ]
+     },
+     "id": "p-a"
+    },
+    {
+     "roots": [
+      "screen3",
+      "label"
+     ],
+     "layers": [
+      [
+       "screen3",
+       null,
+       0,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "label",
+       null,
+       440,
+       -10,
+       50,
+       20,
+       "fixed",
+       "fixed"
+      ]
+     ],
+     "sections": {},
+     "start": null,
+     "links": {},
+     "id": "p-b"
+    }
+   ]
+  },
+  {
+   "name": "the only layer of a page leaves it empty",
+   "operations": [
+    {
+     "kind": "MoveNodeToPage",
+     "id": {
+      "value": "screen3"
+     },
+     "page_id": {
+      "value": "p-a"
+     }
+    }
+   ],
+   "pages": [
+    {
+     "roots": [
+      "screen1",
+      "screen2",
+      "loose",
+      "pinned",
+      "holder",
+      "screen3"
+     ],
+     "layers": [
+      [
+       "screen1",
+       null,
+       0,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "card",
+       "screen1",
+       20,
+       30,
+       100,
+       80,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "label",
+       "card",
+       5,
+       5,
+       50,
+       20,
+       "fill",
+       "fixed"
+      ],
+      [
+       "inst",
+       "screen1",
+       200,
+       30,
+       120,
+       120,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "fill",
+       "inst",
+       0,
+       0,
+       20,
+       20,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "screen2",
+       null,
+       500,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "back",
+       "screen2",
+       10,
+       10,
+       40,
+       20,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "loose",
+       null,
+       0,
+       400,
+       50,
+       50,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "pinned",
+       null,
+       100,
+       400,
+       50,
+       50,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "holder",
+       null,
+       200,
+       400,
+       100,
+       100,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "held",
+       "holder",
+       1,
+       1,
+       10,
+       10,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "screen3",
+       null,
+       940,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ]
+     ],
+     "sections": {
+      "sec": [
+       "screen1",
+       "screen2"
+      ]
+     },
+     "start": "screen1",
+     "links": {
+      "l-across": [
+       "card",
+       "screen2"
+      ],
+      "l-back": [
+       "back",
+       "screen1"
+      ],
+      "l-own": [
+       "label",
+       "screen1"
+      ]
+     },
+     "id": "p-a"
+    },
+    {
+     "roots": [],
+     "layers": [],
+     "sections": {},
+     "start": null,
+     "links": {},
+     "id": "p-b"
+    }
+   ]
+  },
+  {
+   "name": "a locked layer is not moved",
+   "operations": [
+    {
+     "kind": "MoveNodeToPage",
+     "id": {
+      "value": "pinned"
+     },
+     "page_id": {
+      "value": "p-b"
+     }
+    }
+   ],
+   "error": "locked"
+  },
+  {
+   "name": "a frame with a locked layer is not moved",
+   "operations": [
+    {
+     "kind": "MoveNodeToPage",
+     "id": {
+      "value": "holder"
+     },
+     "page_id": {
+      "value": "p-b"
+     }
+    }
+   ],
+   "error": "locked"
+  },
+  {
+   "name": "a layer inside a locked one is not moved",
+   "operations": [
+    {
+     "kind": "MoveNodeToPage",
+     "id": {
+      "value": "held"
+     },
+     "page_id": {
+      "value": "p-b"
+     }
+    }
+   ],
+   "error": "locked"
+  },
+  {
+   "name": "a layer inside an instance stays with it",
+   "operations": [
+    {
+     "kind": "MoveNodeToPage",
+     "id": {
+      "value": "fill"
+     },
+     "page_id": {
+      "value": "p-b"
+     }
+    }
+   ],
+   "error": "instance"
+  },
+  {
+   "name": "a layer of a component is on no page",
+   "operations": [
+    {
+     "kind": "MoveNodeToPage",
+     "id": {
+      "value": "tpl-slot"
+     },
+     "page_id": {
+      "value": "p-b"
+     }
+    }
+   ],
+   "error": "component"
+  },
+  {
+   "name": "a layer already on the page",
+   "operations": [
+    {
+     "kind": "MoveNodeToPage",
+     "id": {
+      "value": "loose"
+     },
+     "page_id": {
+      "value": "p-a"
+     }
+    }
+   ],
+   "error": "already"
+  },
+  {
+   "name": "a page that is not there",
+   "operations": [
+    {
+     "kind": "MoveNodeToPage",
+     "id": {
+      "value": "loose"
+     },
+     "page_id": {
+      "value": "p-x"
+     }
+    }
+   ],
+   "error": "p-x"
+  },
+  {
+   "name": "layers of two pages do not move together",
+   "operations": [
+    {
+     "kind": "MoveNodeToPage",
+     "id": {
+      "value": "loose"
+     },
+     "page_id": {
+      "value": "p-b"
+     },
+     "with": [
+      {
+       "value": "screen3"
+      }
+     ]
+    }
+   ],
+   "error": "one page"
+  },
+  {
+   "name": "one refusal in a batch leaves all of it undone",
+   "operations": [
+    {
+     "kind": "MoveNodeToPage",
+     "id": {
+      "value": "loose"
+     },
+     "page_id": {
+      "value": "p-b"
+     }
+    },
+    {
+     "kind": "MoveNodeToPage",
+     "id": {
+      "value": "pinned"
+     },
+     "page_id": {
+      "value": "p-b"
+     }
+    }
+   ],
+   "error": "locked"
+  },
+  {
+   "name": "a pinned layer lands where its pin held it, and loses the pin",
+   "operations": [
+    {
+     "kind": "SetPlacement",
+     "id": {
+      "value": "card"
+     },
+     "placement": {
+      "x": {
+       "kind": "end",
+       "offset": 10
+      },
+      "y": {
+       "kind": "start",
+       "offset": 40
+      }
+     }
+    },
+    {
+     "kind": "MoveNodeToPage",
+     "id": {
+      "value": "card"
+     },
+     "page_id": {
+      "value": "p-b"
+     },
+     "remove_links": true
+    }
+   ],
+   "pages": [
+    {
+     "roots": [
+      "screen1",
+      "screen2",
+      "loose",
+      "pinned",
+      "holder"
+     ],
+     "layers": [
+      [
+       "screen1",
+       null,
+       0,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "inst",
+       "screen1",
+       200,
+       30,
+       120,
+       120,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "fill",
+       "inst",
+       0,
+       0,
+       20,
+       20,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "screen2",
+       null,
+       500,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "back",
+       "screen2",
+       10,
+       10,
+       40,
+       20,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "loose",
+       null,
+       0,
+       400,
+       50,
+       50,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "pinned",
+       null,
+       100,
+       400,
+       50,
+       50,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "holder",
+       null,
+       200,
+       400,
+       100,
+       100,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "held",
+       "holder",
+       1,
+       1,
+       10,
+       10,
+       "fixed",
+       "fixed"
+      ]
+     ],
+     "sections": {
+      "sec": [
+       "screen1",
+       "screen2"
+      ]
+     },
+     "start": "screen1",
+     "links": {
+      "l-back": [
+       "back",
+       "screen1"
+      ]
+     },
+     "id": "p-a"
+    },
+    {
+     "roots": [
+      "screen3",
+      "card"
+     ],
+     "layers": [
+      [
+       "screen3",
+       null,
+       0,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "card",
+       null,
+       440,
+       40,
+       100,
+       80,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "label",
+       "card",
+       5,
+       5,
+       50,
+       20,
+       "fill",
+       "fixed"
+      ]
+     ],
+     "sections": {},
+     "start": null,
+     "links": {},
+     "id": "p-b"
+    }
+   ]
+  },
+  {
+   "name": "a stretched layer keeps the width it was stretched to, as a fixed one",
+   "operations": [
+    {
+     "kind": "SetPlacement",
+     "id": {
+      "value": "card"
+     },
+     "placement": {
+      "x": {
+       "kind": "stretch",
+       "start": 10,
+       "end": 20
+      },
+      "y": {
+       "kind": "start",
+       "offset": 40
+      }
+     }
+    },
+    {
+     "kind": "MoveNodeToPage",
+     "id": {
+      "value": "card"
+     },
+     "page_id": {
+      "value": "p-b"
+     },
+     "remove_links": true
+    }
+   ],
+   "pages": [
+    {
+     "roots": [
+      "screen1",
+      "screen2",
+      "loose",
+      "pinned",
+      "holder"
+     ],
+     "layers": [
+      [
+       "screen1",
+       null,
+       0,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "inst",
+       "screen1",
+       200,
+       30,
+       120,
+       120,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "fill",
+       "inst",
+       0,
+       0,
+       20,
+       20,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "screen2",
+       null,
+       500,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "back",
+       "screen2",
+       10,
+       10,
+       40,
+       20,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "loose",
+       null,
+       0,
+       400,
+       50,
+       50,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "pinned",
+       null,
+       100,
+       400,
+       50,
+       50,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "holder",
+       null,
+       200,
+       400,
+       100,
+       100,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "held",
+       "holder",
+       1,
+       1,
+       10,
+       10,
+       "fixed",
+       "fixed"
+      ]
+     ],
+     "sections": {
+      "sec": [
+       "screen1",
+       "screen2"
+      ]
+     },
+     "start": "screen1",
+     "links": {
+      "l-back": [
+       "back",
+       "screen1"
+      ]
+     },
+     "id": "p-a"
+    },
+    {
+     "roots": [
+      "screen3",
+      "card"
+     ],
+     "layers": [
+      [
+       "screen3",
+       null,
+       0,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "card",
+       null,
+       440,
+       40,
+       370,
+       80,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "label",
+       "card",
+       5,
+       5,
+       50,
+       20,
+       "fill",
+       "fixed"
+      ]
+     ],
+     "sections": {},
+     "start": null,
+     "links": {},
+     "id": "p-b"
+    }
+   ]
+  },
+  {
+   "name": "a filled side keeps its stored size when no drawn box says more",
+   "operations": [
+    {
+     "kind": "MoveNodeToPage",
+     "id": {
+      "value": "label"
+     },
+     "page_id": {
+      "value": "p-b"
+     },
+     "remove_links": true
+    }
+   ],
+   "pages": [
+    {
+     "roots": [
+      "screen1",
+      "screen2",
+      "loose",
+      "pinned",
+      "holder"
+     ],
+     "layers": [
+      [
+       "screen1",
+       null,
+       0,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "card",
+       "screen1",
+       20,
+       30,
+       100,
+       80,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "inst",
+       "screen1",
+       200,
+       30,
+       120,
+       120,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "fill",
+       "inst",
+       0,
+       0,
+       20,
+       20,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "screen2",
+       null,
+       500,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "back",
+       "screen2",
+       10,
+       10,
+       40,
+       20,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "loose",
+       null,
+       0,
+       400,
+       50,
+       50,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "pinned",
+       null,
+       100,
+       400,
+       50,
+       50,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "holder",
+       null,
+       200,
+       400,
+       100,
+       100,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "held",
+       "holder",
+       1,
+       1,
+       10,
+       10,
+       "fixed",
+       "fixed"
+      ]
+     ],
+     "sections": {
+      "sec": [
+       "screen1",
+       "screen2"
+      ]
+     },
+     "start": "screen1",
+     "links": {
+      "l-across": [
+       "card",
+       "screen2"
+      ],
+      "l-back": [
+       "back",
+       "screen1"
+      ]
+     },
+     "id": "p-a"
+    },
+    {
+     "roots": [
+      "screen3",
+      "label"
+     ],
+     "layers": [
+      [
+       "screen3",
+       null,
+       0,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "label",
+       null,
+       440,
+       35,
+       50,
+       20,
+       "fixed",
+       "fixed"
+      ]
+     ],
+     "sections": {},
+     "start": null,
+     "links": {},
+     "id": "p-b"
+    }
+   ]
+  },
+  {
+   "name": "a masked layer is not moved away from its mask",
+   "operations": [
+    {
+     "kind": "UpdateNode",
+     "id": {
+      "value": "loose"
+     },
+     "patch": {
+      "surface": {
+       "mask": {
+        "kind": "alpha",
+        "mask_id": "back"
+       }
+      }
+     }
+    },
+    {
+     "kind": "MoveNodeToPage",
+     "id": {
+      "value": "loose"
+     },
+     "page_id": {
+      "value": "p-b"
+     }
+    }
+   ],
+   "error": "loose is masked by back: move them together"
+  },
+  {
+   "name": "a mask is not moved away from the layer it masks",
+   "operations": [
+    {
+     "kind": "UpdateNode",
+     "id": {
+      "value": "loose"
+     },
+     "patch": {
+      "surface": {
+       "mask": {
+        "kind": "alpha",
+        "mask_id": "back"
+       }
+      }
+     }
+    },
+    {
+     "kind": "MoveNodeToPage",
+     "id": {
+      "value": "screen2"
+     },
+     "page_id": {
+      "value": "p-b"
+     }
+    }
+   ],
+   "error": "loose is masked by back: move them together"
+  }
+ ]
+}

@@ -515,15 +515,17 @@ describe("migrated hard-coded strings follow the locale", () => {
     setLocale("pl");
     view();
     expect(screen.getByRole("group", { name: "Przełączanie stron" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Przesuń stronę wyżej" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Nowa strona" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Akcje strony" }));
+    expect(screen.getByRole("menuitem", { name: /^Przesuń stronę wyżej/ })).toBeInTheDocument();
     cleanup();
     setLocale("en");
     view();
     expect(screen.getByRole("group", { name: "Switch pages" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Move page up" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "New page" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Rename" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Page actions" }));
+    expect(screen.getByRole("menuitem", { name: /^Move page up/ })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /^Rename/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Nowa strona" })).not.toBeInTheDocument();
   });
 

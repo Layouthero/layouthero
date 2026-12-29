@@ -18,7 +18,7 @@ const freeText = (key: unknown): boolean => typeof key === "string" && /(^|\.)(n
 /** Whether a command adds something with this id. */
 export function addsId(operation: Operation, id: string): boolean {
   const op = operation as unknown as Record<string, any>;
-  const made = op.kind === "CreatePage" || op.kind === "CreateInstance" ? [op.id] : [op.node?.id, op.token?.id, op.component?.id, op.style?.id, op.collection?.id];
+  const made = op.kind === "CreatePage" || op.kind === "CreateInstance" ? [op.id] : op.kind === "DuplicatePage" ? [op.new_id] : [op.node?.id, op.token?.id, op.component?.id, op.style?.id, op.collection?.id];
   if (op.kind === "CreateComponent" && Array.isArray(op.component?.nodes)) made.push(...op.component.nodes.map((node: any) => node?.id));
   return made.some((item) => item?.value === id);
 }
@@ -51,6 +51,8 @@ export interface Withholding {
   mentions(text: string): boolean;
   /** A refusal of the core, or a fixed one when its words would name a withheld layer. */
   refusal(message: string): string;
+  /** Whether one of the operations would take a withheld layer along to another page. */
+  wouldMove(operations: readonly Operation[]): boolean;
   /** Null when the operations name no withheld layer. */
   disguise(operations: readonly Operation[]): Disguised | null;
 }
@@ -76,6 +78,23 @@ export function withholding(document: Document, options: WithheldOptions = {}): 
     visible: (list) => list.filter((id) => !ids.has(id.value)),
     mentions,
     refusal: (message) => (mentions(message) ? WITHHELD_REFUSAL : inWords(message)),
+    wouldMove(operations) {
+      if (ids.size === 0) return false;
+      const layers = new Map(layersOf(document).map((node) => [node.id.value, node]));
+      return operations.some((op) => {
+        if (op.kind !== "MoveNodeToPage") return false;
+        const stack = [op.id, ...(op.with ?? [])].map((id) => id.value);
+        const seen = new Set<string>();
+        while (stack.length > 0) {
+          const id = stack.pop()!;
+          if (ids.has(id)) return true;
+          if (seen.has(id)) continue;
+          seen.add(id);
+          for (const child of layers.get(id)?.children ?? []) stack.push(child.value);
+        }
+        return false;
+      });
+    },
     disguise(operations) {
       const stand = new Map<string, string>();
       let named: string | null = null;
