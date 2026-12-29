@@ -4,7 +4,7 @@
 // here, before anything is added. Mirrors GoogleFontsPicker: the same dialog, keys and styles.
 import * as React from "react";
 import { MAX_LICENSE_CHARS, fontFromCollection, inspectFontFile, type Document } from "@layouthero/core";
-import { faceFileName, faceInProject, familyOfFace, isPlainStyle, isSlanted, ownFamilyOfFace, styleWeight } from "../canvas/installedFaces.ts";
+import { faceFileName, faceInProject, familyOfFace, isPlainStyle, isSlanted, ownFamilyOfFace, styleName, styleWeight } from "../canvas/installedFaces.ts";
 import { prepareProjectFont, type FontRefusal, type PreparedFont } from "../canvas/projectFontFile.ts";
 import { useI18n, type MessageKey } from "../i18n/index.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
@@ -197,13 +197,13 @@ export const InstalledFontsPicker: React.FC<InstalledFontsPickerProps> = ({ docu
         bytes = new Uint8Array(buffer as ArrayBuffer);
       } catch {
         if (!here()) return;
-        refused.push(`${face.style}: ${t("fonts.err.unreadable")}`);
+        refused.push(`${styleName(family, face)}: ${t("fonts.err.unreadable")}`);
         continue;
       }
       if (!here()) return;
       const extracted = fontFromCollection(bytes, face.postscriptName);
       if (!extracted.ok) {
-        refused.push(`${face.style}: ${t(COLLECTION_REFUSALS[extracted.code])}`);
+        refused.push(`${styleName(family, face)}: ${t(COLLECTION_REFUSALS[extracted.code])}`);
         continue;
       }
       // The weight the file really has; prepareProjectFont re-checks the bytes itself.
@@ -211,7 +211,7 @@ export const InstalledFontsPicker: React.FC<InstalledFontsPickerProps> = ({ docu
       const prepare = (name: string) =>
         prepareProjectFont(
           latest.current.document,
-          { name: faceFileName(face), size: extracted.bytes.byteLength, arrayBuffer: async () => extracted.bytes.slice().buffer as ArrayBuffer },
+          { name: faceFileName(family, face), size: extracted.bytes.byteLength, arrayBuffer: async () => extracted.bytes.slice().buffer as ArrayBuffer },
           latest.current.sizes,
           { source: { kind: "file" }, family: name, weight: inspected.ok ? inspected.info.weight : 400, license: stated },
         ).catch(() => ({ ok: false as const, reason: "damaged" as const, family: undefined }));
@@ -219,16 +219,18 @@ export const InstalledFontsPicker: React.FC<InstalledFontsPickerProps> = ({ docu
       const variable = inspected.ok && inspected.info.weightRange !== undefined && inspected.info.weightRange !== null;
       let made = await prepare(variable ? family.name : familyOfFace(family.name, face.style));
       if (!made.ok && made.reason === "same_weight") made = await prepare(ownFamilyOfFace(family.name, face.style));
+      // Two makers, one family name, one style name: the last way is the name that only this font has.
+      if (!made.ok && made.reason === "same_weight") made = await prepare(face.postscriptName);
       // The file came with an earlier style of this press, and only the weight tells the two apart.
       if (!made.ok && made.reason === "duplicate" && variableAdded && familyOfFace(family.name, face.style) === family.name) continue;
       if (!here()) return;
       if (!made.ok) {
-        refused.push(`${face.style}: ${t(REFUSALS[made.reason], { family: made.family ?? "" })}`);
+        refused.push(`${styleName(family, face)}: ${t(REFUSALS[made.reason], { family: made.family ?? "" })}`);
         continue;
       }
       const fault = await onAdd(made.value);
       if (!here()) return;
-      if (fault !== null) refused.push(`${face.style}: ${fault}`);
+      if (fault !== null) refused.push(`${styleName(family, face)}: ${fault}`);
       else if (variable) variableAdded = true;
     }
     setProgress(null);
@@ -238,10 +240,10 @@ export const InstalledFontsPicker: React.FC<InstalledFontsPickerProps> = ({ docu
   };
 
   /** The name the font gives the style comes first: two styles of one family can share a weight and a slant. */
-  const faceName = (face: LocalFont): string => {
+  const faceName = (face: LocalFont, of: Family): string => {
     const style = t(isSlanted(face.style) ? "fonts.google.italic" : "fonts.google.upright");
     const weight = styleWeight(face.style);
-    return [face.style, weight === null ? style : t("fonts.google.face", { style, weight: String(weight) })].filter(Boolean).join(" · ");
+    return [styleName(of, face), weight === null ? style : t("fonts.google.face", { style, weight: String(weight) })].filter(Boolean).join(" · ");
   };
 
   return (
@@ -308,7 +310,7 @@ export const InstalledFontsPicker: React.FC<InstalledFontsPickerProps> = ({ docu
                       setChosen((current) => (on ? [...current, face.postscriptName] : current.filter((name) => name !== face.postscriptName)));
                     }}
                   />
-                  <span>{inProject(face, family) ? t("fonts.installed.inProject", { name: faceName(face) }) : faceName(face)}</span>
+                  <span>{inProject(face, family) ? t("fonts.installed.inProject", { name: faceName(face, family) }) : faceName(face, family)}</span>
                 </label>
               ))}
             </fieldset>

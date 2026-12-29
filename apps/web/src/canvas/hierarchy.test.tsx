@@ -21,6 +21,7 @@ import {
 } from "./hierarchyCommand.ts";
 import { buildEditorCommands, commandForShortcut, matchEditorShortcut } from "../editor/commands.ts";
 import { EditorChrome } from "../editor/EditorChrome.tsx";
+import { setLocale } from "../i18n/index.ts";
 import type { EditorSession } from "../editor/useEditorSession.ts";
 import type { CanvasBatch, CanvasTool } from "./types.ts";
 
@@ -171,6 +172,18 @@ describe("P2-B-02 the order of layers", () => {
     expect(stackCommand({ document: doc(), pageId: "page-1", selection: ["F1"], move: "backward" })).toEqual({ ok: false, message: "Ramka 1: już na spodzie." });
     expect(stackCommand({ document: doc(), pageId: "page-1", selection: ["lr"], move: "back" }).ok).toBe(false);
     expect(stackCommand({ document: doc(), pageId: "page-1", selection: [], move: "back" }).ok).toBe(false);
+  });
+
+  it("says it in English for one layer and for several alike", () => {
+    setLocale("en");
+    try {
+      const { doc } = setup();
+      const says = (selection: string[], move: StackMove) => stackCommand({ document: doc(), pageId: "page-1", selection, move }).message;
+      expect([says(["r1", "bg"], "front"), says(["r1", "r1b"], "back")]).toEqual(["Now in front: 2 layers.", expect.stringMatching(/(Now|Already) at the back: 2 layers\./)]);
+      expect(says(["bg"], "back")).toBe("Already at the back: Tło.");
+    } finally {
+      setLocale("pl");
+    }
   });
 });
 

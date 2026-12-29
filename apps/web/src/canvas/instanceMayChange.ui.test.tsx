@@ -79,6 +79,6 @@ describe("Instances may change", () => {
     const comp = store.getDocument().components[0]!;
     run([{ kind: "UpdateComponent", id: comp.id, patch: { locked_overrides: [`${boxId}.paint`, `${boxId}.surface.fills`] } }]);
     mount(store, "box");
-    expect(screen.getByText("1 instances have changed this. They keep it.")).toBeTruthy();
+    expect(screen.getByText("1 instance has changed this. It keeps it.")).toBeTruthy();
   });
 });
