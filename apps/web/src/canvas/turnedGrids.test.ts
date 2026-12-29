@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { parseId, type Node } from "@layouthero/core";
 import { collectVisibleBaselineGrids } from "./baselineGrid.ts";
 import { canvasSnapTargets } from "./canvasSnapTargets.ts";
-import { collectVisibleLayoutGrids, turnStyle } from "./layoutGrid.ts";
+import { turnStyle } from "./GridOverlays.tsx";
+import { collectVisibleLayoutGrids } from "./layoutGrid.ts";
 import { boxDocument, boxNode } from "../export/layoutBoxes.test.util.ts";
 
 // A frame of 400 x 300 at (100, 100): its middle is (300, 250).

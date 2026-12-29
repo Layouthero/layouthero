@@ -19,7 +19,8 @@ import { fromProjectMenu } from "../test/designBarPage.ts";
 const RED: [number, number, number] = [255, 0, 0];
 const BLUE: [number, number, number] = [0, 0, 255];
 
-/** A 2x1 GIF: every frame one colour, a tenth of a second each. */
+/** A 2x1 GIF that plays without end: every frame one colour, a tenth of a second each. Played once it would rest
+ *  on its last colour, and a slow first look would never see the other. */
 function movingGif(frames: readonly number[]): Uint8Array {
   const frame = (index: number): number[] => {
     const codes: Array<[number, number]> = [[4, 3], [index, 3], [index, 3], [5, 4]];
@@ -36,6 +37,7 @@ function movingGif(frames: readonly number[]): Uint8Array {
   return new Uint8Array([
     ... "GIF89a".split("").map((char) => char.charCodeAt(0)), 2, 0, 1, 0, 0xf1, 0, 0,
     255, 0, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255,
+    0x21, 0xff, 11, ... "NETSCAPE2.0".split("").map((char) => char.charCodeAt(0)), 3, 1, 0, 0, 0,
     ...frames.flatMap((index) => [0x21, 0xf9, 4, 0, 10, 0, 0, 0, 0x2c, 0, 0, 0, 0, 2, 0, 1, 0, 0, ...frame(index)]),
     0x3b,
   ]);

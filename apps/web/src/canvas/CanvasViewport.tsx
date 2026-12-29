@@ -7,7 +7,7 @@ import { layerKindText } from "../i18n/layerKind.ts";
 import { formatLocaleNumber } from "../i18n/format.ts";
 import { ariaShortcut, buildEditorCommands, defaultShortcutFor, formatShortcut, isMacPlatform } from "../editor/commands.ts";
 import { createKeyDispatcher } from "../editor/keyDispatch.ts";
-import { resolveBinding } from "../editor/keymap.ts";
+import { eventToCombo, ownCommandsFor, resolveBinding } from "../editor/keymap.ts";
 import { getKeymapSnapshot, useKeymap } from "../preferences.ts";
 import { DEFAULT_ICON_SIZE, iconLayer, type IconDrawing, type TextLanguage, textLanguageOf } from "@layouthero/core";
 import type { ApplyResult, ClipboardPagePlace, CommandResult, CornerRadii, Document, Node, Operation, Page, PreviewResult, TextBody } from "@layouthero/core";
@@ -124,7 +124,12 @@ const WINDOW_SETTLE_MS = 90;
 /** Upper bound on how long continuous zooming may show the picture of another scale. */
 const WINDOW_SETTLE_MAX_MS = 400;
 import { translateNow } from "../i18n/index.ts";
-import { collectVisibleLayoutGrids, turnStyle } from "./layoutGrid.ts";
+import { collectVisibleLayoutGrids } from "./layoutGrid.ts";
+import { collectGuideLines } from "./guideLines.ts";
+import { useGuideTool } from "./guideTool.tsx";
+import { findGuide, type GuideRef } from "./guideEdit.ts";
+import { getViewPreferences, newFrameGrids, setViewPreferences, useViewPreferences } from "./viewPreferences.ts";
+import { GuideOverlay, LayoutGridOverlays, turnStyle } from "./GridOverlays.tsx";
 import { canvasSnapTargets } from "./canvasSnapTargets.ts";
 import { Rulers } from "./Rulers.tsx";
 import { PrototypeOverlay } from "./prototypeOverlay.tsx";
@@ -428,6 +433,9 @@ export interface CanvasActions {
   nudge: (dx: number, dy: number) => void;
   toggleOutline: () => void;
   togglePixelSnap: () => void;
+  /** V5-F08: show or hide all grids, or the guides, on this computer. */
+  toggleGrids: () => void;
+  toggleGuides: () => void;
   setPreviewWidth: (width: number) => void;
   /**
    * A110: a number key with layers selected sets their opacity; two quick digits the exact percent, as one undo step
@@ -485,6 +493,9 @@ export interface CanvasViewportProps {
   /** Switches color emoji on in the stored document (V5-E03). */
   onDrawEmoji?: () => void;
   onDrawCjk?: (language: TextLanguage) => void;
+  /** V5-F08: the chosen guide, when the owner of the viewport shows it elsewhere too. */
+  guide?: GuideRef | null;
+  onGuideChange?: (guide: GuideRef | null) => void;
   onPreview?: (batch: CanvasBatch) => CommandResult<PreviewResult>;
   onStatus?: (message: string) => void;
   loadRenderer?: (signal?: AbortSignal) => Promise<RustRenderer>;
@@ -569,6 +580,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   onShowInspector,
   onDrawEmoji,
   onDrawCjk,
+  guide: guideProp,
+  onGuideChange,
   onPreview: onPreviewProp,
   onStatus,
   loadRenderer = loadCanvasRenderer,
@@ -779,6 +792,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   const [pixelPreviewScale, setPixelPreviewScale] = React.useState<PixelPreviewScale>("off");
   const [outlineMode, setOutlineMode] = React.useState(false);
   const [rulers, setRulers] = React.useState(false);
+  const helps = useViewPreferences();
   const [inlineEdit, setInlineEdit] = React.useState<InlineEditSession | null>(null);
   // The one open edit. Cleared the moment it ends, so a press, a blur and an unmount end it once.
   const inlineEditRef = React.useRef<InlineEditSession | null>(null);
@@ -810,20 +824,20 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     if (!page) return document;
     const hasEditorPageMeta = Boolean(page.sections || page.export_areas || page.prototype);
     const hasNodeGuideMeta = page.nodes.some(
-      (n) => n.layout_grids !== undefined || n.baseline_grid !== undefined,
+      (n) => n.layout_grids !== undefined || n.baseline_grid !== undefined || n.guides !== undefined,
     );
-    if (document.manifest.pages.length <= 1 && !hasEditorPageMeta && !hasNodeGuideMeta) {
+    if (document.manifest.pages.length <= 1 && !hasEditorPageMeta && !hasNodeGuideMeta && !page.guides) {
       return document;
     }
     const cleanNodes = hasNodeGuideMeta
       ? page.nodes.map((node) => {
-          if (node.layout_grids === undefined && node.baseline_grid === undefined) return node;
-          const { layout_grids: _lg, baseline_grid: _bg, ...rest } = node;
+          if (node.layout_grids === undefined && node.baseline_grid === undefined && node.guides === undefined) return node;
+          const { layout_grids: _lg, baseline_grid: _bg, guides: _g, ...rest } = node;
           return rest;
         })
       : page.nodes;
-    const cleanPage = hasEditorPageMeta
-      ? (({ sections: _s, export_areas: _ea, prototype: _pr, ...rest }) => ({ ...rest, nodes: cleanNodes }))(page)
+    const cleanPage = hasEditorPageMeta || page.guides
+      ? (({ sections: _s, export_areas: _ea, prototype: _pr, guides: _g, ...rest }) => ({ ...rest, nodes: cleanNodes }))(page)
       : { ...page, nodes: cleanNodes };
     return {
       ...document,
@@ -1011,7 +1025,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     [drawLive, livePicture],
   );
 
+  const cancelGuideRef = React.useRef<() => void>(() => {});
+
   const cancelInteractions = React.useCallback(() => {
+    cancelGuideRef.current();
     frameQueue.cancel();
     endLive(true);
     panRef.current = null;
@@ -2048,7 +2065,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       const nodes = shownScene?.nodes ?? [];
       const under = colourAt(document, page, nodes, rect.x + rect.width / 2, rect.y + rect.height / 2);
       const name = { frame: nextFrameName, rect: nextRectName, ellipse: nextEllipseName, text: nextTextName }[kind](page);
-      const built = createNodeCommand({ document, pageId, name, kind, geometry: rect, paint: newLayerPaint(kind, under, place.parentId === null) });
+      const built = createNodeCommand({ document, pageId, name, kind, geometry: rect, paint: newLayerPaint(kind, under, place.parentId === null), grids: newFrameGrids(rect.width, rect.height) });
       if (!built.ok) report(built.message);
       return built.ok ? { nodeId: built.nodeId, batch: putInFrame(built.batch, page, nodes, place, rect) } : null;
     },
@@ -2206,6 +2223,61 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     report,
   });
 
+  // V5-F08: guides (see guideTool.tsx). One thing is chosen at a time: a guide, layers, or an export area.
+  const [ownGuide, setOwnGuide] = React.useState<GuideRef | null>(null);
+  const heldGuide = guideProp !== undefined ? guideProp : ownGuide;
+  const selectedGuide = !helps.guidesHidden && page && heldGuide && findGuide(page, heldGuide) ? heldGuide : null;
+  const selectGuide = React.useCallback(
+    (next: GuideRef | null) => {
+      setOwnGuide(next);
+      onGuideChange?.(next);
+    },
+    [onGuideChange],
+  );
+  React.useEffect(() => {
+    if ((selection.length > 0 || sliceArea) && heldGuide) selectGuide(null);
+  }, [heldGuide, selection, sliceArea, selectGuide]);
+  const guideTool = useGuideTool({
+    page,
+    pageId,
+    revision: document.manifest.revision,
+    camera,
+    viewRef,
+    rulers,
+    editable: !editLocked,
+    lines: () => (page && !helps.guidesHidden ? collectGuideLines(page, shownScene?.nodes ?? null) : []),
+    frameBox: (id) => shownScene?.nodes.find((node) => node.id === id) ?? page?.nodes.find((node) => node.id.value === id)?.geometry ?? null,
+    frameAt: (x, y) =>
+      (page && deepHitStack(page, hitSceneNodes, x, y).find((hit) => hit.selectable && page.nodes.some((node) => node.id.value === hit.id && node.kind === "frame"))?.id) ?? null,
+    layerClick: (event) => {
+      const rect = viewRef.current?.getBoundingClientRect();
+      const world = screenToWorld(camera, event.clientX - (rect?.left ?? 0), event.clientY - (rect?.top ?? 0));
+      const id = pickedAt(world);
+      const node = id ? page?.nodes.find((item) => item.id.value === id) : undefined;
+      // A top frame is the ground its guides stand on.
+      if (!id || !node || (node.kind === "frame" && node.parent_id === null)) return null;
+      return () => onSelectionChange(event.shiftKey ? toggleSelection(selection, id) : [id]);
+    },
+    // Moving and removing are what the arrows and Delete do on a guide too; any other command of theirs comes first.
+    ownKey: (event) => {
+      const combo = eventToCombo(event);
+      return combo !== null && ownCommandsFor(combo, getKeymapSnapshot()).some((id) => !id.startsWith("nudge-") && id !== "delete");
+    },
+    selected: selectedGuide,
+    onSelect: (next) => {
+      if (next) {
+        onSelectionChange([]);
+        onSliceAreaChange?.(null);
+      }
+      selectGuide(next);
+    },
+    onMarkFrame: (id) => setDropHint(id === null ? null : { target: id, line: null }),
+    onShowGuides: () => setViewPreferences({ guidesHidden: false }),
+    onCommand,
+    report,
+  });
+  cancelGuideRef.current = guideTool.cancel;
+
   const duplicateSelection = React.useCallback(() => {
     if (!page || selection.length === 0) return;
     const built = duplicateSelectionCommand({
@@ -2262,6 +2334,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     pathTool && !panning ? "lh-canvas-view--pen" : "",
     page.canvas_color ? "lh-canvas-view--colored" : "",
     loading ? "lh-canvas-view--loading" : "",
+    guideTool.hover && tool === "select" && !panning ? `lh-canvas-view--guide-${guideTool.hover}` : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -2399,6 +2472,29 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     return [id];
   };
 
+  /** The layer that a plain press at this canvas point picks. */
+  const pickedAt = (world: { x: number; y: number }): string | null => {
+    if (!page || !shownScene) return null;
+    const hit = outlineMode
+      ? pickOutlineStrokeHit(page, shownScene.nodes, world.x, world.y, camera.zoom)
+      : topmostSelectable(page, hitSceneNodes, world.x, world.y);
+    return hit?.id ?? null;
+  };
+
+  /**
+   * True when a press here would take a chosen layer: it then wins over a guide, which often lies on the layer's edge.
+   * A top frame is the ground its guides stand on, and does not take them from the pointer.
+   */
+  const takesChosenLayer = (world: { x: number; y: number }): boolean => {
+    if (!page || !shownScene || selection.length === 0) return false;
+    const id = pickedAt(world);
+    const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
+    for (let node = id ? byId.get(id) : undefined; node; node = node.parent_id ? byId.get(node.parent_id.value) : undefined) {
+      if (selection.includes(node.id.value)) return !(node.kind === "frame" && node.parent_id === null);
+    }
+    return false;
+  };
+
   const beginMoveGesture = (
     event: React.PointerEvent<HTMLDivElement>,
     world: { x: number; y: number },
@@ -2444,8 +2540,14 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     setMeasureTargetId(target ? target.id : null);
   };
 
+  /** A hidden grid or guide, and a grid too fine to be drawn, attract nothing. */
+  const snapHelps = () => {
+    const { gridsHidden, guidesHidden } = getViewPreferences();
+    return { grids: !gridsHidden, guides: !guidesHidden, zoom: camera.zoom };
+  };
+
   const drawnPoint = (world: { x: number; y: number }, free: boolean) => {
-    const targets = snapEnabledRef.current ? canvasSnapTargets(document, page, activeScene?.nodes ?? null) : [];
+    const targets = snapEnabledRef.current ? canvasSnapTargets(document, page, activeScene?.nodes ?? null, [], snapHelps()) : [];
     return snapPoint({ x: aimed(world.x, free), y: aimed(world.y, free) }, targets, camera.zoom, {
       disabled: free,
       pixelSnap: pixelSnapEnabledRef.current,
@@ -2454,7 +2556,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
   /** An export area that is moved keeps to what a moved layer keeps to. */
   const movedArea = (rect: Rect, free: boolean): Rect => {
-    const targets = snapEnabledRef.current ? canvasSnapTargets(document, page, activeScene?.nodes ?? null) : [];
+    const targets = snapEnabledRef.current ? canvasSnapTargets(document, page, activeScene?.nodes ?? null, [], snapHelps()) : [];
     return snapMoveRect(rect, targets, camera.zoom, { disabled: free, pixelSnap: pixelSnapEnabledRef.current }).rect;
   };
 
@@ -2474,11 +2576,14 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     }
     if (loading) return;
     const world = pointFromEvent(event);
+    if (guideTool.onRulerDown(event)) return;
     if (pathTool) {
       pathTool.onPointerDown(event);
       return;
     }
     if (tool === "slice") {
+      // Keys go to a chosen guide first: the press of the area tool lets go of it, on empty canvas too.
+      if (selectedGuide) selectGuide(null);
       slice.onPointerDown(event, world, drawnPoint(world, isSnapOverride(event)));
       return;
     }
@@ -2573,6 +2678,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       gestureRef.current = { kind: "turn", ...press, base: selection.length === 1 ? rotationForNode(selection[0]!) : 0, click: clickBelow };
       return;
     }
+    if (tool === "select" && !event.altKey && !takesChosenLayer(world) && guideTool.onGuideDown(event)) return;
     if (event.altKey) {
       // UX06, P1-B-08: a drag copies the selection, or the layer under the pointer; a click selects deeper.
       const { id } = topmostSelectable(page, hitNodes, world.x, world.y);
@@ -2673,7 +2779,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     let targets: SnapBox[] = [];
     // An auto layout gives the layer its place, so there is nothing to line it up with.
     if (parent === undefined || first === undefined || (to === drop.from && !placedByParent(parent, first)) || parent.layout.kind === "none") {
-      if (snapEnabledRef.current) targets = canvasSnapTargets(document, page, nodes, drop.tops);
+      if (snapEnabledRef.current) targets = canvasSnapTargets(document, page, nodes, drop.tops, snapHelps());
       const snapped = snapMoveRect(box, targets, camera.zoom, {
         disabled: free,
         pixelSnap: pixelSnapEnabledRef.current,
@@ -2801,7 +2907,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       return outcome(placed(resizeTurnedRect(gesture.initialRect, first.rotation, gesture.handle, dx, dy, square, pixelSnapEnabledRef.current && !override)), []);
     }
     const candidate = computeResizedRect(gesture.initialRect, gesture.handle, dx, dy, square);
-    const targets = snapEnabledRef.current ? canvasSnapTargets(document, page, activeScene?.nodes ?? null, [...gesture.boxes.keys()]) : [];
+    const targets = snapEnabledRef.current ? canvasSnapTargets(document, page, activeScene?.nodes ?? null, [...gesture.boxes.keys()], snapHelps()) : [];
     const snapped = snapResizeRect(candidate, gesture.handle, targets, camera.zoom, {
       disabled: override,
       pixelSnap: pixelSnapEnabledRef.current,
@@ -2828,7 +2934,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     const { rect, targets, guides } = resizeOutcome(gesture);
     previewBoxes(targets, { ...rect, rotation: 0 });
     setSnapGuides(guides);
-    setSnapGaps(guides.length > 0 ? guideGaps(rect, guides, canvasSnapTargets(document, page, activeScene?.nodes ?? null, [...gesture.boxes.keys()])) : []);
+    setSnapGaps(guides.length > 0 ? guideGaps(rect, guides, canvasSnapTargets(document, page, activeScene?.nodes ?? null, [...gesture.boxes.keys()], snapHelps())) : []);
     const nodes = activeScene?.nodes ?? null;
     const operations = resizeOperations(page, nodes, targets);
     showLive(withFittedGroups(document, { expected_revision: document.manifest.revision, operations }, nodes).operations);
@@ -2941,6 +3047,22 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     report(next ? t("viewport.report.pixelSnapEnabled") : t("viewport.report.pixelSnapDisabled"));
   };
 
+  const toggleGrids = () => {
+    const hidden = !getViewPreferences().gridsHidden;
+    setViewPreferences({ gridsHidden: hidden });
+    report(t(hidden ? "viewport.report.gridsHidden" : "viewport.report.gridsShown"));
+  };
+  const toggleGuides = () => {
+    const hidden = !getViewPreferences().guidesHidden;
+    setViewPreferences({ guidesHidden: hidden });
+    report(t(hidden ? "viewport.report.guidesHidden" : "viewport.report.guidesShown"));
+  };
+  const togglePixelGrid = () => {
+    const on = !getViewPreferences().pixelGrid;
+    setViewPreferences({ pixelGrid: on });
+    report(t(on ? "viewport.report.pixelGridOn" : "viewport.report.pixelGridOff"));
+  };
+
   const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
     pointerOverRef.current = { clientX: event.clientX, clientY: event.clientY };
     const pan = panRef.current;
@@ -2952,6 +3074,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       return;
     }
 
+    if (guideTool.onPointerMove(event)) return;
     if (pathTool) {
       pathTool.onPointerMove(event);
       return;
@@ -2974,6 +3097,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
     const gesture = gestureRef.current;
     if (!gesture) {
+      if (tool === "select") guideTool.onHover(event, takesChosenLayer(world));
       // UX07: Alt-hover measure. Only while idle (no drag, no draft, no pan).
       if (event.altKey) {
         if (!altHeld) setAltHeld(true);
@@ -3039,6 +3163,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       return;
     }
 
+    if (guideTool.onPointerUp(event)) return;
     if (pathTool) {
       pathTool.onPointerUp(event);
       return;
@@ -3304,6 +3429,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       setSpaceDown(true);
       return;
     }
+    if (guideTool.onKeyDown(event)) return;
     if (pathTool?.onKeyDown(event)) return;
     if (slice.onKeyDown(event)) return;
     if (tool === "select" && pathEdit.onKeyDown(event)) return;
@@ -3404,6 +3530,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   const onKeyUp = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Alt") onAltKey(false);
     if (event.key === "Shift") onShiftKey(false);
+    guideTool.onKeyUp(event);
     slice.onKeyUp(event);
     if (!bindCommands) fallbackDispatcher.onKeyUp(event.nativeEvent);
   };
@@ -3895,6 +4022,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     },
     toggleOutline: toggleOutlineMode,
     togglePixelSnap,
+    toggleGrids,
+    toggleGuides,
     setPreviewWidth: setPreviewWidthTo,
     typeOpacity,
     swapPaint,
@@ -3953,6 +4082,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       nudge: (dx, dy) => canvasActionsRef.current?.nudge(dx, dy),
       toggleOutline: () => canvasActionsRef.current?.toggleOutline(),
       togglePixelSnap: () => canvasActionsRef.current?.togglePixelSnap(),
+      toggleGrids: () => canvasActionsRef.current?.toggleGrids(),
+      toggleGuides: () => canvasActionsRef.current?.toggleGuides(),
       setPreviewWidth: (width) => canvasActionsRef.current?.setPreviewWidth(width),
       typeOpacity: (digit, undo) => canvasActionsRef.current?.typeOpacity(digit, undo) ?? false,
       swapPaint: () => canvasActionsRef.current?.swapPaint(),
@@ -3974,13 +4105,14 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       computePixelGridLines({
         camera,
         viewSize,
-        scale: pixelPreviewScale,
+        // Asked for by itself, the grid of whole pixels covers the whole view.
+        scale: pixelPreviewScale === "off" && helps.pixelGrid ? 1 : pixelPreviewScale,
         worldBounds:
-          activeScene && sceneState
+          pixelPreviewScale !== "off" && activeScene && sceneState
             ? { width: sceneState.worldWidth, height: sceneState.worldHeight }
             : null,
       }),
-    [activeScene, camera, pixelPreviewScale, sceneState, viewSize],
+    [activeScene, camera, helps.pixelGrid, pixelPreviewScale, sceneState, viewSize],
   );
 
   const selectPixelPreviewScale = (next: PixelPreviewScale) => {
@@ -4176,6 +4308,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           if (event.target === event.currentTarget && lastKeyWasTab()) event.currentTarget.dataset.byTab = "";
         }}
         onBlur={(event) => {
+          guideTool.flush();
           delete event.currentTarget.dataset.byTab;
           // A press on the canvas takes the focus back from the name of a frame: the gesture of that press goes on.
           if (event.relatedTarget === event.currentTarget && (event.target as Element).matches("[data-frame-name]")) return;
@@ -4340,36 +4473,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           ) : null}
           <FrameNames page={page} camera={camera} grid={screenGrid} boxForNode={boxForNode} view={viewSize} selection={selection} onSelectionChange={onSelectionChange} />
           <VariantGridLabels document={document} page={page} camera={camera} boxForNode={boxForNode} />
-          {page
-            ? collectVisibleLayoutGrids(page, activeScene?.nodes ?? null, boxForNode, rotationForNode).map((grid) => (
-                <div
-                  key={`layout-grid-${grid.nodeId}-${grid.gridId}`}
-                  className="lh-canvas-layout-grid"
-                  style={turnStyle(grid.turn, camera)}
-                  data-layout-grid-node={grid.nodeId}
-                  data-layout-grid-id={grid.gridId}
-                  data-layout-grid-col-width={String(Math.round(grid.columnWidth * 1000) / 1000)}
-                >
-                  {grid.tracks.map((track) => {
-                    const topLeft = worldToScreen(camera, track.x, track.y);
-                    return (
-                      <div
-                        key={`col-${track.index}`}
-                        className="lh-canvas-layout-grid-col"
-                        data-layout-grid-col={String(track.index)}
-                        style={{
-                          left: topLeft.x,
-                          top: topLeft.y,
-                          width: Math.max(1, track.width * camera.zoom),
-                          height: Math.max(1, track.height * camera.zoom),
-                        }}
-                      />
-                    );
-                  })}
-                </div>
-              ))
-            : null}
-          {page
+          {page && !helps.gridsHidden ? <LayoutGridOverlays grids={collectVisibleLayoutGrids(page, activeScene?.nodes ?? null, boxForNode, rotationForNode)} camera={camera} /> : null}
+          {page && !helps.gridsHidden
             ? collectVisibleBaselineGrids(
                 document,
                 page,
@@ -4414,6 +4519,15 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
                 );
               })
             : null}
+          {page && !helps.guidesHidden ? (
+            <GuideOverlay
+              lines={guideTool.shownLines(collectGuideLines(page, activeScene?.nodes ?? null, boxForNode, rotationForNode))}
+              camera={camera}
+              view={viewSize}
+              selected={selectedGuide}
+            />
+          ) : null}
+          {guideTool.chip}
           {outlineMode && outlineShapes.length > 0 ? (
             <svg
               className="lh-canvas-outline-layer"
@@ -4470,7 +4584,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
               })}
             </svg>
           ) : null}
-          {pixelPreviewScale !== "off" && pixelGridLines.length > 0 ? (
+          {pixelGridLines.length > 0 ? (
             <svg
               className="lh-canvas-pixel-grid"
               data-pixel-grid-scale={String(pixelPreviewScale)}
@@ -4859,6 +4973,23 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           onClick={() => setRulers((on) => !on)}
         >
           {t("viewport.rulers")}
+        </button>
+        <button type="button" className="lh-button lh-button--ghost lh-button--compact" aria-pressed={!helps.guidesHidden} title={t("viewport.guidesTitle")} onClick={toggleGuides}>
+          {t("viewport.guides")}
+        </button>
+        <button
+          type="button"
+          className="lh-button lh-button--ghost lh-button--compact"
+          aria-pressed={!helps.gridsHidden}
+          aria-keyshortcuts={bindingText("toggle-grids") ?? undefined}
+          title={titleWithBinding(t("viewport.gridsTitle"), bindingText("toggle-grids"))}
+          onClick={toggleGrids}
+        >
+          {t("viewport.grids")}
+          {bindingText("toggle-grids") ? <kbd className="lh-keycap" aria-hidden="true">{bindingText("toggle-grids")}</kbd> : null}
+        </button>
+        <button type="button" className="lh-button lh-button--ghost lh-button--compact" aria-pressed={helps.pixelGrid} title={t("viewport.pixelGridTitle")} onClick={togglePixelGrid}>
+          {t("viewport.pixelGrid")}
         </button>
         <button
           type="button"

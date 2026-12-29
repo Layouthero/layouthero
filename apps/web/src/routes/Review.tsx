@@ -2176,7 +2176,7 @@ function AiApprovalPanel({
                   data-op-status={opStatus}
                 >
                   <p className="lh-proposal-op-title">
-                    <strong>{t("review.ai.operation", { n: index + 1 })}</strong> <AiOperationText operation={operation} names={names} />
+                    <strong>{t("review.ai.operation", { n: index + 1 })}</strong> <AiOperationText operation={operation} names={names} before={activeBase} />
                   </p>
                   <p className="lh-proposal-op-meta">
                     {t("review.ai.statusLabel")} <span data-testid={`op-status-${index}`} data-status={opStatus}>{t(`review.opStatus.${opStatus}`)}</span>

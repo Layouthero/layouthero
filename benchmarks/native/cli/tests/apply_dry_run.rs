@@ -448,6 +448,7 @@ fn limit_exceeded_is_uniform_across_inspect_apply_and_render() {
             layout_grids: Vec::new(),
             fill_color_opacity: None,
             slot: None,
+            guides: Vec::new(),
             export_settings: None,
         });
         prev_id = Some(id);
@@ -471,6 +472,7 @@ fn limit_exceeded_is_uniform_across_inspect_apply_and_render() {
                 prototype: None,
                 ordered_root_ids: vec![root_id_opt.unwrap()],
                 sections: Vec::new(),
+                guides: Vec::new(),
             }],
             active_branch: None,
             revision: 1,

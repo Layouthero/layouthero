@@ -121,6 +121,16 @@ const CASES: Record<OperationKind, Operation[]> = {
   SetPageCanvas: [{ kind: "SetPageCanvas", id: id("page-1"), color: { r: 30, g: 31, b: 36, a: 255 } }],
   SetFallbackFonts: [{ kind: "SetFallbackFonts", emoji: true }],
   SetAnimatedPictures: [{ kind: "SetAnimatedPictures", add: ["a".repeat(64)] }],
+  AddGuide: [{ kind: "AddGuide", page_id: id("page-1"), guide: { id: id("g"), axis: "x", position: 40 } }],
+  UpdateGuide: [
+    { kind: "AddGuide", page_id: id("page-1"), guide: { id: id("g"), axis: "y", position: 8 } },
+    { kind: "UpdateGuide", page_id: id("page-1"), id: id("g"), position: 16, locked: true, color: { r: 9, g: 99, b: 199, a: 255 } },
+  ],
+  RemoveGuide: [
+    { kind: "AddGuide", page_id: id("page-1"), guide: { id: id("g"), axis: "x", position: 40 } },
+    { kind: "AddGuide", page_id: id("page-1"), guide: { id: id("stays"), axis: "y", position: 8 } },
+    { kind: "RemoveGuide", page_id: id("page-1"), id: id("g") },
+  ],
   CreateNode: [{ kind: "CreateNode", node: node("rect-new", "rect") }],
   UpdateNode: [{ kind: "UpdateNode", id: id("rect-1"), patch: { name: "Renamed", visible: false } }],
   FormatText: [{ kind: "FormatText", id: id("btn-label"), start: 0, end: 4, format: { font_weight: 700, color: { r: 9, g: 99, b: 199, a: 255 } } }],
@@ -531,5 +541,20 @@ describe("mixed proposals", () => {
     expect(created.ok).toBe(false);
     expect(engine.size).toBe(0);
     expect(store.getRevision()).toBe(1);
+  });
+});
+
+describe("guide commands from an agent", () => {
+  it("are refused when the page, the frame or the new owner is not an id", () => {
+    const guide = { id: id("g"), axis: "x", position: 0 };
+    for (const command of [
+      { kind: "AddGuide", page_id: "page-1", guide },
+      { kind: "AddGuide", page_id: id("page-1"), node_id: "frame", guide },
+      { kind: "AddGuide", page_id: id("page-1"), guide: { axis: "x", position: 0 } },
+      { kind: "UpdateGuide", page_id: id("page-1"), id: id("g"), to: "frame" },
+    ]) {
+      const result = validateOperationBatch({ schema_version: "1", document_id: "doc-cov", commands: [command] });
+      expect(result.ok, JSON.stringify(command)).toBe(false);
+    }
   });
 });

@@ -200,6 +200,8 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
       duplicate: () => canvasActions.current?.duplicate(),
       nudge: (dx, dy) => canvasActions.current?.nudge(dx, dy),
       toggleOutline: () => canvasActions.current?.toggleOutline(),
+      toggleGrids: () => canvasActions.current?.toggleGrids(),
+      toggleGuides: () => canvasActions.current?.toggleGuides(),
       togglePixelSnap: () => canvasActions.current?.togglePixelSnap(),
       setPreviewWidth: (width) => canvasActions.current?.setPreviewWidth(width),
       focusLayers: onFocusLayers ?? focusLayers,

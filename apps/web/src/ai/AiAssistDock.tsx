@@ -466,7 +466,7 @@ export const AiAssistDock: React.FC<AiAssistDockProps> = ({
           <HiddenByTokensNote before={phase.base} after={part.after ?? phase.base} />
           <ol className="lh-proposal-ops">
             {phase.proposal.operations.map((operation, index) => {
-              const text = <AiOperationText operation={operation} names={names} />;
+              const text = <AiOperationText operation={operation} names={names} before={phase.base} />;
               if (phase.proposal.operations.length === 1) return <li key={index} className="lh-proposal-op">{text}</li>;
               const needs = part.needs.get(index);
               const hintId = `${briefId}-needs-${index}`;

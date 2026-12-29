@@ -204,6 +204,59 @@
   pointer-events: none;
 }
 
+.lh-canvas-layout-grid-row {
+  position: absolute;
+  box-sizing: border-box;
+  background: rgba(220, 38, 38, 0.08);
+  border-top: 1px dashed rgba(220, 38, 38, 0.35);
+  border-bottom: 1px dashed rgba(220, 38, 38, 0.35);
+  pointer-events: none;
+}
+
+.lh-canvas-layout-grid-square {
+  position: absolute;
+  box-sizing: border-box;
+  border-right: 1px solid rgba(220, 38, 38, 0.3);
+  border-bottom: 1px solid rgba(220, 38, 38, 0.3);
+  background-image:
+    linear-gradient(to right, rgba(220, 38, 38, 0.3) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(220, 38, 38, 0.3) 1px, transparent 1px);
+  pointer-events: none;
+}
+
+.lh-canvas-guides {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.lh-canvas-guides line {
+  stroke: var(--guide, #d6249f);
+  stroke-width: 1;
+}
+
+.lh-canvas-guides line[data-guide-selected] {
+  stroke-width: 3;
+}
+
+.lh-canvas-view--guide-x {
+  cursor: col-resize;
+}
+
+.lh-canvas-view--guide-y {
+  cursor: row-resize;
+}
+
+/* Where the guide in the hand will stand, beside the pointer. */
+.lh-canvas-guide-chip {
+  position: absolute;
+  transform: translate(12px, 12px);
+  pointer-events: none;
+}
+
 .lh-inspector-grids {
   display: flex;
   flex-direction: column;
@@ -2967,3 +3020,97 @@
 .lh-surface-actions > button { flex: none; white-space: nowrap; }
 .lh-surface-actions > button[aria-pressed="true"], .lh-surface-actions > button[aria-pressed="true"]:hover:not(:disabled) { border-color: var(--primary-edge); background: var(--chosen); color: var(--selected-ink); }
 @media (pointer: coarse) { .lh-surface-actions > button { min-height: var(--touch-target, 44px); } }
+
+/* V5-F08: the guides of the page, of a frame, and the one chosen on the canvas. */
+.lh-inspector-guides,
+.lh-guide-list,
+.lh-guide-more,
+.lh-new-frame-grids {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+}
+
+.lh-guide-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lh-guide-row {
+  padding: var(--space-2, 8px);
+  border: 1px solid var(--line, #dfe3ed);
+  border-radius: var(--radius-control, 8px);
+}
+
+.lh-guide-row-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1, 4px) var(--space-2, 8px);
+  font-size: var(--type-label-size, 12px);
+}
+
+/* The name takes a line of its own: a panel is too narrow for it beside the field and the two buttons. */
+.lh-guide-name {
+  flex: 1 0 100%;
+}
+
+.lh-guide-row-main > .lh-inspector-input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.lh-guide-more {
+  margin-top: var(--space-2, 8px);
+}
+
+/* The chosen guide is one item, not a section of the inspector: its heading is no larger than theirs. */
+.lh-inspector-guides > .lh-inspector-heading {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.lh-guide-fold > summary {
+  font-size: var(--type-label-size, 12px);
+  color: var(--muted, #58637b);
+  cursor: pointer;
+}
+
+.lh-guide-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr);
+  align-items: center;
+  gap: var(--space-2, 8px);
+  font-size: var(--type-label-size, 12px);
+}
+
+.lh-guide-add > button,
+.lh-guide-add > p {
+  grid-column: 1 / -1;
+}
+
+.lh-inspector-grid-card-head > .lh-inspector-input {
+  width: auto;
+}
+
+.lh-inspector-grid-card-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2, 8px);
+  font-size: var(--type-label-size, 12px);
+}
+
+.lh-inspector-grid-card-fields .lh-inspector-input {
+  width: 100%;
+  min-width: 0;
+}
+
+@media (pointer: coarse) {
+  .lh-guide-fold > summary {
+    display: flex;
+    align-items: center;
+    min-height: var(--touch-target, 44px);
+  }
+}

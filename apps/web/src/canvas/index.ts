@@ -24,12 +24,13 @@ export {
 } from "./frameCommand.ts";
 export {
   collectVisibleLayoutGrids,
+  type FrameGridOverlay,
   computeFrameColumnTracks,
   nextLayoutGridId,
   validateLayoutGridForFrame,
   type ColumnTrack,
-  type FrameColumnGridOverlay,
 } from "./layoutGrid.ts";
+export { collectGuideLines, type GuideLine } from "./guideLines.ts";
 export {
   collectVisibleBaselineGrids,
   computeFrameBaselinePositions,

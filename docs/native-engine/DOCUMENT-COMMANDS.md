@@ -70,6 +70,14 @@ What to export, said once. Optional fields; a design without them keeps its byte
 
 Cases both cores must answer the same way: `packages/core/src/__fixtures__/export-settings-cases.json`. Names of files: `export-name-cases.json`.
 
+## Guides and grids (`guides.1`)
+
+- `pages[].guides` and `nodes[].guides` (frames only): `id`, `axis` (`x` a vertical line, `y` a horizontal one), `position`, `locked` (only `true` is written) and `color` (opaque). A guide of a page is in canvas coordinates, one of a frame counts from its top left corner. At most 200 per owner; an id is unique among the guides of its owner only.
+- `nodes[].layout_grids` also takes `rows` (the fields of a column grid, down the frame) and `square` (`size`, 2 to 4096).
+- A document needs `guides.1` when it has a guide, or a row or square grid. Column and baseline grids need no name.
+- Commands: `AddGuide`, `UpdateGuide` and `RemoveGuide` with `page_id` and, for a guide of a frame, `node_id`. `UpdateGuide.to` gives the guide to another frame, or to the page with `null`. A locked guide is protected from the pointer in the editor, not from commands.
+- Only the editor draws guides and grids. No export, Play view, thumbnail or picture for an agent reads them.
+
 ## Project fonts (`fonts.project.1`)
 Optional `Document.fonts` = `[{ sha256, family, name, weight, weight_range?, license, source }]`, omitted when empty. The file is the asset `assets/<sha256>` of the project. `license` is what the user states, `not stated` when empty. `source` is `{ "kind": "file" }` or `{ "kind": "google_fonts", "commit", "path" }`. A layer names a face in `text.font_id` as `font:<sha256>@<weight>`; a text style names a family and a weight and takes the nearest weight of the family. A family may not take the name of a bundled one. A document that lists a font, or names a `font:` face on a layer, in a component or in a library release snapshot, lists the required feature `fonts.project.1`. `format_version` stays `1`.
 

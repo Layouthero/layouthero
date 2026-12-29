@@ -3910,6 +3910,7 @@ mod tests {
             layout_grids: Vec::new(),
             fill_color_opacity: None,
             slot: None,
+            guides: Vec::new(),
             export_settings: None,
         }
     }
@@ -4035,6 +4036,7 @@ mod tests {
                         Id::parse("inst-2").unwrap(),
                     ],
                     sections: Vec::new(),
+                    guides: Vec::new(),
                 }],
                 active_branch: None,
                 revision: 1,
@@ -4774,6 +4776,7 @@ mod tests {
                         Id::parse("frame-unused").unwrap(),
                     ],
                     sections: Vec::new(),
+                    guides: Vec::new(),
                 }],
                 active_branch: None,
                 revision: 1,

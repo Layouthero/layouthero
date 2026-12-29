@@ -42,6 +42,7 @@ import { briefNumber } from "../i18n/engineMessages.ts";
 import { storageErrorMessage } from "../i18n/storageErrors.ts";
 import { TechnicalDetails } from "../components/TechnicalDetails";
 import { createFrameCommand } from "../canvas/frameCommand.ts";
+import { newFrameGrids } from "../canvas/viewPreferences.ts";
 import type { CanvasBatch } from "../canvas/types.ts";
 import { commandErrorText } from "../i18n/commandErrors.ts";
 import { useFrameRenderer } from "../play/useFrameRenderer.ts";
@@ -383,6 +384,7 @@ const PlanEditor: React.FC<PlanEditorProps> = ({ session, initial }) => {
       pageId: page.id.value,
       name,
       geometry: { x: right + 80, y: source.geometry.y, width: source.geometry.width, height: source.geometry.height },
+      grids: newFrameGrids(source.geometry.width, source.geometry.height),
     });
     if (!built.ok) {
       setStateNotice({ kind: "error", text: t("plan.createFrameError", { message: built.message }) });
@@ -435,6 +437,7 @@ const PlanEditor: React.FC<PlanEditorProps> = ({ session, initial }) => {
       pageId: page.id.value,
       name: screen.name,
       geometry: { x: roots.length === 0 ? 0 : right + 80, y: 0, width: 360, height: 640 },
+      grids: newFrameGrids(360, 640),
     });
     if (!built.ok) {
       setFrameNotice({ kind: "error", text: t("plan.createFrameError", { message: built.message }) });

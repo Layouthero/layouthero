@@ -86,6 +86,7 @@ const NODE_KEYS_SHAPES: &[&str] = &[
     "width_overrides",
     "clip_content",
     // Help for the person who draws: known, and never drawn.
+    "guides",
     "layout_grids",
     "baseline_grid",
     "export_settings",
@@ -315,6 +316,7 @@ const NODE_KEYS: &[&str] = &[
     "width_overrides",
     "clip_content",
     // Help for the person who draws: known, and never drawn.
+    "guides",
     "layout_grids",
     "baseline_grid",
     "export_settings",
@@ -359,6 +361,7 @@ const PAGE_KEYS: &[&str] = &[
     "canvas_color",
     "modes",
     // Editor data of a page: known, and never drawn.
+    "guides",
     "sections",
     "export_areas",
 ];

@@ -452,6 +452,16 @@ function describeOperation(op: Operation, index: number): OperationDescriptor {
       addRef("page", op.page_id.value);
       label = `${op.kind} ${op.id.value}`;
       break;
+    case "AddGuide":
+    case "UpdateGuide":
+    case "RemoveGuide": {
+      targetId = op.kind === "AddGuide" ? op.guide.id.value : op.id.value;
+      if (op.node_id) addTarget("node", op.node_id.value);
+      else addTarget("page", op.page_id.value);
+      if (op.kind === "UpdateGuide") addRef("node", op.to?.value);
+      label = `${op.kind} ${targetId}`;
+      break;
+    }
     case "SetArtworkTheme":
       targetId = "document";
       label = `SetArtworkTheme ${op.theme}`;

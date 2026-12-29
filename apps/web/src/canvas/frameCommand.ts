@@ -5,6 +5,7 @@ import {
   parseId,
   validateTextBody,
   type Document,
+  type FrameLayoutGrid,
   type Node,
   type Page,
   type Paint,
@@ -76,6 +77,8 @@ export function createNodeCommand(input: {
   geometry: Rect;
   paint?: Paint;
   text?: TextBody | null;
+  /** The layout grids a new frame starts with. */
+  grids?: FrameLayoutGrid[];
 }): NodeCommand {
   const pages = input.document.manifest.pages;
   if (pages.length === 0) {
@@ -133,6 +136,7 @@ export function createNodeCommand(input: {
     overrides: {},
     semantic_role: null,
     ...(textBody !== undefined ? { text: textBody } : {}),
+    ...(input.kind === "frame" && input.grids?.length ? { layout_grids: input.grids } : {}),
   };
 
   return {
@@ -153,6 +157,7 @@ export function createFrameCommand(input: {
   pageId: string;
   name: string;
   geometry: Rect;
+  grids?: FrameLayoutGrid[];
 }): FrameCommand {
   const built = createNodeCommand({ ...input, kind: "frame" });
   if (!built.ok) return { ok: false, message: built.message };

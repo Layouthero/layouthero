@@ -86,7 +86,8 @@ it("takes the outline, the size and W of a layer that hugs along while a number 
     await select(page, "title");
     const before = await bounds("title");
     await hold("Font size", 6);
-    await expect.poll(async () => (await bounds("title"))[2]! / before[2]!).toBeCloseTo(30 / 24, 1);
+    // Close enough to tell 30 from the 29 that is drawn on the way.
+    await expect.poll(async () => (await bounds("title"))[2]! / before[2]!).toBeCloseTo(30 / 24, 2);
     const held = await bounds("title");
     await page.keyboard.up("ArrowUp");
     await stored("title", id, (node: { text: { font_size: number } }) => node.text.font_size === 30, "the font size is stored");

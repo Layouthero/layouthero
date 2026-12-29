@@ -241,6 +241,8 @@ describe("every operation kind that can touch a source", () => {
 
   const cases: Array<[string, Operation]> = [
     ["SetLayout", { kind: "SetLayout", id: parseId("src-tpl-card-child"), layout: { kind: "column", gap: 6, padding: { top: 0, right: 0, bottom: 0, left: 0 }, align: "center" } }],
+    // A frame's guides are a part of the component it is the source of.
+    ["AddGuide", { kind: "AddGuide", page_id: parseId("page"), node_id: parseId("src-tpl-card-root"), guide: { id: parseId("g"), axis: "x", position: 8 } }],
     ["SetPlacement", { kind: "SetPlacement", id: parseId("src-tpl-card-box"), placement: { x: { kind: "start", offset: 8 }, y: { kind: "start", offset: 8 } } }],
     ["SetGridSpan", { kind: "SetGridSpan", id: parseId("src-tpl-card-box"), grid_span: { columns: 2 } }],
     ["SetWidthOverride", { kind: "SetWidthOverride", id: parseId("src-tpl-card-box"), range_ids: [parseId("bp-1")], set: { size: { width: 140 } } }],
@@ -300,7 +302,7 @@ describe("operation kinds and sources", () => {
     SetTextRuns: true, SetWidthOverride: true, SwapIcon: true, SwapInstance: true, UpdateBreakpoint: false,
     UpdateComponent: true, UpdateComponentSet: false, UpdateExportArea: true, UpdateNode: true,
     UpdateStyle: false, UpdateToken: false,
-    UpdateTokenCollection: false, SetProjectFontLicense: false,
+    UpdateTokenCollection: false, SetProjectFontLicense: false, AddGuide: true, UpdateGuide: true, RemoveGuide: true,
   };
 
   it("classifies every operation kind", () => {

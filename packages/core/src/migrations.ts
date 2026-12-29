@@ -140,6 +140,9 @@ export const SUPPORTED_FORMAT_FEATURES = [
   "export.settings.1",
   // Document.animated_pictures (0.4.3). An older build would drop the list, so it refuses the document.
   "images.animated.1",
+  // Node.guides, Page.guides and the row and square layout grids (V5-F08). Only the editor draws them; an older
+  // build refuses the document instead of dropping them.
+  "guides.1",
 ] as const;
 
 export interface ArchiveMigrationOptions {

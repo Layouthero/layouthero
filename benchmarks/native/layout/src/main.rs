@@ -71,6 +71,7 @@ fn main() {
         layout_grids: Vec::new(),
         fill_color_opacity: None,
         slot: None,
+        guides: Vec::new(),
         export_settings: None,
     };
     engine.add_node(&root, None);
@@ -132,6 +133,7 @@ fn main() {
             layout_grids: Vec::new(),
             fill_color_opacity: None,
             slot: None,
+            guides: Vec::new(),
             export_settings: None,
         };
         engine.add_node(&frame, Some(root_id.clone()));
@@ -194,6 +196,7 @@ fn main() {
                 layout_grids: Vec::new(),
                 fill_color_opacity: None,
                 slot: None,
+                guides: Vec::new(),
                 export_settings: None,
             };
             engine.add_node(&leaf, Some(frame_id.clone()));

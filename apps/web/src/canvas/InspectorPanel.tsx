@@ -40,6 +40,9 @@ import {
 import { formatLocaleNumber } from "../i18n/format.ts";
 import { LocaleNumberInput, numberDraft } from "../components/LocaleNumberInput.tsx";
 import {
+  MAX_FRAME_LAYOUT_GRIDS,
+  MAX_SQUARE_GRID_SIZE,
+  MIN_SQUARE_GRID_SIZE,
   MAX_COORDINATE,
   MAX_GRID_COLUMNS,
   PINNED_FONT_ID,
@@ -133,6 +136,10 @@ import { TextCompositionInspector } from "./TextCompositionInspector.tsx";
 import { selectionBlock } from "./selection.ts";
 import { ownSidesOfSelection, resetOwnSizeCommand } from "./componentCommand.ts";
 import { nextLayoutGridId, validateLayoutGridForFrame } from "./layoutGrid.ts";
+import { GridCard, GRID_KINDS, NewFrameGrids, type GridKind } from "./GridFields.tsx";
+import { ChosenGuide, GuideSection } from "./GuideFields.tsx";
+import type { GuideRef } from "./guideEdit.ts";
+import { setViewPreferences, useViewPreferences } from "./viewPreferences.ts";
 import {
   computeFrameBaselinePositions,
   evaluateBaselineFontStatus,
@@ -178,6 +185,9 @@ export interface InspectorPanelProps {
   onArrange?: ArrangeHandler;
   /** Selects the instances of a component; for another page, opens that page. */
   onSelectInstances?: (pageId: string, ids: string[]) => void;
+  /** V5-F08: the guide chosen on the canvas. */
+  guide?: GuideRef | null;
+  onGuideChange?: (guide: GuideRef | null) => void;
 }
 
 interface InspectorStatus {
@@ -205,6 +215,39 @@ function isImeComposingEvent(
 /** New layers get this as their largest size; from here up it is no limit a person set. */
 const NO_LIMIT = 10_000;
 
+/** What the form for a new grid starts with, for each kind. */
+const NEW_GRID: Record<GridKind, { count: string; margin: string; gutter: string; size: string }> = {
+  columns: { count: "12", margin: "60", gutter: "12", size: "8" },
+  rows: { count: "4", margin: "0", gutter: "16", size: "8" },
+  square: { count: "12", margin: "60", gutter: "12", size: "8" },
+};
+
+/** Says that guides or grids are hidden on this computer, and shows them. */
+function HiddenHelps() {
+  const { t } = useI18n();
+  const { gridsHidden, guidesHidden } = useViewPreferences();
+  return (
+    <>
+      {guidesHidden ? (
+        <p className="lh-inspector-hint">
+          {t("inspector.guides.hidden")}{" "}
+          <button type="button" className="lh-inspector-button" onClick={() => setViewPreferences({ guidesHidden: false })}>
+            {t("inspector.guides.show")}
+          </button>
+        </p>
+      ) : null}
+      {gridsHidden ? (
+        <p className="lh-inspector-hint">
+          {t("inspector.grid.allHidden")}{" "}
+          <button type="button" className="lh-inspector-button" onClick={() => setViewPreferences({ gridsHidden: false })}>
+            {t("inspector.grid.showAll")}
+          </button>
+        </p>
+      ) : null}
+    </>
+  );
+}
+
 type InspectorTab = "design" | "prototype" | "code";
 const TABS: readonly InspectorTab[] = ["design", "prototype", "code"];
 
@@ -226,6 +269,8 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
   onReplaceInstancePicture,
   onArrange,
   onSelectInstances,
+  guide,
+  onGuideChange,
   exportFiles,
   ranges,
   rareRanges,
@@ -306,8 +351,10 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
     count: string;
     margin: string;
     gutter: string;
+    kind: GridKind;
+    size: string;
     error: string | null;
-  }>({ count: "12", margin: "60", gutter: "12", error: null });
+  }>({ ...NEW_GRID.columns, kind: "columns", error: null });
 
   const baseline = node?.baseline_grid;
   const baselineToken = baseline?.typography_token_id?.value ?? "";
@@ -764,8 +811,15 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
           <p data-selection-ids="">{t("inspector.noSelection")}</p>
           <p className="lh-inspector-empty-hint">{t(tab === "design" ? "inspector.empty.hint" : `inspector.empty.${tab}`)}</p>
         </div>
-        {tab === "design" ? <PageCanvasField document={document} page={page} apply={apply} /> : null}
-        {tab === "design" ? <ModeFields document={document} page={page} disabled={false} idPrefix={idPrefix} apply={apply} /> : null}
+        {tab === "design" ? (
+          <>
+            <ChosenGuide document={document} page={page} apply={apply} chosen={guide ?? null} onChoose={onGuideChange ?? (() => {})} scene={projectedNodes} />
+            <PageCanvasField document={document} page={page} apply={apply} />
+            <ModeFields document={document} page={page} disabled={false} idPrefix={idPrefix} apply={apply} />
+            <HiddenHelps />
+            <GuideSection owner={null} document={document} page={page} apply={apply} chosen={guide ?? null} onChoose={onGuideChange ?? (() => {})} scene={projectedNodes} />
+          </>
+        ) : null}
         {status?.isError ? (
           <p className="lh-inspector-status lh-inspector-status--error" role="alert">
             {status.text}
@@ -1821,6 +1875,12 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
         idPrefix={idPrefix}
         onBind={bindField}
       />
+      {node.kind === "frame" ? (
+        <>
+          <HiddenHelps />
+          <GuideSection owner={node.id.value} document={document} page={page} apply={apply} chosen={guide ?? null} onChoose={onGuideChange ?? (() => {})} scene={projectedNodes} disabled={disabled} />
+        </>
+      ) : null}
       {isShapely ? (
         <InspectorSection id="more" title={t("inspector.more")} open={rare.some(([on]) => on)} note={rare.flatMap(([on, name]) => (on ? [t(name)] : [])).join(", ")}>
           {hasSurface || isText ? <SurfaceInspector part="rare" document={document} node={node} disabled={disabled} apply={apply} onError={reportError} /> : null}
@@ -1895,75 +1955,55 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
                 <section className="lh-inspector-grids" aria-label={t("inspector.gridsAria")}>
                   <p className="lh-inspector-hint">{t("inspector.guidesOnly")}</p>
                   {(node.layout_grids ?? []).map((grid, idx) => {
-                    const metrics = computeColumnGridMetrics(node.geometry.width, grid);
+                    const save = (next: FrameLayoutGrid[]) =>
+                      apply(updateNodeCommand({ document, pageId, id: nodeId!, patch: { layout_grids: next } }));
                     return (
-                      <div key={grid.id.value} className="lh-inspector-grid-card" data-grid-id={grid.id.value}>
-                        <div className="lh-inspector-grid-card-head">
-                          <span>
-                            {t("inspector.gridCard", {
-                              index: idx + 1,
-                              count: grid.count,
-                              margin: grid.margin,
-                              gutter: grid.gutter,
-                            })}
-                          </span>
-                          <span>
-                            {metrics.ok
-                              ? t("inspector.gridColumnOk", { width: Math.round(metrics.columnWidth * 100) / 100 })
-                              : t("inspector.gridColumnBad", { width: Math.round(metrics.columnWidth * 100) / 100 })}
-                          </span>
-                        </div>
-                        <div className="lh-inspector-actions">
-                          <button
-                            type="button"
-                            className="lh-inspector-button"
-                            disabled={disabled}
-                            onClick={() => {
-                              const nextGrids = (node.layout_grids ?? []).map((item) =>
-                                item.id.value === grid.id.value
-                                  ? { ...item, visible: !item.visible }
-                                  : item,
-                              );
-                              apply(
-                                updateNodeCommand({
-                                  document,
-                                  pageId,
-                                  id: nodeId!,
-                                  patch: { layout_grids: nextGrids },
-                                }),
-                              );
-                            }}
-                          >
-                            {grid.visible ? t("inspector.hideGrid") : t("inspector.showGrid")}
-                          </button>
-                          <button
-                            type="button"
-                            className="lh-inspector-button lh-inspector-button--danger"
-                            aria-label={t("inspector.removeGridAria", { index: idx + 1 })}
-                            disabled={disabled}
-                            onClick={() => {
-                              const nextGrids = (node.layout_grids ?? []).filter(
-                                (item) => item.id.value !== grid.id.value,
-                              );
-                              apply(
-                                updateNodeCommand({
-                                  document,
-                                  pageId,
-                                  id: nodeId!,
-                                  patch: { layout_grids: nextGrids },
-                                }),
-                              );
-                            }}
-                          >
-                            {t("inspector.removeGrid")}
-                          </button>
-                        </div>
-                      </div>
+                      <GridCard
+                        key={grid.id.value}
+                        grid={grid}
+                        index={idx + 1}
+                        frame={node.geometry}
+                        disabled={disabled}
+                        onChange={(next) => save((node.layout_grids ?? []).map((item) => (item.id.value === grid.id.value ? next : item)))}
+                        onRemove={() => save((node.layout_grids ?? []).filter((item) => item.id.value !== grid.id.value))}
+                      />
                     );
                   })}
+                  <div className="lh-inspector-field">
+                    <label htmlFor={`${idPrefix}-grid-kind`}>{t("inspector.grid.newKind")}</label>
+                    <select
+                      id={`${idPrefix}-grid-kind`}
+                      className="lh-inspector-input"
+                      value={gridDraft.kind}
+                      disabled={disabled}
+                      onChange={(event) => {
+                        const kind = event.currentTarget.value as GridKind;
+                        // Each kind starts from its own usual numbers.
+                        setGridDraft((prev) => ({ ...prev, ...NEW_GRID[kind], kind, error: null }));
+                      }}
+                    >
+                      {GRID_KINDS.map((kind) => (
+                        <option key={kind} value={kind}>
+                          {t(`inspector.grid.kind.${kind}`)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {gridDraft.kind === "square" ? (
+                    <div className="lh-inspector-field">
+                      <label htmlFor={`${idPrefix}-grid-size`}>{t("inspector.grid.size")}</label>
+                      <LocaleNumberInput
+                        id={`${idPrefix}-grid-size`}
+                        className="lh-inspector-input"
+                        value={gridDraft.size}
+                        onChange={(val) => setGridDraft((prev) => ({ ...prev, size: val, error: null }))}
+                        disabled={disabled}
+                      />
+                    </div>
+                  ) : (
                   <div className="lh-inspector-grid">
                     <div className="lh-inspector-field">
-                      <label htmlFor={`${idPrefix}-grid-cols`}>{t("inspector.gridCount")}</label>
+                      <label htmlFor={`${idPrefix}-grid-cols`}>{t(gridDraft.kind === "rows" ? "inspector.grid.rowCount" : "inspector.gridCount")}</label>
                       <LocaleNumberInput
                         id={`${idPrefix}-grid-cols`}
                         className="lh-inspector-input"
@@ -1983,7 +2023,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
                       />
                     </div>
                     <div className="lh-inspector-field">
-                      <label htmlFor={`${idPrefix}-grid-gutter`}>{t("inspector.gridGutter")}</label>
+                      <label htmlFor={`${idPrefix}-grid-gutter`}>{t(gridDraft.kind === "rows" ? "inspector.grid.rowGutter" : "inspector.gridGutter")}</label>
                       <LocaleNumberInput
                         id={`${idPrefix}-grid-gutter`}
                         className="lh-inspector-input"
@@ -1993,24 +2033,23 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
                       />
                     </div>
                     <div className="lh-inspector-field">
-                      <h3 className="lh-inspector-group-label lh-inspector-heading">{t("inspector.gridPreview")}</h3>
+                      <h3 className="lh-inspector-group-label lh-inspector-heading">{t(gridDraft.kind === "rows" ? "inspector.grid.rowPreview" : "inspector.gridPreview")}</h3>
                       <p className="lh-inspector-hint" data-testid="layout-grid-column-preview">
                         {(() => {
+                          const rows = gridDraft.kind === "rows";
                           const count = numberDraft(gridDraft.count, locale);
                           const margin = numberDraft(gridDraft.margin, locale);
                           const gutter = numberDraft(gridDraft.gutter, locale);
-                          const preview = validateLayoutGridForFrame(node.geometry.width, {
-                            count,
-                            margin,
-                            gutter,
-                          });
+                          const preview = computeColumnGridMetrics(rows ? node.geometry.height : node.geometry.width, { count, margin, gutter });
+                          const each = Math.round(preview.columnWidth * 100) / 100;
                           return preview.ok
-                            ? t("inspector.gridPreviewOk", { width: Math.round(preview.columnWidth * 100) / 100 })
-                            : t("inspector.gridPreviewError", { width: Math.round(preview.columnWidth * 100) / 100 });
+                            ? t(rows ? "inspector.grid.rowPreviewOk" : "inspector.gridPreviewOk", { width: each, height: each })
+                            : t("inspector.gridPreviewError", { width: each });
                         })()}
                       </p>
                     </div>
                   </div>
+                  )}
                   {gridDraft.error ? (
                     <p className="lh-inspector-status lh-inspector-status--error" role="alert">
                       {gridDraft.error}
@@ -2020,28 +2059,29 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
                     <button
                       type="button"
                       className="lh-inspector-button"
-                      disabled={disabled}
+                      disabled={disabled || (node.layout_grids ?? []).length >= MAX_FRAME_LAYOUT_GRIDS}
                       onClick={() => {
-                        const count = numberDraft(gridDraft.count, locale);
-                        const margin = numberDraft(gridDraft.margin, locale);
-                        const gutter = numberDraft(gridDraft.gutter, locale);
-                        const checked = validateLayoutGridForFrame(node.geometry.width, {
-                          count,
-                          margin,
-                          gutter,
-                        });
-                        if (!checked.ok) {
-                          setGridDraft((prev) => ({ ...prev, error: coreMessageText(checked.message) }));
-                          return;
+                        const id = parseId(nextLayoutGridId(node.layout_grids));
+                        let nextGrid: FrameLayoutGrid;
+                        if (gridDraft.kind === "square") {
+                          const size = numberDraft(gridDraft.size, locale);
+                          if (!Number.isInteger(size) || size < MIN_SQUARE_GRID_SIZE || size > MAX_SQUARE_GRID_SIZE) {
+                            setGridDraft((prev) => ({ ...prev, error: t("inspector.grid.sizeRange", { min: MIN_SQUARE_GRID_SIZE, max: MAX_SQUARE_GRID_SIZE }) }));
+                            return;
+                          }
+                          nextGrid = { id, kind: "square", size, visible: true };
+                        } else {
+                          const count = numberDraft(gridDraft.count, locale);
+                          const margin = numberDraft(gridDraft.margin, locale);
+                          const gutter = numberDraft(gridDraft.gutter, locale);
+                          const rows = gridDraft.kind === "rows";
+                          const checked = validateLayoutGridForFrame(rows ? node.geometry.height : node.geometry.width, { count, margin, gutter });
+                          if (!checked.ok) {
+                            setGridDraft((prev) => ({ ...prev, error: rows ? t("inspector.grid.rowsDoNotFit") : coreMessageText(checked.message) }));
+                            return;
+                          }
+                          nextGrid = { id, kind: gridDraft.kind, count, margin, gutter, visible: true };
                         }
-                        const nextGrid: FrameLayoutGrid = {
-                          id: parseId(nextLayoutGridId(node.layout_grids)),
-                          kind: "columns",
-                          count,
-                          margin,
-                          gutter,
-                          visible: true,
-                        };
                         const ok = apply(
                           updateNodeCommand({
                             document,
@@ -2058,6 +2098,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
                       {t("inspector.saveGrid")}
                     </button>
                   </div>
+                  <NewFrameGrids grids={node.layout_grids ?? []} />
                 </section>
               </InspectorSection>
               <InspectorSection id="baseline" title={t("inspector.baselineGroup")} open={Boolean(node.baseline_grid)}>

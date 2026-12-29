@@ -25,6 +25,7 @@ import {
   playStartFrame,
   variantValuesText,
   type PlayHotspot,
+  variantsOfFrame,
 } from "../play/hotspots.ts";
 import { OverlayLayer } from "../play/OverlayLayer.tsx";
 import { useDissolve } from "../play/useDissolve.ts";
@@ -285,7 +286,8 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
   // document's own word for a change: `document` itself is a fresh object on every render.
   const documentKey = document?.manifest.revision ?? 0;
   const fonts = usePlayFonts(document);
-  const { result: shown, pending } = useFrameRaster(currentId, draw, `${documentKey}|${currentId ?? ""}|${variantKey}|${fonts.read}`);
+  const variantsHere = variantsOfFrame(document, currentId, variants);
+  const { result: shown, pending } = useFrameRaster(currentId, draw, `${documentKey}|${currentId ?? ""}|${JSON.stringify(variantsHere)}|${fonts.read}`);
   const raster = shown?.ok ? shown.raster : null;
   const fitted = raster && space ? playScale(raster, space, sizeChoice) : null;
   const shownWidth = raster && fitted ? Math.floor(raster.width * fitted.scale) : null;
@@ -294,7 +296,7 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
     drawRegion: rasterize ? null : drawRegion,
     frameId: currentId,
     looks: currentId ? (looksByFrame[currentId] ?? {}) : {},
-    variants,
+    variants: variantsHere,
     shownWidth: pending || shownWidth === null ? null : Math.round(shownWidth * (window.devicePixelRatio || 1)),
     documentKey: `${documentKey}|${fonts.read}`,
   });
@@ -831,7 +833,7 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
                   motion={motionOptions}
                   frameId={currentFrame.id}
                   scale={lookRegion?.grown ? lookRegion.pictureWidth / grown!.width : sharp?.scale ?? shown.raster.scale}
-                  variants={variants}
+                  variants={variantsHere}
                   looks={lookRegion ? looksByFrame[currentFrame.id] : undefined}
                   version={`${documentKey}|${fonts.read}`}
                   pending={pending}

@@ -74,6 +74,7 @@ fn main() {
         layout_grids: Vec::new(),
         fill_color_opacity: None,
         slot: None,
+        guides: Vec::new(),
         export_settings: None,
     };
 
@@ -96,6 +97,7 @@ fn main() {
                 canvas_color: None,
                 ordered_root_ids: vec![root_id.clone()],
                 sections: Vec::new(),
+                guides: Vec::new(),
             }],
             active_branch: None,
             revision: 1,
@@ -179,6 +181,7 @@ fn main() {
                 layout_grids: Vec::new(),
                 fill_color_opacity: None,
                 slot: None,
+                guides: Vec::new(),
                 export_settings: None,
             });
         }
@@ -241,6 +244,7 @@ fn main() {
             layout_grids: Vec::new(),
             fill_color_opacity: None,
             slot: None,
+            guides: Vec::new(),
             export_settings: None,
         };
         all_leaves.extend(leaves);

@@ -67,6 +67,9 @@ export interface EditorCommandActions {
   nudge?: (dx: number, dy: number) => void;
   toggleOutline?: () => void;
   togglePixelSnap?: () => void;
+  /** V5-F08: show or hide the grids, or the guides. */
+  toggleGrids?: () => void;
+  toggleGuides?: () => void;
   /** M6-10.04: align / distribute / rotate. Omit to hide those commands. */
   arrange?: (action: ArrangeAction) => void;
   setPreviewWidth?: (width: number) => void;
@@ -621,6 +624,22 @@ const SEEDS: readonly CommandSeed[] = [
     unavailable: (ctx) => (ctx.canvasReady ? null : CANVAS),
     run: (actions) => actions.togglePixelSnap?.(),
   },
+  {
+    id: "toggle-grids",
+    label: "command.toggleGrids",
+    shortcut: "Shift+G",
+    keywords: "grid grids columns rows squares baseline siatka siatki kolumny wiersze kwadraty",
+    unavailable: (ctx) => (ctx.canvasReady ? null : CANVAS),
+    run: (actions) => actions.toggleGrids?.(),
+  },
+  {
+    id: "toggle-guides",
+    label: "command.toggleGuides",
+    shortcut: null,
+    keywords: "guide guides ruler prowadnice linijka",
+    unavailable: (ctx) => (ctx.canvasReady ? null : CANVAS),
+    run: (actions) => actions.toggleGuides?.(),
+  },
   ...PREVIEW_WIDTHS.map((width, index): CommandSeed => ({
     id: `preview-${width}`,
     label: `command.preview${width}` as MessageKey,
@@ -742,7 +761,7 @@ export const COMMAND_GROUP_ORDER: readonly CommandGroupId[] = ["tools", "edit", 
 
 const TOOL_IDS = new Set(["select", "frame", "rect", "ellipse", "line", "text", "hand", "pen", "slice"]);
 const PROJECT_IDS = new Set(["save", "history", "search-projects", "open-file", "save-as", "import", "assets", "icons", "rename-project", "batch-rename", "find-replace", "export-project", "export-picture"]);
-const VIEW_IDS = new Set(["zoom-100", "outline", "pixel-snap", "zoom-in", "zoom-out", "fit-page", "fit-selection"]);
+const VIEW_IDS = new Set(["zoom-100", "outline", "pixel-snap", "toggle-grids", "toggle-guides", "zoom-in", "zoom-out", "fit-page", "fit-selection"]);
 
 /** Palette group of a command. The registry has no category field, so it is derived from the id. */
 export function commandGroup(id: string): CommandGroupId {

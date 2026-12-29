@@ -10,6 +10,12 @@ export interface SnapBox extends Rect {
   id: string;
   /** A grid line or column: its edges attract, its middle does not. */
   edgesOnly?: boolean;
+  /** A guide: one line, at `x` (upright) or at `y` (level). Its box gives only how far the line reaches. */
+  line?: "x" | "y";
+  /** A square grid: a line every `step` px of the box, counted from its top left corner. */
+  step?: number;
+  /** Attracts only what lies over this box. */
+  over?: Rect;
 }
 
 export interface SnapGuide {
@@ -37,7 +43,14 @@ interface TargetLine {
   from: number;
   to: number;
   kind: "edge" | "center";
+  /** Among equally near lines the smallest wins: a guide, a layer, a grid. */
+  rank: number;
 }
+
+const GUIDE_RANK = 0;
+const LAYER_RANK = 1;
+const GRID_RANK = 2;
+const CENTER_RANK = 3;
 
 interface CandidateLine {
   value: number;
@@ -147,7 +160,7 @@ function findBestAxisSnap(
   thresholdWorld: number,
 ): AxisSnapMatch | null {
   let bestDist = thresholdWorld + 1e-6;
-  let bestKindRank = 2;
+  let bestRank = Infinity;
   let bestDelta = 0;
   let bestTarget: TargetLine | null = null;
 
@@ -156,18 +169,18 @@ function findBestAxisSnap(
       const delta = target.value - candidate.value;
       const dist = Math.abs(delta);
       if (dist > thresholdWorld) continue;
-      const kindRank = candidate.kind === "edge" && target.kind === "edge" ? 0 : 1;
+      const rank = target.rank === GUIDE_RANK || (candidate.kind === "edge" && target.kind === "edge") ? target.rank : CENTER_RANK;
       const better =
         dist < bestDist - 1e-6 ||
         (Math.abs(dist - bestDist) <= 1e-6 &&
-          (kindRank < bestKindRank ||
-            (kindRank === bestKindRank &&
+          (rank < bestRank ||
+            (rank === bestRank &&
               bestTarget !== null &&
               (target.value < bestTarget.value ||
                 (target.value === bestTarget.value && target.id < bestTarget.id)))));
       if (better) {
         bestDist = dist;
-        bestKindRank = kindRank;
+        bestRank = rank;
         bestDelta = delta;
         bestTarget = target;
       }
@@ -189,25 +202,72 @@ function findBestAxisSnap(
   };
 }
 
-function buildTargetLines(targets: readonly SnapBox[], includeCenters: boolean): {
+interface TargetLines {
   xLines: TargetLine[];
   yLines: TargetLine[];
-} {
+}
+
+function overlaps(a: Rect, b: Rect): boolean {
+  return a.x <= b.x + b.width && a.x + a.width >= b.x && a.y <= b.y + b.height && a.y + a.height >= b.y;
+}
+
+/** The line of a square grid nearest to `value`, among those of `size` px from `start` for `length` px. */
+function nearestStep(value: number, start: number, length: number, size: number): number {
+  const last = Math.floor(length / size);
+  return start + Math.min(last, Math.max(0, Math.round((value - start) / size))) * size;
+}
+
+/**
+ * The lines the targets give to what is moved, resized or drawn (`moved`, with the values that look for a line on
+ * each axis). A square grid can have thousands of lines, so only the nearest one to each value is built.
+ */
+function buildTargetLines(
+  targets: readonly SnapBox[],
+  moved: Rect,
+  xCandidates: readonly CandidateLine[],
+  yCandidates: readonly CandidateLine[],
+): TargetLines {
   const xLines: TargetLine[] = [];
   const yLines: TargetLine[] = [];
   for (const t of targets) {
+    if (t.over && !overlaps(moved, t.over)) continue;
     const xEnd = t.x + t.width;
     const yEnd = t.y + t.height;
-    xLines.push({ id: t.id, value: t.x, from: t.y, to: yEnd, kind: "edge" });
-    xLines.push({ id: t.id, value: xEnd, from: t.y, to: yEnd, kind: "edge" });
-    yLines.push({ id: t.id, value: t.y, from: t.x, to: xEnd, kind: "edge" });
-    yLines.push({ id: t.id, value: yEnd, from: t.x, to: xEnd, kind: "edge" });
-    if (includeCenters && !t.edgesOnly) {
-      xLines.push({ id: t.id, value: t.x + t.width / 2, from: t.y, to: yEnd, kind: "center" });
-      yLines.push({ id: t.id, value: t.y + t.height / 2, from: t.x, to: xEnd, kind: "center" });
+    if (t.line) {
+      // A line of no length (a guide of the page) adds nothing to the length of the line drawn for the snap.
+      if (t.line === "x") xLines.push({ id: t.id, value: t.x, from: t.height > 0 ? t.y : Infinity, to: t.height > 0 ? yEnd : -Infinity, kind: "edge", rank: GUIDE_RANK });
+      else yLines.push({ id: t.id, value: t.y, from: t.width > 0 ? t.x : Infinity, to: t.width > 0 ? xEnd : -Infinity, kind: "edge", rank: GUIDE_RANK });
+      continue;
+    }
+    if (t.step) {
+      for (const { value } of xCandidates) {
+        xLines.push({ id: t.id, value: nearestStep(value, t.x, t.width, t.step), from: t.y, to: yEnd, kind: "edge", rank: GRID_RANK });
+      }
+      for (const { value } of yCandidates) {
+        yLines.push({ id: t.id, value: nearestStep(value, t.y, t.height, t.step), from: t.x, to: xEnd, kind: "edge", rank: GRID_RANK });
+      }
+      continue;
+    }
+    const rank = t.edgesOnly ? GRID_RANK : LAYER_RANK;
+    xLines.push({ id: t.id, value: t.x, from: t.y, to: yEnd, kind: "edge", rank });
+    xLines.push({ id: t.id, value: xEnd, from: t.y, to: yEnd, kind: "edge", rank });
+    yLines.push({ id: t.id, value: t.y, from: t.x, to: xEnd, kind: "edge", rank });
+    yLines.push({ id: t.id, value: yEnd, from: t.x, to: xEnd, kind: "edge", rank });
+    if (!t.edgesOnly) {
+      xLines.push({ id: t.id, value: t.x + t.width / 2, from: t.y, to: yEnd, kind: "center", rank });
+      yLines.push({ id: t.id, value: t.y + t.height / 2, from: t.x, to: xEnd, kind: "center", rank });
     }
   }
   return { xLines, yLines };
+}
+
+/** The values of a box that look for a line along one axis: its two edges and its middle. */
+function boxCandidates(start: number, size: number): CandidateLine[] {
+  return [
+    { value: start, kind: "edge" },
+    { value: start + size / 2, kind: "center" },
+    { value: start + size, kind: "edge" },
+  ];
 }
 
 function thresholdWorldFor(zoom: number, options?: SnapOptions): number {
@@ -243,17 +303,15 @@ export function snapMoveRect(
     return { rect: candidate, guides: [] };
   }
   const threshold = thresholdWorldFor(zoom, options);
-  const { xLines, yLines } = targets.length > 0 ? buildTargetLines(targets, true) : { xLines: [], yLines: [] };
+  const xCandidates = boxCandidates(candidate.x, candidate.width);
+  const yCandidates = boxCandidates(candidate.y, candidate.height);
+  const { xLines, yLines } = buildTargetLines(targets, candidate, xCandidates, yCandidates);
 
   const xMatch =
     xLines.length > 0
       ? findBestAxisSnap(
           "x",
-          [
-            { value: candidate.x, kind: "edge" },
-            { value: candidate.x + candidate.width / 2, kind: "center" },
-            { value: candidate.x + candidate.width, kind: "edge" },
-          ],
+          xCandidates,
           xLines,
           candidate.y,
           candidate.y + candidate.height,
@@ -270,11 +328,7 @@ export function snapMoveRect(
     yLines.length > 0
       ? findBestAxisSnap(
           "y",
-          [
-            { value: candidate.y, kind: "edge" },
-            { value: candidate.y + candidate.height / 2, kind: "center" },
-            { value: candidate.y + candidate.height, kind: "edge" },
-          ],
+          yCandidates,
           yLines,
           nextX,
           nextX + candidate.width,
@@ -324,7 +378,12 @@ export function snapResizeRect(
     return { rect: candidate, guides: [] };
   }
   const threshold = thresholdWorldFor(zoom, options);
-  const { xLines, yLines } = targets.length > 0 ? buildTargetLines(targets, true) : { xLines: [], yLines: [] };
+  const { xLines, yLines } = buildTargetLines(
+    targets,
+    candidate,
+    [{ value: handle.includes("w") ? candidate.x : candidate.x + candidate.width, kind: "edge" }],
+    [{ value: handle.includes("n") ? candidate.y : candidate.y + candidate.height, kind: "edge" }],
+  );
 
   let { x, y, width, height } = candidate;
   const guides: SnapGuide[] = [];
@@ -425,7 +484,12 @@ export function snapPoint(
     return { x: point.x, y: point.y, guides: [] };
   }
   const threshold = thresholdWorldFor(zoom, options);
-  const { xLines, yLines } = targets.length > 0 ? buildTargetLines(targets, true) : { xLines: [], yLines: [] };
+  const { xLines, yLines } = buildTargetLines(
+    targets,
+    { x: point.x, y: point.y, width: 0, height: 0 },
+    [{ value: point.x, kind: "edge" }],
+    [{ value: point.y, kind: "edge" }],
+  );
   const xMatch =
     xLines.length > 0
       ? findBestAxisSnap("x", [{ value: point.x, kind: "edge" }], xLines, point.y, point.y, threshold)

@@ -29,11 +29,11 @@ export function layoutOnlyEngine(renderer: RustRenderer): LayoutEngine {
 
 /** The page copy the renderer is handed: no editor-only metadata (same derivation as the canvas). */
 function cleanPageDocument(document: Document, page: Document["manifest"]["pages"][number]): Document {
-  const { sections: _s, export_areas: _e, prototype: _p, ...rest } = page;
+  const { sections: _s, export_areas: _e, guides: _g, prototype: _p, ...rest } = page;
   const cleanPage = {
     ...rest,
     nodes: page.nodes.map((node) => {
-      const { layout_grids: _lg, baseline_grid: _bg, ...clean } = node;
+      const { layout_grids: _lg, baseline_grid: _bg, guides: _ng, ...clean } = node;
       return clean;
     }),
   };

@@ -51,6 +51,7 @@ import { normalizedPlacement, sizeModesForPlacement, type Placement } from "./pl
 import { gridSpanError, normalizedGridSpan, type GridSpan } from "./gridSpan";
 import { opacityOperationIssue } from "./opacity";
 import { canvasColorError, normalizedPaintFields } from "./paintFields";
+import { cleanGuide, guidesError, type Guide, type GuideAxis } from "./guides";
 import type { Rgba } from "./surface";
 import { closeTextBlocks } from "./textLayout";
 import { MAX_LIST_ITEMS_PER_TEXT, formatList, keepListItems, listFormatError, listItemsOf, paragraphCount, type TextListFormat } from "./textLists";
@@ -688,6 +689,35 @@ export interface OperationSetSectionFrames {
   frame_ids: Id[];
 }
 
+/** A guide of the page, or with `node_id` of one of its frames. */
+export interface OperationAddGuide {
+  kind: "AddGuide";
+  page_id: Id;
+  node_id?: Id | null;
+  guide: Guide;
+}
+
+export interface OperationUpdateGuide {
+  kind: "UpdateGuide";
+  page_id: Id;
+  node_id?: Id | null;
+  id: Id;
+  axis?: GuideAxis;
+  position?: number;
+  locked?: boolean;
+  /** `null` removes the color. */
+  color?: Rgba | null;
+  /** The frame that gets the guide, `null` for the page; `position` is then in the coordinates of the new owner. */
+  to?: Id | null;
+}
+
+export interface OperationRemoveGuide {
+  kind: "RemoveGuide";
+  page_id: Id;
+  node_id?: Id | null;
+  id: Id;
+}
+
 export interface OperationCreateExportArea {
   kind: "CreateExportArea";
   page_id: Id;
@@ -923,6 +953,9 @@ export type Operation =
   | OperationRenameSection
   | OperationDeleteSection
   | OperationSetSectionFrames
+  | OperationAddGuide
+  | OperationUpdateGuide
+  | OperationRemoveGuide
   | OperationCreateExportArea
   | OperationUpdateExportArea
   | OperationDeleteExportArea
@@ -1379,6 +1412,73 @@ function ensureUnlocked(doc: Document, loc: ContainerLoc, id: Id): CommandError 
   return ensureAncestorsUnlocked(doc, loc, id);
 }
 
+/** What holds the guides an operation names: the page, or one frame of it that may be changed. */
+function guideOwner(
+  doc: Document,
+  pageId: Id,
+  nodeId: Id | null | undefined,
+): { ok: true; holder: { guides?: Guide[] }; id: Id } | { ok: false; error: CommandError } {
+  const index = doc.manifest.pages.findIndex((item) => item.id.value === pageId?.value);
+  const page = doc.manifest.pages[index];
+  if (!page) {
+    return { ok: false, error: commandError("NODE_NOT_FOUND", `Page ${pageId?.value} not found`) };
+  }
+  if (nodeId === undefined || nodeId === null) return { ok: true, holder: page, id: page.id };
+  const frame = page.nodes.find((item) => item.id.value === nodeId.value);
+  if (!frame) {
+    return { ok: false, error: commandError("NODE_NOT_FOUND", `Frame ${nodeId.value} not found on page`, { id: nodeId.value }) };
+  }
+  if (frame.kind !== "frame") {
+    return { ok: false, error: commandError("VALIDATION", `Only frames have guides, got ${frame.kind}`, { id: nodeId.value }) };
+  }
+  const locked = ensureUnlocked(doc, { kind: "page", index }, frame.id);
+  return locked ? { ok: false, error: locked } : { ok: true, holder: frame, id: frame.id };
+}
+
+/** Puts a checked list of guides into its owner; an empty one leaves no key. */
+function setGuides(holder: { guides?: Guide[] }, guides: Guide[]): CommandError | null {
+  const wrong = guidesError(guides, "owner");
+  if (wrong) return commandError("VALIDATION", wrong);
+  if (guides.length === 0) delete holder.guides;
+  else holder.guides = guides.map(cleanGuide);
+  return null;
+}
+
+function applyGuideOperation(
+  doc: Document,
+  op: OperationAddGuide | OperationUpdateGuide | OperationRemoveGuide,
+  changedIds: Id[],
+): CommandError | null {
+  const from = guideOwner(doc, op.page_id, op.node_id);
+  if (!from.ok) return from.error;
+  const guides = from.holder.guides ?? [];
+  const changed = (error: CommandError | null, ...ids: Id[]): CommandError | null => {
+    if (!error) changedIds.push(...ids.map((id) => deepClone(id)));
+    return error;
+  };
+  if (op.kind === "AddGuide") {
+    if (typeof op.guide !== "object" || op.guide === null) return commandError("VALIDATION", "AddGuide needs a guide");
+    return changed(setGuides(from.holder, [...guides, op.guide]), from.id);
+  }
+  const at = guides.findIndex((item) => item.id.value === op.id?.value);
+  const found = guides[at];
+  if (!found) return commandError("NODE_NOT_FOUND", `Guide ${op.id?.value} not found`, { id: op.id?.value });
+  if (op.kind === "RemoveGuide") return changed(setGuides(from.holder, guides.toSpliced(at, 1)), from.id);
+  const next: Guide = {
+    ...found,
+    ...(op.axis !== undefined ? { axis: op.axis } : {}),
+    ...(op.position !== undefined ? { position: op.position } : {}),
+    ...(op.locked !== undefined ? { locked: op.locked as true } : {}),
+  };
+  if (op.color === null) delete next.color;
+  else if (op.color !== undefined) next.color = op.color;
+  const to = op.to === undefined ? from : guideOwner(doc, op.page_id, op.to);
+  if (!to.ok) return to.error;
+  if (to.holder === from.holder) return changed(setGuides(from.holder, guides.toSpliced(at, 1, next)), from.id);
+  const added = setGuides(to.holder, [...(to.holder.guides ?? []), next]);
+  return changed(added ?? setGuides(from.holder, guides.toSpliced(at, 1)), from.id, to.id);
+}
+
 function isAncestorInContainer(
   doc: Document,
   loc: ContainerLoc,
@@ -1568,6 +1668,7 @@ function computePreviewDiff(prev: Document, next: Document): PreviewDiff {
       prevEntry.index !== nextEntry.index ||
       !sameCanonicalJson(prevEntry.page.sections ?? [], nextEntry.page.sections ?? []) ||
       !sameCanonicalJson(prevEntry.page.export_areas ?? [], nextEntry.page.export_areas ?? []) ||
+      !sameCanonicalJson(prevEntry.page.guides ?? [], nextEntry.page.guides ?? []) ||
       !sameCanonicalJson(prevEntry.page.prototype ?? null, nextEntry.page.prototype ?? null) ||
       !sameCanonicalJson(prevEntry.page.canvas_color ?? null, nextEntry.page.canvas_color ?? null)
     ) {
@@ -1734,6 +1835,11 @@ function collectTargetIds(operations: Operation[]): Id[] {
         return op.id;
       case "SetPrototypeStartFrame":
         return op.page_id;
+      case "AddGuide":
+      case "UpdateGuide":
+      case "RemoveGuide":
+        // A guide id is unique among its owner's guides only: the owner names what the operation aims at.
+        return op.node_id ?? op.page_id;
       case "CreateNode":
         return op.node.id;
       case "CreateToken":
@@ -3313,6 +3419,10 @@ export class DocumentStore {
         changedIds.push(deepClone(op.id));
         return null;
       }
+      case "AddGuide":
+      case "UpdateGuide":
+      case "RemoveGuide":
+        return applyGuideOperation(doc, op, changedIds);
       case "CreateExportArea": {
         const page = doc.manifest.pages.find((item) => item.id.value === op.page_id.value);
         if (!page) {

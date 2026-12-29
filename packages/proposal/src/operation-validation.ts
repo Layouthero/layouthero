@@ -70,7 +70,10 @@ export type OperationKind =
   | "CreateStyle"
   | "UpdateStyle"
   | "DeleteStyle"
-  | "SetPageModes";
+  | "SetPageModes"
+  | "AddGuide"
+  | "UpdateGuide"
+  | "RemoveGuide";
 
 export const OPERATION_COMMAND_LIST: Record<SupportedSchemaVersion, readonly OperationKind[]> = {
   "1": [
@@ -124,6 +127,9 @@ export const OPERATION_COMMAND_LIST: Record<SupportedSchemaVersion, readonly Ope
     "UpdateStyle",
     "DeleteStyle",
     "SetPageModes",
+    "AddGuide",
+    "UpdateGuide",
+    "RemoveGuide",
   ],
 };
 
@@ -179,6 +185,9 @@ const REQUIRED_FIELDS: Record<OperationKind, readonly string[]> = {
   UpdateStyle: ["id", "patch"],
   DeleteStyle: ["id"],
   SetPageModes: ["id", "modes"],
+  AddGuide: ["page_id", "guide"],
+  UpdateGuide: ["page_id", "id"],
+  RemoveGuide: ["page_id", "id"],
 };
 
 export interface OperationValidationLimits {
@@ -387,7 +396,7 @@ function validateFieldType(
     ...(commandId !== undefined ? { command_id: commandId } : {}),
   });
 
-  if (field === "id" || field === "node_id" || field === "instance_id" || field === "component_id") {
+  if (field === "id" || field === "page_id" || field === "node_id" || field === "instance_id" || field === "component_id") {
     if (!isIdObject(value)) return issue(field, `Field "${field}" must be an id object { value: string }.`);
     return null;
   }
@@ -451,6 +460,10 @@ function validateFieldType(
   }
   if (field === "modes") {
     return value === null || isPlainObject(value) ? null : issue(field, 'Field "modes" must be an object or null.');
+  }
+  if (field === "guide") {
+    // Its axis, position and color are checked by the engine with the document rules.
+    return isPlainObject(value) && isIdObject(value["id"]) ? null : issue(field, 'Field "guide" must be an object with an id.');
   }
   if (field === "node" || field === "token" || field === "component" || field === "collection" || (field === "style" && kind === "CreateStyle")) {
     if (!isPlainObject(value)) return issue(field, `Field "${field}" must be an object.`);
@@ -764,6 +777,22 @@ export function validateOperationBatch(
           path: `${basePath}.properties`,
           ...(commandId !== undefined ? { command_id: commandId } : {}),
         });
+      }
+    }
+
+    if (kind === "AddGuide" || kind === "UpdateGuide" || kind === "RemoveGuide") {
+      // The frame that holds a guide, and the one that gets it; null or nothing means the page.
+      for (const field of ["node_id", "to"]) {
+        const value = commandRaw[field];
+        if (value !== undefined && value !== null && !isIdObject(value)) {
+          issues.push({
+            index,
+            code: "INVALID_FIELD_TYPE",
+            reason: `Field "${field}" must be an id object or null.`,
+            path: `${basePath}.${field}`,
+            ...(commandId !== undefined ? { command_id: commandId } : {}),
+          });
+        }
       }
     }
 

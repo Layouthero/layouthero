@@ -69,6 +69,7 @@ fn make_node(
         layout_grids: Vec::new(),
         fill_color_opacity: None,
         slot: None,
+        guides: Vec::new(),
         export_settings: None,
     }
 }
@@ -526,6 +527,7 @@ fn build_oracle_document() -> Document {
                 prototype: None,
                 ordered_root_ids: vec![Id::parse("root").unwrap()],
                 sections: Vec::new(),
+                guides: Vec::new(),
             }],
             active_branch: None,
             revision: 1,
