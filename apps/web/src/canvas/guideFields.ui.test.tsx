@@ -101,8 +101,10 @@ describe("V5-F08: guides in the inspector", () => {
       view.unmount();
       return store.getDocument();
     };
-    const ids = [added("10"), added("50")].map((document) => document.manifest.pages[0]!.guides![0]!.id.value);
-    expect(ids[0]).not.toBe(ids[1]);
+    // A merge keeps guides with different ids (the merge tests of the two copies); here each gets its own.
+    const both = [added("10"), added("50")].flatMap((document) => document.manifest.pages[0]!.guides ?? []);
+    expect(both.map((g) => g.position)).toEqual([10, 50]);
+    expect(new Set(both.map((g) => g.id.value)).size).toBe(2);
   });
 
   it("offers the middle of a frame for a new guide of that frame", () => {

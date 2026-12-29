@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.8, pre-alpha, 2026-12-29
+
+- **Zoom to a value**: click the percent and type any zoom from 10 to 800 %.
+- **Zoom tool** (Z): drag an area to fill the view with it.
+- **Next and previous frame** (N, Shift+N): go through the frames of a page as you read them.
+- **Resize with the keys**: Cmd or Ctrl with an arrow; add Shift for a big step.
+- **One undo for a held arrow**: however long you hold the key.
+- **Your own arrow steps**: set the small and the big step in the keyboard settings.
+- **Your keys stay yours**: a new shortcut never takes a key you gave to another command.
+
 ## 0.4.7, pre-alpha, 2026-12-29
 
 - **Equal spacing**: while you move a layer, it snaps to the distance its neighbors have, and the equal distances show their number.

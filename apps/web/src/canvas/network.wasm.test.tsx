@@ -4,7 +4,7 @@
  */
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -255,6 +255,19 @@ withWasm("ED30 on-canvas editing", () => {
     expect(netOf(store).regions.every((r) => !r.open)).toBe(true);
     px = await engine(store);
     expect([px(125, 125), px(200, 170)]).toEqual([FILL, FILL]);
+  }, 120_000);
+
+  it("a held arrow on a vertex is one undo step", async () => {
+    const store = storeWith(networkLayer());
+    await open(store, "select", "net");
+    key("Enter");
+    key("]");
+    const was = worldVertex(store, "k").x;
+    key("ArrowRight");
+    for (let i = 0; i < 3; i += 1) key("ArrowRight", { repeat: true });
+    expect(worldVertex(store, "k").x).toBe(was + 4);
+    act(() => void store.undo());
+    expect(worldVertex(store, "k").x).toBe(was);
   }, 120_000);
 
   it("works from the keyboard: cycle parts, nudge a vertex, split an edge, switch a region fill, leave", async () => {

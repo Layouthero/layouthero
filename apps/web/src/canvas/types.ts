@@ -14,13 +14,15 @@ export interface Camera {
   zoom: number;
 }
 
-export type CanvasTool = "select" | "frame" | "rect" | "ellipse" | "line" | "text" | "hand" | "pen" | "slice";
+export type CanvasTool = "select" | "frame" | "rect" | "ellipse" | "line" | "text" | "hand" | "pen" | "slice" | "zoom";
 
 /** Batch passed to the session owner. `expected_revision` is the document revision at build time. */
 export interface CanvasBatch {
   expected_revision: number;
   operations: Operation[];
   idempotency_key?: string;
+  /** The batch is more of the last undo step, the one that goes back to this revision: a key held down. */
+  join_step?: number;
 }
 
 export interface SceneBox {

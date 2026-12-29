@@ -9,6 +9,7 @@ import { useI18n } from "../i18n/index.ts";
 import { isFlagOn } from "../rollout/flags.ts";
 import { screenToWorld, worldToScreen } from "./camera.ts";
 import { drawSnapTargets, eventSnapState, renderGuideLines, snapDrawPoint } from "./drawSnap.tsx";
+import { createKeyStep } from "./keyStep.ts";
 import { buildNetworkCommand, isPlain, worldOrigin } from "./networkCommand.ts";
 import {
   hasNetwork,
@@ -24,11 +25,12 @@ import {
   vertexById,
 } from "./networkEdit.ts";
 import { getNetworkPart, setNetworkPart, useNetworkPart, type NetworkPart } from "./networkSelection.ts";
-import { EDIT_HIT_RADIUS_PX, EDIT_NUDGE, EDIT_NUDGE_SHIFT, EDIT_SEGMENT_TOLERANCE_PX } from "./pathEdit.ts";
+import { EDIT_HIT_RADIUS_PX, EDIT_SEGMENT_TOLERANCE_PX } from "./pathEdit.ts";
 import type { PathEditOptions, PathEditTool } from "./pathEditTool.tsx";
 import { PEN_DRAG_THRESHOLD_PX } from "./penPath.ts";
 import type { SnapGuide } from "./snap.ts";
 import { cloneSurface } from "./surfaceEdit.ts";
+import { getNudgeSnapshot } from "../preferences.ts";
 
 type PointerLike = Parameters<PathEditTool["onPointerDown"]>[0];
 type PartKind = NetworkPart["kind"];
@@ -137,7 +139,9 @@ export function useNetworkEdit(options: PathEditOptions): NetworkEditTool {
     return screenToWorld(optionsRef.current.camera, event.clientX - rect.left, event.clientY - rect.top);
   };
 
-  const commit = (world: VectorNetwork, message: (revision: number) => string): boolean => {
+  const [keyStep] = React.useState(createKeyStep);
+  /** `key` names what an arrow moves, so that a held one is one step of undo. */
+  const commit = (world: VectorNetwork, message: (revision: number) => string, key?: { of: string; held: boolean }): boolean => {
     const o = optionsRef.current;
     const cur = currentRef.current;
     if (!cur || !o.page) return false;
@@ -151,7 +155,7 @@ export function useNetworkEdit(options: PathEditOptions): NetworkEditTool {
       o.report(preview.error.message);
       return false;
     }
-    const applied = o.onCommand(built.batch);
+    const applied = key ? keyStep.apply(key.of, key.held, built.batch, o.onCommand)! : o.onCommand(built.batch);
     if (!applied.ok) {
       o.report(applied.error.message);
       return false;
@@ -179,8 +183,8 @@ export function useNetworkEdit(options: PathEditOptions): NetworkEditTool {
     }
   };
 
-  const moveVertex = (world: VectorNetwork, id: string) => {
-    commit(world, (revision) => tRef.current("networkEdit.report.moved", { id, revision }));
+  const moveVertex = (world: VectorNetwork, id: string, key?: { of: string; held: boolean }) => {
+    commit(world, (revision) => tRef.current("networkEdit.report.moved", { id, revision }), key);
   };
 
   const setFill = (id: string, filled: boolean) => {
@@ -345,9 +349,9 @@ export function useNetworkEdit(options: PathEditOptions): NetworkEditTool {
     const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
     const direction = arrows[event.key];
     if (direction && selected?.kind === "vertex") {
-      const amount = event.shiftKey ? EDIT_NUDGE_SHIFT : EDIT_NUDGE;
+      const amount = getNudgeSnapshot()[event.shiftKey ? "big" : "small"];
       const at = vertexById(cur.world, selected.id)!;
-      moveVertex(moveNetworkVertex(cur.world, selected.id, at.x + direction[0] * amount, at.y + direction[1] * amount), selected.id);
+      moveVertex(moveNetworkVertex(cur.world, selected.id, at.x + direction[0] * amount, at.y + direction[1] * amount), selected.id, { of: `${cur.node.id.value} ${selected.id}`, held: event.repeat === true });
       return consume();
     }
     return false; // no vertex selected: the arrow keys keep nudging the layer

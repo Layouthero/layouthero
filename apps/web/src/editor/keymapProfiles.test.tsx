@@ -201,7 +201,7 @@ describe("D39 profile selector in preferences", () => {
   it("every command is in the group where a person looks for it, and the search finds a name or the keys", () => {
     expect(KEYMAP_ENTRIES.filter((entry) => keymapGroup(entry.id) === null).map((entry) => entry.id)).toEqual([]);
     render(<KeymapSettings />);
-    expect(within(screen.getByRole("group", { name: "Lista poleceń i skrótów" })).getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual(["Narzędzia", "Warstwy i układ", "Edycja", "Widok"]);
+    expect(within(screen.getByRole("group", { name: "Lista poleceń i skrótów" })).getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual(["Narzędzia", "Warstwy i układ", "Strzałki", "Widok", "Edycja"]);
     expect(within(screen.getByRole("group", { name: "Narzędzia" })).getByText("Pióro")).toBeInTheDocument();
     const search = screen.getByRole("searchbox", { name: "Szukaj polecenia lub skrótu" });
     fireEvent.change(search, { target: { value: "elip" } });

@@ -81,6 +81,21 @@
   from { opacity: 0; }
 }
 
+.lh-canvas-view--zoom {
+  cursor: zoom-in;
+}
+
+.lh-canvas-view--zoom-out {
+  cursor: zoom-out;
+}
+
+.lh-canvas-zoom-area {
+  position: absolute;
+  border: 1px solid var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+  pointer-events: none;
+}
+
 .lh-canvas-view--frame {
   cursor: crosshair;
 }

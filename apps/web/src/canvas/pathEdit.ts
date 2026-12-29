@@ -13,9 +13,6 @@ export const EDIT_SEGMENT_TOLERANCE_PX = 6;
 /** The same for a finger: half of a 44 px target. A segment is taken from a little further than by a mouse. */
 export const EDIT_TOUCH_RADIUS_PX = 22;
 export const EDIT_TOUCH_SEGMENT_PX = 14;
-/** Arrow nudge in world units; Shift multiplies it. */
-export const EDIT_NUDGE = 1;
-export const EDIT_NUDGE_SHIFT = 10;
 
 export interface PathModel {
   anchors: PenAnchor[];

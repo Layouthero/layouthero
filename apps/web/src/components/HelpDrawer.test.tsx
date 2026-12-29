@@ -53,7 +53,7 @@ describe("HelpDrawer (M5-01)", () => {
     renderHelpDrawer(<HelpDrawer isOpen={true} onClose={vi.fn()} />);
     expect(screen.getByRole("dialog", { name: /Pomoc i skróty klawiszowe/i })).toBeInTheDocument();
     const listed = ["tools", "layers", "edit", "view"].flatMap(keysOf);
-    const bound = KEYMAP_ENTRIES.filter((entry) => entry.defaultShortcut && !entry.id.startsWith("nudge-"));
+    const bound = KEYMAP_ENTRIES.filter((entry) => entry.defaultShortcut && !/^(nudge|resize)-/.test(entry.id));
     expect(listed.map(([, keys]) => keys).sort()).toEqual(bound.map((entry) => formatShortcut(entry.defaultShortcut)!).sort());
     expect(new Set(listed.map(([name]) => name)).size).toBe(listed.length);
     expect(listed).toEqual(expect.arrayContaining([["Wybierz", "V"], ["Kopiuj styl", formatShortcut("Mod+Alt+C")], ["Przesuń na wierzch", "]"]]));

@@ -294,7 +294,7 @@ describe("UX09 key-repeat", () => {
     expect(actions.zoomIn).toHaveBeenCalledTimes(2);
   });
 
-  it("coalesces a held nudge into one extra transaction on keyup", () => {
+  it("applies the repeats of a held nudge together on keyup, as the rest of its press", () => {
     const { actions } = mountChrome();
     press(document.body, { key: "ArrowRight" });
     expect(actions.nudge).toHaveBeenCalledTimes(1);
@@ -303,7 +303,7 @@ describe("UX09 key-repeat", () => {
     expect(actions.nudge).toHaveBeenCalledTimes(1);
     fireEvent.keyUp(document.body, { key: "ArrowRight" });
     expect(actions.nudge).toHaveBeenCalledTimes(2);
-    expect(actions.nudge).toHaveBeenLastCalledWith(4, 0);
+    expect(actions.nudge).toHaveBeenLastCalledWith(4, 0, true);
     fireEvent.keyUp(document.body, { key: "ArrowRight" });
     expect(actions.nudge).toHaveBeenCalledTimes(2);
   });
@@ -313,7 +313,7 @@ describe("UX09 key-repeat", () => {
     press(document.body, { key: "ArrowDown", shiftKey: true });
     press(document.body, { key: "ArrowDown", shiftKey: true, repeat: true });
     fireEvent.blur(window);
-    expect(actions.nudge).toHaveBeenLastCalledWith(0, 10);
+    expect(actions.nudge).toHaveBeenLastCalledWith(0, 10, true);
     expect(actions.nudge).toHaveBeenCalledTimes(2);
   });
 });

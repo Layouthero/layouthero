@@ -40,9 +40,10 @@ export function applyCanvasCommand(
   store: DocumentStore,
   batch: CanvasBatch,
 ): CommandResult<ApplyResult> {
-  return localizeCommandResult(store.applyBatch({
+  const applied = {
     expected_revision: batch.expected_revision,
     operations: batch.operations,
     idempotency_key: batch.idempotency_key,
-  }));
+  };
+  return localizeCommandResult(batch.join_step === undefined ? store.applyBatch(applied) : store.applyToStep(applied, batch.join_step));
 }

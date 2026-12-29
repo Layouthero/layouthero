@@ -3,7 +3,10 @@ import { ARRANGE_COMMANDS } from "../canvas/arrangeCommands.ts";
 import type { CanvasTool } from "../canvas/types.ts";
 import type { StackMove } from "../canvas/hierarchyCommand.ts";
 import type { SelectionSurfaceActionId } from "../canvas/selectionSurface.ts";
-import { getLocaleSnapshot, translate, type MessageKey } from "../i18n/index.ts";
+import { formatLocaleNumber } from "../i18n/format.ts";
+import { getLocaleSnapshot, translate, type MessageKey, type MessageParams } from "../i18n/index.ts";
+import { getNudgeSnapshot } from "../preferences.ts";
+import type { NudgeSteps } from "./nudgeSteps.ts";
 import { DEFAULT_KEYMAP, reservedKind, resolveBinding, type KeymapPreference, type ReservedKind } from "./keymap.ts";
 
 export interface EditorCommand {
@@ -21,6 +24,8 @@ export interface EditorCommand {
   repeatable: boolean;
   /** Present on nudge commands: key-repeat is coalesced into one transaction on keyup. */
   nudge?: { dx: number; dy: number };
+  /** The same for resize commands. */
+  resize?: { dw: number; dh: number };
   rebindable: boolean;
   /** It cannot run because all is done already: the label says so, and a menu shows it. */
   settled?: boolean;
@@ -65,6 +70,7 @@ export interface EditorCommandActions {
   /** UX09: keys that used to live only in the canvas handler. */
   duplicate?: () => void;
   nudge?: (dx: number, dy: number) => void;
+  resize?: (dw: number, dh: number) => void;
   toggleOutline?: () => void;
   togglePixelSnap?: () => void;
   /** V5-F08: show or hide the grids, or the guides. */
@@ -112,6 +118,10 @@ export interface EditorCommandActions {
   /** Hide or lock the selection, or undo that. Omit to hide the commands. */
   toggleFlag?: (field: "locked" | "visible") => void;
   zoomToActualSize?: () => void;
+  /** V5-F08: a zoom, the field for a value of one's own, and the frames of the page in reading order. */
+  zoomTo?: (zoom: number) => void;
+  openZoomValue?: () => void;
+  showFrame?: (step: 1 | -1) => void;
   /** Move the selection in the paint order of its parent. Omit to hide the commands. */
   stack?: (move: StackMove) => void;
   /** ED28/ED29: mask and boolean actions on the selection. Omit to hide those commands. */
@@ -165,8 +175,11 @@ interface CommandSeed {
   /** Message key of the reason the command cannot run, or null. Translated in buildEditorCommands. */
   unavailable: (ctx: EditorCommandContext) => MessageKey | null;
   run: (actions: EditorCommandActions) => void;
+  /** Values the label names, read when the commands are built. */
+  labelParams?: () => MessageParams;
   repeatable?: boolean;
-  nudge?: { dx: number; dy: number };
+  nudge?: () => { dx: number; dy: number };
+  resize?: () => { dw: number; dh: number };
   settled?: (ctx: EditorCommandContext) => boolean;
   rebindable?: boolean;
   /** The command exists only where the host supplies this action (it is hidden everywhere else). */
@@ -178,16 +191,32 @@ const CANVAS: MessageKey = "command.unavailable.canvas";
 
 const PREVIEW_WIDTHS = [320, 390, 768, 1440] as const;
 
-const NUDGES: ReadonlyArray<{ id: string; label: MessageKey; shortcut: string; dx: number; dy: number }> = [
-  { id: "nudge-left", label: "command.nudgeLeft", shortcut: "ArrowLeft", dx: -1, dy: 0 },
-  { id: "nudge-right", label: "command.nudgeRight", shortcut: "ArrowRight", dx: 1, dy: 0 },
-  { id: "nudge-up", label: "command.nudgeUp", shortcut: "ArrowUp", dx: 0, dy: -1 },
-  { id: "nudge-down", label: "command.nudgeDown", shortcut: "ArrowDown", dx: 0, dy: 1 },
-  { id: "nudge-left-big", label: "command.nudgeLeftBig", shortcut: "Shift+ArrowLeft", dx: -10, dy: 0 },
-  { id: "nudge-right-big", label: "command.nudgeRightBig", shortcut: "Shift+ArrowRight", dx: 10, dy: 0 },
-  { id: "nudge-up-big", label: "command.nudgeUpBig", shortcut: "Shift+ArrowUp", dx: 0, dy: -10 },
-  { id: "nudge-down-big", label: "command.nudgeDownBig", shortcut: "Shift+ArrowDown", dx: 0, dy: 10 },
+/** `x` and `y` give the direction; how far is the person's small or big step. */
+const NUDGES: ReadonlyArray<{ id: string; label: MessageKey; shortcut: string; x: number; y: number; size: keyof NudgeSteps }> = [
+  { id: "nudge-left", label: "command.nudgeLeft", shortcut: "ArrowLeft", x: -1, y: 0, size: "small" },
+  { id: "nudge-right", label: "command.nudgeRight", shortcut: "ArrowRight", x: 1, y: 0, size: "small" },
+  { id: "nudge-up", label: "command.nudgeUp", shortcut: "ArrowUp", x: 0, y: -1, size: "small" },
+  { id: "nudge-down", label: "command.nudgeDown", shortcut: "ArrowDown", x: 0, y: 1, size: "small" },
+  { id: "nudge-left-big", label: "command.nudgeLeftBig", shortcut: "Shift+ArrowLeft", x: -1, y: 0, size: "big" },
+  { id: "nudge-right-big", label: "command.nudgeRightBig", shortcut: "Shift+ArrowRight", x: 1, y: 0, size: "big" },
+  { id: "nudge-up-big", label: "command.nudgeUpBig", shortcut: "Shift+ArrowUp", x: 0, y: -1, size: "big" },
+  { id: "nudge-down-big", label: "command.nudgeDownBig", shortcut: "Shift+ArrowDown", x: 0, y: 1, size: "big" },
 ];
+
+/** Right and down grow, left and up shrink: the top left corner stays. */
+const RESIZES: ReadonlyArray<{ id: string; label: MessageKey; shortcut: string; w: number; h: number; size: keyof NudgeSteps }> = [
+  { id: "resize-narrower", label: "command.resizeNarrower", shortcut: "Mod+ArrowLeft", w: -1, h: 0, size: "small" },
+  { id: "resize-wider", label: "command.resizeWider", shortcut: "Mod+ArrowRight", w: 1, h: 0, size: "small" },
+  { id: "resize-shorter", label: "command.resizeShorter", shortcut: "Mod+ArrowUp", w: 0, h: -1, size: "small" },
+  { id: "resize-taller", label: "command.resizeTaller", shortcut: "Mod+ArrowDown", w: 0, h: 1, size: "small" },
+  { id: "resize-narrower-big", label: "command.resizeNarrowerBig", shortcut: "Mod+Shift+ArrowLeft", w: -1, h: 0, size: "big" },
+  { id: "resize-wider-big", label: "command.resizeWiderBig", shortcut: "Mod+Shift+ArrowRight", w: 1, h: 0, size: "big" },
+  { id: "resize-shorter-big", label: "command.resizeShorterBig", shortcut: "Mod+Shift+ArrowUp", w: 0, h: -1, size: "big" },
+  { id: "resize-taller-big", label: "command.resizeTallerBig", shortcut: "Mod+Shift+ArrowDown", w: 0, h: 1, size: "big" },
+];
+
+/** The chosen step, written as the language of the editor writes a number. */
+const stepParams = (size: keyof NudgeSteps) => (): MessageParams => ({ step: formatLocaleNumber(getNudgeSnapshot()[size], getLocaleSnapshot()) });
 
 function selectionMutation(ctx: EditorCommandContext): MessageKey | null {
   if (!ctx.canEdit) return EDITING;
@@ -268,6 +297,15 @@ const SEEDS: readonly CommandSeed[] = [
     keywords: "slice wycinek obszar eksportu export area",
     unavailable: (ctx) => (ctx.canEdit ? null : EDITING),
     run: (actions) => actions.setTool("slice"),
+  },
+  {
+    id: "zoom-tool",
+    label: "command.zoomTool",
+    shortcut: "Z",
+    keywords: "zoom lupa powiększ obszar area magnify",
+    unavailable: (ctx) => (ctx.canvasReady ? null : CANVAS),
+    run: (actions) => actions.setTool("zoom"),
+    requires: "zoomTo",
   },
   {
     id: "undo",
@@ -674,16 +712,35 @@ const SEEDS: readonly CommandSeed[] = [
     unavailable: (ctx) => (ctx.canvasReady ? null : CANVAS),
     run: (actions) => actions.setPreviewWidth?.(width),
   })),
-  ...NUDGES.map((n): CommandSeed => ({
-    id: n.id,
-    label: n.label,
-    shortcut: n.shortcut,
-    keywords: `nudge przesuń strzałka ${n.id}`,
-    unavailable: selectionMutation,
-    run: (actions) => actions.nudge?.(n.dx, n.dy),
-    repeatable: true,
-    nudge: { dx: n.dx, dy: n.dy },
-  })),
+  ...NUDGES.map((n): CommandSeed => {
+    const by = () => ({ dx: n.x * getNudgeSnapshot()[n.size], dy: n.y * getNudgeSnapshot()[n.size] });
+    return {
+      id: n.id,
+      label: n.label,
+      labelParams: stepParams(n.size),
+      shortcut: n.shortcut,
+      keywords: `nudge przesuń strzałka ${n.id}`,
+      unavailable: selectionMutation,
+      run: (actions) => actions.nudge?.(by().dx, by().dy),
+      repeatable: true,
+      nudge: by,
+    };
+  }),
+  ...RESIZES.map((r): CommandSeed => {
+    const by = () => ({ dw: r.w * getNudgeSnapshot()[r.size], dh: r.h * getNudgeSnapshot()[r.size] });
+    return {
+      id: r.id,
+      label: r.label,
+      labelParams: stepParams(r.size),
+      shortcut: r.shortcut,
+      keywords: `resize size rozmiar strzałka ${r.id}`,
+      requires: "resize",
+      unavailable: selectionMutation,
+      run: (actions) => actions.resize?.(by().dw, by().dh),
+      repeatable: true,
+      resize: by,
+    };
+  }),
   {
     id: "delete",
     label: "command.delete",
@@ -724,6 +781,34 @@ const SEEDS: readonly CommandSeed[] = [
     run: (actions) => actions.zoomToActualSize?.(),
     requires: "zoomToActualSize",
   },
+  ...([["zoom-50", "command.zoom50", 0.5], ["zoom-200", "command.zoom200", 2]] as const).map(([id, label, zoom]): CommandSeed => ({
+    id,
+    label,
+    shortcut: null,
+    keywords: `zoom skala ${zoom * 100}%`,
+    unavailable: (ctx) => (ctx.canvasReady ? null : CANVAS),
+    run: (actions) => actions.zoomTo?.(zoom),
+    requires: "zoomTo",
+  })),
+  {
+    id: "zoom-value",
+    label: "command.zoomValue",
+    shortcut: null,
+    keywords: "zoom custom percent procent wartość skala",
+    unavailable: (ctx) => (ctx.canvasReady ? null : CANVAS),
+    run: (actions) => actions.openZoomValue?.(),
+    requires: "openZoomValue",
+  },
+  ...([["next-frame", "command.nextFrame", "N", 1], ["previous-frame", "command.previousFrame", "Shift+N", -1]] as const).map(([id, label, shortcut, step]): CommandSeed => ({
+    id,
+    label,
+    shortcut,
+    keywords: "frame ramka następna poprzednia next previous jump przejdź",
+    unavailable: (ctx) => (ctx.canvasReady ? null : CANVAS),
+    run: (actions) => actions.showFrame?.(step),
+    requires: "showFrame",
+    repeatable: true,
+  })),
   {
     id: "fit-page",
     label: "command.fitPage",
@@ -785,9 +870,9 @@ export type CommandGroupId = "tools" | "edit" | "project" | "view" | "panels";
 /** Display order of palette groups. */
 export const COMMAND_GROUP_ORDER: readonly CommandGroupId[] = ["tools", "edit", "project", "view", "panels"];
 
-const TOOL_IDS = new Set(["select", "frame", "rect", "ellipse", "line", "text", "hand", "pen", "slice"]);
+const TOOL_IDS = new Set(["select", "frame", "rect", "ellipse", "line", "text", "hand", "pen", "slice", "zoom-tool"]);
 const PROJECT_IDS = new Set(["save", "history", "search-projects", "open-file", "save-as", "import", "assets", "icons", "rename-project", "batch-rename", "find-replace", "export-project", "export-picture"]);
-const VIEW_IDS = new Set(["zoom-100", "outline", "pixel-snap", "toggle-grids", "toggle-guides", "zoom-in", "zoom-out", "fit-page", "fit-selection"]);
+const VIEW_IDS = new Set(["zoom-100", "outline", "pixel-snap", "toggle-grids", "toggle-guides", "zoom-in", "zoom-out", "fit-page", "fit-selection", "zoom-50", "zoom-200", "zoom-value", "next-frame", "previous-frame"]);
 
 /** Palette group of a command. The registry has no category field, so it is derived from the id. */
 export function commandGroup(id: string): CommandGroupId {
@@ -881,6 +966,7 @@ export function labelWithBinding(label: string, shortcut: string | null, platfor
 export interface KeymapEntry {
   id: string;
   label: MessageKey;
+  labelParams?: () => MessageParams;
   defaultShortcut: string | null;
 }
 
@@ -891,7 +977,12 @@ export interface KeymapEntry {
 export const KEYMAP_ENTRIES: readonly KeymapEntry[] = [
   ...SEEDS.filter((seed) => seed.rebindable !== false),
   ...LAYOUT_COMMANDS,
-].map((command) => ({ id: command.id, label: command.label, defaultShortcut: command.shortcut }));
+].map((command: { id: string; label: MessageKey; shortcut: string | null; labelParams?: () => MessageParams }) => ({
+  id: command.id,
+  label: command.label,
+  labelParams: command.labelParams,
+  defaultShortcut: command.shortcut,
+}));
 
 export function defaultShortcutFor(id: string): string | null {
   return [...SEEDS, ...LAYOUT_COMMANDS].find((command) => command.id === id)?.shortcut ?? null;
@@ -942,14 +1033,15 @@ export function buildEditorCommands(
     const unavailableReason = reasonKey === null ? null : translate(getLocaleSnapshot(), reasonKey);
     return {
       id: seed.id,
-      label: stripBindingHint(translate(getLocaleSnapshot(), seed.labelFor?.(ctx) ?? seed.label)),
+      label: stripBindingHint(translate(getLocaleSnapshot(), seed.labelFor?.(ctx) ?? seed.label, seed.labelParams?.())),
       shortcut: seed.rebindable === false ? null : resolveBinding(seed.id, seed.shortcut, keymap),
       defaultShortcut: seed.shortcut,
       keywords: seed.keywords,
       available: unavailableReason === null,
       unavailableReason,
       repeatable: seed.repeatable === true,
-      nudge: seed.nudge,
+      nudge: seed.nudge?.(),
+      resize: seed.resize?.(),
       settled: seed.settled?.(ctx) === true,
       rebindable: seed.rebindable !== false,
       run: () => seed.run(actions),
