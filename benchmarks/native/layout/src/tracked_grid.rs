@@ -472,6 +472,42 @@ mod tests {
         GridTrack { kind, value }
     }
 
+    /// A cell that stretches its layer takes the size from the cell, as the export's CSS does,
+    /// also where the layer has a fixed size of its own. A cell that says start keeps that size,
+    /// also in a justified grid.
+    #[test]
+    fn a_cell_sizes_a_fixed_layer_only_where_it_stretches_it() {
+        for (grid, own, size) in [
+            (
+                "start",
+                serde_json::json!({"justify": "stretch", "align": "stretch"}),
+                (95.0, 60.0),
+            ),
+            (
+                "justify",
+                serde_json::json!({"justify": "start"}),
+                (30.0, 20.0),
+            ),
+        ] {
+            let mut root = layer("root", "frame", 200.0, 100.0);
+            root.layout = serde_json::from_value(serde_json::json!({ "grid": {
+                "columns": 2, "gap": 10.0, "row_gap": 0.0, "align": grid,
+                "padding": {"top": 0.0, "right": 0.0, "bottom": 0.0, "left": 0.0},
+                "row_tracks": [{"kind": "px", "value": 60.0}]
+            }}))
+            .unwrap();
+            let mut node = layer("a", "rect", 30.0, 20.0);
+            node.grid_cell = serde_json::from_value(own).unwrap();
+            let mut engine = LayoutEngine::new(1440.0, 900.0);
+            engine.add_node(&node, Some(root.id.clone()));
+            root.children.push(node.id.clone());
+            engine.add_node(&root, None);
+            let result = run_layout(&mut engine, std::slice::from_ref(&root.id), None);
+            let box_ = result.nodes[&node.id].box_;
+            assert_eq!((box_.width, box_.height), size, "{grid}");
+        }
+    }
+
     /// The boxes of the shared cases; the web test holds the same ones against three browsers.
     #[test]
     fn lays_out_the_shared_cases() {

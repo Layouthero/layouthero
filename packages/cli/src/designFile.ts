@@ -1,7 +1,7 @@
 // A design on disk: a .lhproj archive as the app downloads it, or the document alone as JSON.
 import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { EMOJI_FONT, inspectRawDocumentForNewerFormat, unpackArchiveBytes, validateStrict, type Document, type ImportArchive } from "@layouthero/core";
+import { EMOJI_FONT, inspectRawDocumentForNewerFormat, parseDocumentJson, unpackArchiveBytes, validateStrict, type Document, type ImportArchive } from "@layouthero/core";
 
 export interface Design {
   document: unknown;
@@ -30,8 +30,18 @@ export async function parseDesign(bytes: Uint8Array, path: string): Promise<Desi
   }
   const { newerFormat } = inspectRawDocumentForNewerFormat(document);
   if (newerFormat) throw new Error(newerFormat.message);
+  document = withIdObjects(document);
   await keepScriptFonts(document);
   return { document };
+}
+
+const hasPlainIds = (document: unknown): boolean => typeof (document as { manifest?: { document_id?: unknown } } | null)?.manifest?.document_id === "string";
+
+/** The core writes an id as plain text ("n-1"); every command reads ids as objects. A document that breaks a rule stays as it is. */
+function withIdObjects(document: unknown): unknown {
+  if (!hasPlainIds(document)) return document;
+  const parsed = parseDocumentJson(JSON.stringify(document));
+  return parsed.ok ? parsed.value : document;
 }
 
 /** The fonts of the build that `document` turns on, for every renderer this command opens from now on. */
@@ -95,7 +105,8 @@ async function keepCjk(document: unknown): Promise<void> {
 /** A design that passed the document rules. */
 export async function readValidDesign(path: string): Promise<{ document: Document; assets?: Record<string, Uint8Array>; assetHashes?: string[] }> {
   const { document, archive } = await readDesign(path);
-  const valid = validateStrict(document as never);
+  // Ids are still plain text only where the document breaks another rule: that one is told.
+  const valid = hasPlainIds(document) ? parseDocumentJson(JSON.stringify(document)) : validateStrict(document as never);
   if (!valid.ok) throw new Error(`invalid document: ${valid.error.message}`);
   return { document: valid.value, ...(archive ? { assets: archive.assets, assetHashes: Object.keys(archive.assets) } : {}) };
 }

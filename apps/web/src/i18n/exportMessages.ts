@@ -55,12 +55,11 @@ const FORMS: Record<string, Form[]> = {
   UNSUPPORTED_LAYOUT_KIND: [form(`Layout kind "(?<kind>[^"]*)"`, "exportDiag.layoutKind")],
   TAILWIND_TOKEN_NOT_MAPPED: [form(String.raw`Token "(?<token>.*)" \(`, "exportDiag.tailwindToken")],
 
-  SURFACE_NETWORK_TOKEN: [form(String.raw`The fill of network (?<layer>\S+) is bound to token (?<token>\S+);`, "exportDiag.networkToken")],
   SURFACE_NETWORK_IMAGE_SCALE: [form(String.raw`(?:Image fill|The image of stroke) \S+ ${ON} uses the scale mode "(?<scaleMode>\w+)"`, "exportDiag.networkImageScale")],
   SURFACE_NETWORK_ANGULAR: [form(String.raw`(?:Angular gradient|The angular gradient of stroke) \S+ ${ON} has no SVG`, "exportDiag.networkAngular")],
   SURFACE_NETWORK_BLEND_EMPTY: [form(String.raw`Fill \S+ ${ON} blends with a layer below`, "exportDiag.networkBlendEmpty")],
   SURFACE_NETWORK_FILL_ROTATED: [form(String.raw`(?:Network|Path) (?<layer>\S+) is rotated`, "exportDiag.networkFillRotated")],
-  SURFACE_NETWORK_FILL_SIZE: [form(String.raw`(?:Network|Path) (?<layer>\S+) has a Fill or Hug size; .* for the (?<box>\S+) box`, "exportDiag.networkFillSize")],
+  SURFACE_NETWORK_FILL_SIZE: [form(String.raw`(?:Network|Path) (?<layer>\S+) has a size that changes; .* for the (?<box>\S+) box`, "exportDiag.networkFillSize")],
 
   SURFACE_GRADIENT_ALPHA: [form(`Gradient ${ON} fades`, "exportDiag.gradientAlpha")],
   SURFACE_GRADIENT_ANGLE: [form(`Diagonal linear gradient ${ON} depends`, "exportDiag.gradientAngle")],

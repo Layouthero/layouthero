@@ -2661,7 +2661,7 @@
 
 /* M2-05.01: the screen at other widths, drawn over the canvas. */
 .lh-width-views { position: absolute; inset: 0; z-index: 20; overflow: auto; padding: var(--space-3, 12px); background: var(--canvas); }
-.lh-width-views-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3, 12px); }
+.lh-width-views-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3, 12px); margin-block-end: var(--space-2); }
 .lh-width-views-bar button { margin-inline-start: auto; }
 .lh-width-views-row { display: flex; align-items: flex-start; justify-content: center; gap: var(--space-4, 16px); }
 .lh-width-views-row figure { margin: 0; min-width: 0; }

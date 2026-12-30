@@ -722,3 +722,76 @@ withWasm("point editing with a finger", () => {
     expect(store.getRevision()).toBe(revision);
   }, 120_000);
 });
+
+/** Vertices a (100,100), b (300,100), c (300,250), joined a-b-c. */
+function networkDocument(): Document {
+  const document = makeDocument();
+  const node = document.manifest.pages[0]!.nodes.find((item) => item.id.value === "path")!;
+  node.surface = {
+    network: {
+      vertices: [
+        { id: "a", x: 10, y: 10 },
+        { id: "b", x: 210, y: 10 },
+        { id: "c", x: 210, y: 160 },
+      ],
+      edges: [
+        { id: "ab", a: "a", b: "b" },
+        { id: "bc", a: "b", b: "c" },
+      ],
+      regions: [],
+    },
+    strokes: [{ ...newStroke([]), thickness: 4 }],
+  };
+  return document;
+}
+
+withWasm("a network vertex that is dragged", () => {
+  const vertexEl = (id: string) => screen.getByTestId("network-edit-overlay").querySelector(`rect[data-vertex-id="${id}"]`) as SVGRectElement;
+  const vertexScreen = (id: string) => ({ x: Number(vertexEl(id).getAttribute("x")) + 3.5, y: Number(vertexEl(id).getAttribute("y")) + 3.5 });
+  const networkOf = (store: DocumentStore) => structuredClone(pathOf(store).surface!.network!);
+
+  async function enterNetwork(store: DocumentStore) {
+    render(<Harness store={store} />);
+    await ready();
+    await waitFor(() => expect(screen.getByTestId("selection")).toHaveTextContent("path"));
+    key("Enter");
+    await waitFor(() => expect(screen.queryByTestId("network-edit-overlay")).not.toBeNull());
+  }
+
+  it("stays where it was when the touch is cancelled, also after the next tap", async () => {
+    mockCanvas();
+    const store = new DocumentStore({ document: networkDocument() });
+    await enterNetwork(store);
+    const revision = store.getRevision();
+    const a = vertexScreen("a");
+    press(a);
+    moveTo({ x: a.x + 30, y: a.y + 30 });
+    fireEvent.pointerCancel(view(), { pointerId });
+    expect(vertexScreen("a")).toEqual(a);
+    const b = vertexScreen("b");
+    const c = vertexScreen("c");
+    click({ x: b.x, y: (b.y + c.y) / 2 });
+    expect(store.getRevision()).toBe(revision);
+  }, 120_000);
+
+  it("keeps the other change when the drag is let go: the drag is dropped and said to be", async () => {
+    mockCanvas();
+    const store = new DocumentStore({ document: networkDocument() });
+    await enterNetwork(store);
+    const a = vertexScreen("a");
+    press(a);
+    moveTo({ x: a.x + 30, y: a.y + 30 });
+    const surface = structuredClone(pathOf(store).surface!);
+    surface.network!.vertices[2]!.x = 120;
+    const built = buildSurfaceCommand(store.getDocument(), "path", surface);
+    if (!built.ok) throw new Error(built.message);
+    expect(applyCanvasCommand(store, built.batch).ok).toBe(true);
+    fireEvent.click(screen.getByText("sync"));
+    const after = networkOf(store);
+    const revision = store.getRevision();
+    release({ x: a.x + 30, y: a.y + 30 });
+    expect(store.getRevision()).toBe(revision);
+    expect(networkOf(store)).toEqual(after);
+    expect(screen.getByText(/przeciągnięcie nie zostało zastosowane/)).toBeInTheDocument();
+  }, 120_000);
+});

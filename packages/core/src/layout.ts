@@ -97,6 +97,7 @@ export function validateLayoutInput(layout: Layout): string | null {
   const tracksErr = gridTracksError(layout, "layout");
   if (tracksErr) return tracksErr;
   const padding: Padding = layout.padding;
+  if (typeof padding !== "object" || padding === null) return "layout.padding must be {top, right, bottom, left}.";
   for (const side of ["top", "right", "bottom", "left"] as const) {
     const padErr = checkNonNegativeScalar(`layout.padding.${side}`, padding[side]);
     if (padErr) return padErr;

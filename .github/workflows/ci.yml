@@ -20,6 +20,25 @@ jobs:
   typescript:
     name: TypeScript workspace
     runs-on: ubuntu-24.04 # Playwright 1.55 has no Chromium build for ubuntu-latest (26.04); matches m1-12.yml
+    env:
+      TIMED: >-
+        core/src/assets.test.ts
+        core/src/clipboard.test.ts
+        core/src/colorChange.test.ts
+        core/src/copyLook.test.ts
+        core/src/counterparts.test.ts
+        core/src/followComponents.test.ts
+        core/src/fontFile.test.ts
+        core/src/gif.fuzz.test.ts
+        core/src/pageCopy.test.ts
+        core/src/pushImpact.test.ts
+        core/src/renameLayers.test.ts
+        core/src/selectionValuesPerf.test.ts
+        core/src/svgImportRejection.test.ts
+        core/src/withoutPrivateLayers.test.ts
+        export/src/exportScale.test.ts
+        export/src/svgBytes.test.ts
+        quality/src/designSystem.test.ts
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -45,7 +64,13 @@ jobs:
       - run: cargo build --locked --release --workspace
       - run: pnpm exec playwright install --with-deps chromium
       # The tests of the web app go on computers of their own, see web-tests.
-      - run: pnpm -r --filter '!web' run test
+      # The files of TIMED hold limits in ms. They go one after another once the rest is done, with nothing beside them.
+      - run: pnpm -r --filter '!web' run test $(for file in $TIMED; do echo "--exclude ${file#*/}"; done)
+      - name: Time limits, with nothing beside them
+        run: |
+          for name in $(printf '%s\n' $TIMED | cut -d/ -f1 | uniq); do
+            pnpm --filter "@layouthero/$name" exec vitest run --maxWorkers=1 $(printf '%s\n' $TIMED | grep "^$name/" | cut -d/ -f2-)
+          done
       # Normal test runs must not rewrite committed evidence (see docs/testing-evidence.md).
       - run: node scripts/check-clean-tree.mjs
       - run: pnpm run build
@@ -105,10 +130,10 @@ jobs:
         src/canvas/variantSetEdits.test.ts
         src/export/exportWorker.browser.test.ts
         src/real/findInsert.real.browser.test.ts
+        src/real/seeThemAll.real.browser.test.ts
         src/real/pictureExport.real.browser.test.ts
         src/real/playMotion.real.browser.test.ts
         src/real/reviewBusy.real.browser.test.ts
-        src/real/seeThemAll.real.browser.test.ts
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

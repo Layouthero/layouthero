@@ -1,6 +1,6 @@
 // D06: hand project asset bytes to the Rust renderer so image fills draw real pixels. Pictures made
 // outside the canvas (thumbnails, exports, width views) hand over their image layers the same way.
-import { EMOJI_FONT, type CjkFont, type Document } from "@layouthero/core";
+import { EMOJI_FONT, yieldTask, type CjkFont, type Document } from "@layouthero/core";
 import { cjkFontsOf } from "@layouthero/export";
 import { CJK_FONTS } from "@layouthero/core";
 import { cjkAsset, keepFontFile, keptCjkFont, keptEmojiFont, keptFontFile, type RustRenderer } from "@layouthero/renderer";
@@ -97,6 +97,9 @@ export function decodeDataUrl(url: string): DecodedDataUrl | null {
   }
 }
 
+/** So many rows of a picture are read in one task: all of 4096 × 4096 at once stops the page for 0.1 s and more. */
+const ROWS_AT_ONCE = 512;
+
 /** Bounds of the edge an SVG is drawn at for image layers. */
 const SVG_LAYER_EDGES = [512, 4096] as const;
 
@@ -129,8 +132,17 @@ export async function rasterizeSvgDataUrl(url: string, edge?: number): Promise<S
   const context = canvas.getContext("2d");
   if (!context) return null;
   context.drawImage(image, 0, 0, width, height);
-  const data = context.getImageData(0, 0, width, height).data;
-  return { width, height, rgba: new Uint8Array(data.buffer, data.byteOffset, data.byteLength) };
+  if (height <= ROWS_AT_ONCE) {
+    const data = context.getImageData(0, 0, width, height).data;
+    return { width, height, rgba: new Uint8Array(data.buffer, data.byteOffset, data.byteLength) };
+  }
+  // Drawn whole and only read in parts: a part drawn by itself has other edges in Chromium.
+  const rgba = new Uint8Array(width * height * 4);
+  for (let top = 0; top < height; top += ROWS_AT_ONCE) {
+    await yieldTask();
+    rgba.set(context.getImageData(0, top, width, Math.min(ROWS_AT_ONCE, height - top)).data, top * width * 4);
+  }
+  return { width, height, rgba };
 }
 
 /** The pictures the engine decodes by itself; one list, so that the page and its workers draw the same ones. */

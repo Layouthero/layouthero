@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { parseId, type Document, type Node, type Page, type Layout } from "./index";
-import { analyzeNodeLayoutDiagnostics } from "./layout";
+import { analyzeNodeLayoutDiagnostics, validateLayoutInput } from "./layout";
 
 function makeRect(idValue: string, overrides: Partial<Node> = {}): Node {
   return {
@@ -291,6 +291,15 @@ describe("a frame with \"Clip content\" off", () => {
     for (const layout of [{ kind: "none" }, { kind: "row", gap: 0, row_gap: 0, columns: 1, padding: { top: 0, right: 0, bottom: 0, left: 0 }, align: "start", justify: "start", wrap: false }] as const) {
       expect(codes({ layout } as Partial<Node>)).toContain("OVERFLOW_BOTH");
       expect(codes({ layout, clip_content: false } as Partial<Node>)).toEqual([]);
+    }
+  });
+});
+
+describe("a layout without padding", () => {
+  it("is refused with a sentence that names it", () => {
+    for (const padding of [undefined, null, 4]) {
+      const layout = { kind: "column", gap: 8, align: "start", padding } as unknown as Layout;
+      expect(validateLayoutInput(layout)).toBe("layout.padding must be {top, right, bottom, left}.");
     }
   });
 });

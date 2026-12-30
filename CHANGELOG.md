@@ -31,6 +31,16 @@
 - Fixed: the `audit` tool of an agent does not judge the contrast of text or controls over a private or confidential layer. The answer said how light that layer is.
 - Fixed: Review names a layer that stands inside a component, together with its component. It said the layer was removed from the document, and its button led to a page without the layer.
 - Fixed: on a Mac, `layouthero code compare` draws the letters of the design and of the page with the same smoothing. It reported the texts of a correct page as different.
+- Fixed: an export without private layers no longer carries their words as the value of a text variable that only those layers use.
+- Fixed: a drawing whose color comes from a variable is exported in that variable, not in the color the layer held before it.
+- Fixed: an exported icon follows a box that fills, hugs or changes with the width. It kept the size it was drawn at.
+- Fixed: a large SVG picture stops the page for a shorter time when it is drawn or exported.
+- Fixed: an agent is not told of a saved style, a variable or a component that only withheld layers use, and a change of a color or a font it proposes leaves them out. `colors`, `change_color`, `replace_fonts`, `inspect` and `audit` named them or their values.
+- Fixed: the code export of a page with thousands of layers stays quick. 5,000 texts in one frame took about four times as long.
+- Fixed: a drag of a point of a drawing that the device cancels, or that is overtaken by another change, leaves the drawing as it was and says so. The move was written later, or over the other change.
+- Fixed: a layout that an agent sends without padding is refused with a sentence that names it, not with an internal error.
+- Fixed: the hint of the width view does not touch its Close button.
+- Fixed: every command of `layouthero`, and its server for agents, reads a JSON design whose ids are written as plain text, the way LayoutHero writes them itself. Most commands refused it with "Expected Id object".
 
 A project with sized columns or rows, or with a layer that takes several rows or has its own cell or alignment in it, needs 0.5.0 or later: older versions refuse to open it and leave the file as it is. Other projects open as before.
 

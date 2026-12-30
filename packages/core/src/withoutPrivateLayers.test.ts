@@ -932,3 +932,35 @@ describe("withoutPrivateLayers", () => {
     expectPublicValid(result);
   });
 });
+
+describe("the value of a text variable that only a left-out layer writes", () => {
+  const token = (id: string, value: string, extra: object = {}) => ({ id: parseId(id), name: id, kind: { kind: "text" }, value, alias: null, ...extra });
+  const bound = (id: string, variable: string, extra: Partial<Node> = {}): Node => text(id, "root", "x", { token_bindings: { characters: parseId(variable) }, ...extra });
+  const reduced = (nodes: Node[], tokens: unknown[]) => {
+    const root = layer("root", "frame", null, { children: nodes.map((node) => node.id) });
+    const document = {
+      manifest: {
+        format_version: 1, document_id: parseId("d"), project_id: parseId("p"), title: "T", created_at: "0", updated_at: "0",
+        pages: [{ id: parseId("pg"), name: "P", nodes: [root, ...nodes], ordered_root_ids: [root.id] }], active_branch: null, revision: 1,
+      },
+      tokens, components: [],
+    } as unknown as Document;
+    return Object.fromEntries(withoutPrivateLayers(document).document.tokens.map((item) => [item.id.value, item]));
+  };
+
+  it("is emptied, also behind an alias and in its other modes", () => {
+    const tokens = reduced(
+      [bound("secret", "asked", { semantic_role: "private" })],
+      [token("asked", "", { alias: parseId("base") }), token("base", "the figures", { modes: { dark: "the figures at night" }, mode_values: { other: { value: "other figures" } } })],
+    );
+    expect([tokens.base!.value, tokens.base!.modes, tokens.base!.mode_values]).toEqual(["", { dark: "" }, { other: { value: "" } }]);
+  });
+
+  it("stays where a layer that goes out writes it too, and where no layer does", () => {
+    const tokens = reduced(
+      [bound("secret", "shared", { semantic_role: "private" }), bound("shown", "shared")],
+      [token("shared", "for everyone"), token("unused", "kept for later")],
+    );
+    expect([tokens.shared!.value, tokens.unused!.value]).toEqual(["for everyone", "kept for later"]);
+  });
+});

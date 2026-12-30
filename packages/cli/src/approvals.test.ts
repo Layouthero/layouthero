@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { FORMAT_VERSION, parseId } from "@layouthero/core";
+import { FORMAT_VERSION, parseId, toJson, type Document } from "@layouthero/core";
 import { APPROVAL_TTL_MS, ApprovalChannel, runApprovals, type ApprovalTerminal } from "./approvals";
 import { describeChanges, safeText } from "./changePreview";
 import { buildMcpServeServer } from "./index";
@@ -98,6 +98,18 @@ describe("a person approves an agent's proposal", () => {
     const shown = lines.join("\n");
     expect(shown).toContain("Will not show:");
     expect(shown).toContain('width was stored but does not show, because the token "card.wide" sets it');
+  });
+
+  it("reads a file with ids written as plain text as the server does", async () => {
+    const written = toJson(makeDoc() as unknown as Document);
+    expect(written).toContain('"id":"n-1"');
+    fs.writeFileSync(file, written);
+    agent = await buildMcpServeServer(file, new ApprovalChannel(file, root));
+    const id = await propose();
+    const { run } = person();
+    await run("approve", id);
+    expect(await apply(id)).toMatchObject({ status: "applied" });
+    expect(savedName()).toBe("Renamed");
   });
 
   it("refuses to approve without an interactive terminal or with another answer", async () => {

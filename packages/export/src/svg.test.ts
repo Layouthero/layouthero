@@ -29,7 +29,8 @@ describe("an SVG of shapes", () => {
     expect(made([picture("a"), picture("a")])).toMatchObject({ late: ["a"] });
     // A tile stands among the definitions, before every shape.
     expect(made([picture("a"), picture("b", true)])).toMatchObject({ late: ["a"] });
-  });
+    // 26 MB of pictures are written here, which takes seconds on a busy computer; nothing in this test is about speed.
+  }, 30_000);
 
   it("says its size and the part of the page it shows", () => {
     const text = svg({ scene: scene([path("a")]), view: { x: -4, y: 2, width: 100, height: 50 } });

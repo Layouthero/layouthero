@@ -106,7 +106,7 @@ export function buildDocumentWideTools(store: DocumentStore, engine: ProposalEng
       },
       requiredScope: "preview",
       handler: async (args) => {
-        const used = documentColors(store.getDocument(), excluded());
+        const used = documentColors(withholding(store.getDocument(), options).document, excluded());
         const write = (list: typeof used) => list.slice(0, LISTED).map((entry) => ({ color: writeColor(entry.color), places: entry.places }));
         return {
           revision: store.getRevision(),
@@ -133,7 +133,11 @@ export function buildDocumentWideTools(store: DocumentStore, engine: ProposalEng
         const from = readColor(args.from, "from");
         const to = readColor(args.to, "to");
         const variables = Array.isArray(args.variables) ? args.variables.filter((id): id is string => typeof id === "string") : [];
-        const plan = planColorChange(store.getDocument(), { from, to, variables, excluded: excluded() });
+        const withheld = withholding(store.getDocument(), options);
+        const known = variables.filter((id) => !withheld.library.tokens.has(id));
+        // Planned twice: what is said comes from the design as the agent may read it, what is changed from the whole.
+        const plan = planColorChange(withheld.document, { from, to, variables: known, excluded: excluded() });
+        const changes = withheld.planned(planColorChange(store.getDocument(), { from, to, variables: known, excluded: excluded() }).operations);
         return {
           from: writeColor(from),
           to: writeColor(to),
@@ -144,10 +148,10 @@ export function buildDocumentWideTools(store: DocumentStore, engine: ProposalEng
           left_count: plan.left.length,
           left: plan.left.slice(0, LISTED).map(told),
           truncated: plan.places.length > LISTED || plan.left.length > LISTED,
-          variables: plan.variables.map((variable) => ({ ...variable, changes: variables.includes(variable.id) })),
+          variables: plan.variables.map((variable) => ({ ...variable, changes: known.includes(variable.id) })),
           // How many withheld places have this color is not told: asking color by color would find theirs.
           ...withholding(store.getDocument(), options).notice,
-          ...proposal(plan.operations, args.brief, "Nothing that may be changed has this color.", "A person can make this change in the editor."),
+          ...proposal(changes, args.brief, "Nothing that may be changed has this color.", "A person can make this change in the editor."),
         };
       },
     },

@@ -1,6 +1,7 @@
 // What an agent is told about withheld layers (`withheldLayerIds`): nothing but how many there are. A layer it
 // may not see is left out of lists, and an operation that names one is answered as if there were no such layer.
 import { seenLayer, withheldLayerIds, type Document, type Id, type Node, type Operation, type WithheldOptions } from "@layouthero/core";
+import { privateLibrary, type PrivateLibrary } from "./libraryUse";
 
 export const WITHHELD_REFUSAL = "INVALID_OPERATION: this change cannot be made because of a layer that is withheld from you";
 
@@ -55,6 +56,12 @@ export interface Withholding {
   wouldMove(operations: readonly Operation[]): boolean;
   /** Null when the operations name no withheld layer. */
   disguise(operations: readonly Operation[]): Disguised | null;
+  /** The saved styles, variables and components that only withheld layers use. */
+  library: PrivateLibrary;
+  /** The design without them, for what a tool reads and tells. */
+  document: Document;
+  /** A plan made for the whole design, without the changes of those: the answer lists the operations. */
+  planned(operations: readonly Operation[]): Operation[];
 }
 
 export function withholding(document: Document, options: WithheldOptions = {}): Withholding {
@@ -72,7 +79,31 @@ export function withholding(document: Document, options: WithheldOptions = {}): 
   };
   const mentions = (text: string): boolean => [...ids, ...(ids.size > 0 ? secretWords() : [])].some((part) => text.includes(part) && stands(text, part));
 
+  let library: PrivateLibrary | null = null;
+  const quiet = (): PrivateLibrary => (library ??= privateLibrary(document, ids));
+
   return {
+    get library() {
+      return quiet();
+    },
+    get document() {
+      const { tokens, styles, components } = quiet();
+      if (tokens.size + styles.size + components.size === 0) return document;
+      const open = <T extends { id: { value: string } }>(list: readonly T[], gone: ReadonlySet<string>) => list.filter((item) => !gone.has(item.id.value));
+      return {
+        ...document,
+        tokens: open(document.tokens, tokens),
+        components: open(document.components, components),
+        ...(document.styles ? { styles: open(document.styles, styles) } : {}),
+      };
+    },
+    planned(operations) {
+      const { tokens, styles, components } = quiet();
+      return operations.filter((operation) => {
+        const id = "id" in operation ? operation.id?.value : undefined;
+        return id === undefined || !(tokens.has(id) || styles.has(id) || components.has(id));
+      });
+    },
     has: (id) => ids.has(id),
     notice: ids.size === 0 ? {} : { withheld: `${ids.size} ${ids.size === 1 ? "layer" : "layers"} withheld` },
     visible: (list) => list.filter((id) => !ids.has(id.value)),
@@ -138,7 +169,9 @@ interface AuditIssue {
  * picture or a font that only withheld layers use. A variable's finding stays: it is about the variable.
  */
 export function mayTell(issue: AuditIssue, withheld: Withholding): boolean {
-  if (issue.nodeId && withheld.has(issue.nodeId.value)) return false;
-  if (!issue.tokenId && issue.nodeIds && issue.nodeIds.length > 0 && issue.nodeIds.every((id) => withheld.has(id.value))) return false;
+  const { layers, tokens } = withheld.library;
+  if (issue.nodeId && (withheld.has(issue.nodeId.value) || layers.has(issue.nodeId.value))) return false;
+  if (issue.tokenId && tokens.has(issue.tokenId.value)) return false;
+  if (!issue.tokenId && issue.nodeIds && issue.nodeIds.length > 0 && issue.nodeIds.every((id) => withheld.has(id.value) || layers.has(id.value))) return false;
   return !withheld.mentions(issue.message);
 }
