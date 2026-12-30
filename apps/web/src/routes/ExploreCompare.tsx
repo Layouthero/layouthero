@@ -230,7 +230,7 @@ export function ExploreCompare({ project, profile, document, frames, brief, load
             t("compare.different")
           ) : "conflict" in problem ? (
             <>
-              <p>{t("ai.fail.brief_conflict", { id: problem.conflict.requirement.id })}</p>
+              <p>{t("ai.fail.brief_conflict", { title: problem.conflict.requirement.title })}</p>
               <AiRequestConflict
                 conflict={problem.conflict}
                 disabled={busy}

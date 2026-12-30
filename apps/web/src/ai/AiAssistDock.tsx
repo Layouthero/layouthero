@@ -7,7 +7,7 @@ import * as React from "react";
 import { X } from "lucide-react";
 import { Link, useInRouterContext } from "react-router-dom";
 import type { ApplyResult, CommandResult, Document, Operation } from "@layouthero/core";
-import { ProposalEngine, buildProposalDependencyGraph, collectExistingIds, computeProposalDiff, evaluateProposalSelection, type Proposal } from "@layouthero/proposal";
+import { ProposalEngine, buildProposalDependencyGraph, collectExistingIds, evaluateProposalSelection, type Proposal } from "@layouthero/proposal";
 import { Button } from "../components/Button.tsx";
 import { useI18n, type MessageKey } from "../i18n/index.ts";
 import type { CanvasBatch } from "../canvas/types.ts";
@@ -20,23 +20,24 @@ import { AiLayerDiff, AiRenderDiff } from "./AiRenderDiff.tsx";
 import { AiOperationText } from "./AiOperationText.tsx";
 import { HiddenByTokensNote } from "./HiddenByTokensNote.tsx";
 import { AiKeptTexts } from "./AiKeptTexts.tsx";
-import type { KeptText } from "./aiTextGuard.ts";
 import { AiStaleConflict } from "./AiStaleConflict.tsx";
-import { nameLookup } from "../routes/ExploreMerge.tsx";
+import { nameLookup, subjectName } from "./changeNames.ts";
 import { AiRequestPreview } from "./AiRequestPreview.tsx";
 import type { PreviewRendererLoader } from "./explorePreview.ts";
-import type { BackoffWait } from "@layouthero/provider";
 import { AiOutboundNotice, BASELINE_AI_CLASSES, aiOutbound } from "./AiOutboundNotice.tsx";
-import { aiRequestDataClasses, resumeAiRun, runAiProposal, type AiContextSummary, type AiFailure, type AiProposalResult, type AiRunStage } from "./aiPipeline.ts";
+import { aiRequestDataClasses, resumeAiRun, runAiProposal, type AiProposalResult } from "./aiPipeline.ts";
+import { AiDockSession, useAiDockState, type AiDockPhase, type AiDockRequest, type FitOperations } from "./aiDockSession.ts";
 import { AiDecisions, AiSentDecisions } from "./AiDecisions.tsx";
 import { AiRequestConflict, AiResultConflicts } from "./AiBriefConflict.tsx";
 import { useAiBrief, useAiBriefVerdict, type BriefLoader } from "./aiBrief.ts";
 import { useAiMemory } from "./aiMemory.ts";
+import { sameDesign } from "./sameDesign.ts";
 import { AiTaskCost } from "./AiTaskCost.tsx";
 import { AiUnfinishedRuns } from "./AiUnfinishedRuns.tsx";
 import type { StoredAiRun } from "./aiMemory.ts";
 import { closeAiRuns } from "./aiRuns.ts";
 import { aiFailureDetail, aiFailureText } from "./aiFailureText.ts";
+import { useFocusInPanel, useSteadyClicks } from "./useFocusInPanel.ts";
 import { VaultUnlockPrompt } from "../secrets/VaultUnlockPrompt.tsx";
 
 export interface AiAssistDockProps {
@@ -53,61 +54,41 @@ export interface AiAssistDockProps {
   loadRenderer?: PreviewRendererLoader;
   /** The project's brief: its accepted decisions can be taken over for the AI. */
   loadBrief?: BriefLoader;
-  /** Holds the command and the answer while the dock is closed: the inspector it stands over is needed in between. */
-  memory?: { current: AiDockMemory | null };
+  /** Holds the command, the request and the answer while the dock is closed or another page opens. */
+  session?: AiDockSession;
+  /** What the editor adds to a batch, so that the pictures show what Apply does. */
+  fit?: FitOperations;
   /** Leads to a layer of the open page; undefined for a layer that is not there. */
   onShowLayer?: (id: string) => (() => void) | undefined;
 }
-
-/** What the dock shows again when it comes back in the same project. */
-export interface AiDockMemory {
-  projectId: string;
-  brief: string;
-  phase: Phase;
-  engine: ProposalEngine;
-}
-
-/** What a run asked for; a retry sends the same command and selection again. */
-interface AiDockRequest {
-  brief: string;
-  selection: readonly string[];
-  /** The task this request belongs to, when it is another attempt. */
-  taskId?: string;
-  /** The person agreed to send a request again whose fate is unknown. */
-  acceptUnknown?: boolean;
-  /** The person chose what to send after a conflict with the brief. */
-  acceptBriefConflict?: boolean;
-  /** Runs with the profile of the earlier attempt instead of the active one. */
-  profileId?: string;
-}
-
-type Phase =
-  | { kind: "idle" }
-  | { kind: "running" }
-  | { kind: "proposal"; proposal: Proposal; base: Document; after: Document; summary: string; keptTexts: KeptText[]; context: AiContextSummary; taskId: string; left: readonly number[] }
-  | { kind: "applied"; proposal: Proposal; revision: number; taskId: string; count: number }
-  | { kind: "failed"; failure: AiFailure; runId: string; request: AiDockRequest }
-  | { kind: "info"; text: string };
 
 /**
  * The operations a person kept. What needs a left out operation is left out with it, by the same dependency graph
  * that checked the proposal. `after` is null when the rest does not work on its own.
  */
-function chosenPart(proposal: Proposal, base: Document, whole: Document, left: readonly number[]) {
-  const all = { operations: proposal.operations as readonly Operation[], after: whole as Document | null, diff: proposal.diff, needs: new Map<number, number[]>() };
-  if (left.length === 0) return all;
-  const operations = [...proposal.operations];
-  const built = buildProposalDependencyGraph(operations, collectExistingIds(base));
-  if (!built.ok) return all;
-  const kept = evaluateProposalSelection(built.graph, operations, built.graph.nodes.filter((node) => !left.includes(node.index)).map((node) => node.id));
-  const preview = kept.can_approve ? new ProposalEngine().previewOperations(base, kept.operations) : null;
-  const after = preview?.ok ? preview.value.document : null;
+function chosenPart(proposal: Proposal, base: Document, left: readonly number[], fit: FitOperations) {
+  const all = [...proposal.operations];
+  const built = left.length > 0 ? buildProposalDependencyGraph(all, collectExistingIds(base)) : null;
+  const kept = built?.ok ? evaluateProposalSelection(built.graph, all, built.graph.nodes.filter((node) => !left.includes(node.index)).map((node) => node.id)) : null;
+  const operations: readonly Operation[] = kept ? kept.operations : all;
+  const applied = !kept || kept.can_approve ? fit(base, operations) : [];
+  const preview = !kept || kept.can_approve ? new ProposalEngine().previewOperations(base, [...applied]) : null;
   return {
-    operations: kept.operations as readonly Operation[],
-    after,
-    diff: computeProposalDiff(base, after ?? base),
-    needs: new Map(kept.unavailable.map((entry) => [entry.index, entry.blocked_by.map((other) => other.index)])),
+    /** The proposal's own operations that were kept. */
+    operations,
+    /** These and what the editor adds to them: what Apply writes, and what the pictures show. */
+    applied,
+    after: preview?.ok ? preview.value.document : null,
+    needs: new Map(kept?.unavailable.map((entry) => [entry.index, entry.blocked_by.map((other) => other.index)])),
   };
+}
+
+const asWritten: FitOperations = (_document, operations) => operations;
+
+/** What the panel shows once a request has ended. */
+function outcome(result: AiProposalResult, request: AiDockRequest): { phase: AiDockPhase } {
+  if (!result.ok) return { phase: { kind: "failed", failure: result.failure, runId: result.runId, request: { ...request, taskId: result.taskId, acceptUnknown: false } } };
+  return { phase: { kind: "proposal", request, proposal: result.proposal, base: result.base, summary: result.summary, keptTexts: result.keptTexts, context: result.context, taskId: result.taskId, left: [] } };
 }
 
 /** A dock lower than this, in CSS px, has no room for the command and an answer. */
@@ -125,97 +106,69 @@ export const AiAssistDock: React.FC<AiAssistDockProps> = ({
   assetUrls,
   loadRenderer,
   loadBrief,
-  memory,
+  session: given,
+  fit = asWritten,
   onShowLayer,
 }) => {
   const { t } = useI18n();
   const projectId = document.manifest.project_id.value;
-  const [kept] = React.useState(() => (memory?.current?.projectId === projectId ? memory.current : null));
+  const [own] = React.useState(() => new AiDockSession());
+  const session = given ?? own;
+  const { brief, phase, stage, backoff, applyError, note } = useAiDockState(session);
+  const { engine } = session;
   const inRouter = useInRouterContext();
   const savedProfiles = useAiProfiles();
   const profile = activeAiProfile(savedProfiles);
-  const [brief, setBrief] = React.useState(kept?.brief ?? "");
-  const [phase, setPhase] = React.useState<Phase>(kept?.phase ?? { kind: "idle" });
-  const [backoff, setBackoff] = React.useState<BackoffWait | null>(null);
-  const [applyError, setApplyError] = React.useState<string | null>(null);
-  const engineRef = React.useRef<ProposalEngine | null>(kept?.engine ?? null);
-  if (!engineRef.current) engineRef.current = new ProposalEngine();
-  const abortRef = React.useRef<AbortController | null>(null);
   const headingId = React.useId();
   const briefId = React.useId();
   const revision = document.manifest.revision;
 
-  React.useEffect(() => {
-    // A request ends with the dock, so only the command is left of one that still ran.
-    if (memory) memory.current = { projectId, brief, phase: phase.kind === "running" ? { kind: "idle" } : phase, engine: engineRef.current! };
-  }, [brief, memory, phase, projectId]);
-
-  // Leaving Design (unmount) aborts an in-flight request.
-  React.useEffect(() => () => abortRef.current?.abort(), []);
+  // A dock on its own ends its request when it goes away; one with a session leaves that to who holds it.
+  React.useEffect(() => own.leave, [own]);
 
   const projectBrief = useAiBrief(loadBrief);
   const hasDecisions = useAiMemory().decisions.some((decision) => decision.scope.project_id === projectId);
 
-  const [stage, setStage] = React.useState<AiRunStage>("connecting");
-
-  const showResult = React.useCallback((result: AiProposalResult, request: AiDockRequest) => {
-    if (!result.ok) {
-      setPhase({ kind: "failed", failure: result.failure, runId: result.runId, request: { ...request, taskId: result.taskId, acceptUnknown: false } });
-      return;
-    }
-    const preview = engineRef.current!.previewOperations(result.base, result.proposal.operations);
-    // createProposal already previewed these operations on this base.
-    const after = preview.ok ? preview.value.document : result.base;
-    setPhase({ kind: "proposal", proposal: result.proposal, base: result.base, after, summary: result.summary, keptTexts: result.keptTexts, context: result.context, taskId: result.taskId, left: [] });
-  }, []);
-
-  const run = React.useCallback(async (retry?: AiDockRequest) => {
-    const request = retry ?? { brief, selection: [...selection] };
+  const run = React.useCallback((request: AiDockRequest) => {
     const sender = savedProfiles.profiles.find((entry) => entry.id === request.profileId) ?? profile;
     if (!sender || !request.brief.trim()) return;
-    if (phase.kind === "proposal") closeAiRuns([phase.taskId]);
-    const controller = new AbortController();
-    abortRef.current = controller;
-    setApplyError(null);
-    setCompareNote(null);
-    setPhase({ kind: "running" });
-    setBackoff(null);
-    setStage("connecting");
-    const result = await runAiProposal({
-      profile: sender,
-      ...(request.taskId ? { taskId: request.taskId } : {}),
-      ...(request.acceptUnknown ? { acceptUnknown: true } : {}),
-      ...(request.acceptBriefConflict ? { acceptBriefConflict: true } : {}),
-      ...(loadBrief ? { loadBrief } : {}),
-      brief: request.brief,
-      document,
-      selectionIds: request.selection,
-      engine: engineRef.current!,
-      signal: controller.signal,
-      onStage: setStage,
-      onBackoff: (wait) => {
-        if (abortRef.current === controller) setBackoff(wait);
-      },
+    const { phase: replaced } = session.snapshot();
+    void session.start(request, async ({ signal, set }) => {
+      if (replaced.kind === "proposal") closeAiRuns([replaced.taskId]);
+      return outcome(await runAiProposal({
+        profile: sender,
+        ...(request.taskId ? { taskId: request.taskId } : {}),
+        ...(request.acceptUnknown ? { acceptUnknown: true } : {}),
+        ...(request.acceptBriefConflict ? { acceptBriefConflict: true } : {}),
+        ...(loadBrief ? { loadBrief } : {}),
+        brief: request.brief,
+        document,
+        selectionIds: request.selection,
+        engine,
+        signal,
+        onStage: (reached) => set({ stage: reached }),
+        onBackoff: (wait) => set({ backoff: wait }),
+      }), request);
     });
-    if (abortRef.current === controller) abortRef.current = null;
-    showResult(result, request);
-  }, [brief, document, loadBrief, phase, profile, savedProfiles, selection, showResult]);
+  }, [document, engine, loadBrief, profile, savedProfiles, session]);
 
-  const openSaved = React.useCallback(async (run: StoredAiRun) => {
-    const result = await resumeAiRun({ taskId: run.journal.run_id, document, engine: engineRef.current! });
-    if (result) showResult(result, { brief: run.command, selection: run.selectionIds });
-  }, [document, showResult]);
-
-  const cancel = React.useCallback(() => abortRef.current?.abort(), []);
+  const openSaved = React.useCallback((saved: StoredAiRun) => {
+    const request = { brief: saved.command, selection: saved.selectionIds };
+    void session.start(request, async () => {
+      const result = await resumeAiRun({ taskId: saved.journal.run_id, document, engine });
+      if (!result) return { phase: { kind: "info", text: t("ai.unfinished.gone") } };
+      // The answer was made for an earlier design. It is checked against this one, and that is said.
+      return { ...outcome(result, request), note: result.ok && saved.revision !== revision ? { text: t("ai.unfinished.rebased"), revision } : null };
+    });
+  }, [document, engine, revision, session, t]);
 
   const part = React.useMemo(
-    () => (phase.kind === "proposal" ? chosenPart(phase.proposal, phase.base, phase.after, phase.left) : null),
-    [phase],
+    () => (phase.kind === "proposal" ? chosenPart(phase.proposal, phase.base, phase.left, fit) : null),
+    [fit, phase],
   );
   const toggle = (index: number) => {
     if (phase.kind !== "proposal") return;
-    setApplyError(null);
-    setPhase({ ...phase, left: phase.left.includes(index) ? phase.left.filter((entry) => entry !== index) : [...phase.left, index] });
+    session.set({ applyError: null, phase: { ...phase, left: phase.left.includes(index) ? phase.left.filter((entry) => entry !== index) : [...phase.left, index] } });
   };
 
   const apply = React.useCallback(() => {
@@ -223,51 +176,48 @@ export const AiAssistDock: React.FC<AiAssistDockProps> = ({
     const { proposal } = phase;
     // Stale guard first: the store would also refuse, but the user gets recovery, not an error code.
     if (proposal.base_revision !== revision) return;
-    const result = onCommand({ expected_revision: proposal.base_revision, operations: [...part.operations] });
+    const result = onCommand({ expected_revision: proposal.base_revision, operations: [...part.applied] });
     if (!result.ok) {
-      setApplyError(t("ai.dock.applyFailed", { message: commandErrorText(result.error) }));
+      session.set({ applyError: t("ai.dock.applyFailed", { message: commandErrorText(result.error) }) });
       return;
     }
-    setApplyError(null);
     closeAiRuns([phase.taskId]);
-    setPhase({ kind: "applied", proposal, revision: result.value.revision, taskId: phase.taskId, count: part.operations.length });
-  }, [onCommand, part, phase, revision, t]);
+    session.set({ applyError: null, note: null, phase: { kind: "applied", proposal, before: phase.base, revision: result.value.revision, taskId: phase.taskId, count: part.operations.length } });
+  }, [onCommand, part, phase, revision, session, t]);
+
+  // The next version after Apply is its own undo or another edit; which one is seen in the design.
+  React.useEffect(() => {
+    if (phase.kind === "applied" && phase.undone === undefined && revision > phase.revision) session.set({ phase: { ...phase, undone: revision === phase.revision + 1 && sameDesign(phase.before, document) } });
+  }, [document, phase, revision, session]);
 
   const reject = React.useCallback(() => {
     if (phase.kind === "proposal") {
-      engineRef.current!.rejectProposal(phase.proposal.id);
+      engine.rejectProposal(phase.proposal.id);
       closeAiRuns([phase.taskId]);
     }
-    setApplyError(null);
-    setPhase({ kind: "info", text: t("ai.dock.rejected") });
-  }, [phase, t]);
+    session.set({ applyError: null, note: null, phase: { kind: "info", text: t("ai.dock.rejected") } });
+  }, [engine, phase, session, t]);
 
-  const [compareNote, setCompareNote] = React.useState<string | null>(null);
-
-  const compareAgain = React.useCallback(() => {
+  // What was unticked is not compared: it may be about a layer that is gone. With nothing ticked the whole proposal is.
+  const compared = phase.kind !== "proposal" ? [] : part && part.operations.length > 0 ? part.operations : phase.proposal.operations;
+  const compareAgain = () => {
     if (phase.kind !== "proposal") return;
-    const engine = engineRef.current!;
-    const rebased = engine.createProposal(document, phase.proposal.operations, phase.proposal.context);
-    const preview = engine.previewOperations(document, phase.proposal.operations);
-    if (!rebased.ok || !preview.ok) {
-      setCompareNote(t("ai.stale.cannotApply"));
+    const rebased = engine.createProposal(document, [...compared], phase.proposal.context);
+    if (!rebased.ok) {
+      session.set({ note: { text: t(rebased.error.code === "LOCKED" ? "ai.stale.locked" : "ai.stale.cannotApply"), revision } });
       return;
     }
     engine.rejectProposal(phase.proposal.id);
-    setApplyError(null);
-    setCompareNote(t("ai.stale.rebased"));
-    setPhase({ ...phase, proposal: rebased.value, base: document, after: preview.value.document });
-  }, [document, phase, t]);
+    session.set({ applyError: null, note: { text: t("ai.stale.rebased"), revision }, phase: { ...phase, proposal: rebased.value, base: document, left: [] } });
+  };
 
   const verdict = useAiBriefVerdict(projectBrief, phase.kind === "proposal" && part ? { id: `${phase.proposal.id}:${phase.left.join()}`, base: phase.base, after: part.after ?? phase.base, operations: part.operations } : null);
   const keepCompliant = () => {
     if (phase.kind !== "proposal" || !verdict.compliant) return;
-    const engine = engineRef.current!;
     const created = engine.createProposal(phase.base, verdict.compliant, phase.proposal.context);
-    const preview = engine.previewOperations(phase.base, verdict.compliant);
-    if (!created.ok || !preview.ok) return;
+    if (!created.ok) return;
     engine.rejectProposal(phase.proposal.id);
-    setPhase({ ...phase, proposal: created.value, after: preview.value.document, left: [] });
+    session.set({ phase: { ...phase, proposal: created.value, left: [] } });
   };
 
   // Where the dock is low, an answer would start below its edge. The pictures come later and make the room to scroll, so
@@ -304,14 +254,24 @@ export const AiAssistDock: React.FC<AiAssistDockProps> = ({
 
   const stale = phase.kind === "proposal" && phase.proposal.base_revision !== revision;
   const running = phase.kind === "running";
+  // A request that ended before it had a number has none to show.
+  const failedDetails = phase.kind === "failed"
+    ? [phase.failure.kind === "cancelled" ? null : aiFailureDetail(phase.failure), phase.runId ? t("ai.runId", { id: phase.runId }) : null].filter(Boolean).join("\n")
+    : "";
   const repeat = (request: AiDockRequest) => (
-    <Button variant="ghost" size="compact" disabled={!profile || !canEdit} onClick={() => void run(request)}>
+    <Button variant="ghost" size="compact" disabled={!profile || !canEdit} onClick={() => run(request)}>
       {t("ai.retry")}
     </Button>
   );
-  const names = React.useMemo(() => nameLookup(phase.kind === "proposal" ? [phase.after, phase.base, document] : [document]), [document, phase]);
-  const named = (ids: readonly string[]) => ids.map((id) => names.get(id)?.trim() || id).join(", ");
-  const selectionText = selection.length > 0 ? t("ai.dock.selection", { ids: named(selection) }) : t("ai.dock.selectionNone");
+  const names = React.useMemo(() => nameLookup(phase.kind === "proposal" ? [part?.after ?? phase.base, phase.base, document] : [document]), [document, part, phase]);
+  // Selected layers go by the names they have, not by those the proposal would give them.
+  const present = React.useMemo(() => nameLookup(phase.kind === "proposal" ? [document, phase.base] : [document]), [document, phase]);
+  const named = (ids: readonly string[]) => ids.map((id) => subjectName(t, present, id, "layer")).join(", ");
+  const scopeText = (ids: readonly string[]) => (ids.length > 0 ? t("ai.dock.selection", { ids: named(ids) }) : t("ai.dock.selectionNone"));
+  const selectionText = scopeText(selection);
+  // The field and the selection belong to the next question. What the present answer is about stands with it once they differ.
+  const asked = phase.kind === "running" || phase.kind === "proposal" ? phase.request : null;
+  const askedText = asked && (asked.brief !== brief || asked.selection.join() !== selection.join()) ? t("ai.dock.asked", { brief: asked.brief, scope: scopeText(asked.selection) }) : null;
   const sent =
     phase.kind === "proposal"
       ? aiRequestDataClasses(phase.context, Boolean(profile?.keyRef))
@@ -327,9 +287,23 @@ export const AiAssistDock: React.FC<AiAssistDockProps> = ({
   const [detailsOpen, setDetailsOpen] = React.useState(false);
   React.useEffect(() => setDetailsOpen(false), [proposalId]);
   const canRun = Boolean(profile) && canEdit && !running && brief.trim().length > 0;
+  const send = () => run({ brief, selection: [...selection] });
+  // The panel itself, where Ctrl+Z still undoes the design.
+  useFocusInPanel(dockRef, () => dockRef.current);
+  const clicks = useSteadyClicks('.lh-ai-ask[data-short="true"]');
+
+  // While a request runs, Escape must not take the way to stop it off the screen.
+  const closeWithEscape = (event: React.KeyboardEvent<HTMLElement>) => {
+    if (event.key !== "Escape" || event.defaultPrevented || running || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    // The enlarged pictures are a window of their own, wherever they stand in the page.
+    const target = event.target as Element;
+    if (!event.currentTarget.contains(target) || target.closest("[role=dialog], dialog")) return;
+    event.preventDefault();
+    onClose();
+  };
 
   return (
-    <section ref={dockRef} className="lh-review-card lh-review-panel lh-ai-dock" data-testid="ai-dock" aria-labelledby={headingId}>
+    <section ref={dockRef} tabIndex={-1} {...clicks} onKeyDown={closeWithEscape} className="lh-review-card lh-review-panel lh-ai-dock" data-testid="ai-dock" aria-labelledby={headingId}>
       <header className="lh-ai-dock-head">
         <h2 id={headingId}>{t("ai.dock.title")}</h2>
         <Button className="lh-project-tool" variant="icon" size="compact" title={t("ai.dock.close")} onClick={onClose}>
@@ -356,22 +330,23 @@ export const AiAssistDock: React.FC<AiAssistDockProps> = ({
           rows={2}
           value={brief}
           placeholder={t("ai.dock.briefExample")}
-          onChange={(event) => setBrief(event.currentTarget.value)}
+          onChange={(event) => session.set({ brief: event.currentTarget.value })}
           onKeyDown={(event) => {
-            // Shift+Enter makes a new line; Enter that ends a composed character is not a command.
-            if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+            // Shift+Enter makes a new line; Enter that ends a composed character is not a command. Safari says that
+            // after the composition has ended, with the key code 229 alone.
+            if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
             event.preventDefault();
-            if (canRun) void run();
+            if (canRun) send();
           }}
         />
         <div className="lh-ai-ask-foot">
           <span className="lh-hint">{running ? null : t("ai.dock.enterHint")}</span>
           {running ? (
-            <Button variant="ghost" size="compact" onClick={cancel}>
+            <Button variant="ghost" size="compact" onClick={session.cancel}>
               {t("ai.cancel")}
             </Button>
           ) : null}
-          <Button variant={phase.kind === "proposal" ? "ghost" : "primary"} size="compact" disabled={!canRun} onClick={() => void run()}>
+          <Button variant={phase.kind === "proposal" ? "ghost" : "primary"} size="compact" disabled={!canRun} onClick={send}>
             {t("ai.dock.run")}
           </Button>
         </div>
@@ -404,6 +379,7 @@ export const AiAssistDock: React.FC<AiAssistDockProps> = ({
           <AiOutboundNotice profile={profile} dataClasses={sent} testId="ai-dock-outbound" />
         </details>
       ) : null}
+      {askedText ? <p className="lh-ai-asked" data-testid="ai-dock-asked" title={askedText}>{askedText}</p> : null}
       {running ? (
         <p role="status" data-testid="ai-dock-running" className="lh-inspector-status">
           {backoff ? <AiBackoffText wait={backoff} /> : <AiRunProgress stage={stage} />}
@@ -424,16 +400,16 @@ export const AiAssistDock: React.FC<AiAssistDockProps> = ({
             <AiRequestConflict
               conflict={phase.failure.briefConflict}
               disabled={!profile || !canEdit}
-              onSend={(command) => void run({ ...phase.request, ...(command ? { brief: command } : {}), acceptBriefConflict: true })}
+              onSend={(command) => run({ ...phase.request, ...(command ? { brief: command } : {}), acceptBriefConflict: true })}
             />
           ) : phase.failure.kind === "budget_exceeded" ? (
             <AiBudgetControl testId="ai-dock-budget" needed={Number(phase.failure.params?.needed ?? 0)} repeat={repeat(phase.request)} />
-          ) : (
+          ) : phase.failure.kind === "selection_gone" ? null : (
             repeat(phase.request)
           )}
         </div>
       ) : null}
-      {phase.kind === "failed" && phase.failure.kind === "vault_locked" ? <VaultUnlockPrompt onUnlocked={() => setPhase({ kind: "idle" })} /> : null}
+      {phase.kind === "failed" && phase.failure.kind === "vault_locked" ? <VaultUnlockPrompt onUnlocked={() => session.set({ phase: { kind: "idle" } })} /> : null}
       {phase.kind === "info" ? (
         <p role="status" data-testid="ai-dock-info" className="lh-inspector-status">
           {phase.text}
@@ -444,13 +420,13 @@ export const AiAssistDock: React.FC<AiAssistDockProps> = ({
           {stale ? (
             <div role="alert" data-testid="ai-dock-stale" className="lh-inspector-status lh-inspector-status--warning">
               <p>{t("ai.stale", { base: phase.proposal.base_revision, current: revision })}</p>
-              <Button variant="primary" size="compact" disabled={!profile || running} onClick={() => void run()}>
+              <Button variant="primary" size="compact" disabled={!profile || !canEdit} onClick={() => run({ brief: phase.request.brief, selection: phase.request.selection })}>
                 {t("ai.staleRegenerate")}
               </Button>
-              <AiStaleConflict base={phase.base} current={document} operations={phase.proposal.operations} onCompare={compareAgain} />
+              <AiStaleConflict base={phase.base} current={document} operations={compared} onCompare={compareAgain} />
             </div>
           ) : null}
-          {compareNote ? <p role="status" className="lh-inspector-status" data-testid="ai-compare-note">{compareNote}</p> : null}
+          {note?.revision === revision ? <p role="status" className="lh-inspector-status" data-testid="ai-compare-note">{note.text}</p> : null}
           <h3>{t("ai.dock.opsHeading", { count: phase.proposal.operations.length })}</h3>
           {phase.summary ? <p>{t("ai.dock.summary", { summary: phase.summary })}</p> : null}
           <AiKeptTexts texts={phase.keptTexts} />
@@ -499,12 +475,15 @@ export const AiAssistDock: React.FC<AiAssistDockProps> = ({
       {phase.kind === "applied" ? (
         <div className="lh-ai-result" data-testid="ai-dock-applied">
           <p role="status" className="lh-inspector-status">
-            {t("ai.dock.applied", { revision: phase.revision })}
+            {t(revision === phase.revision ? "ai.dock.applied" : phase.undone && revision === phase.revision + 1 ? "ai.dock.undone" : "ai.dock.appliedAs", { revision: phase.revision })}
             {phase.count < phase.proposal.operations.length ? ` ${t("ai.dock.appliedPart", { count: phase.count, total: phase.proposal.operations.length })}` : ""}
           </p>
-          <Button variant="ghost" size="compact" disabled={!onUndo || revision !== phase.revision} onClick={() => onUndo?.()}>
-            {t("ai.dock.undo")}
-          </Button>
+          {/* After another change, or its own undo, Ctrl+Z would take back something else. */}
+          {onUndo && revision === phase.revision ? (
+            <Button variant="ghost" size="compact" onClick={() => onUndo()}>
+              {t("ai.dock.undo")}
+            </Button>
+          ) : null}
           <AiTaskCost taskId={phase.taskId} />
         </div>
       ) : null}
@@ -513,18 +492,15 @@ export const AiAssistDock: React.FC<AiAssistDockProps> = ({
         <AiUnfinishedRuns
           projectId={projectId}
           disabled={!canEdit}
-          onOpen={(entry) => void openSaved(entry)}
-          onSend={(entry) => void run({ brief: entry.command, selection: entry.selectionIds, taskId: entry.journal.run_id, acceptUnknown: true, profileId: entry.journal.provider_id })}
+          onOpen={openSaved}
+          onSend={(entry) => run({ brief: entry.command, selection: entry.selectionIds, taskId: entry.journal.run_id, acceptUnknown: true, profileId: entry.journal.provider_id })}
         />
       )}
       <div className="lh-ai-more">
         {/* What else there is to know about a run that failed opens in the list under its frame, at the same indent. */}
         {phase.kind === "failed" ? (
           <>
-            <TechnicalDetails
-              testId="ai-dock-run-id"
-              text={[phase.failure.kind === "cancelled" ? null : aiFailureDetail(phase.failure), t("ai.runId", { id: phase.runId })].filter(Boolean).join("\n")}
-            />
+            {failedDetails ? <TechnicalDetails testId="ai-dock-run-id" text={failedDetails} /> : null}
             {phase.request.taskId ? <AiTaskCost taskId={phase.request.taskId} /> : null}
           </>
         ) : null}

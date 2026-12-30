@@ -3,7 +3,7 @@
 // document drawn by the WASM renderer. Applying is ExplorationBoard.mergeSelected: one revision.
 import * as React from "react";
 import { Fieldset } from "../components/Fieldset.tsx";
-import type { BriefDocument, Document } from "@layouthero/core";
+import type { BriefDocument, Document, Operation } from "@layouthero/core";
 import type { BranchChange, ExplorationBoard, MergeConflict, MergePreview, MergeSelectionPart } from "@layouthero/proposal";
 import { AiResultConflicts } from "../ai/AiBriefConflict.tsx";
 import { useAiBriefVerdict } from "../ai/aiBrief.ts";
@@ -11,6 +11,8 @@ import { Button } from "../components/Button";
 import { TechnicalDetails } from "../components/TechnicalDetails";
 import { useDirectionPreviews, type DirectionPreviewState, type PreviewAssetLoader, type PreviewRendererLoader } from "../ai/explorePreview.ts";
 import { useI18n, type MessageKey } from "../i18n/index.ts";
+import { nameLookup, operationTargetName, subjectName } from "../ai/changeNames.ts";
+export { nameLookup } from "../ai/changeNames.ts";
 import { fieldNames } from "../ai/AiOperationText.tsx";
 import { ChangeValue, valueOf } from "./ChangeValue.tsx";
 import { LeftOutNote } from "../components/LeftOutNote.tsx";
@@ -39,18 +41,6 @@ export function PreviewLeftOut({ state }: { state: DirectionPreviewState | undef
   return <LeftOutNote names={state?.status === "ready" ? state.leftOut : undefined} />;
 }
 
-export function nameLookup(documents: readonly Document[]): Map<string, string> {
-  const names = new Map<string, string>();
-  for (const document of documents) {
-    for (const { id, name } of [...document.manifest.pages, ...document.components, ...(document.component_sets ?? [])]) if (name && !names.has(id.value)) names.set(id.value, name);
-    for (const page of document.manifest.pages) for (const node of page.nodes) if (node.name && !names.has(node.id.value)) names.set(node.id.value, node.name);
-    for (const token of document.tokens) if (token.name && !names.has(token.id.value)) names.set(token.id.value, token.name);
-    for (const style of document.styles ?? []) if (style.name && !names.has(style.id.value)) names.set(style.id.value, style.name);
-    for (const component of document.components) for (const node of component.nodes) if (node.name && !names.has(node.id.value)) names.set(node.id.value, node.name);
-  }
-  return names;
-}
-
 const FIELD_KEYS: Record<string, MessageKey> = {
   paint: "explore.merge.field.paint",
   layout: "explore.merge.field.layout",
@@ -76,18 +66,23 @@ const WIDTH_PROPERTY_KEYS: Record<string, MessageKey> = {
 };
 
 /** What a changed field is called, also inside one range of widths. */
-export function useFieldLabel(base: Document): (field: string) => string {
+export function useFieldLabel(base: Document): (field: string, operation?: Operation) => string {
   const { t } = useI18n();
   const ranges = React.useMemo(() => new Map((base.manifest.breakpoints ?? []).map((range) => [range.id.value, range.name])), [base]);
-  return (field) => {
+  return (field, operation) => {
+    if (operation && ["font", "style", "style_order", "token_order", "collection_order"].includes(field)) return t(`history.op.${operation.kind}`);
     if (FIELD_KEYS[field]) return t(FIELD_KEYS[field]!);
+    // An operation that names no field is called what the history calls it.
+    if (/^[A-Z]/.test(field)) return t(`history.op.${field}` as MessageKey);
     if (!field.startsWith("width:")) return field === "value" ? t("explore.value.label") : fieldNames(t, [field]);
     // `width:<rangeId>:<property>`; see splitChanges.
     const last = field.lastIndexOf(":");
-    const property = WIDTH_PROPERTY_KEYS[field.slice(last + 1)];
-    if (!property) return field;
-    const rangeId = field.slice("width:".length, last);
-    return t("explore.merge.field.widthRange", { property: t(property), range: ranges.get(rangeId) ?? rangeId });
+    // Without a property the whole range is meant.
+    const whole = last === "width".length;
+    const name = field.slice(last + 1);
+    const property = whole ? t("ai.field.width_overrides") : WIDTH_PROPERTY_KEYS[name] ? t(WIDTH_PROPERTY_KEYS[name]!) : fieldNames(t, [name]);
+    const range = ranges.get(whole ? name : field.slice("width:".length, last));
+    return range ? t("explore.merge.field.widthRange", { property, range }) : property;
   };
 }
 
@@ -246,9 +241,12 @@ export function MergePanel({
     [branches, board],
   );
   const fieldLabel = useFieldLabel(base);
-  const changeLabel = (targetId: string, field: string) =>
-    t("explore.merge.change", { element: names.get(targetId) ?? targetId, field: fieldLabel(field) });
-  const directionName = (id: string) => branches.find((entry) => entry.id === id)?.name ?? id;
+  const changeLabel = (targetId: string, field: string, operation?: Operation) =>
+    t("explore.merge.change", {
+      element: names.get(targetId) || (operation && operationTargetName(t, operation, names, base)) || subjectName(t, names, targetId),
+      field: fieldLabel(field, operation),
+    });
+  const directionName = (id: string) => branches.find((entry) => entry.id === id)?.name ?? t("ai.subject.unnamed");
   const shownValue = (branchId: string, targetId: string, field: string) => {
     const source = branches.find((entry) => entry.id === branchId)?.document;
     const value = source ? valueOf(t, source, targetId, field) : null;
@@ -284,7 +282,7 @@ export function MergePanel({
                   data-change={change.key}
                 />
                 <span>
-                  {changeLabel(change.target_id, change.field)}
+                  {changeLabel(change.target_id, change.field, change.operations[0])}
                   {shownValue(direction.id, change.target_id, change.field)}
                 </span>
               </label>
@@ -294,7 +292,7 @@ export function MergePanel({
       </div>
       {conflicts.map((conflict) => (
         <Fieldset key={conflict.key} className="lh-explore-merge-set lh-explore-merge-conflict" data-testid="explore-merge-conflict" data-conflict={conflict.key} disabled={stale}>
-          <legend>{t("explore.merge.conflict", { change: changeLabel(conflict.id, conflict.field!) })}</legend>
+          <legend>{t("explore.merge.conflict", { change: changeLabel(conflict.id, conflict.field!, changes.get(conflict.branches[0]!)?.find((change) => change.key === conflict.key)?.operations[0]) })}</legend>
           {conflict.branches.map((branchId) => (
             <label key={branchId} className="lh-checkbox-row">
               <input

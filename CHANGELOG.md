@@ -9,6 +9,15 @@
 - **Everywhere**: all of it can differ per width range, and HTML, React and Tailwind write it.
 - **Older versions**: a project that uses these needs 0.5.1 or later; an older version says so and leaves the file as it was.
 - **Browsers**: in Safari a reversed row or column that spreads its layers around or evenly, and has no room for them, starts them at the other side than the editor.
+- **Fixed in pictures**: a frame left of or above the corner of the page is shown whole in Explore, Review, Deliver and the pictures of a proposal. A part of it was cut off.
+- **Fixed in Review**: the quality check says what it waits for until its first result is seen. On a slow computer its card stood empty for some seconds.
+- **Fixed in the assistant**: the first click on "Apply change" or "Reject proposal" counts while the cursor is still in the question field or a picture is just arriving. Both buttons stand at the foot of the panel from the start, and the keyboard focus stays in the panel afterwards.
+- **Fixed in the assistant**: a question goes on while you open another page or Review, and its answer says what it was about. "Retry" after its layers were deleted sends nothing; it sent all public layers of the project. What you apply is what the pictures show, also in a group. One press sends one question, and "Cancel" always ends it.
+- **Fixed in words**: Review, Explore and an out-of-date proposal name layers, fields and values as the inspector does. They showed ids and stored values. When a locked layer is in the way, the assistant says so.
+- **Fixed in Review**: a proposal applied in parts is no longer called out of date by its own steps, and "Generate again" asks its question again, also with an empty field.
+- **Fixed in large pages**: a page too large for a picture of its size, such as three screens side by side, is drawn smaller. There was no picture.
+- **Keyboard**: Escape closes the assistant while no question runs.
+- **Fixed in Safari**: Enter that only ends a composed character, as in Japanese or Chinese, no longer sends the question to the assistant or closes a field.
 
 ## 0.5.0, pre-alpha, 2026-12-30
 

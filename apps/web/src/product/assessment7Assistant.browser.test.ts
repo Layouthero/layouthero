@@ -34,7 +34,7 @@ describe("under a proposal", () => {
   it.each([["pl", {}], ["en", PHONE]] as const)("two rows are left: what is sent, and the rest; nothing is lost in them (%s)", async (locale, options) => {
     await proposed("frame-1", options, { locale }, async (page) => {
       const rows = page.locator(".lh-ai-dock .lh-ai-more summary:visible");
-      expect(await rows.allInnerTexts()).toEqual(locale === "pl" ? ["Co dokładnie zostanie wysłane do modelu", "Szczegóły: warstwy, koszt, limit, decyzje"] : ["What exactly will be sent to the model", "Details: layers, cost, limit, decisions"]);
+      expect(await rows.allInnerTexts()).toEqual(locale === "pl" ? ["Dokładny tekst wysyłany do modelu", "Szczegóły: warstwy, koszt, limit, decyzje"] : ["The exact text sent to the model", "Details: layers, cost, limit, decisions"]);
       // One press shows what is sent.
       await rows.first().click();
       await page.getByTestId("ai-request-preview").locator("textarea, pre, .lh-hint, p").first().waitFor();

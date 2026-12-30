@@ -11,6 +11,7 @@ import { PagePicture, usePagePicture } from "../components/PagePicture.tsx";
 import { TechnicalDetails } from "../components/TechnicalDetails";
 import { LocalProjectContext, type LocalProject } from "../components/LocalProjectContext";
 import { activeAiProfile, useAiProfiles } from "../ai/aiProfiles.ts";
+import { operationTargetName, subjectName } from "../ai/changeNames.ts";
 import { AiOperationText } from "../ai/AiOperationText.tsx";
 import { AiKeptTexts } from "../ai/AiKeptTexts.tsx";
 import { onlyChangedFrames, sideBySide, withCounterparts } from "../ai/changedFrames.ts";
@@ -858,7 +859,11 @@ function ComparisonTable({ board, comparison, directions, lensName, base }: { bo
       const fields = new Set([...changed.values()].flatMap((list) => list.filter((change) => change.target_id === row.id).map((change) => change.field)));
       return (fields.size > 0 ? [...fields] : [null]).map((field) => ({ row, field }));
     });
-  if (rows.length === 0) return <p className="lh-inspector-hint">{t("explore.compare.empty")}</p>;
+  const rowKeys = new Set(rows.map(({ row, field }) => `${row.id}#${field}`));
+  const otherChanges = new Map([...changed.values()].flat()
+    .filter((change) => !rowKeys.has(`${change.target_id}#${change.field}`))
+    .map((change) => [change.key, change]));
+  if (rows.length === 0 && otherChanges.size === 0) return <p className="lh-inspector-hint">{t("explore.compare.empty")}</p>;
   const now = (row: (typeof rows)[number]["row"], field: string | null) => {
     const value = field ? valueOf(t, base, row.id, field) : null;
     return value ? <ChangeValue value={value} /> : t("explore.compare.now");
@@ -882,7 +887,7 @@ function ComparisonTable({ board, comparison, directions, lensName, base }: { bo
           {rows.map(({ row, field }) => (
             <tr key={`${row.kind}:${row.id}:${field}`} data-row-id={row.id} data-field={field ?? undefined}>
               <th scope="row">
-                <span className="lh-explore-name">{names.get(row.id) ?? row.id}</span>{" "}
+                <span className="lh-explore-name">{subjectName(t, names, row.id, row.kind === "node" ? "layer" : row.kind)}</span>{" "}
                 <span className="lh-explore-kind">{field && !field.startsWith("*") ? fieldLabel(field) : t(`explore.compare.kind.${row.kind}` as MessageKey)}</span>
               </th>
               <td data-label={t("explore.compare.before")} data-status="before">{now(row, field)}</td>
@@ -898,6 +903,26 @@ function ComparisonTable({ board, comparison, directions, lensName, base }: { bo
               })}
             </tr>
           ))}
+          {[...otherChanges.values()].map((change) => {
+            const operation = change.operations[0];
+            const name = names.get(change.target_id) || (operation && operationTargetName(t, operation, names, base)) || subjectName(t, names, change.target_id);
+            return (
+              <tr key={change.key} data-row-id={change.target_id} data-field={change.field}>
+                <th scope="row">
+                  <span className="lh-explore-name">{name}</span>{" "}
+                  <span className="lh-explore-kind">{fieldLabel(change.field, operation)}</span>
+                </th>
+                <td data-label={t("explore.compare.before")} data-status="before">{t("explore.compare.now")}</td>
+                {directions.map((direction) => {
+                  const picked = changed.get(direction.id)?.find((item) => item.key === change.key);
+                  const kind = picked?.operations[0]?.kind;
+                  const status = !picked ? "unchanged" : kind?.startsWith("Delete") || kind?.startsWith("Remove") ? "removed"
+                    : kind?.startsWith("Create") || kind?.startsWith("Add") ? "added" : "modified";
+                  return <td key={direction.id} data-status={status} data-label={t("explore.card.title", { n: direction.lensIndex + 1, lens: lensName(direction.lens) })}>{t(STATUS_KEY[status])}</td>;
+                })}
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>
@@ -972,7 +997,7 @@ function ResultsPanel({
     const view = window.document.getElementById("main")?.clientHeight ?? 0;
     if (view > 0 && panel.current && panel.current.getBoundingClientRect().top > view * 0.5) panel.current.scrollIntoView({ block: "start" });
   }, [runId]);
-  const names = React.useMemo(() => nameLookup(directions.map((direction) => direction.branch.document)), [directions]);
+  const names = React.useMemo(() => nameLookup([...directions.map((direction) => direction.branch.document), baseDocument]), [baseDocument, directions]);
   const differences = React.useMemo(() => new Map(directions.map((direction) => [direction.id, layerDifferences(baseDocument, direction.branch.document)])), [baseDocument, directions]);
   const entries = [
     ...directions.map((direction) => ({ index: direction.lensIndex, direction, failure: null as ExploreDirectionFailure | null })),

@@ -1,9 +1,11 @@
 // AI02: the request as it will leave the device, built by the same functions the run uses, plus a
 // local picture of exactly the layers whose data is in it.
 import * as React from "react";
-import { colorValueToHex, type ColorValue, type Document } from "@layouthero/core";
+import type { Document } from "@layouthero/core";
 import type { ContextTokenFacts } from "@layouthero/task-composer";
-import { useI18n } from "../i18n/index.ts";
+import { useI18n, type MessageKey } from "../i18n/index.ts";
+import { pl } from "../i18n/pl.ts";
+import { readableTokenValue } from "../routes/ChangeValue.tsx";
 import { PreviewImage, PreviewLeftOut } from "../routes/ExploreMerge.tsx";
 import { privateLayerIds, type PreparedAiRequest } from "./aiContext.ts";
 import { AiContextNotice, usePreparedAiRequest } from "./AiRequestContext.tsx";
@@ -20,10 +22,24 @@ export interface AiRequestPreviewProps {
   assetUrls?: Readonly<Record<string, string>>;
 }
 
-/** One token as the consent previews list it: `brand.accent · color · #10B981`. */
-export function tokenFactsText({ name, type, value }: ContextTokenFacts): string {
-  const shown = type === "color" ? colorValueToHex(value as ColorValue).toUpperCase() : typeof value === "number" ? `${value}px` : JSON.stringify(value);
-  return `${name} · ${type} · ${shown}`;
+export function tokenFactsText(t: ReturnType<typeof useI18n>["t"], { name, type, value }: ContextTokenFacts): string {
+  const key = `tokens.kind.${type}`;
+  const kind = Object.hasOwn(pl, key) ? t(key as MessageKey) : t("explore.value.unrecognized");
+  const shown = readableTokenValue(t, type, value);
+  return [name || t("ai.subject.token"), kind, shown?.text].filter(Boolean).join(" · ");
+}
+
+export function SentTokenList({ tokens }: { tokens: readonly ContextTokenFacts[] }) {
+  const { t } = useI18n();
+  if (tokens.length === 0) return null;
+  return (
+    <>
+      <h4>{t("ai.request.tokens", { count: tokens.length })}</h4>
+      <ul data-testid="ai-request-tokens">
+        {tokens.map((token) => <li key={token.id}>{tokenFactsText(t, token)}</li>)}
+      </ul>
+    </>
+  );
 }
 
 /** The document reduced to the layers whose data is sent. */
@@ -79,16 +95,7 @@ function Body({ request, document, selectionIds, loadRenderer, assetUrls }: Omit
       ) : null}
       <h4>{t("ai.request.user")}</h4>
       <pre className="lh-ai-request-text" tabIndex={0} data-testid="ai-request-user">{request.prompt}</pre>
-      {built.tokens.length > 0 ? (
-        <>
-          <h4>{t("ai.request.tokens", { count: built.tokens.length })}</h4>
-          <ul data-testid="ai-request-tokens">
-            {built.tokens.map((token) => (
-              <li key={token.id}>{tokenFactsText(token)}</li>
-            ))}
-          </ul>
-        </>
-      ) : null}
+      <SentTokenList tokens={built.tokens} />
       {built.tokensOmitted > 0 ? <p className="lh-hint" data-testid="ai-request-tokens-omitted">{t("ai.request.tokensOmitted", { count: built.tokensOmitted })}</p> : null}
       <div className="lh-ai-diff-side" data-testid="ai-request-thumbnail">
         <PreviewImage state={items[0] ? images[items[0].key] : undefined} alt={t("ai.request.thumbnailAlt")} />

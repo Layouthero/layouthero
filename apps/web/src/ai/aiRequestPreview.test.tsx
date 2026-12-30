@@ -63,6 +63,7 @@ describe("request preview", () => {
     const details = screen.getByTestId("ai-request-preview") as HTMLDetailsElement;
     details.open = true;
     fireEvent(details, new Event("toggle"));
+    expect(details.querySelector("summary")).toHaveTextContent("Dokładny tekst wysyłany do modelu");
     const shown = (await screen.findByTestId("ai-request-user")).textContent!;
     await waitFor(() => expect(drawn.length).toBeGreaterThan(0));
     expect(drawn.at(-1)).toEqual(["frame-a"]);
@@ -77,7 +78,10 @@ describe("request preview", () => {
   it("lists the design tokens of the request by name, type and value", async () => {
     const token = (id: string, name: string) => ({ id: parseId(id), name, kind: { kind: "color" as const }, value: { r: 16, g: 185, b: 129, a: 255 }, alias: null });
     const document = doc();
-    document.tokens = [token("accent", "brand.accent"), token("secret-token", "SECRET.token")];
+    document.tokens = [
+      token("accent", "brand.accent"), token("secret-token", "SECRET.token"),
+      { id: parseId("visible"), name: "Settings enabled", kind: { kind: "boolean" }, value: false, alias: null },
+    ];
     document.manifest.pages[0]!.nodes[3]!.token_bindings = { fill: parseId("secret-token") };
     const provider = installFakeAi(() => ({ proposal_id: "p", summary: "s", operations: [] }));
     render(
@@ -89,7 +93,10 @@ describe("request preview", () => {
     const details = screen.getByTestId("ai-request-preview") as HTMLDetailsElement;
     details.open = true;
     fireEvent(details, new Event("toggle"));
-    expect((await screen.findByTestId("ai-request-tokens")).textContent).toBe("brand.accent · color · #10B981");
+    const tokens = await screen.findByTestId("ai-request-tokens");
+    expect(tokens).toHaveTextContent("brand.accent · Kolor · #10B981");
+    expect(tokens).toHaveTextContent("Settings enabled · Włącz/wyłącz · nie");
+    expect(tokens).not.toHaveTextContent(/boolean|false|color ·/);
     fireEvent.change(screen.getByRole("textbox", { name: pl["ai.dock.brief"] }), { target: { value: "Tidy up" } });
     fireEvent.click(screen.getByRole("button", { name: /Zaproponuj|Propose|Uruchom|Run/ }));
     await waitFor(() => expect(provider.calls).toHaveLength(1));

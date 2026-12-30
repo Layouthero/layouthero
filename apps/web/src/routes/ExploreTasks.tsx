@@ -122,9 +122,23 @@ export function ExploreTasks({ project, profile, document, frames, brief, loadBr
     }
   };
 
+  const frameLabels = new Map(frames.map(({ id, name }) => [id, name]));
+  const duplicateNames = new Set(frames.filter((frame) => frames.some((other) => other.id !== frame.id && other.name === frame.name)).map((frame) => frame.name));
+  document.manifest.pages.forEach((page, pageIndex, pages) => {
+    const pageName = page.name.trim();
+    const pageLabel = pageName && pages.filter((other) => other.name.trim() === pageName).length === 1
+      ? pageName
+      : t("tasks.pagePosition", { position: pageIndex + 1, page: pageName });
+    page.ordered_root_ids.forEach((id, index) => {
+      const name = frameLabels.get(id.value);
+      if (name !== undefined && duplicateNames.has(name)) {
+        frameLabels.set(id.value, t("tasks.framePosition", { name, page: pageLabel, position: index + 1 }));
+      }
+    });
+  });
   const title = (taskId: string) => {
     const index = tasks.findIndex((task) => task.id === taskId);
-    return t("tasks.name", { n: index + 1, frame: frames.find((frame) => frame.id === tasks[index]?.frameId)?.name ?? "" });
+    return t("tasks.name", { n: index + 1, frame: frameLabels.get(tasks[index]?.frameId ?? "") ?? "" });
   };
   const failureBox = (failure: AiFailure) => (
     <div role={failure.kind === "cancelled" ? "status" : "alert"} data-failure={failure.kind} className="lh-inspector-status lh-inspector-status--error">
@@ -155,7 +169,7 @@ export function ExploreTasks({ project, profile, document, frames, brief, loadBr
               <select id={`${id}-frame-${task.id}`} className="lh-inspector-input" value={task.frameId} onChange={(event) => change(task.id, { frameId: event.currentTarget.value })}>
                 {frames.map((frame) => (
                   <option key={frame.id} value={frame.id}>
-                    {frames.some((other) => other !== frame && other.name === frame.name) ? `${frame.name} (${frame.id})` : frame.name}
+                    {frameLabels.get(frame.id)}
                   </option>
                 ))}
               </select>
@@ -214,7 +228,7 @@ export function ExploreTasks({ project, profile, document, frames, brief, loadBr
       {state.kind === "conflict" ? (
         <section className="lh-review-card" role="alert">
           <h3>{title(state.taskId)}</h3>
-          <p>{t("ai.fail.brief_conflict", { id: state.conflict.requirement.id })}</p>
+          <p>{t("ai.fail.brief_conflict", { title: state.conflict.requirement.title })}</p>
           <AiRequestConflict
             conflict={state.conflict}
             disabled={false}

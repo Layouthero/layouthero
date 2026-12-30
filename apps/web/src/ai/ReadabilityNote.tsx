@@ -1,6 +1,7 @@
 import * as React from "react";
 import type { QualityIssue } from "@layouthero/quality";
 import { useI18n } from "../i18n/index.ts";
+import { subjectName } from "./changeNames.ts";
 
 /** Said beside a picture of the change: which texts are harder to read in it, and why. A press leads to the layer. */
 export function ReadabilityNote({ issues, names, onShow, title, limit = 3, testId }: {
@@ -15,7 +16,7 @@ export function ReadabilityNote({ issues, names, onShow, title, limit = 3, testI
 }): React.ReactElement | null {
   const { t, locale } = useI18n();
   if (!issues || issues.length === 0) return null;
-  const nameOf = (id: string | undefined) => (id && names.get(id)?.trim()) || id || "—";
+  const nameOf = (id: string | undefined) => (id ? subjectName(t, names, id, "layer") : "—");
   const number = (value: number) => value.toLocaleString(locale, { maximumFractionDigits: 1 });
   const reason = (issue: QualityIssue): string =>
     issue.ruleId === "CONTRAST_LOW"

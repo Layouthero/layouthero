@@ -4,6 +4,7 @@ import * as React from "react";
 import type { Document } from "@layouthero/core";
 import { useI18n, type MessageKey } from "../i18n/index.ts";
 import { previewOutbound } from "../secrets/outboundGate.ts";
+import { SentTokenList } from "./AiRequestPreview.tsx";
 import { AiContextSources } from "./AiContextSources.tsx";
 import { AiContextNotice, usePreparedAiRequest } from "./AiRequestContext.tsx";
 import { AiOutboundNotice } from "./AiOutboundNotice.tsx";
@@ -20,7 +21,7 @@ export function AiSentSummary({ profiles, context, document, asked, children, te
   const classesOf = (profile: SavedAiProfile) => aiRequestDataClasses(summary, Boolean(profile.keyRef));
   const gates = profiles.map((profile) => previewOutbound(outboundServiceOf(profile), classesOf(profile)));
   const blocked = gates.some((gate) => !gate.allowed);
-  const frameName = (id: string) => document.manifest.pages.flatMap((page) => page.nodes).find((node) => node.id.value === id)?.name ?? id;
+  const frameName = (id: string) => document.manifest.pages.flatMap((page) => page.nodes).find((node) => node.id.value === id)?.name || t("ai.subject.frame");
   const outbound = profiles.map((profile) => <AiOutboundNotice key={profile.id} profile={profile} dataClasses={classesOf(profile)} testId={`outbound-${profile.id}`} />);
   return (
     <div className="lh-explore-sent" data-testid={testId}>
@@ -50,6 +51,7 @@ export function AiSentSummary({ profiles, context, document, asked, children, te
         </p>
         {blocked ? null : outbound}
         {children}
+        <SentTokenList tokens={summary.tokens} />
         <details className="lh-technical-details">
           <summary>{t("explore.sent.details")}</summary>
           <AiContextSources summary={summary} />

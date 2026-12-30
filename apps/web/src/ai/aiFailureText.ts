@@ -13,6 +13,8 @@ export function aiFailureText(
   if (failure.kind === "budget_exceeded" && failure.params) {
     return t(failure.params.left === failure.params.limit ? "ai.fail.budget_exceeded.needs" : "ai.fail.budget_exceeded.left", failure.params);
   }
+  // Nobody pressed Cancel: the request ended because its panel or its project was closed.
+  if (failure.kind === "cancelled" && failure.params?.why === "left") return t("ai.fail.cancelled.left");
   // The model did propose something, but only what was left out on purpose.
   if (failure.kind === "empty" && failure.params) return t(failure.params.why === "long" ? "ai.fail.empty.textKept" : "ai.fail.empty.textUnseen", failure.params);
   return t(`ai.fail.${failure.kind}` as MessageKey, failure.params);

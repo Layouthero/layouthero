@@ -44,7 +44,7 @@ export function MultiTextContent({ document, nodes, idPrefix, apply }: {
         onCompositionEnd={() => (composing.current = false)}
         onChange={(event) => setTyped(event.currentTarget.value)}
         onKeyDown={(event) => {
-          if (composing.current || event.nativeEvent.isComposing) return;
+          if (composing.current || event.nativeEvent.isComposing || event.keyCode === 229) return;
           if (event.key === "Enter" && !event.shiftKey) {
             event.preventDefault();
             commit();

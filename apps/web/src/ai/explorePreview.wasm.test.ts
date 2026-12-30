@@ -154,6 +154,29 @@ describe("Explore preview (real WASM renderer)", () => {
     }
   });
 
+  it("draws a page wider than a picture may be smaller, with the sizes and places of the page", async () => {
+    const wide = doc();
+    const page = wide.manifest.pages[0]!;
+    const place = (x: number) => ({ geometry: { x, y: 0, width: 2000, height: 1000, rotation: 0 } });
+    page.nodes = [frame("left", { ...place(0), paint: { kind: "solid", r: 250, g: 0, b: 0, a: 255 } }), frame("right", { ...place(4000), paint: { kind: "solid", r: 0, g: 0, b: 250, a: 255 } })];
+    page.ordered_root_ids = [parseId("left"), parseId("right")];
+    const renderer = await openCanvasRenderer(fs.readFileSync(wasmPath));
+    try {
+      const state = await renderDocumentPreview(renderer, wide, "page-1");
+      if (state.status !== "ready") throw new Error(state.reason);
+      expect([state.width, state.height]).toEqual([6000, 1000]);
+      expect(state.boxes!.get("right")).toMatchObject({ x: 4000, width: 2000, height: 1000 });
+      const png = decodeUrl(state.src);
+      const drawn = new DataView(png.buffer, png.byteOffset).getUint32(16, false);
+      expect(drawn).toBeLessThanOrEqual(4096);
+      const at = (x: number) => pixel(png, Math.floor((x * drawn) / 6000), 20);
+      expect(at(1000)).toEqual([250, 0, 0, 255]);
+      expect(at(5000)).toEqual([0, 0, 250, 255]);
+    } finally {
+      renderer.dispose();
+    }
+  });
+
   it("reports an empty page and a missing page instead of drawing", async () => {
     const renderer = await openCanvasRenderer(new Uint8Array(fs.readFileSync(wasmPath)));
     try {

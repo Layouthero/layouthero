@@ -5,9 +5,10 @@ import { pl } from "../i18n/pl.ts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { DocumentStore, FORMAT_VERSION, createOwnerActor, parseId, snapshotView, type Document, type Node } from "@layouthero/core";
+import { DocumentStore, FORMAT_VERSION, createOwnerActor, parseId, snapshotView, type Document, type Node, type Operation } from "@layouthero/core";
 import { staleOverlaps } from "@layouthero/proposal";
 import { AiAssistDock } from "./AiAssistDock.tsx";
+import { AiStaleConflict } from "./AiStaleConflict.tsx";
 import { installFakeAi, resetFakeAi } from "./aiTest.fixture.ts";
 
 const header: Node = {
@@ -75,9 +76,9 @@ describe("stale proposal", () => {
     expect(apply().disabled).toBe(true);
     const overlap = screen.getByTestId("ai-stale-overlap");
     expect(overlap.getAttribute("data-field")).toBe("name");
-    expect(overlap.textContent).toContain('"Header"');
-    expect(overlap.textContent).toContain('"Manual"');
-    expect(overlap.textContent).toContain('"From AI"');
+    expect(overlap.textContent).toContain("Header");
+    expect(overlap.textContent).toContain("Manual");
+    expect(overlap.textContent).toContain("From AI");
 
     fireEvent.click(screen.getByRole("button", { name: /Porównaj z bieżącym|Compare with the current/ }));
     await waitFor(() => expect(screen.queryByTestId("ai-dock-stale")).toBeNull());
@@ -93,5 +94,57 @@ describe("stale proposal", () => {
     const current = doc();
     current.manifest.pages[0]!.nodes[0]!.visible = false;
     expect(staleOverlaps(doc(), current, [{ kind: "UpdateNode", id: parseId("header"), patch: { name: "x" } }])).toEqual([]);
+  });
+});
+
+describe("what a stale proposal and the later edits both touch, in words", () => {
+  const color = (r: number, g: number, b: number) => ({ kind: "solid" as const, r, g, b, a: 255 });
+  const range = parseId("range-1");
+  const edited = (change: (node: Node) => void): Document => {
+    const document = structuredClone(doc());
+    document.manifest.breakpoints = [{ id: range, name: "Phone", min_width: 0, max_width: 599 }];
+    change(document.manifest.pages[0]!.nodes[0]!);
+    return document;
+  };
+  const lines = (base: Document, current: Document, operations: Operation[]) => {
+    render(<AiStaleConflict base={base} current={current} operations={operations} onCompare={() => {}} />);
+    return screen.getAllByTestId("ai-stale-overlap").map((line) => line.textContent);
+  };
+  const base = edited((node) => void (node.paint = color(240, 240, 240)));
+
+  it("says a color by its code, with a sample", () => {
+    expect(lines(base, edited((node) => void (node.paint = color(0, 0, 0))), [{ kind: "SetStyle", id: parseId("header"), paint: color(255, 0, 0) }])).toEqual([
+      "Header, wypełnienie: przy propozycji #F0F0F0 · teraz #000000 · propozycja #FF0000",
+    ]);
+    expect(screen.getAllByTestId("change-swatch")).toHaveLength(3);
+  });
+
+  it("says once that a layer was deleted, however many of its values the proposal writes", () => {
+    const current = edited(() => {});
+    current.manifest.pages[0]!.nodes = [];
+    current.manifest.pages[0]!.ordered_root_ids = [];
+    expect(lines(base, current, [{ kind: "SetStyle", id: parseId("header"), paint: color(1, 2, 3) }, { kind: "UpdateNode", id: parseId("header"), patch: { name: "New", opacity: 0.5 } }])).toEqual(["Header: usunięto po powstaniu propozycji"]);
+  });
+
+  it("says that the proposal deletes what was changed", () => {
+    expect(lines(base, edited((node) => void (node.name = "Mine")), [{ kind: "DeleteNode", id: parseId("header") }])).toEqual(["Header: zmienione przez Ciebie, usuwane przez propozycję"]);
+  });
+
+  it("names a value without a short form, and one of a width range, never as it is stored", () => {
+    const current = edited((node) => {
+      node.paint = color(240, 240, 240);
+      node.asset_ref = "a".repeat(64);
+      node.size_rel = { width: 50 };
+      node.width_overrides = [{ range_ids: [range], set: { stack_order: 3 } }];
+    });
+    const said = lines(base, current, [
+      { kind: "UpdateNode", id: parseId("header"), patch: { asset_ref: "b".repeat(64) } },
+      { kind: "SetLayoutItem", id: parseId("header"), set: { size_rel: { width: 20 } } },
+      { kind: "SetWidthOverride", id: parseId("header"), range_ids: [range], set: { stack_order: 1 } },
+    ]);
+    expect(said.slice(0, 2)).toEqual(["Header: obraz", "Header: rozmiar w procentach"]);
+    expect(said[2]).toContain("kolejność nakładania");
+    expect(said[2]).toContain("Phone");
+    expect(said.join()).not.toMatch(/[{}_]|range-1|aaaa|bbbb/);
   });
 });

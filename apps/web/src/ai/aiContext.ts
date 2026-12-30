@@ -129,8 +129,8 @@ export function contextFrameIds(document: Document, selectionIds: readonly strin
   const known = allNodes(document);
   const privateIds = new Set(privateLayerIds(document));
   const picked = selectionIds.filter((id) => known.has(id));
-  // A selection of only private layers yields no context; it never widens to the whole document.
-  if (picked.length > 0) return picked.filter((id) => !privateIds.has(id));
+  // A selection of only private layers, or of layers deleted since, yields no context; it never widens to the whole document.
+  if (selectionIds.length > 0) return picked.filter((id) => !privateIds.has(id));
   const roots: string[] = [];
   for (const page of document.manifest.pages) {
     for (const root of page.ordered_root_ids) {

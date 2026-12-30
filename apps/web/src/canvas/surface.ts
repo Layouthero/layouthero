@@ -1,4 +1,4 @@
-import type { Page } from "@layouthero/core";
+import { turnedBounds, type Page } from "@layouthero/core";
 import { translateNow } from "../i18n/index.ts";
 
 export const MAX_RENDER_SURFACE = 4096;
@@ -36,6 +36,25 @@ export function surfaceForPage(page: Page): SurfaceSize {
     };
   }
   return { ok: true, width, height, warnings };
+}
+
+/**
+ * Where the picture of a page begins: at 0,0, or left of or above it where a layer stands there, as the exported page
+ * does. The versions of one page share a place, so that their pictures stay comparable.
+ */
+export function pictureOrigin(versions: readonly Page[]): { x: number; y: number } {
+  const boxes = versions.flatMap((page) => {
+    const roots = new Set(page.ordered_root_ids.map((id) => id.value));
+    return page.nodes.filter((node) => roots.has(node.id.value) && node.visible).map((node) => turnedBounds(node.geometry));
+  });
+  return { x: Math.floor(Math.min(0, ...boxes.map((box) => box.x))), y: Math.floor(Math.min(0, ...boxes.map((box) => box.y))) };
+}
+
+/** The page with that place at 0,0, for the engine, which draws nothing left of or above it. */
+export function pageFrom(page: Page, origin: { x: number; y: number }): Page {
+  if (origin.x === 0 && origin.y === 0) return page;
+  const nodes = page.nodes.map((node) => (node.parent_id ? node : { ...node, geometry: { ...node.geometry, x: node.geometry.x - origin.x, y: node.geometry.y - origin.y } }));
+  return { ...page, nodes };
 }
 
 export interface PageBounds {

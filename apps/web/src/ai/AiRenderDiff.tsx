@@ -130,7 +130,8 @@ function PageDiff({ before: from, after: to, changed, pageId, maxWidth, ...loade
           <PreviewLeftOut state={state} />
         </figure>
       ))}
-      <div className="lh-ai-diff-foot">
+      {/* Without a picture there is no size to tell and nothing to enlarge. */}
+      {states.every((state) => state?.status === "unavailable") ? null : <div className="lh-ai-diff-foot">
         <p className="lh-hint">
           {t("ai.diffView.zoom", { percent: Math.round(scale * 100) })}
           {place ? ` · ${t("ai.diffView.place")}` : before !== from || after !== to ? ` · ${t("ai.diffView.onlyChanged")}` : ""}
@@ -138,7 +139,7 @@ function PageDiff({ before: from, after: to, changed, pageId, maxWidth, ...loade
         <Button variant="ghost" size="compact" aria-haspopup="dialog" onClick={() => setLarge(true)}>
           {t("ai.diffView.enlarge")}
         </Button>
-      </div>
+      </div>}
       {/* Outside the dock: inside it the bars of the canvas would lie over the window. */}
       {createPortal(
       <ConfirmDialog
@@ -172,6 +173,7 @@ export function AiRenderDiff({ pageIds, maxWidth = 720, before, after, onShowLay
   const changed = React.useMemo(() => new Set(layerDifferences(before, after).map((entry) => entry.id)), [before, after]);
   const versions = React.useMemo(() => (before === after ? [] : [after]), [before, after]);
   const harder = useHarderToRead(before, versions).get(after);
+  const pageName = (id: string) => [...after.manifest.pages, ...before.manifest.pages].find((page) => page.id.value === id)?.name ?? "";
   const names = React.useMemo(() => (harder && harder.length > 0 ? nameLookup([after]) : new Map<string, string>()), [after, harder]);
   return (
     <div className="lh-ai-diff" data-testid="ai-render-diff">
@@ -179,7 +181,11 @@ export function AiRenderDiff({ pageIds, maxWidth = 720, before, after, onShowLay
       {/* The warning is read before the pictures: under them it went out of sight under the buttons of the panel. */}
       <ReadabilityNote issues={harder} names={names} title={t("ai.reading.select")} testId="ai-reading" {...(onShowLayer ? { onShow: onShowLayer } : {})} />
       {pages.slice(0, MAX_PAGES).map((pageId) => (
-        <PageDiff key={pageId} before={before} after={after} changed={changed} pageId={pageId} maxWidth={maxWidth} {...loaders} />
+        <React.Fragment key={pageId}>
+          {/* The change may be on another page than the one that is open. */}
+          {after.manifest.pages.length > 1 ? <p className="lh-hint" data-testid="ai-render-page">{t("ai.diffView.page", { name: pageName(pageId) })}</p> : null}
+          <PageDiff before={before} after={after} changed={changed} pageId={pageId} maxWidth={maxWidth} {...loaders} />
+        </React.Fragment>
       ))}
       {pages.length > MAX_PAGES ? <p className="lh-hint">{t("ai.diffView.morePages", { count: pages.length - MAX_PAGES })}</p> : null}
     </div>

@@ -10,6 +10,7 @@ import { Plan } from "./routes/Plan";
 import { Play } from "./routes/Play";
 import { Explore } from "./routes/Explore";
 import { ProjectDesign } from "./routes/ProjectDesign";
+import { closeAiDockSession, openAiDockSession, type AiDockSession } from "./ai/aiDockSession.ts";
 import { Review } from "./routes/Review";
 import { Deliver } from "./routes/Deliver";
 import { SettingsConnections } from "./routes/Connections.tsx";
@@ -141,6 +142,7 @@ function Workspace({ theme, onThemeToggle, onOpenHelp, helpButtonRef, isHelpOpen
     const repository = createCheckpointRepository();
     let active = true;
     let session: ProjectStorageSession | undefined;
+    let assistant: AiDockSession | undefined;
     let title = id;
     const warnIfUnsaved = (event: BeforeUnloadEvent) => {
       if (!session?.getState()?.dirty && !session?.hasPendingBriefWrite()) return;
@@ -185,6 +187,7 @@ function Workspace({ theme, onThemeToggle, onOpenHelp, helpButtonRef, isHelpOpen
           onDurableSave: () => clearRecoveryCopies(recoveryStorage, id, sessionId),
         });
         session = created;
+        assistant = openAiDockSession(id);
         if (restoredFrom !== undefined) {
           created.markDirty(commands.getDocument(), commands.exportHistory(), opened.namedPoints);
           void created.save().then((saved) => {
@@ -201,7 +204,7 @@ function Workspace({ theme, onThemeToggle, onOpenHelp, helpButtonRef, isHelpOpen
           setLoad((now) => (now && "value" in now && now.value.session === created ? { id, value: { ...now.value, commands: next } } : now));
           setViewGeneration((count) => count + 1);
         };
-        setLoad({ id, value: { opened, commands, session: created, replaceCommands } });
+        setLoad({ id, value: { opened, commands, session: created, assistant, replaceCommands } });
       };
       const openDurable = () =>
         mount(createFollowingStore({ document: opened.document, history: opened.history ?? undefined }));
@@ -245,6 +248,7 @@ function Workspace({ theme, onThemeToggle, onOpenHelp, helpButtonRef, isHelpOpen
     });
     return () => {
       active = false;
+      if (assistant) closeAiDockSession(id, assistant);
       window.removeEventListener("beforeunload", warnIfUnsaved);
       removeFlushOnHide();
       const closingSession = session;

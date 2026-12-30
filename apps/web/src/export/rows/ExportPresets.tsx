@@ -42,7 +42,7 @@ function PresetName({ preset, disabled, onRename }: { preset: ExportPreset; disa
       onChange={(event) => setDraft(event.currentTarget.value)}
       onBlur={commit}
       onKeyDown={(event) => {
-        if (event.key === "Enter" && !event.nativeEvent.isComposing) commit();
+        if (event.key === "Enter" && !event.nativeEvent.isComposing && event.keyCode !== 229) commit();
       }}
     />
   );

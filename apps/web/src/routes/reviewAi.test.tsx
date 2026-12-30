@@ -59,7 +59,36 @@ describe("Review AI status during a 429/503 wait", () => {
     fireEvent.click(screen.getByRole("button", { name: "Anuluj" }));
     await waitFor(() => expect(screen.getByTestId("ai-status").textContent).toContain("Anulowano"));
     expect(screen.queryByTestId("ai-backoff")).toBeNull();
+    const run = await screen.findByTestId("ai-run");
+    expect(run).toHaveTextContent("Anulowano");
+    const detail = screen.getByTestId("ai-run-details");
+    expect(detail).not.toHaveAttribute("open");
+    expect(detail.querySelector("summary")).toHaveTextContent("Szczegóły techniczne");
+    const exact = detail.querySelector("pre")!.textContent!;
+    expect(exact.length).toBeGreaterThan(0);
+    expect(run.textContent).not.toContain(exact);
   });
+});
+
+it("gives two otherwise identical pending proposals distinct accessible names", async () => {
+  const document = loadFixture();
+  installFakeAi(() => ({ proposal_id: "p", summary: "", operations: greenFrameOperations(document, "n-1") }));
+  const project = {
+    opened: {},
+    commands: new DocumentStore({ document, defaultActor: createOwnerActor("owner-1") }),
+    session: { getNamedPoints: () => [], markDirty: () => {}, save: async () => ({ ok: true }) },
+  } as unknown as LocalProject;
+  render(<LocalProjectContext.Provider value={project}><Review /></LocalProjectContext.Provider>);
+  fireEvent.click(screen.getByRole("button", { name: "Zaproponuj zmianę" }));
+  await screen.findByTestId("ai-proposal");
+  expect(screen.getByTestId("ai-status")).toHaveTextContent("Propozycja 1 gotowa");
+  fireEvent.click(screen.getByRole("button", { name: "Zaproponuj zmianę" }));
+  const second = await screen.findByRole("button", { name: /^Propozycja 2 ·/ });
+  const first = screen.getByRole("button", { name: /^Propozycja 1 ·/ });
+  expect(second).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(first);
+  expect(screen.getByTestId("ai-proposal")).toHaveTextContent("Propozycja 1 ·");
+  expect(screen.getByTestId("pending-proposals")).not.toHaveTextContent("prop-");
 });
 
 describe("what the person takes away from the model in Review", () => {

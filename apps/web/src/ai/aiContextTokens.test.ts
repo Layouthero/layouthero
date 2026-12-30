@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { FORMAT_VERSION, parseId, type Document, type Node, type Token } from "@layouthero/core";
 import { ProposalEngine } from "@layouthero/proposal";
 import { aiRequestDataClasses, buildAiContext, runAiProposal, setAiProviderFactoryForTests } from "./aiPipeline.ts";
+import { translate } from "../i18n/index.ts";
 import { tokenFactsText } from "./AiRequestPreview.tsx";
 import { FakeProvider, TEST_PROFILE } from "./aiTest.fixture.ts";
 
@@ -55,8 +56,8 @@ describe("design tokens in the AI context", () => {
     expect(sent.tokens[0]).toEqual({ id: "used", name: "name.used", type: "color", value: { r: 6, g: 0, b: 0, a: 255 } });
     expect(sent.tokens).toEqual(summary.tokens);
     expect(aiRequestDataClasses(summary, false)).toContain("design-tokens");
-    expect(summary.tokens.map(tokenFactsText)).toEqual([
-      "name.used · color · #060000", "name.base · color · #060000", "name.free · color · #010000", "space.m · spacing · 16px",
+    expect(summary.tokens.map((token) => tokenFactsText((key, params) => translate("en", key, params), token))).toEqual([
+      "name.used · Color · #060000", "name.base · Color · #060000", "name.free · Color · #010000", "space.m · Spacing · 16 px",
     ]);
   });
 

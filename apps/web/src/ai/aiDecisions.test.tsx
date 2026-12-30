@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { MemoryRouter } from "react-router-dom";
 import { FORMAT_VERSION, addDecision, createEmptyBrief, parseId, supersedeDecision, type Document, type Node } from "@layouthero/core";
 import { ProposalEngine } from "@layouthero/proposal";
+import { AiDecisions, AiSentDecisions } from "./AiDecisions.tsx";
 import { AiAssistDock } from "./AiAssistDock.tsx";
 import { approveDecision, decisionsFor } from "./aiDecisions.ts";
 import { AI_MEMORY_KEY, readAiMemory } from "./aiMemory.ts";
@@ -101,6 +102,23 @@ describe("project decisions", () => {
     expect(lastPrompt()).toContain("Tylko druga ramka (only layers: frame-2)");
     await run([], doc("other"));
     expect(lastPrompt()).not.toContain("Tylko druga ramka");
+  });
+
+  it("shows a deleted layer and the sent decision in ordinary words", async () => {
+    const document = doc();
+    const result = approveDecision({ document, text: "Zachowaj kontrast", nodeIds: ["frame-2"] });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const sent = await run(["frame-2"], document);
+    const page = document.manifest.pages[0]!;
+    page.nodes.pop();
+    page.ordered_root_ids.pop();
+    render(<><AiDecisions document={document} selection={[]} brief={null} /><AiSentDecisions taskId={sent.taskId} /></>);
+    expect(screen.getByTestId("ai-decisions")).toHaveTextContent("usunięta warstwa");
+    expect(screen.getByTestId("ai-decisions")).not.toHaveTextContent(/frame-2|dec-/);
+    const cited = screen.getByTestId("ai-sent-decisions");
+    expect(cited).toHaveTextContent("Zachowaj kontrast");
+    expect(cited).not.toHaveTextContent(result.decision.id);
   });
 
   it("refuses a decision that looks like a key", () => {

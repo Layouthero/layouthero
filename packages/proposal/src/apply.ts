@@ -66,7 +66,9 @@ export class ProposalEngine {
       });
       const applied = scratch.applyBatch(this.buildBatch(base.manifest.revision, operations));
       if (!applied.ok) {
-        return { ok: false, error: { code: "INVALID_OPERATION", message: applied.error.message } };
+        // A locked layer is told apart: the proposal is right, a person has to unlock the layer.
+        const code = applied.error.code === "LOCKED" ? "LOCKED" : "INVALID_OPERATION";
+        return { ok: false, error: { code, message: applied.error.message } };
       }
       proposed = scratch.getDocument();
       // Previews are "the base with the edit": only the commit stamp (revision, updated_at) stays

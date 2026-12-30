@@ -1,7 +1,7 @@
 import * as React from "react";
 import type { Document, Node, Page } from "@layouthero/core";
 import { layersLeftOut, type RustRenderer } from "@layouthero/renderer";
-import { surfaceForPage, type SurfaceSize } from "../canvas/surface.ts";
+import { pageFrom, pictureOrigin, surfaceForPage, type SurfaceSize } from "../canvas/surface.ts";
 import { widthViewDocument } from "../canvas/widthViews.ts";
 import { assetDataUrl, documentImageLayerAssets } from "../canvas/assetLayers.ts";
 import { loadCanvasRenderer } from "../canvas/wasmArtifact.ts";
@@ -116,7 +116,7 @@ function surfaceForFrame(width: number, height: number): SurfaceSize {
 }
 
 function firstPageDocument(document: Document, page: Page): Document {
-  if (document.manifest.pages.length === 1) return document;
+  if (document.manifest.pages.length === 1 && document.manifest.pages[0] === page) return document;
   return {
     ...document,
     manifest: {
@@ -288,7 +288,8 @@ export function useProjectThumbnails({
         }
 
         const frame = firstFrame(page);
-        let surface = frame ? surfaceForFrame(frame.geometry.width, frame.geometry.height) : surfaceForPage(page);
+        const loose = pageFrom(page, pictureOrigin([page]));
+        let surface = frame ? surfaceForFrame(frame.geometry.width, frame.geometry.height) : surfaceForPage(loose);
         if (!surface.ok) {
           commit(summary, unavailable("too-large", translateNow("thumb.err.obrazPodgladuPrzekraczaLimitRozmiaru")));
           continue;
@@ -334,7 +335,7 @@ export function useProjectThumbnails({
 
         // One whole frame without its neighbours; loose layers with no frame are shown as the page has them.
         const pageDocument =
-          (frame && widthViewDocument(opened.document, page.id.value, frame.id.value, frame.geometry.width)) || firstPageDocument(opened.document, page);
+          (frame && widthViewDocument(opened.document, page.id.value, frame.id.value, frame.geometry.width)) || firstPageDocument(opened.document, loose);
         // The renderer draws image fills and image layers, so it needs the project's pixels first.
         const usesAssets = documentImageFillAssets(pageDocument).size > 0 || documentImageLayerAssets(pageDocument).size > 0;
         const assetUrls: Record<string, string> = {};

@@ -7,6 +7,7 @@ import { useI18n } from "../i18n/index.ts";
 import { AiProjectMemory } from "./AiProjectMemory.tsx";
 import { privateLayerIds } from "./aiContext.ts";
 import { MAX_DECISION_CHARS, approveDecision, deleteDecision, type ApproveDecisionInput } from "./aiDecisions.ts";
+import { nameLookup, subjectName } from "./changeNames.ts";
 import { useAiMemory } from "./aiMemory.ts";
 
 export interface AiDecisionsProps {
@@ -30,7 +31,7 @@ export function AiDecisions({ document, selection, brief }: AiDecisionsProps): R
     const hidden = new Set(privateLayerIds(document));
     return selection.filter((entry) => !hidden.has(entry));
   }, [document, selection]);
-  const names = React.useMemo(() => new Map(document.manifest.pages.flatMap((page) => page.nodes.map((node) => [node.id.value, node.name] as const))), [document]);
+  const names = React.useMemo(() => nameLookup([document]), [document]);
   const accepted = brief ? currentAcceptedDecisions(brief) : [];
   const inForce = new Set(decisions.map((decision) => decision.id));
   const offered = accepted.filter((decision) => !inForce.has(decision.id));
@@ -56,10 +57,10 @@ export function AiDecisions({ document, selection, brief }: AiDecisionsProps): R
             <li key={decision.id} data-decision={decision.id}>
               <p>
                 <strong>{decision.decision}</strong>
-                {decision.rationale ? <> — {decision.rationale}</> : null}
+                {decision.rationale ? <> · {decision.rationale}</> : null}
                 <br />
                 <span className="lh-hint">
-                  {decision.id} · {decision.scope.node_ids ? t("ai.decisions.layers", { names: decision.scope.node_ids.map((entry) => names.get(entry) ?? entry).join(", ") }) : t("ai.decisions.project")}
+                  {decision.scope.node_ids ? t("ai.decisions.layers", { names: decision.scope.node_ids.map((entry) => subjectName(t, names, entry, "layer")).join(", ") }) : t("ai.decisions.project")}
                 </span>
               </p>
               {outdated(decision) ? <p className="lh-hint">{t("ai.decisions.outdated")}</p> : null}
@@ -181,7 +182,7 @@ export function AiSentDecisions({ taskId }: { taskId: string }): React.ReactElem
       <ul>
         {cited.map((decision) => (
           <li key={decision.id}>
-            {decision.decision} <span className="lh-hint">({decision.id})</span>
+            {decision.decision}
           </li>
         ))}
         {gone > 0 ? <li className="lh-hint">{t("ai.decisions.gone", { count: gone })}</li> : null}

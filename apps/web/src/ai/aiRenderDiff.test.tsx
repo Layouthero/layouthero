@@ -74,6 +74,20 @@ describe("proposal before/after", () => {
     expect(view.container.textContent).not.toContain("tylko zmienione");
   });
 
+  it("names the page of the pictures where there are more, and offers no larger one where there is none", async () => {
+    const before = doc();
+    const after = structuredClone(before);
+    after.manifest.pages[0]!.nodes[0]!.paint = { kind: "solid", r: 1, g: 2, b: 3, a: 255 };
+    const view = render(<AiRenderDiff before={before} after={after} pageIds={["page-1"]} maxWidth={388} loadRenderer={async () => { throw new Error("none"); }} />);
+    await waitFor(() => expect(view.container.textContent).toContain(pl["explore.preview.renderer-unavailable"]));
+    expect(screen.queryByRole("button", { name: pl["ai.diffView.enlarge"] })).toBeNull();
+    expect(screen.queryByTestId("ai-render-page")).toBeNull();
+    for (const document of [before, after]) document.manifest.pages.push({ id: parseId("page-2"), name: "Cennik", ordered_root_ids: [], nodes: [] });
+    view.rerender(<AiRenderDiff before={before} after={{ ...after }} pageIds={["page-1"]} maxWidth={388} loadRenderer={loadRenderer} />);
+    await waitFor(() => expect(screen.getByRole("button", { name: pl["ai.diffView.enlarge"] })).toBeInTheDocument());
+    expect(screen.getByTestId("ai-render-page").textContent).toContain("P");
+  });
+
   it("shows both at one scale with the layer differences, and reject changes nothing", async () => {
     installFakeAi(() => ({
       proposal_id: "p", summary: "s",

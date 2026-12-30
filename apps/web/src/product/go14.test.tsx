@@ -2769,7 +2769,7 @@ describe("GO14 route acceptance matrix", () => {
       expect(removed.ok).toBe(true);
       fireEvent.click(screen.getByRole("button", { name: "Zaproponuj zmianę" }));
       await waitFor(
-        () => expect(screen.getByTestId("ai-status").textContent).toContain("Propozycja odrzucona w całości"),
+        () => expect(screen.getByTestId("ai-status").textContent).toContain("Nic nie wysłano"),
         { timeout: 5000 },
       );
       expect(screen.getByTestId("ai-status")).toHaveAttribute("role", "alert");

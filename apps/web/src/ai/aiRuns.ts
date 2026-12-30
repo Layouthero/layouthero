@@ -27,7 +27,8 @@ function hold(taskId: string): () => void {
   let release = () => {};
   void locks()
     ?.request(`${LOCK_PREFIX}${taskId}`, () => new Promise<void>((resolve) => (live.has(taskId) ? (release = resolve) : resolve())))
-    .catch(() => undefined);
+    // The lock goes a moment after the release: who looked in between still saw it held.
+    .then(liveChanged, () => undefined);
   return () => {
     live.delete(taskId);
     release();

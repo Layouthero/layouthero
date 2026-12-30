@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { FORMAT_VERSION, addRequirement, createEmptyBrief, createStarterBrief, parseId, type BriefDocument, type Document, type Node } from "@layouthero/core";
+import { approveDecision } from "./aiDecisions.ts";
 import { AiAssistDock } from "./AiAssistDock.tsx";
 import { saveAiProfile } from "./aiProfiles.ts";
 import { generateExploreDirections, narrowExploreDirection } from "./exploreDirections.ts";
@@ -54,9 +55,14 @@ function mount(command: string, value: BriefDocument = brief) {
 
 describe("the AI and the brief", () => {
   it("stops the command, names the requirement and sends the variant that keeps it", async () => {
+    expect(approveDecision({ document: doc(), text: "Zachowaj ścieżkę zakupu", requirementIds: ["req-buy"] }).ok).toBe(true);
     mount("Usuń główny przycisk i powiększ nagłówek");
     const panel = await screen.findByTestId("ai-brief-request");
-    expect(panel.textContent).toContain("req-buy");
+    expect(panel).toHaveTextContent("Główny przycisk zakupu");
+    expect(panel).toHaveTextContent("Zachowaj ścieżkę zakupu");
+    expect(panel).not.toHaveTextContent(/req-buy|dec-/);
+    expect(screen.getByTestId("ai-dock-error")).toHaveTextContent("Główny przycisk zakupu");
+    expect(screen.getByTestId("ai-dock-error").querySelector("p")).not.toHaveTextContent("req-buy");
     expect(screen.getByTestId("ai-dock-error").textContent).toContain("Nic nie wysłano");
     expect(stub.requests).toHaveLength(0);
     fireEvent.click(button("Wyślij to polecenie"));
@@ -68,6 +74,8 @@ describe("the AI and the brief", () => {
   it("a result against the brief is not applied without a choice; the variant keeps the rest", async () => {
     const onCommand = mount("Simplify the screen");
     const conflict = await screen.findByTestId("ai-brief-result");
+    expect(conflict).toHaveTextContent("Główny przycisk zakupu");
+    expect(conflict).not.toHaveTextContent("req-buy");
     expect([...conflict.querySelectorAll("li")].map((row) => [row.dataset.requirement, row.dataset.kind])).toEqual([["req-buy", "CONTENT_LOST"], ["req-buy", "CTA_LOST"]]);
     expect(button("Zastosuj zmianę").disabled).toBe(true);
     fireEvent.click(button("Zastosuj zmianę"));
