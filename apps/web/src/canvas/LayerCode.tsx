@@ -4,6 +4,7 @@ import type { Document, Node } from "@layouthero/core";
 import type { NodeCssExport } from "@layouthero/export";
 import { LayerCssView } from "../export/LayerCssView.tsx";
 import { useI18n } from "../i18n/index.ts";
+import { layerLabel } from "../i18n/shownName.ts";
 
 export const LayerCode: React.FC<{ document: Document; node: Node; header: React.ReactNode; status: React.ReactNode }> = ({ document, node, header, status }) => {
   const { t } = useI18n();
@@ -31,7 +32,7 @@ export const LayerCode: React.FC<{ document: Document; node: Node; header: React
       {header}
       {status}
       {entry ? (
-        <LayerCssView entry={entry} label={node.name} tokenNames={tokenNames} short />
+        <LayerCssView entry={entry} label={layerLabel(node.name)} tokenNames={tokenNames} short />
       ) : result ? (
         <p className="lh-inspector-status lh-inspector-status--error" role="alert">{t("inspector.code.failed")}</p>
       ) : (

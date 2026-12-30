@@ -24,6 +24,7 @@ import {
   type ResolvedNestedInstance,
 } from "@layouthero/core";
 import { useI18n } from "../i18n/index.ts";
+import { layerLabel } from "../i18n/shownName.ts";
 import { InspectorSection } from "./InspectorSection.tsx";
 import { SurfaceInspector } from "./SurfaceInspector.tsx";
 import { BlurRows } from "./effectsControls.tsx";
@@ -496,7 +497,7 @@ export const InstanceLookPanel: React.FC<InstanceLookPanelProps> = ({
                   aria-level={row.depth + 1}
                   aria-expanded={row.expandable ? !isCollapsed : undefined}
                   aria-selected={isSelected}
-                  aria-label={`${row.template.name}${isChanged ? `, ${t("instLook.changed")}` : ""}`}
+                  aria-label={`${layerLabel(row.template.name)}${isChanged ? `, ${t("instLook.changed")}` : ""}`}
                   data-path={row.path.join("/")}
                   data-changed={isChanged || undefined}
                   style={{ paddingLeft: 8 + row.depth * 16 }}
@@ -517,7 +518,7 @@ export const InstanceLookPanel: React.FC<InstanceLookPanelProps> = ({
                   ) : null}
                   {isChanged ? <span className="lh-look-dot" aria-hidden="true" /> : null}
                   <NodeKindIcon kind={pictureKind(row.template)} />
-                  <span>{row.template.name}</span>
+                  <span>{layerLabel(row.template.name)}</span>
                 </div>
               );
             })}
@@ -528,7 +529,7 @@ export const InstanceLookPanel: React.FC<InstanceLookPanelProps> = ({
         {selectedRow && drawn ? (
           <div data-testid="instance-look-layer" data-path={selectedRow.path.join("/")}>
             <div className="lh-inspector-token-row">
-              <strong>{selectedRow.template.name}</strong>
+              <strong>{layerLabel(selectedRow.template.name)}</strong>
               <button type="button" className="lh-inspector-button lh-surface-quiet" disabled={disabled || !changed(selectedRow)} onClick={() => resetRow(selectedRow)}>
                 {t("instLook.resetLayer")}
               </button>

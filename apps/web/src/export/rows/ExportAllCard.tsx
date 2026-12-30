@@ -8,6 +8,7 @@ import { Button } from "../../components/Button.tsx";
 import type { LocalProject } from "../../components/LocalProjectContext.ts";
 import { coreMessageText } from "../../i18n/coreMessages.ts";
 import { useI18n } from "../../i18n/index.ts";
+import { layerLabel, pageLabel } from "../../i18n/shownName.ts";
 import { storageErrorMessage } from "../../i18n/storageErrors.ts";
 import { saveFile } from "../../support/saveFile.ts";
 import type { ExportAssetInput } from "../exportAreas.ts";
@@ -203,7 +204,7 @@ export function ExportAllCard({ project, loadRenderer, includePrivate = false }:
               <li key={entry.path} data-missing={entry.missing ? "" : undefined}>
                 <span className="lh-export-all-path">{entry.path}</span>
                 <span className="lh-export-all-from">
-                  {entry.name} · {entry.page_name}
+                  {layerLabel(entry.name)} · {pageLabel(entry.page_name)}
                 </span>
                 {entry.missing ? <span className="lh-export-all-reason">{t("exportAll.missing", { reason: coreMessageText(entry.missing) })}</span> : null}
                 {entry.losses?.map((loss) => (

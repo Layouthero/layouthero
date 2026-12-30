@@ -15,6 +15,7 @@ import { DesignNodeButton } from "../components/DesignNodeButton.tsx";
 import { useInRouterContext } from "react-router-dom";
 import { StageLayout, StageView, goToSection } from "../components/StageLayout";
 import { onePiece, translateNow, useI18n, stateLabel } from "../i18n/index.ts";
+import { layerWord, pageLabel } from "../i18n/shownName.ts";
 import { findingText, namesInText } from "../i18n/engineMessages.ts";
 import { exportDiagnosticText } from "../i18n/exportMessages.ts";
 import { LocalProjectContext, type LocalProject } from "../components/LocalProjectContext";
@@ -201,9 +202,9 @@ function DeliverWorkspace({
       }
     }
     for (const [id, name] of layerNames) names.set(id, name);
-    const layer = (id: string) => names.get(id) || id;
+    const layer = (id: string) => layerWord(names.get(id) ?? id);
     const spacedIds = [...names.keys()].filter((id) => /\s/.test(id));
-    return { names, layer, readable: (text: string) => namesInText(text, (id) => names.get(id)), spacedIds };
+    return { names, layer, readable: (text: string) => namesInText(text, (id) => (names.has(id) ? layerWord(names.get(id)) : undefined)), spacedIds };
   }, [bundle, layerNames, project]);
   const layerName = (nodeId: string) => {
     const name = messageNames.names.get(nodeId);
@@ -238,7 +239,7 @@ function DeliverWorkspace({
   // Why it is that wide, when no frame is: they stand beside each other. The names are those of the widest page.
   const widest = displayPages.find((page) => exportedPageSize(page).width === pageWidth);
   const sideBySide = widest?.nodes.filter((node) => node.visible && widest.ordered_root_ids.some((id) => id.value === node.id.value)) ?? [];
-  const besideNames = sideBySide.length > 1 && sideBySide.every((node) => node.geometry.width < pageWidth) ? sideBySide.map((node) => node.name) : [];
+  const besideNames = sideBySide.length > 1 && sideBySide.every((node) => node.geometry.width < pageWidth) ? sideBySide.map((node) => layerWord(node.name)) : [];
   const shownNames = besideNames.slice(0, 3).join(", ");
   const frameNames = besideNames.length > 3 ? t("deliver.package.web.sideMore", { frames: shownNames, count: besideNames.length - 3 }) : shownNames;
   const singleFiles = bundle?.files.filter((file) => !file.role) ?? [];
@@ -304,7 +305,7 @@ function DeliverWorkspace({
       more.push(
         <span key="widths" data-testid="web-fit-widths">
           {bundle.fitted.screens
-            .map((screen) => onePiece(screen.variants.length > 1 ? `${screen.name}: ${screen.variants.map((item) => formatLocaleNumber(item.width, locale)).join(", ")} px` : screen.name))
+            .map((screen) => onePiece(screen.variants.length > 1 ? `${layerWord(screen.name)}: ${screen.variants.map((item) => formatLocaleNumber(item.width, locale)).join(", ")} px` : layerWord(screen.name)))
             .join("; ")}
         </span>,
       );
@@ -479,7 +480,7 @@ function DeliverWorkspace({
         </article>
         <div className="lh-deliver-side">
         <article className="lh-deliver-card lh-deliver-picture" aria-labelledby="deliver-picture-heading">
-          <h2 id="deliver-picture-heading" title={onePiece(shownPage?.name ?? "")}>{shownPage ? onePiece(shownPage.name) : t("review.picture.title")}</h2>
+          <h2 id="deliver-picture-heading" title={shownPage ? onePiece(pageLabel(shownPage.name)) : undefined}>{shownPage ? onePiece(pageLabel(shownPage.name)) : t("review.picture.title")}</h2>
           {displayPages.length > 1 ? (
             <div className="lh-page-pager">
               <Button variant="ghost" size="compact" aria-label={t("deliver.picture.previous")} disabled={pageIndex === 0} onClick={() => setPageIndex(pageIndex - 1)}>

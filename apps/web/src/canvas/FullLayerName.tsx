@@ -1,5 +1,6 @@
 // P2-B-09: while the layer tree is used from the keyboard, a name that does not fit its row is shown in full
-// over it. The pointer has the title of the row for that, and a screen reader always hears the whole name.
+// over it, in the words of the row: a layer without a name says so here too. The pointer has the title of the
+// row for that, and a screen reader always hears the whole name.
 import * as React from "react";
 import { createPortal } from "react-dom";
 
@@ -16,7 +17,7 @@ export const FullLayerName: React.FC<{ tree: React.RefObject<HTMLElement | null>
       if (!row || !name || name.scrollWidth <= name.clientWidth) return setShown(null);
       const at = name.getBoundingClientRect();
       const line = row.getBoundingClientRect();
-      setShown({ text: name.dataset.layerName ?? "", left: at.left, top: line.top, height: line.height });
+      setShown({ text: name.textContent ?? "", left: at.left, top: line.top, height: line.height });
     };
     // After the row that became active has been scrolled into view.
     const frame = requestAnimationFrame(read);

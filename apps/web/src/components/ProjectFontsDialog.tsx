@@ -17,6 +17,7 @@ import {
 import { hasSymbols } from "../canvas/symbolPicker.ts";
 import { prepareProjectFont, type FontOrigin, type FontRefusal, type PreparedFont } from "../canvas/projectFontFile.ts";
 import { useI18n, type MessageKey } from "../i18n/index.ts";
+import { layerWords } from "../i18n/shownName.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { GoogleFontsPicker, type DownloadedFont } from "./GoogleFontsPicker.tsx";
 import { InstalledFontsPicker } from "./InstalledFontsPicker.tsx";
@@ -151,7 +152,7 @@ export const ProjectFontsDialog: React.FC<ProjectFontsDialogProps> = (props) => 
       setRefusedRemoval(null);
       return;
     }
-    const names = (list: FontUses["layers"]) => list.map((entry) => entry.name).join(", ");
+    const names = layerWords;
     const text = result.uses
       ? [
           t("fonts.inUse", { family: font.family }),

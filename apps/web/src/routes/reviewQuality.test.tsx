@@ -200,6 +200,14 @@ describe("Review quality audit (M4-01 / C4-01)", () => {
     );
   });
 
+  it("says that the page of the picture has no name", async () => {
+    const document = makeReviewDocument();
+    document.manifest.pages[0]!.name = "";
+    renderReview(makeProject(document, async () => ({ ok: true, value: { assets: [], rejected: [] } })));
+    await screen.findByTestId("quality-summary");
+    expect(screen.getByRole("heading", { name: "Strona bez nazwy" })).toHaveAttribute("title", "Strona bez nazwy");
+  });
+
   it("marks the report stale after a document change and keeps the last good report on audit error", async () => {
     const listAssets = vi
       .fn<() => Promise<unknown>>()

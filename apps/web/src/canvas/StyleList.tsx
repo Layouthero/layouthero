@@ -8,6 +8,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
 import { Button } from "../components/Button.tsx";
 import { Menu } from "../components/Menu.tsx";
 import { useI18n } from "../i18n/index.ts";
+import { layerWords } from "../i18n/shownName.ts";
 import { styleFrom } from "./styleEdits.ts";
 import type { TokenCommandResult } from "./tokenCommand.ts";
 
@@ -342,7 +343,7 @@ export function StyleList({ document, pageId, selectedNode, run, onShowLayers }:
         }
       >
         {used.length > 0 ? (
-          <p>{t("styles.deleteUsed", { layers: used.slice(0, 8).map((node) => node.name).join(", ") + (used.length > 8 ? "…" : "") })}</p>
+          <p>{t("styles.deleteUsed", { layers: layerWords(used.slice(0, 8)) + (used.length > 8 ? "…" : "") })}</p>
         ) : (
           <p>{t("styles.deleteFree")}</p>
         )}
@@ -373,7 +374,7 @@ export function StyleList({ document, pageId, selectedNode, run, onShowLayers }:
       >
         <p>{tCount("styles.deleteFolderCount", folderStyles.length)}</p>
         {folderUsed.length > 0 ? (
-          <p>{t("styles.deleteFolderUsed", { layers: folderUsed.slice(0, 8).map((node) => node.name).join(", ") + (folderUsed.length > 8 ? "…" : "") })}</p>
+          <p>{t("styles.deleteFolderUsed", { layers: layerWords(folderUsed.slice(0, 8)) + (folderUsed.length > 8 ? "…" : "") })}</p>
         ) : (
           <p>{t("styles.deleteFolderFree")}</p>
         )}

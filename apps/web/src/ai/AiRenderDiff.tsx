@@ -14,6 +14,7 @@ import { onlyChangedFrames } from "./changedFrames.ts";
 import { layerDifferences } from "./layerDiff.ts";
 import { useHarderToRead } from "./readability.ts";
 import { ReadabilityNote } from "./ReadabilityNote.tsx";
+import { sameDesign } from "./sameDesign.ts";
 
 export interface AiRenderDiffProps {
   before: Document;
@@ -171,23 +172,25 @@ export function AiRenderDiff({ pageIds, maxWidth = 720, before, after, onShowLay
   const { t } = useI18n();
   const pages = pageIds.length > 0 ? pageIds : before.manifest.pages.slice(0, 1).map((page) => page.id.value);
   const changed = React.useMemo(() => new Set(layerDifferences(before, after).map((entry) => entry.id)), [before, after]);
+  // Two equal pictures say nothing, and those of a large page say only that it is too large.
+  const same = React.useMemo(() => changed.size === 0 && sameDesign(before, after), [before, after, changed]);
   const versions = React.useMemo(() => (before === after ? [] : [after]), [before, after]);
   const harder = useHarderToRead(before, versions).get(after);
-  const pageName = (id: string) => [...after.manifest.pages, ...before.manifest.pages].find((page) => page.id.value === id)?.name ?? "";
+  const pageName = (id: string) => [...after.manifest.pages, ...before.manifest.pages].find((page) => page.id.value === id)?.name.trim() || t("ai.subject.unnamedPage");
   const names = React.useMemo(() => (harder && harder.length > 0 ? nameLookup([after]) : new Map<string, string>()), [after, harder]);
   return (
     <div className="lh-ai-diff" data-testid="ai-render-diff">
       <h3>{t("ai.diffView.heading")}</h3>
       {/* The warning is read before the pictures: under them it went out of sight under the buttons of the panel. */}
       <ReadabilityNote issues={harder} names={names} title={t("ai.reading.select")} testId="ai-reading" {...(onShowLayer ? { onShow: onShowLayer } : {})} />
-      {pages.slice(0, MAX_PAGES).map((pageId) => (
+      {same ? <p className="lh-hint" data-testid="ai-render-same">{t("ai.diffView.same")}</p> : pages.slice(0, MAX_PAGES).map((pageId) => (
         <React.Fragment key={pageId}>
           {/* The change may be on another page than the one that is open. */}
           {after.manifest.pages.length > 1 ? <p className="lh-hint" data-testid="ai-render-page">{t("ai.diffView.page", { name: pageName(pageId) })}</p> : null}
           <PageDiff before={before} after={after} changed={changed} pageId={pageId} maxWidth={maxWidth} {...loaders} />
         </React.Fragment>
       ))}
-      {pages.length > MAX_PAGES ? <p className="lh-hint">{t("ai.diffView.morePages", { count: pages.length - MAX_PAGES })}</p> : null}
+      {!same && pages.length > MAX_PAGES ? <p className="lh-hint">{t("ai.diffView.morePages", { count: pages.length - MAX_PAGES })}</p> : null}
     </div>
   );
 }
@@ -203,7 +206,7 @@ export function AiLayerDiff({ before, after }: Pick<AiRenderDiffProps, "before" 
       <ul className="lh-context-items" data-testid="ai-layer-diff">
         {differences.map((entry) => (
           <li key={entry.id} data-change={entry.change} data-node-id={entry.id}>
-            {t(`ai.diffView.${entry.change}`, { name: entry.name, fields: fieldNames(t, entry.fields) })}
+            {t(`ai.diffView.${entry.change}`, { name: entry.name.trim() || t("ai.subject.unnamedLayer"), fields: fieldNames(t, entry.fields) })}
           </li>
         ))}
       </ul>

@@ -1,6 +1,7 @@
 import * as React from "react";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
 import { useI18n, type MessageKey } from "../i18n/index.ts";
+import { pageLabel } from "../i18n/shownName.ts";
 import { TechnicalDetails } from "../components/TechnicalDetails.tsx";
 import {
   moveSectionBetweenDocuments,
@@ -247,7 +248,7 @@ export const MoveSectionDialog: React.FC<MoveSectionDialogProps> = ({
                   >
                     {pages.value.map((page) => (
                       <option key={page.id} value={page.id}>
-                        {page.name}
+                        {pageLabel(page.name)}
                       </option>
                     ))}
                   </select>

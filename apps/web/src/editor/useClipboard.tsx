@@ -57,6 +57,7 @@ import { coreMessageText } from "../i18n/coreMessages.ts";
 import { commandErrorText } from "../i18n/commandErrors.ts";
 import { isTextEntry } from "./inputGuard.ts";
 import { getLocaleSnapshot, pluralLayers, translate, translateCount, useI18n, type MessageKey, type MessageParams } from "../i18n/index.ts";
+import { layerWord } from "../i18n/shownName.ts";
 
 /** Non-hook translate for async callbacks: always reads the active locale at call time. */
 const tr = (key: MessageKey, params?: MessageParams): string => translate(getLocaleSnapshot(), key, params);
@@ -618,7 +619,7 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
       const missing = [...plan.missing_fonts, ...[...lost].map((hash) => fonts.get(hash)!)];
       // Layers, those of components too, whose fill or stroke names a picture the project did not get.
       const written = operations.flatMap((op) => (op.kind === "CreateNode" ? [op.node] : op.kind === "CreateComponent" ? op.component.nodes : op.kind === "UpdateComponent" ? (op.patch.nodes ?? []) : []));
-      const bare = [...new Set(written.filter((node) => [...pictureRefs(node)].some((hash) => !storedHashes.has(hash))).map((node) => node.name))].sort();
+      const bare = [...new Set(written.filter((node) => [...pictureRefs(node)].some((hash) => !storedHashes.has(hash))).map((node) => layerWord(node.name)))].sort();
       const notes = [
         ...(missing.length > 0 ? [tr("clip.fontsMissing", { names: missing.join(", ") })] : []),
         ...(bare.length > 0 ? [tr("clip.picturesMissing", { names: bare.join(", ") })] : []),

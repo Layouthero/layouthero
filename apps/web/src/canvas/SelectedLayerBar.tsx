@@ -5,6 +5,7 @@ import { SlidersHorizontal } from "lucide-react";
 import { Button } from "../components/Button";
 import { formatLocaleNumber } from "../i18n/format.ts";
 import { useI18n } from "../i18n/index.ts";
+import { layerLabel } from "../i18n/shownName.ts";
 import { NodeKindIcon, pictureKind } from "./NodeKindIcon.tsx";
 import { shownGeometry } from "./shownGeometry.ts";
 import type { SceneBox } from "./types.ts";
@@ -23,7 +24,7 @@ export const SelectedLayerBar: React.FC<{
   return (
     <div className="lh-selected-bar" role="group" aria-label={t("design.selected.aria")} data-testid="selected-bar">
       {node ? <NodeKindIcon kind={pictureKind(node)} /> : null}
-      <span className="lh-selected-bar-name" title={node?.name}>{node ? node.name : t("multi.count", { count: selection.length })}</span>
+      <span className="lh-selected-bar-name" title={node ? layerLabel(node.name) : undefined}>{node ? layerLabel(node.name) : t("multi.count", { count: selection.length })}</span>
       {size ? <span className="lh-selected-bar-size">{`${number(size.width)} × ${number(size.height)}`}</span> : null}
       <Button variant="ghost" size="compact" aria-haspopup="dialog" onClick={onOpen}>
         <SlidersHorizontal size={16} aria-hidden="true" />

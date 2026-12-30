@@ -7,6 +7,7 @@ import { previewOutbound } from "../secrets/outboundGate.ts";
 import { SentTokenList } from "./AiRequestPreview.tsx";
 import { AiContextSources } from "./AiContextSources.tsx";
 import { AiContextNotice, usePreparedAiRequest } from "./AiRequestContext.tsx";
+import { nameLookup, subjectName } from "./changeNames.ts";
 import { AiOutboundNotice } from "./AiOutboundNotice.tsx";
 import type { PreparedAiRequest } from "./aiContext.ts";
 import { aiRequestDataClasses, outboundServiceOf } from "./aiPipeline.ts";
@@ -16,12 +17,13 @@ type Profiles = readonly [SavedAiProfile, ...SavedAiProfile[]];
 
 export function AiSentSummary({ profiles, context, document, asked, children, testId = "ai-send-preview" }: { /** All get the same request. */ profiles: Profiles; context: PreparedAiRequest | null; document: Document; /** There is a command already. */ asked: boolean; /** What the screen itself adds to the request. */ children?: React.ReactNode; testId?: string }): React.ReactElement {
   const { t } = useI18n();
+  const names = React.useMemo(() => nameLookup([document]), [document]);
   if (!context) return <p className="lh-hint">{t("explore.sent.loading")}</p>;
   const { summary } = context;
   const classesOf = (profile: SavedAiProfile) => aiRequestDataClasses(summary, Boolean(profile.keyRef));
   const gates = profiles.map((profile) => previewOutbound(outboundServiceOf(profile), classesOf(profile)));
   const blocked = gates.some((gate) => !gate.allowed);
-  const frameName = (id: string) => document.manifest.pages.flatMap((page) => page.nodes).find((node) => node.id.value === id)?.name || t("ai.subject.frame");
+  const frameName = (id: string) => subjectName(t, names, id, "frame");
   const outbound = profiles.map((profile) => <AiOutboundNotice key={profile.id} profile={profile} dataClasses={classesOf(profile)} testId={`outbound-${profile.id}`} />);
   return (
     <div className="lh-explore-sent" data-testid={testId}>

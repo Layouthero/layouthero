@@ -3,6 +3,7 @@
 // entry in `mode_values`, and without one it shows the default's.
 
 import { defaultModeId, type ArtworkTheme, type Document, type Token, type TokenModes, type TokenPatch } from "@layouthero/core";
+import { layerWord, pageWord } from "../i18n/shownName.ts";
 
 export type Collection = NonNullable<Document["token_collections"]>[number];
 
@@ -58,16 +59,16 @@ export function writeCell(token: Token, collection: Collection, modeId: string, 
 export function namingMode(document: Document, collectionId: string, modeId: string, pageId: string): { names: string[]; here: string[] } {
   const names: string[] = [];
   const here: string[] = [];
-  const look = (holder: { name: string; modes?: Record<string, string> | null }) => {
-    if (holder.modes?.[collectionId] === modeId) names.push(holder.name);
+  const look = (holder: { name: string; modes?: Record<string, string> | null }, word: (name: string) => string) => {
+    if (holder.modes?.[collectionId] === modeId) names.push(word(holder.name));
   };
   for (const page of document.manifest.pages) {
-    look(page);
+    look(page, pageWord);
     for (const node of page.nodes) {
-      look(node);
+      look(node, layerWord);
       if (page.id.value === pageId && node.modes?.[collectionId] === modeId) here.push(node.id.value);
     }
   }
-  for (const component of document.components ?? []) for (const node of component.nodes) look({ name: `${component.name}: ${node.name}`, modes: node.modes });
+  for (const component of document.components ?? []) for (const node of component.nodes) look(node, (name) => `${component.name}: ${layerWord(name)}`);
   return { names, here };
 }

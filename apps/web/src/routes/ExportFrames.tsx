@@ -7,6 +7,7 @@ import type { LocalProject } from "../components/LocalProjectContext.ts";
 import type { Document } from "@layouthero/core";
 import { LeftOutMark, leftOutWords } from "../components/LeftOutNote.tsx";
 import { onePiece, useI18n } from "../i18n/index.ts";
+import { layerLabel } from "../i18n/shownName.ts";
 import { pictureShape, useFramePictures } from "../play/useFramePictures.ts";
 import { useFrameRenderer } from "../play/useFrameRenderer.ts";
 import { useNearViewport } from "../projects/useNearViewport.ts";
@@ -54,7 +55,7 @@ export function ExportFrames({ project, frames, reduce, onPress, onPicture }: Ex
               </span>
               {/* The whole card is the button; the word says so where a picture alone did not. */}
               <span className="lh-export-frame-mark" aria-hidden="true">{frame.added ? <Check size={14} /> : <Plus size={14} />}{t(frame.added ? "exportAreas.frameOn" : "exportAreas.frameOff")}</span>
-              <span className="lh-export-frame-name">{onePiece(frame.name)}</span>
+              <span className="lh-export-frame-name">{onePiece(layerLabel(frame.name))}</span>
               <span className="lh-export-meta">
                 {onePiece(`${frame.rect.width}\u00a0×\u00a0${frame.rect.height}`)}
               </span>

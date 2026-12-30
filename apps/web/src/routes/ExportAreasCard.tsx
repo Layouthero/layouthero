@@ -21,6 +21,7 @@ import {
 import type { RustRenderer } from "@layouthero/renderer";
 import { Button } from "../components/Button.tsx";
 import { onePiece, useI18n } from "../i18n/index.ts";
+import { layerWord, pageLabel } from "../i18n/shownName.ts";
 import type { LocalProject } from "../components/LocalProjectContext.ts";
 import {
   type ExportAreaRasterFile,
@@ -486,7 +487,7 @@ export const ExportAreasCard: React.FC<ExportAreasCardProps> = ({ project, loadR
           <select
             id="export-area-page"
             className="lh-inspector-input"
-            title={onePiece(page?.name ?? "")}
+            title={page ? onePiece(pageLabel(page.name)) : ""}
             value={page?.id.value ?? ""}
             onChange={(event) => {
               setPageId(event.currentTarget.value);
@@ -495,7 +496,7 @@ export const ExportAreasCard: React.FC<ExportAreasCardProps> = ({ project, loadR
           >
             {pages.map((item) => (
               <option key={item.id.value} value={item.id.value}>
-                {onePiece(item.name)}
+                {onePiece(pageLabel(item.name))}
               </option>
             ))}
           </select>
@@ -705,7 +706,7 @@ export const ExportAreasCard: React.FC<ExportAreasCardProps> = ({ project, loadR
         <ul className="lh-export-cuts" role="alert" data-testid="export-area-left-out">
           {leftOut.map((item) => (
             <li key={item.areaId}>
-              <span>{t("exportAreas.leftOut", { areaName: item.areaName, layers: item.layers.join(", ") })}</span>
+              <span>{t("exportAreas.leftOut", { areaName: item.areaName, layers: item.layers.map(layerWord).join(", ") })}</span>
             </li>
           ))}
         </ul>
@@ -717,7 +718,7 @@ export const ExportAreasCard: React.FC<ExportAreasCardProps> = ({ project, loadR
               <span>
                 {t("exportAreas.cut", {
                   areaName: item.areaName,
-                  layers: item.layers.join(", "),
+                  layers: item.layers.map(layerWord).join(", "),
                   scales: item.scales.map((value) => `${formatLocaleNumber(value, locale)}×`).join(", "),
                 })}
               </span>

@@ -4,6 +4,7 @@ import { readPictureRequest, type Document } from "@layouthero/core";
 import { picturePrivacy } from "@layouthero/export";
 import { coreMessageText } from "../i18n/coreMessages.ts";
 import { getLocaleSnapshot, translateCount, translateNow } from "../i18n/index.ts";
+import { layerWords } from "../i18n/shownName.ts";
 import { copyText } from "./copyText.ts";
 import type { PictureRunResult } from "./exportPicture.ts";
 import { startPicture } from "./exportRunner.ts";
@@ -55,7 +56,7 @@ function copied({ document, pageId, layerIds }: CopyPictureInput) {
     document: privacy.document,
     source: privacy.source,
     drawn: layerIds.filter((id) => kept.has(id) || !onPage.has(id)),
-    leftOut: privacy.left.length > 0 ? ` ${translateNow("picture.private.leftOut", { names: privacy.left.map((layer) => layer.name).join(", ") })}` : "",
+    leftOut: privacy.left.length > 0 ? ` ${translateNow("picture.private.leftOut", { names: layerWords(privacy.left) })}` : "",
   };
 }
 

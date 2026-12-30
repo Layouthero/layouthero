@@ -2,7 +2,7 @@
 import * as React from "react";
 import { TriangleAlert } from "lucide-react";
 import type { Document } from "@layouthero/core";
-import { useI18n, type MessageKey } from "../i18n/index.ts";
+import { translateNow, useI18n, type MessageKey } from "../i18n/index.ts";
 import { prepareAiRequest, type AiContextResult, type OmittedLayer, type PreparedAiRequest } from "./aiContext.ts";
 import { useAiMemory } from "./aiMemory.ts";
 import { useAiModelSettings } from "./aiModelSettings.ts";
@@ -39,7 +39,7 @@ export function usePreparedAiRequest(profile: SavedAiProfile, brief: string, doc
 const MAX_NAMES = 20;
 
 export function names(entries: readonly (OmittedLayer | string)[], most = MAX_NAMES): string {
-  const list = entries.slice(0, most).map((entry) => (typeof entry === "string" ? entry : entry.name));
+  const list = entries.slice(0, most).map((entry) => (typeof entry === "string" ? entry : entry.name).trim() || translateNow("ai.subject.unnamed"));
   return entries.length > most ? `${list.join(", ")}, … (+${entries.length - most})` : list.join(", ");
 }
 

@@ -18,6 +18,7 @@ import { NumberField } from "../components/NumberField.tsx";
 import { ariaShortcut, defaultShortcutFor, labelWithBinding } from "../editor/commands.ts";
 import { resolveBinding } from "../editor/keymap.ts";
 import { useI18n, type MessageKey } from "../i18n/index.ts";
+import { layerLabel } from "../i18n/shownName.ts";
 import { useKeymap } from "../preferences.ts";
 import { ARRANGE_COMMANDS } from "./arrangeCommands.ts";
 import type { ArrangeAction } from "./arrange.ts";
@@ -156,7 +157,7 @@ export const ArrangeControls: React.FC<{
           >
             <option value="">{t("arrange.alignToSelection")}</option>
             {listed.map((layer) => (
-              <option key={layer.id} value={layer.id}>{layer.name}</option>
+              <option key={layer.id} value={layer.id}>{layerLabel(layer.name)}</option>
             ))}
           </select>
           {tools.line ? (

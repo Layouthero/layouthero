@@ -3,6 +3,7 @@
 import * as React from "react";
 import type { Node, Page } from "@layouthero/core";
 import { useI18n } from "../i18n/index.ts";
+import { layerLabel } from "../i18n/shownName.ts";
 import { useMediaQuery } from "../components/useMediaQuery.ts";
 import { byId } from "./byId.ts";
 import { worldToScreen } from "./camera.ts";
@@ -260,10 +261,10 @@ export const FrameNames: React.FC<FrameNamesProps> = ({ page, camera, grid, boxF
     <div ref={group} role="group" aria-label={t("frameNames.aria")} onKeyDown={onKeyDown}>
       {pinned ? (
         <div className="lh-frame-name-box lh-frame-name-box--pinned" style={{ left: pinned.left, top: pinned.top, width: pinned.width }}>
-          <button {...button(pinned.node.id.value)} title={pinned.node.name} style={{ maxWidth: pinned.width }}>
+          <button {...button(pinned.node.id.value)} title={layerLabel(pinned.node.name)} style={{ maxWidth: pinned.width }}>
             <NodeKindIcon kind="frame" size={12} />
             <span className="lh-frame-name-words">
-              <span className="lh-frame-name-text">{pinned.node.name}</span>
+              <span className="lh-frame-name-text">{layerLabel(pinned.node.name)}</span>
             </span>
           </button>
         </div>
@@ -277,10 +278,10 @@ export const FrameNames: React.FC<FrameNamesProps> = ({ page, camera, grid, boxF
             className="lh-frame-name-box"
             style={{ left, top, width, height, ...(rotation !== 0 ? { transform: `rotate(${rotation}deg)` } : {}) }}
           >
-            <button {...button(id)} title={`${node.name} · ${size}`} style={{ left: shift, maxWidth: room }}>
+            <button {...button(id)} title={`${layerLabel(node.name)} · ${size}`} style={{ left: shift, maxWidth: room }}>
               {room >= 64 ? <NodeKindIcon kind="frame" size={12} /> : null}
               <span className="lh-frame-name-words">
-                <span className="lh-frame-name-text">{node.name}</span>
+                <span className="lh-frame-name-text">{layerLabel(node.name)}</span>
                 {room >= SIZE_WIDTH ? <span className="lh-frame-name-size">{size}</span> : null}
               </span>
             </button>

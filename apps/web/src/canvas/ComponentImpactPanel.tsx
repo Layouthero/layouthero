@@ -1,5 +1,6 @@
 import * as React from "react";
 import { useI18n } from "../i18n/index.ts";
+import { layerWord } from "../i18n/shownName.ts";
 import { componentImpactReport, type Component, type ComponentImpactReport, type Document } from "@layouthero/core";
 
 export function impactIsEmpty(report: ComponentImpactReport): boolean {
@@ -34,7 +35,7 @@ export const ComponentImpactPanel: React.FC<ComponentImpactPanelProps> = ({
   const nodeName = (id: string) => {
     for (const { nodes } of [...document.manifest.pages, ...document.components]) {
       const n = nodes.find((entry) => entry.id.value === id);
-      if (n) return n.name;
+      if (n) return layerWord(n.name);
     }
     return id;
   };

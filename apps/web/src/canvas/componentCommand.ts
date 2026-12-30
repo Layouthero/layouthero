@@ -28,6 +28,7 @@ import { storedDocumentOf } from "./boundValues.ts";
 import { sourceOperations } from "./componentSourceCommand.ts";
 import { createNodeCommand } from "./frameCommand.ts";
 import { translateNow, type MessageKey } from "../i18n/index.ts";
+import { layerWord } from "../i18n/shownName.ts";
 import { layerKindText } from "../i18n/layerKind.ts";
 import { variableKeyProperty } from "./variableEdits.ts";
 
@@ -101,6 +102,17 @@ export function buildComponentFromNode(input: {
   if (cycle) return { ok: false, message: cycle };
 
   return { ok: true, component: componentWithUsableText(component), componentId: compId.value };
+}
+
+/** The name a component made from a layer is saved with: the layer's, and for a layer without one "Component", numbered when it is taken. */
+export function newComponentName(layerName: string, taken: ReadonlySet<string>): string {
+  const own = layerName.trim();
+  if (own) return own;
+  const base = translateNow("complib.defaultName");
+  for (let number = 1; ; number += 1) {
+    const name = number === 1 ? base : `${base} ${number}`;
+    if (!taken.has(name)) return name;
+  }
 }
 
 export function createComponentFromNodeCommand(input: Parameters<typeof buildComponentFromNode>[0]): ComponentCommandResult {
@@ -586,7 +598,7 @@ export function overrideKeyLabel(component: Component, key: string): string {
   const prop = node ? key.slice(dot + 1) : key;
   const label = OVERRIDE_PROPERTY_LABELS[prop];
   const what = label ? translateNow(label) : (tokenKeyLabel(prop) ?? prop);
-  if (node) return `${node.name} — ${what}`;
+  if (node) return `${layerWord(node.name)} — ${what}`;
   return what;
 }
 

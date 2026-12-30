@@ -93,6 +93,8 @@ beforeAll(async () => {
       root: path.resolve(here, "../.."),
       configFile: false,
       logLevel: "silent",
+      // The names of layers come with the texts of the app, and those with React, which reads this at load.
+      define: { "process.env.NODE_ENV": JSON.stringify("production") },
       build: {
         write: false,
         minify: false,

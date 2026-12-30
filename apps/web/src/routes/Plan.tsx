@@ -38,6 +38,7 @@ import { StageLayout } from "../components/StageLayout";
 import { StatePanel } from "../components/StatePanel";
 import { LocalProjectContext, type LocalProject } from "../components/LocalProjectContext";
 import { useI18n } from "../i18n/index.ts";
+import { layerLabel } from "../i18n/shownName.ts";
 import { briefNumber } from "../i18n/engineMessages.ts";
 import { storageErrorMessage } from "../i18n/storageErrors.ts";
 import { TechnicalDetails } from "../components/TechnicalDetails";
@@ -67,7 +68,7 @@ function collectFrames(document: Document | null): FrameOption[] {
     for (const node of page.nodes) {
       if (node.kind === "frame" && !seen.has(node.id.value)) {
         seen.add(node.id.value);
-        frames.push({ id: node.id.value, name: node.name });
+        frames.push({ id: node.id.value, name: layerLabel(node.name) });
       }
     }
   }

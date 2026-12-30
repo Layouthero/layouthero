@@ -13,6 +13,7 @@ import {
   type DistributeAxis,
 } from "@layouthero/renderer";
 import { getLocaleSnapshot, translateNow, type MessageKey } from "../i18n/index.ts";
+import { layerWord } from "../i18n/shownName.ts";
 import { splitChangeable, withLeftOut } from "./changeable.ts";
 import { describeSelectionBlock, selectionBlock, topmostIds } from "./selection.ts";
 import { lineOf, otherGaps, spaceOut, tidyUp, type TidyBox } from "./tidy.ts";
@@ -204,7 +205,7 @@ export function buildArrange(input: {
     const gap = whole ? Math.round(asked) : asked;
     const worked = [...groups].filter(([, group]) => group.length > 1 && free(group).length > 0);
     if (worked.length === 0) return fail("arrange.needTwoFree");
-    const name = (id: string) => byId.get(id)!.name;
+    const name = (id: string) => layerWord(byId.get(id)!.name);
     const others: string[] = [];
     let overlapped = false;
     for (const [parent, group] of worked) {

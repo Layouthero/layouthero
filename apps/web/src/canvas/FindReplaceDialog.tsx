@@ -2,6 +2,7 @@ import * as React from "react";
 import type { ApplyResult, CommandResult, Document, PreviewResult } from "@layouthero/core";
 import { EditorDialog } from "../editor/EditorDialog.tsx";
 import { useI18n } from "../i18n/index.ts";
+import { layerLabel } from "../i18n/shownName.ts";
 import {
   findReplaceCommand,
   planFindReplace,
@@ -112,7 +113,7 @@ export const FindReplaceDialog: React.FC<FindReplaceDialogProps> = ({
 
   const row = (match: { nodeName: string; field: FindField; occurrences: number }) => (
     <span className="lh-change-head">
-      <b>{match.nodeName}</b>{" "}
+      <b>{layerLabel(match.nodeName)}</b>{" "}
       <span>
         {t(match.field === "name" ? "findReplace.kind.name" : "findReplace.kind.text")}
         {match.occurrences > 1 ? ` · ${match.occurrences}×` : null}

@@ -761,12 +761,14 @@ function QualityAuditPanel({
   }, []);
   const [wholePage, setWholePage] = React.useState(false);
   const place = drawn.picture ? placeAround(marks.flatMap((id) => drawn.picture!.boxes.get(id) ?? []), drawn.picture) : null;
+  const shownPageName = shownPage?.name.trim();
+  const pageTitle = shownPage ? onePiece(shownPageName || t("review.page.unnamed")) : t("review.picture.title");
   const pagePicture = (part: typeof place) => (
     <PagePicture
       picture={drawn.picture}
       place={part}
       failed={drawn.failed}
-      label={t("review.picture.alt", { page: shownPage?.name ?? "" })}
+      label={shownPageName ? t("review.picture.alt", { page: shownPageName }) : pageTitle}
       note={t("review.picture.none")}
       marks={marks}
       past={shownIssue?.clippedEdges}
@@ -1164,7 +1166,7 @@ function QualityAuditPanel({
             </div>
             <aside className="lh-review-picture" aria-labelledby="review-picture-heading">
               <div className="lh-review-picture-head">
-                <h3 id="review-picture-heading" title={onePiece(shownPage?.name ?? "")}>{shownPage ? onePiece(shownPage.name) : t("review.picture.title")}</h3>
+                <h3 id="review-picture-heading" title={shownPage ? pageTitle : undefined}>{pageTitle}</h3>
                 {place ? (
                   <div className="lh-segmented" role="group" aria-label={t("review.picture.range")} data-testid="review-picture-range">
                     {[false, true].map((whole) => (
@@ -1174,7 +1176,7 @@ function QualityAuditPanel({
                     ))}
                   </div>
                 ) : null}
-                {drawn.picture ? <EnlargePicture name={shownPage?.name ?? t("review.picture.title")} testId="review-enlarge">{pagePicture(null)}</EnlargePicture> : null}
+                {drawn.picture ? <EnlargePicture name={pageTitle} testId="review-enlarge">{pagePicture(null)}</EnlargePicture> : null}
               </div>
               {pagePicture(wholePage ? null : place)}
             </aside>
@@ -1449,7 +1451,7 @@ function ContextPreviewPanel({ project, document, excluded, setExcluded }: { pro
                   onChange={() => toggleLayer(node.id.value)}
                 />
                 <span>
-                  {onePiece(node.name)}{note}
+                  {onePiece(node.name.trim() || t("review.layer.unnamed"))}{note}
                 </span>
               </label>
             );
@@ -1491,7 +1493,7 @@ function ContextPreviewPanel({ project, document, excluded, setExcluded }: { pro
             {shownItems.map((item) => (
               <li key={item.id} data-kind={item.kind} data-node-id={item.node_id ?? ""}>
                 {item.node_id || item.kind === "external" ? (
-                  <span className="lh-context-item-label">{item.node_id ? subjectName(t, layerNames, item.node_id, "layer") : item.label} · </span>
+                  <span className="lh-context-item-label">{item.node_id ? subjectName(t, layerNames, item.node_id, "unnamedLayer") : item.label} · </span>
                 ) : null}
                 <span>{previewItemText(t, item)}</span>
               </li>
@@ -1502,7 +1504,7 @@ function ContextPreviewPanel({ project, document, excluded, setExcluded }: { pro
             <ul className="lh-context-items" data-testid="context-readable-fields" tabIndex={0}>
               {preview.items.map((item) => (
                 <li key={item.id}>
-                  {item.node_id ? <strong>{subjectName(t, layerNames, item.node_id, "layer")} · </strong> : null}
+                  {item.node_id ? <strong>{subjectName(t, layerNames, item.node_id, "unnamedLayer")} · </strong> : null}
                   {previewItemText(t, item)}
                 </li>
               ))}

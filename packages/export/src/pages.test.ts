@@ -68,6 +68,12 @@ describe("one file per page", () => {
     expect(text(exportTailwind(one).files, "index.html")).not.toContain("lh-page-");
   });
 
+  it("a page without a name has the title of the project, and no dash in front of it", () => {
+    const { files } = exportHtml(documentOf([["Oferta", two.manifest.pages[0]!.nodes], [" ", two.manifest.pages[1]!.nodes]]), { format: "html" });
+    const pages = files.filter((file) => file.path.endsWith(".html"));
+    expect(pages.map((file) => /<title>(.*)<\/title>/.exec(file.content)![1])).toEqual(["Oferta – Shop", "Shop"]);
+  });
+
   it("tells languages apart and does not guess without a sign", () => {
     expect(["Zamów kawę do domu", "Order coffee for your home", "Unsere Kaffees für zu Hause", "コーヒーを注文する", "咖啡", "مرحبا بالعالم", "Coffee 24", ""].map(languageOf)).toEqual(["pl", "en", "de", "ja", "zh", "ar", null, null]);
   });

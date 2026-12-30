@@ -1,5 +1,6 @@
 import { canonicalJson, type Document, type DocumentHistorySnapshot, type Node, type Operation } from "@layouthero/core";
 import { getLocaleSnapshot, localeTag, pluralLayers, translateNow, type MessageKey } from "../i18n/index.ts";
+import { layerWord } from "../i18n/shownName.ts";
 import { changeText, summarizeChange, type ChangeSummary } from "./changeSummary.ts";
 import {
   DEFAULT_MAX_NAMED_POINTS,
@@ -305,7 +306,7 @@ function collectNodes(document: Document): ComparableMap {
     for (const node of nodes) {
       if (items.has(node.id.value)) continue;
       items.set(node.id.value, {
-        label: node.name || node.id.value,
+        label: layerWord(node.name),
         canonical: canonicalJson(node),
       });
     }
@@ -341,7 +342,7 @@ function collectPages(document: Document): ComparableMap {
   const items: ComparableMap = new Map();
   for (const page of document.manifest.pages) {
     items.set(page.id.value, {
-      label: translateNow("history.cmp.page", { name: page.name || page.id.value }),
+      label: translateNow("history.cmp.page", { name: page.name }),
       canonical: pageSettings(page),
     });
   }

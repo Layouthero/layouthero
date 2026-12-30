@@ -6,7 +6,7 @@ import { DocumentStore, iconDrawingOf, iconLayer, lucideSet, parseId, withBoundV
 import { boundState, shownDocument } from "./boundValues.ts";
 import { withHandDetach } from "./handDetach.ts";
 import { deleteTokenCommand } from "./tokenCommand.ts";
-import { bindFieldCommand, groupTokens, layersUsing, searchTokens, variableFields, COMMON_VARIABLE_FIELDS } from "./variableEdits.ts";
+import { bindFieldCommand, groupTokens, layersUsing, useWords, searchTokens, variableFields, COMMON_VARIABLE_FIELDS } from "./variableEdits.ts";
 import { documentOf, layer, words } from "../test/realDoc.ts";
 
 const token = (id: string, kind: Token["kind"]["kind"], value: unknown, name = id): Token => ({ id: parseId(id), name, kind: { kind }, value, alias: null }) as Token;
@@ -282,7 +282,7 @@ describe("the layers a token shows on", () => {
     bind(target, ["Card"], "width", "narrow");
     bind(target, ["Label"], "height", "wide");
     const page = target.getDocument().manifest.pages[0]!;
-    expect(layersUsing(target.getDocument(), "wide").map((use) => [use.label, use.pageId])).toEqual([
+    expect(layersUsing(target.getDocument(), "wide").map((use) => [useWords(use), use.pageId])).toEqual([
       [`${page.name} / Label`, page.id.value],
       [`${page.name} / Card`, page.id.value],
     ]);

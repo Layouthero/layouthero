@@ -8,6 +8,7 @@ import { Button } from "../components/Button.tsx";
 import type { CanvasBatch } from "../canvas/types.ts";
 import { findingText, namesInText } from "../i18n/engineMessages.ts";
 import { stateLabel, useI18n } from "../i18n/index.ts";
+import { layerWord } from "../i18n/shownName.ts";
 import { FindingFixDialog } from "./FindingFixDialog.tsx";
 import { FIXABLE_RULES, issueNodeIds } from "./findingFix.ts";
 import type { EditAuditStore } from "./useEditAudit.ts";
@@ -44,8 +45,8 @@ export const EditAuditPanel: React.FC<{
   );
   const text = (issue: QualityIssue) =>
     findingText(issue, locale, {
-      layer: (id) => names.get(id) || id,
-      readable: (message) => namesInText(message, (id) => names.get(id)),
+      layer: (id) => layerWord(names.get(id) ?? id),
+      readable: (message) => namesInText(message, (id) => (names.has(id) ? layerWord(names.get(id)) : undefined)),
     });
   const { result } = audit;
   // An accepted VALUE_NOT_LINKED finding is settled: neither counted nor listed here.

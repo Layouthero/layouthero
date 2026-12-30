@@ -7,6 +7,7 @@ import { Menu } from "../components/Menu.tsx";
 import { LocalProjectContext } from "../components/LocalProjectContext";
 import { StatePanel } from "../components/StatePanel";
 import { onePiece, useI18n } from "../i18n/index.ts";
+import { layerLabel } from "../i18n/shownName.ts";
 import { commandErrorText } from "../i18n/commandErrors.ts";
 import { storageErrorMessage } from "../i18n/storageErrors.ts";
 import { collectDocumentFrames, nearestStartFrame, startFrameChoices, type DocumentFrame, type FrameRasterResult } from "../play/framePreview.ts";
@@ -635,14 +636,14 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
   const names = (
     <div className="lh-play-names">
       <h1 className="lh-sr-only">{t("play.title")}</h1>
-      <h2 id="play-frame-heading" ref={headingAt} tabIndex={-1} title={topFrameName ?? currentFrame.name} data-testid="play-frame-name">
+      <h2 id="play-frame-heading" ref={headingAt} tabIndex={-1} title={layerLabel(topFrameName ?? currentFrame.name)} data-testid="play-frame-name">
         {topFrameName === null ? (
-          phone ? onePiece(currentFrame.name) : t("play.frameName", { frame: currentFrame.name })
+          phone ? onePiece(layerLabel(currentFrame.name)) : t("play.frameName", { frame: currentFrame.name })
         ) : (
           // What it is comes first: an overlay as large as the screen looks like a screen. A phone has room for one name.
           <>
             <span className="lh-play-overlay-mark" title={phone ? t("play.overlayMark") : undefined}><Layers2 size={13} aria-hidden="true" /><span className={phone ? "lh-sr-only" : undefined}>{t("play.overlayMark")}</span></span>{" "}
-            <span className="lh-play-overlay-name">{onePiece(topFrameName)}</span>
+            <span className="lh-play-overlay-name">{onePiece(layerLabel(topFrameName))}</span>
             {phone ? null : <>{" "}<span className="lh-play-under">{t("play.overFrame", { frame: currentFrame.name })}</span></>}
           </>
         )}

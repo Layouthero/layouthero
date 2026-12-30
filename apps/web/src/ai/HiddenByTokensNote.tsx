@@ -15,8 +15,8 @@ function fieldKey({ detach }: HiddenByToken): MessageKey {
 export function HiddenByTokensNote({ before, after }: { before: Document; after: Document }) {
   const { t } = useI18n();
   const lines = [
-    ...hiddenByTokens(before, after).map((item) => t("ai.hiddenByToken", { layer: item.layer, field: t(fieldKey(item)), token: item.token })),
-    ...hiddenByStyles(before, after).map((item) => t("ai.hiddenByStyle", { layer: item.layer, style: item.style })),
+    ...hiddenByTokens(before, after).map((item) => t("ai.hiddenByToken", { layer: item.layer.trim() || t("ai.subject.unnamedLayer"), field: t(fieldKey(item)), token: item.token })),
+    ...hiddenByStyles(before, after).map((item) => t("ai.hiddenByStyle", { layer: item.layer.trim() || t("ai.subject.unnamedLayer"), style: item.style.trim() || t("ai.subject.unnamed") })),
   ];
   // Several fields under one style read as one sentence.
   const said = [...new Set(lines)];

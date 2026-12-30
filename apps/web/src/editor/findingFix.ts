@@ -14,6 +14,7 @@ import { layersLeftOut, type RustRenderer } from "@layouthero/renderer";
 import { assetDataUrl } from "../canvas/assetLayers.ts";
 import { textCollisionProjector } from "../canvas/layoutProjections.ts";
 import { turnedBounds } from "../canvas/turnedBox.ts";
+import { layerWord } from "../i18n/shownName.ts";
 
 /** Rules that can have a deterministic fix. */
 export const FIXABLE_RULES: ReadonlySet<string> = new Set(["TEXT_OVERLAP", "CONTRAST_LOW", "KEYBOARD_PATH_MISSING"]);
@@ -45,7 +46,7 @@ function lockedNames(document: Document, ids: readonly string[]): string[] {
     const seen = new Set<string>();
     for (let node: Node | undefined = found.node; node && !seen.has(node.id.value); ) {
       seen.add(node.id.value);
-      if (node.locked) names.add(node.name);
+      if (node.locked) names.add(layerWord(node.name));
       node = node.parent_id ? byId.get(node.parent_id.value) : undefined;
     }
   }

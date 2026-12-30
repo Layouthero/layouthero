@@ -34,6 +34,7 @@ import {
 import { Button } from "../components/Button.tsx";
 import { useStateOf } from "../components/useStateOf.ts";
 import { useI18n } from "../i18n/index.ts";
+import { layerLabel } from "../i18n/shownName.ts";
 import { isInsideFrame, variantValuesText } from "../play/hotspots.ts";
 import type { NodeCommandResult } from "./nodeCommand.ts";
 import { setPrototypeSectionOpen } from "./prototypeUiState.ts";
@@ -262,7 +263,7 @@ export const PrototypeInspector: React.FC<PrototypeInspectorProps> = ({ document
         >
           {frames.map((frame) => (
             <option key={frame.id.value} value={frame.id.value}>
-              {frame.name}
+              {layerLabel(frame.name)}
             </option>
           ))}
         </select>
@@ -286,7 +287,7 @@ export const PrototypeInspector: React.FC<PrototypeInspectorProps> = ({ document
             >
               {instances.map((entry) => (
                 <option key={entry.node.id.value} value={entry.node.id.value}>
-                  {entry.node.name}
+                  {layerLabel(entry.node.name)}
                 </option>
               ))}
             </select>

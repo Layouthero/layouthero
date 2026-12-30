@@ -9,6 +9,7 @@ import {
   type ComponentCommandResult,
 } from "./componentCommand.ts";
 import { useI18n, type MessageKey, type MessageParams } from "../i18n/index.ts";
+import { layerWord } from "../i18n/shownName.ts";
 import { layerKindText } from "../i18n/layerKind.ts";
 import { useSlotAddRequest } from "./slotAddRequest.ts";
 import "./slots.css";
@@ -24,10 +25,10 @@ export interface InstanceSlotsPanelProps {
 
 function nodeName(component: Component, document: Document, id: string): string {
   const tpl = component.nodes.find((n) => n.id.value === id);
-  if (tpl) return tpl.name;
+  if (tpl) return layerWord(tpl.name);
   for (const page of document.manifest.pages) {
     const n = page.nodes.find((entry) => entry.id.value === id);
-    if (n) return n.name;
+    if (n) return layerWord(n.name);
   }
   return id;
 }

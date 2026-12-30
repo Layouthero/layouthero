@@ -15,6 +15,7 @@ import {
 } from "@layouthero/core";
 import { EditorDialog } from "../editor/EditorDialog.tsx";
 import { useI18n } from "../i18n/index.ts";
+import { layerLabel, pageLabel } from "../i18n/shownName.ts";
 import { GrowingList } from "./GrowingList.tsx";
 import { renamePages, renameSources, type RenameScope } from "./rename.ts";
 import { useRegexNames, type RegexRunner } from "./renameRegex.ts";
@@ -199,8 +200,8 @@ export const BatchRenameDialog: React.FC<BatchRenameDialogProps> = ({
             more={(count) => t("batchRename.more", { count })}
             render={(entry) => (
               <li key={`${entry.pageId}-${entry.nodeId}`}>
-                {scope === "file" ? <span className="lh-change-head">{entry.pageName}</span> : null}
-                <span className="lh-change-before">{entry.before}</span>
+                {scope === "file" ? <span className="lh-change-head">{pageLabel(entry.pageName)}</span> : null}
+                <span className="lh-change-before">{layerLabel(entry.before)}</span>
                 {" → "}
                 {entry.left ? <span className="lh-change-blocked">{why(entry)}</span> : <span className="lh-change-after">{entry.after}</span>}
               </li>

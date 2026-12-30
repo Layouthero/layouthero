@@ -3,6 +3,7 @@ import type { Component, Document, Operation } from "@layouthero/core";
 import { Button } from "../components/Button.tsx";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
 import { useI18n } from "../i18n/index.ts";
+import { layerWord } from "../i18n/shownName.ts";
 
 /** What a change of the slots does to the content of one instance, as the refusal lists it. */
 export interface SlotContentChange {
@@ -91,7 +92,7 @@ export const SlotLossDialog: React.FC<{
             {t(item.change === "removed" ? "slotsrc.loss.removed" : "slotsrc.loss.moved", {
               instance: item.name,
               slot: item.slot ?? "",
-              layers: item.layers.map((id) => layers.get(id) ?? id).join(", "),
+              layers: item.layers.map((id) => layerWord(layers.get(id) ?? id)).join(", "),
             })}
           </li>
         ))}

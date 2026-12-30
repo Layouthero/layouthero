@@ -89,6 +89,17 @@ describe("several tasks at once", () => {
     expect(options.map((option) => option.getAttribute("value"))).toEqual(["hero", "footer", "private-frame-id"]);
   });
 
+  it("tells frames without a name on a page without a name apart by their places", async () => {
+    await open();
+    const document = makeDocument();
+    const page = document.manifest.pages[0]!;
+    page.name = "";
+    for (const node of page.nodes) node.name = "";
+    mount(false, document);
+    const options = within(screen.getByRole("combobox", { name: "Ramka 1" })).getAllByRole("option");
+    expect(options.map((option) => option.textContent)).toEqual(["Warstwa bez nazwy (Strona 1, ramka 1)", "Warstwa bez nazwy (Strona 1, ramka 2)"]);
+  });
+
   it("shows the settled budget, needs a decision about the same field and applies one undoable change", async () => {
     await open({ usage: () => ({ prompt_tokens: 50, completion_tokens: 10 }) });
     const store = mount();

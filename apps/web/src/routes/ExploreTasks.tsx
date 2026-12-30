@@ -128,7 +128,7 @@ export function ExploreTasks({ project, profile, document, frames, brief, loadBr
     const pageName = page.name.trim();
     const pageLabel = pageName && pages.filter((other) => other.name.trim() === pageName).length === 1
       ? pageName
-      : t("tasks.pagePosition", { position: pageIndex + 1, page: pageName });
+      : t("tasks.pagePosition", { position: pageIndex + 1, page: pageName }).trim();
     page.ordered_root_ids.forEach((id, index) => {
       const name = frameLabels.get(id.value);
       if (name !== undefined && duplicateNames.has(name)) {

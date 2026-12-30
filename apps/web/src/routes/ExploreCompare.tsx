@@ -23,6 +23,7 @@ import { useDirectionPreviews } from "../ai/explorePreview.ts";
 import { Button } from "../components/Button";
 import { TechnicalDetails } from "../components/TechnicalDetails";
 import { onePiece, useI18n } from "../i18n/index.ts";
+import { layerLabel } from "../i18n/shownName.ts";
 import { BranchMerge } from "./ExploreBranchMerge.tsx";
 import { PreviewImage, PreviewLeftOut } from "./ExploreMerge.tsx";
 import type { ExploreModeProps } from "./ExploreTasks.tsx";
@@ -166,7 +167,7 @@ export function ExploreCompare({ project, profile, document, frames, brief, load
             <select id={`${id}-frame`} className="lh-inspector-input" value={frameId} disabled={busy} onChange={(event) => setFrameId(event.currentTarget.value)}>
               {frames.map((frame) => (
                 <option key={frame.id} value={frame.id}>
-                  {onePiece(frame.name)}
+                  {onePiece(layerLabel(frame.name))}
                 </option>
               ))}
             </select>

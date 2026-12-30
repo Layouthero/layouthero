@@ -16,6 +16,7 @@ import {
 } from "@layouthero/core";
 import { refusedChangeText } from "./changeWords.ts";
 import { useI18n } from "../i18n/index.ts";
+import { layerWord } from "../i18n/shownName.ts";
 import { migrateInstancesCommand, type ComponentCommandResult } from "./componentCommand.ts";
 import { restingNames } from "./InstanceSetControls.tsx";
 
@@ -49,7 +50,7 @@ function fieldName(document: Document, component: Component, key: string): strin
     const layer = owner.nodes.find((n) => n.id.value === segment);
     const inside = componentAtPath(owner, [segment], document.components, {});
     if (!layer || !inside) return key;
-    names.push(layer.name);
+    names.push(layerWord(layer.name));
     owner = inside;
   }
   return [...names, findProperty(owner, last)?.name ?? last].join(" · ");
@@ -105,7 +106,7 @@ export const InstanceMigrationPanel: React.FC<InstanceMigrationPanelProps> = ({
   // Between variants of one set the migration is a switch: what waits is said as the inspector says it.
   const set = target ? sharedSet(document, component.id.value, target.id.value) : null;
 
-  const nodeName = (id: string) => instances.find((n) => n.id.value === id)?.name ?? id;
+  const nodeName = (id: string) => layerWord(instances.find((n) => n.id.value === id)?.name ?? id);
 
   if (instances.length === 0) {
     return (

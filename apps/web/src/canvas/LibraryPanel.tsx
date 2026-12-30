@@ -61,7 +61,7 @@ import { TokenList } from "./TokenList.tsx";
 import { StyleList } from "./StyleList.tsx";
 import { TokenMore } from "./TokenMore.tsx";
 import { tokenValueText } from "./tokenValueText.ts";
-import { layersUsing } from "./variableEdits.ts";
+import { layersUsing, useWords } from "./variableEdits.ts";
 import { linkColorCommand, unlinkedColors } from "./unlinkedColors.ts";
 import { ComponentLibrarySection } from "./ComponentLibrarySection.tsx";
 import { LibraryComponentCards } from "./LibraryComponentCards.tsx";
@@ -70,6 +70,7 @@ import type { IconLibraryProps } from "./iconLibrary.ts";
 import { TokenSystemPanel } from "./TokenSystemPanel.tsx";
 import { LibraryVersionsPanel } from "./LibraryVersionsPanel.tsx";
 import { useI18n, type MessageKey } from "../i18n/index.ts";
+import { layerLabel, pageWord } from "../i18n/shownName.ts";
 
 /** What a token of the library can be given to on the selected layer. */
 type BoundProperty = Extract<TokenBindingProperty, "fill" | "gap" | "radius" | "typography">;
@@ -1021,7 +1022,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
               <ul>
                 {usage.node_bindings.map((ref) => (
                   <li key={`${ref.node_id.value}-${ref.property}`}>
-                    {document.manifest.pages.flatMap((page) => page.nodes).find((node) => node.id.value === ref.node_id.value)?.name ?? t("library.inComponent")}
+                    {document.manifest.pages.flatMap((page) => page.nodes).filter((node) => node.id.value === ref.node_id.value).map((node) => layerLabel(node.name))[0] ?? t("library.inComponent")}
                     {ref.baseline_grid ? ` – ${t("inspector.baselineGroup")}` : null}
                   </li>
                 ))}
@@ -1646,7 +1647,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                         <strong>{entry.hex}</strong>
                         <span className="lh-library-meta">{t("library.unlinked.layers", { count: entry.layers.length })}</span>
                       </span>
-                      {pages.length > 0 ? <span className="lh-inspector-hint">{t("library.unlinked.otherPages", { pages: pages.join(", ") })}</span> : null}
+                      {pages.length > 0 ? <span className="lh-inspector-hint">{t("library.unlinked.otherPages", { pages: pages.map(pageWord).join(", ") })}</span> : null}
                       {linkable < entry.layers.length ? <span className="lh-inspector-hint">{t("library.unlinked.kept", { count: entry.layers.length - linkable })}</span> : null}
                       <span className="lh-library-unlinked-actions">
                         <button
@@ -1981,7 +1982,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     >
       <p>{t("library.deleteToken.body", { count: tokenToDelete?.uses ?? 0 })}</p>
       {usedBy.length > 0 ? (
-        <p>{t("library.deleteToken.layers", { layers: usedBy.slice(0, 8).map((use) => use.label).join(", ") + (usedBy.length > 8 ? "…" : "") })}</p>
+        <p>{t("library.deleteToken.layers", { layers: usedBy.slice(0, 8).map(useWords).join(", ") + (usedBy.length > 8 ? "…" : "") })}</p>
       ) : null}
       {usedHere.length > 0 && onSelectionChange ? (
         <button

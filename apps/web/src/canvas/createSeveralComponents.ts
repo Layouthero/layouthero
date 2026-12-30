@@ -60,10 +60,11 @@ export function createSeveralComponentsCommand(input: {
       skipped.push({ id: nodeId, reason: "inside" });
       continue;
     }
-    let name = node.name?.trim() || "Component";
+    const base = node.name.trim() || translateNow("complib.defaultName");
+    let name = base;
     let suffix = 2;
     while (taken.has(name)) {
-      name = `${node.name?.trim() || "Component"} ${suffix}`;
+      name = `${base} ${suffix}`;
       suffix += 1;
     }
     const built = buildComponentFromNode({

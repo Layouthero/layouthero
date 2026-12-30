@@ -10,6 +10,7 @@ import {
   type LocaleId,
 } from "./format.ts";
 import { isolate, isolateQuantities } from "./bidi.ts";
+import { withShownNames } from "./shownName.ts";
 
 export type Locale = LocaleId;
 export const BASE_LOCALE: Locale = "pl";
@@ -101,7 +102,8 @@ export function resolveMessage(
   return key;
 }
 
-export function translate(locale: Locale, key: MessageKey, params?: MessageParams): string {
+export function translate(locale: Locale, key: MessageKey, given?: MessageParams): string {
+  const params = withShownNames(locale, key, given);
   if (!getLayoutStressSnapshot()) return resolveMessage(locale, key, params);
   // Only a page from right to left needs the marks: elsewhere a text is exactly what the catalog says.
   const pieces = params && Object.fromEntries(Object.entries(params).map(([name, value]) => [name, isolate(String(value))]));

@@ -4,6 +4,7 @@ import { useSaid } from "../components/saidAt.ts";
 import { flushSync } from "react-dom";
 import { Maximize, Minus, Plus, SquareDashedMousePointer } from "lucide-react";
 import { pluralLayers, useI18n, type Locale } from "../i18n/index.ts";
+import { layerLabel, layerWord } from "../i18n/shownName.ts";
 import { layerKindText } from "../i18n/layerKind.ts";
 import { formatLocaleNumber } from "../i18n/format.ts";
 import { ariaShortcut, buildEditorCommands, defaultShortcutFor, formatShortcut, isMacPlatform } from "../editor/commands.ts";
@@ -4468,7 +4469,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     }
     const names = selection
       .slice(0, 5)
-      .map((id) => byId(page.nodes).get(id)?.name ?? id);
+      .map((id) => layerWord(byId(page.nodes).get(id)?.name ?? id));
     const suffix = selection.length > 5 ? t("viewport.selection.more", { count: selection.length - 5 }) : "";
     return t("viewport.selection.many", { count: selection.length, names: `${names.join(", ")}${suffix}` });
   }, [page, selection, t]);
@@ -5288,7 +5289,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
                   className="lh-menu-item"
                   aria-pressed={selection.includes(hit.id)}
                   disabled={!hit.selectable}
-                  aria-label={`${hit.name}, ${layerKindText(t, hit.kind)}${hit.blockedReason ? `, ${blockText(hit.blockedReason)}` : ""}`}
+                  aria-label={`${layerLabel(hit.name)}, ${layerKindText(t, hit.kind)}${hit.blockedReason ? `, ${blockText(hit.blockedReason)}` : ""}`}
                   onClick={() => {
                     if (!hit.selectable) {
                       if (hit.blockedReason) report(describeSelectionBlock(page, hit.id, hit.blockedReason));
@@ -5298,7 +5299,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
                     report(t("viewport.report.selected", { name: hit.name }));
                   }}
                 >
-                  <span className="lh-canvas-hit-name">{hit.name}</span>
+                  <span className="lh-canvas-hit-name">{layerLabel(hit.name)}</span>
                   <span className="lh-canvas-hit-kind">{hit.blockedReason ? blockText(hit.blockedReason) : layerKindText(t, hit.kind)}</span>
                 </button>
               </li>

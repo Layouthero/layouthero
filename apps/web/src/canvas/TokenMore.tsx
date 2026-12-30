@@ -7,7 +7,7 @@ import { scopesOfKind, type Document, type Token, type TokenScope } from "@layou
 import { useI18n } from "../i18n/index.ts";
 import { updateTokenCommand, type TokenCommandResult } from "./tokenCommand.ts";
 import { tokenUses } from "./allTokens.ts";
-import { layersUsing } from "./variableEdits.ts";
+import { layersUsing, useWords } from "./variableEdits.ts";
 import { SmartSelectionContext } from "./useSmartSelection.ts";
 
 export interface TokenMoreProps {
@@ -62,7 +62,7 @@ export function TokenMore({ document, token, run, onShowLayers, pageId }: TokenM
       {outsideUses.length > 0 ? (
         <>
           <p className="lh-library-warning" role="status">
-            {t("tokens.list.outsideLayers", { layers: outsideUses.slice(0, 8).map((use) => use.label).join(", ") + (outsideUses.length > 8 ? "…" : "") })}
+            {t("tokens.list.outsideLayers", { layers: outsideUses.slice(0, 8).map(useWords).join(", ") + (outsideUses.length > 8 ? "…" : "") })}
           </p>
           {here.length > 0 && onShowLayers ? (
             <button type="button" className="lh-inspector-button" onClick={() => onShowLayers(here)}>{t("library.values.showLayers")}</button>

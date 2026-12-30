@@ -16,6 +16,7 @@ import {
   scopeOfBinding,
 } from "@layouthero/core";
 import { bindNodeTokenCommand, type TokenCommandResult } from "./tokenCommand.ts";
+import { layerWord, pageWord } from "../i18n/shownName.ts";
 
 /** Shown at once. Fill, typography and corner radius have places of their own in the inspector. */
 export const COMMON_VARIABLE_FIELDS: readonly TokenBindingProperty[] = ["characters", "visible", "width", "height", "font_size", "gap", "padding"];
@@ -147,9 +148,13 @@ export interface LayerUse {
   nodeId: string;
   /** Null for a layer of a component. */
   pageId: string | null;
-  /** The layer, with the page or the component it stands in. */
-  label: string;
+  /** The page or the component it stands in. */
+  holder: string;
+  layer: string;
 }
+
+/** The layer in words, with what it stands in. */
+export const useWords = (use: LayerUse): string => `${pageWord(use.holder)} / ${layerWord(use.layer)}`;
 
 interface LayerIndex {
   /** The layers that name each token, by their ids. */
@@ -171,7 +176,7 @@ function layerIndex(document: Document): LayerIndex {
   }
   const walk = (owner: { name: string; nodes: readonly Node[] }, pageId: string | null) => {
     for (const node of owner.nodes) {
-      const use: LayerUse = { nodeId: node.id.value, pageId, label: `${owner.name} / ${node.name}` };
+      const use: LayerUse = { nodeId: node.id.value, pageId, holder: owner.name, layer: node.name };
       for (const tokenId of new Set(nodeTokenRefs(node).map((ref) => ref.tokenId))) at(index.named, tokenId).push(use);
     }
   };

@@ -2,6 +2,7 @@ import * as React from "react";
 import type { Document, Page } from "@layouthero/core";
 import { layersLeftOut, reportedLayer, type RendererDiagnostic, type RendererScene } from "@layouthero/renderer";
 import { useI18n, type MessageKey } from "../i18n/index.ts";
+import { layerLabel } from "../i18n/shownName.ts";
 import { TechnicalDetails } from "../components/TechnicalDetails.tsx";
 import { ReplaceFontsContext } from "./projectFontsContext.ts";
 
@@ -81,7 +82,7 @@ export const CanvasNotes: React.FC<{
               <p>
                 {note.layers.slice(0, NAMED).map((layer) => (
                   <button key={layer.id} type="button" className="lh-link-button" aria-label={t("viewport.note.show", { name: layer.name })} onClick={() => onShow(layer.id)}>
-                    {layer.name}
+                    {layerLabel(layer.name)}
                   </button>
                 ))}
                 {note.layers.length > NAMED ? <span>{t("viewport.note.more", { count: note.layers.length - NAMED })}</span> : null}
