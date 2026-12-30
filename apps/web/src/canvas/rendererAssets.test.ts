@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { EMOJI_FONT, type Document } from "@layouthero/core";
 import type { RustRenderer } from "@layouthero/renderer";
 import { ensureEmojiFont } from "./emojiFont.ts";
-import { collectWorkerPictureAssets, syncDocumentAssets, syncRendererAssets } from "./rendererAssets.ts";
+import { collectWorkerPictureAssets, rasterizeSvgDataUrl, syncDocumentAssets, syncRendererAssets } from "./rendererAssets.ts";
 import { makeSurfaceDocument, makeSurfaceNode } from "./surfaceFixture.ts";
 
 const SVG = `data:image/svg+xml;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>')}`;
@@ -44,6 +44,32 @@ describe("an SVG that is ready after its canvas was closed", () => {
       expect(await settled).toBe(!closed);
       expect(register).toHaveBeenCalledTimes(1);
     }
+  });
+});
+
+describe("a large SVG", () => {
+  it("is drawn once and read in parts, and every row stands in its place", async () => {
+    const { finish } = slowBrowser();
+    const reads: number[] = [];
+    const drawImage = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      drawImage,
+      getImageData: (_x: number, y: number, w: number, h: number) => {
+        reads.push(h);
+        // Each row holds its own number.
+        const data = new Uint8ClampedArray(w * h * 4);
+        for (let row = 0; row < h; row += 1) data.fill((y + row) % 251, row * w * 4, (row + 1) * w * 4);
+        return { data };
+      },
+    } as never);
+    const pending = rasterizeSvgDataUrl(SVG, 2050);
+    finish();
+    const picture = (await pending)!;
+    expect([picture.width, picture.height, picture.rgba.length]).toEqual([2050, 2050, 2050 * 2050 * 4]);
+    expect(drawImage).toHaveBeenCalledTimes(1);
+    expect(reads.reduce((sum, rows) => sum + rows, 0)).toBe(2050);
+    expect(Math.max(...reads)).toBeLessThanOrEqual(512);
+    for (const row of [0, 511, 512, 1024, 2047, 2048, 2049]) expect(picture.rgba[row * 2050 * 4], `row ${row}`).toBe(row % 251);
   });
 });
 

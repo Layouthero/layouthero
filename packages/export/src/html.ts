@@ -50,7 +50,7 @@ import { isSupportedKind } from "./types";
 import { needsOwnBox, type ExtraRule } from "./strokeBox";
 import { imageFillUrl, shadowCss, surfaceToCss } from "./surface";
 import { iconNoticeFiles } from "./iconNotice";
-import { isNetworkNode, networkMask, networkSvg } from "./networkSvg";
+import { drawingFrame, isNetworkNode, networkMask, networkSvg } from "./networkSvg";
 import { expandInstances, inStoredIds } from "./expandInstances";
 import { framesCutAtTheirEdge, roomBefore, fromPageOrigin, lookFromPageOrigin, onPage, pageOrigin } from "./pageOrigin";
 import {
@@ -116,6 +116,21 @@ function paintToCss(paint: Paint): string | null {
 /** Answers of `widthCanChange` by document and layer id, so a page of limited texts walks its layers once. */
 const widthCanChangeCache = new WeakMap<Document, Map<string, boolean>>();
 
+const nodeIndexes = new WeakMap<Document, Map<string, Node>>();
+
+/**
+ * Every layer of the document by its id, made once for one document. The exporters hand on
+ * documents of their own and do not change one after its layers were written.
+ */
+function nodesById(document: Document): ReadonlyMap<string, Node> {
+  let found = nodeIndexes.get(document);
+  if (!found) {
+    found = new Map(document.manifest.pages.flatMap((page) => page.nodes).map((node) => [node.id.value, node]));
+    nodeIndexes.set(document, found);
+  }
+  return found;
+}
+
 function widthCanChange(document: Document, node: Node): boolean {
   let cache = widthCanChangeCache.get(document);
   if (!cache) widthCanChangeCache.set(document, (cache = new Map()));
@@ -132,7 +147,7 @@ function computeWidthCanChange(document: Document, node: Node): boolean {
   if (node.token_bindings?.width) return true;
   if (node.placement?.x.kind === "stretch") return true;
   if (node.text && textWrapOf(node.text) !== undefined) return true;
-  const byId = new Map(document.manifest.pages.flatMap((page) => page.nodes).map((item) => [item.id.value, item]));
+  const byId = nodesById(document);
   let current = node;
   let parent = node.parent_id ? byId.get(node.parent_id.value) : undefined;
   while (parent) {
@@ -180,7 +195,7 @@ function cutRuns(node: Node, document: Document, context: ExportContext, places 
   const page = document.manifest.pages.find((item) => item.nodes.some((other) => other.id.value === node.id.value));
   let probes = context.options.cutWindows?.[node.id.value];
   if (!page || !probes) return everywhere;
-  const byId = new Map(page.nodes.map((item) => [item.id.value, item]));
+  const byId = nodesById(document);
   let root = node;
   while (root.parent_id && byId.has(root.parent_id.value)) root = byId.get(root.parent_id.value)!;
   if (root.size_mode[0] !== "fill") return everywhere;
@@ -644,23 +659,23 @@ const isInteractive = (node: Node): boolean => ["a", "button"].includes(semantic
 
 /** The layers that lie inside a link or a button, themselves included. */
 function insideInteractive(document: Document, node: Node): boolean {
-  const nodes = document.manifest.pages.flatMap((page) => page.nodes);
+  const nodes = nodesById(document);
   let at: Node | undefined = node;
-  for (let left = nodes.length; at && left > 0; left -= 1) {
+  for (let left = nodes.size; at && left > 0; left -= 1) {
     if (isInteractive(at)) return true;
     const parent: string | undefined = at.parent_id?.value;
-    at = parent === undefined ? undefined : nodes.find((item) => item.id.value === parent);
+    at = parent === undefined ? undefined : nodes.get(parent);
   }
   return false;
 }
 
 /** Whether a layer around this one is written as an element that takes words but no blocks. */
 function underPhrasing(document: Document, node: Node): boolean {
-  const nodes = document.manifest.pages.flatMap((page) => page.nodes);
+  const nodes = nodesById(document);
   let at: Node | undefined = node;
-  for (let left = nodes.length; at && left > 0; left -= 1) {
+  for (let left = nodes.size; at && left > 0; left -= 1) {
     const parent: string | undefined = at.parent_id?.value;
-    at = parent === undefined ? undefined : nodes.find((item) => item.id.value === parent);
+    at = parent === undefined ? undefined : nodes.get(parent);
     if (at && ["a", "button", "h2"].includes(semanticTag(at))) return true;
   }
   return false;
@@ -1116,24 +1131,13 @@ function nodeCssLines(
     const fill = node.overrides.paint === undefined ? node.token_bindings.fill : null;
     if (fill) {
       const val = resolveTokenValue(document, fill);
-      const drawing = isIconDrawing(node);
-      if (val && drawing) {
-        // The drawing is written in `currentColor`, so the variable colors it.
-        context.tokenMap.set(fill, tokenVariableName(fill));
-        lines.push({ property: "color", value: `var(--lh-token-${escapeCssIdent(fill.value)})`, source: "token", tokenId: fill.value });
-      } else if (val && isNetworkNode(node)) {
-        diags.push({
-          ruleId: "SURFACE_NETWORK_TOKEN",
-          severity: "info",
-          nodeId: node.id,
-          message: `The fill of network ${node.id.value} is bound to token ${fill.value}; the export writes the color itself, not a CSS variable.`,
-        });
-      } else if (val) {
+      if (val) {
         context.tokenMap.set(fill, tokenVariableName(fill));
         const variable = `var(--lh-token-${escapeCssIdent(fill.value)})`;
         const factor = node.fill_color_opacity;
         lines.push({
-          property: node.kind === "text" ? "color" : "background-color",
+          // A drawing is written in `currentColor`, so the variable colors it through the color of its layer.
+          property: node.kind === "text" || isNetworkNode(node) ? "color" : "background-color",
           value: factor === undefined ? variable : `color-mix(in srgb, ${variable} ${Number((factor * 100).toFixed(4))}%, transparent)`,
           source: "token",
           tokenId: fill.value,
@@ -1177,19 +1181,21 @@ function drawingLabel(node: Node): string | undefined {
   return isIconDrawing(node) ? iconOf(node)?.label : undefined;
 }
 
-/** The color token that colors an icon, and its value there; null when the layer's own color does. */
-function iconToken(node: Node, document: Document): { id: Id; value: string } | null {
+/** The color token that colors a drawing, and its value there; null when the layer's own color does. */
+function drawingToken(node: Node, document: Document): { id: Id; value: string } | null {
   const id = node.overrides.paint === undefined ? node.token_bindings?.fill : null;
   const value = id ? resolveTokenValue(document, id, modesAt(document, node)) : null;
   return id && value ? { id, value } : null;
 }
 
 /**
- * The color of an icon in React: the variable beside its value. No element says its mode there, so the variable is
- * that of the default modes, and an icon that has another value where it stands says the value alone.
+ * The color of a drawing in React: the variable beside its value. No element says its mode there, so the variable is
+ * that of the default modes, and a drawing that has another value where it stands says the value alone.
  */
-function reactIconColor(bound: { id: Id; value: string }, document: Document): string {
-  return resolveTokenValue(document, bound.id) === bound.value ? `var(--lh-token-${escapeCssIdent(bound.id.value)}, ${bound.value})` : bound.value;
+function reactDrawingColor(bound: { id: Id; value: string }, node: Node, document: Document): string {
+  const color = resolveTokenValue(document, bound.id) === bound.value ? `var(--lh-token-${escapeCssIdent(bound.id.value)}, ${bound.value})` : bound.value;
+  const factor = node.fill_color_opacity;
+  return factor === undefined ? color : `color-mix(in srgb, ${color} ${Number((factor * 100).toFixed(4))}%, transparent)`;
 }
 
 /** The drawing of a network node with its diagnostics, or null for every other node. */
@@ -1197,11 +1203,9 @@ function networkDrawing(node: Node, context: ExportContext, diags: ExportDiagnos
   if (!isNetworkNode(node)) return null;
   let shown = node;
   let ink: string | undefined;
-  if (isIconDrawing(node)) {
-    // An icon takes its color from the paint, which a token or an override may have set.
-    shown = { ...node, paint: resolveNodePaint(context.document, node, effectiveArtworkTheme(context.document)) };
-    if (iconToken(node, context.document)) ink = "currentColor";
-  }
+  // A drawing takes its color from the paint, which a token or an override may have set.
+  if (node.token_bindings?.fill || node.overrides.paint !== undefined) shown = { ...node, paint: resolveNodePaint(context.document, node, effectiveArtworkTheme(context.document)) };
+  if (drawingToken(node, context.document)) ink = "currentColor";
   const drawn = networkSvg(shown, imageFillUrl, context.options.rasterFills, ink);
   diags.push(...drawn.diagnostics);
   for (const ref of new Set(drawn.assetRefs)) {
@@ -1265,10 +1269,10 @@ interface HtmlContent {
 function drawingHtml(node: Node, drawing: string, glass: Glass): string {
   const style = inlineStyle({ ...NETWORK_SVG_STYLE, ...glass.drawing });
   const ground = Object.keys(glass.ground).length > 0 ? `<span aria-hidden="true" style="${inlineStyle(glass.ground)}"></span>` : "";
-  const { width, height } = node.geometry;
+  const frame = Object.entries(drawingFrame(node)).map(([key, value]) => `${key}="${value}"`).join(" ");
   const label = drawingLabel(node);
   const spoken = label ? `role="img" aria-label="${escapeHtml(label)}"` : 'aria-hidden="true"';
-  return `${ground}<svg width="${width}" height="${height}" ${spoken} style="${style}">${drawing}</svg>`;
+  return `${ground}<svg ${frame} ${spoken} style="${style}">${drawing}</svg>`;
 }
 
 /** The words and the drawing of one layer; `glass` is what its declarations took from the drawing. */
@@ -1361,7 +1365,7 @@ function exportNode(
   const around = context.within;
   context.within = withinLayer(node, around);
   for (const childId of node.children) {
-    const child = document.manifest.pages.flatMap((p) => p.nodes).find((n) => n.id.value === childId.value);
+    const child = nodesById(document).get(childId.value);
     if (child) {
       const result = exportNode(child, document, context, node, shownByRange, writeRule);
       childrenHtml += result.html;
@@ -1421,7 +1425,8 @@ function addedLabel(node: Node, document: Document): string | null {
 }
 
 function rootNodes(page: Page): Node[] {
-  return page.ordered_root_ids.flatMap((rootId) => page.nodes.find((n) => n.id.value === rootId.value) ?? []);
+  const own = new Map(page.nodes.map((node) => [node.id.value, node]));
+  return page.ordered_root_ids.flatMap((rootId) => own.get(rootId.value) ?? []);
 }
 
 function collectAllRootNodes(document: Document): Node[] {
@@ -1709,11 +1714,11 @@ function ownReact(node: Node, document: Document, context: ExportContext, diags:
   const drawing = networkDrawing(node, { ...context, document }, diags);
   let drawn = "";
   if (drawing !== null) {
-    const { width, height } = node.geometry;
+    const frame = Object.entries(drawingFrame(node)).map(([key, value]) => `${key}: ${JSON.stringify(value)}`).join(", ");
     const label = drawingLabel(node);
     const spoken = label ? `role: "img", "aria-label": ${JSON.stringify(label)}` : '"aria-hidden": true';
     const ground = Object.keys(glass.ground).length > 0 ? `React.createElement("span", { "aria-hidden": true, style: ${JSON.stringify(glass.ground)} }), ` : "";
-    drawn = `${ground}React.createElement("svg", { width: ${width}, height: ${height}, ${spoken}, style: ${JSON.stringify({ ...NETWORK_SVG_STYLE, ...glass.drawing })}, dangerouslySetInnerHTML: { __html: ${JSON.stringify(drawing)} } })`;
+    drawn = `${ground}React.createElement("svg", { ${frame}, ${spoken}, style: ${JSON.stringify({ ...NETWORK_SVG_STYLE, ...glass.drawing })}, dangerouslySetInnerHTML: { __html: ${JSON.stringify(drawing)} } })`;
   }
   const text = node.text && "characters" in node.text ? textJsx(node, document, context, diags) : undefined;
   return {
@@ -1754,10 +1759,10 @@ function exportReactNode(
   if (context.cutAtEdge?.has(node.id.value)) styleProps.push(`clipPath: "inset(0)"`);
   rules.push(...beside.map((rule) => extraRuleText(node, rule)));
 
-  // An icon bound to a color token is drawn in `currentColor`. Like every layer this component has the value
+  // A drawing bound to a color token is drawn in `currentColor`. Like every layer this component has the value
   // itself; beside it stands the variable, which the stylesheet of a React project defines.
-  const bound = isIconDrawing(node) ? iconToken(node, document) : null;
-  if (bound) styleProps.push(`color: ${JSON.stringify(reactIconColor(bound, document))}`);
+  const bound = isNetworkNode(node) ? drawingToken(node, document) : null;
+  if (bound) styleProps.push(`color: ${JSON.stringify(reactDrawingColor(bound, node, document))}`);
 
   const styleObj = `{${styleProps.join(",")}}`;
 
@@ -1766,7 +1771,7 @@ function exportReactNode(
   const around = context.within;
   context.within = withinLayer(node, around);
   for (const childId of node.children) {
-    const child = document.manifest.pages.flatMap((p) => p.nodes).find((n) => n.id.value === childId.value);
+    const child = nodesById(document).get(childId.value);
     if (child) {
       const result = exportReactNode(child, document, context, node);
       const childClassName = `LH${escapeCssIdent(child.id.value).replaceAll("-", "_")}`;
@@ -1822,8 +1827,8 @@ function reactLooks(plan: StatePlan, context: ExportContext, languages: readonly
         ([key, value]): [string, string] => [toCssProperty(key), value],
       );
       if (context.cutAtEdge?.has(layer.node.id.value)) lines.push(["clip-path", "inset(0)"]);
-      const bound = isIconDrawing(layer.node) ? iconToken(layer.node, layer.document) : null;
-      if (bound) lines.push(["color", reactIconColor(bound, layer.document)]);
+      const bound = isNetworkNode(layer.node) ? drawingToken(layer.node, layer.document) : null;
+      if (bound) lines.push(["color", reactDrawingColor(bound, layer.node, layer.document)]);
       return lines;
     },
     content: (node, document, diags) => {

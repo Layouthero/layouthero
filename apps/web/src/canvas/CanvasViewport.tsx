@@ -4676,6 +4676,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           resetTouchMarking();
           cancelInteractions();
           pathEdit.onPointerCancel();
+          networkEdit.onPointerCancel();
           line.cancel();
           slice.cancel();
         }}

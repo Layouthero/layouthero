@@ -713,16 +713,18 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
           ...(node.layout_grids?.length ? { layout_grids: node.layout_grids.map(({ id, ...grid }) => ({ id: id.value, ...grid })) } : {}),
         })),
       }));
-      const withheldIds = new Set(withheldLayerIds(doc as Document));
+      // A component that only withheld layers place is left out as one whose own root is withheld.
+      const { library } = withheld;
+      const withheldIds = new Set([...withheldLayerIds(doc as Document), ...library.layers]);
       // With hidden layers included, what stays withheld is what is private or confidential.
-      const listed = listedComponents(doc.components, cap, withheldIds, new Set(withheldLayerIds(doc as Document, { includeHidden: true })));
+      const listed = listedComponents(doc.components, cap, withheldIds, new Set([...withheldLayerIds(doc as Document, { includeHidden: true }), ...library.layers]));
       const sets = listedSets(doc.component_sets ?? [], doc.components, cap, withheldIds);
       return {
         revision: store.getRevision(),
         title: doc.manifest.title,
         page_count: doc.manifest.pages.length,
         token_count: doc.tokens.length,
-        component_count: doc.components.filter((component) => !withheld.has(component.root_node_id.value)).length,
+        component_count: doc.components.filter((component) => !withheld.has(component.root_node_id.value) && !library.components.has(component.id.value)).length,
         // Present only where the project has modes or saved styles.
         ...(doc.token_collections?.some((collection) => collection.modes)
           ? {
@@ -733,7 +735,7 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
               })),
             }
           : {}),
-        ...(doc.styles?.length ? { styles: doc.styles.slice(0, cap).map((style) => ({ id: style.id.value, name: style.name, kind: style.kind })) } : {}),
+        ...(withheld.document.styles?.length ? { styles: withheld.document.styles.slice(0, cap).map((style) => ({ id: style.id.value, name: style.name, kind: style.kind })) } : {}),
         components: listed.components,
         ...(sets.sets.length > 0 ? { component_sets: sets.sets } : {}),
         pages,

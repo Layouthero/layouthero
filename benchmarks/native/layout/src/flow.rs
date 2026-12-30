@@ -9,7 +9,7 @@ use lh_core::{Alignment, Layout, MAX_GRID_COLUMNS, SizeMode};
 
 use super::tracked_grid::is_tracked;
 use super::{Constraint, GridLines, Id, LayoutEngine, LayoutNode};
-use lh_core::grid_place::{PlaceAsk, place_items};
+use lh_core::grid_place::{CellAlignment, PlaceAsk, cell_alignment, place_items};
 
 #[derive(Clone, Copy)]
 pub(super) struct FlowSlot {
@@ -324,22 +324,26 @@ impl LayoutEngine {
         must_visit: Option<&std::collections::HashSet<Id>>,
         affected: &mut std::collections::HashSet<Id>,
     ) {
-        let stretch_w = matches!(
-            node.layout,
-            Layout::Grid {
-                align: Alignment::Justify,
-                ..
-            }
-        );
         for slot in slots {
             let child_id = node.children[slot.index].clone();
             let child_size_mode = self.nodes[&child_id].size_mode;
+            // A cell that stretches its layer sizes it: the slot holds that size.
+            let (cell_w, cell_h) = match &node.layout {
+                Layout::Grid { align, .. } => {
+                    let (across, down) = cell_alignment(self.nodes[&child_id].grid_cell, *align);
+                    (
+                        across == CellAlignment::Stretch,
+                        down == CellAlignment::Stretch,
+                    )
+                }
+                _ => (false, false),
+            };
             self.resolve(
                 &child_id,
                 (origin_x + pl + slot.x, origin_y + pt + slot.y),
                 Constraint {
-                    width: super::child_axis_constraint(child_size_mode.0, slot.width, stretch_w),
-                    height: super::child_axis_constraint(child_size_mode.1, slot.height, false),
+                    width: super::child_axis_constraint(child_size_mode.0, slot.width, cell_w),
+                    height: super::child_axis_constraint(child_size_mode.1, slot.height, cell_h),
                 },
                 must_visit,
                 affected,

@@ -35,7 +35,7 @@ import { getNudgeSnapshot } from "../preferences.ts";
 type PointerLike = Parameters<PathEditTool["onPointerDown"]>[0];
 type PartKind = NetworkPart["kind"];
 
-export interface NetworkEditTool extends Omit<PathEditTool, "onPointerCancel"> {
+export interface NetworkEditTool extends PathEditTool {
   /** Double-click while editing: a new vertex on the edge under the pointer. True when consumed. */
   onDoubleClick: (event: PointerLike) => boolean;
 }
@@ -47,7 +47,11 @@ interface Drag {
   start: Vec2;
   pointer: Vec2;
   moved: boolean;
+  node: Node;
 }
+
+/** What a drag works from: the network and the box it is counted in. */
+const drawnAs = (node: Node): string => JSON.stringify([node.surface?.network, node.geometry]);
 
 const PART_LABEL = { vertex: "networkEdit.report.vertex", edge: "networkEdit.report.edge", region: "networkEdit.report.region" } as const;
 
@@ -220,7 +224,7 @@ export function useNetworkEdit(options: PathEditOptions): NetworkEditTool {
     if (vertexId) {
       select("vertex", vertexId);
       const at = vertexById(cur.world, vertexId)!;
-      dragRef.current = { vertexId, startClientX: event.clientX, startClientY: event.clientY, start: { x: at.x, y: at.y }, pointer: point, moved: false };
+      dragRef.current = { vertexId, node: cur.node, startClientX: event.clientX, startClientY: event.clientY, start: { x: at.x, y: at.y }, pointer: point, moved: false };
       return true;
     }
     const edge = hitEdge(cur.world, point, EDIT_SEGMENT_TOLERANCE_PX / zoom);
@@ -237,10 +241,29 @@ export function useNetworkEdit(options: PathEditOptions): NetworkEditTool {
     return false;
   };
 
+  const dropDrag = (message: "pathEdit.report.cancelled" | "pathEdit.report.changed") => {
+    dragRef.current = null;
+    setDraft(null);
+    setGuides([]);
+    optionsRef.current.report(tRef.current(message));
+  };
+
+  /** As in the path tool: letting go after someone else changed the network would write the old one over it. */
+  const dropIfChanged = (drag: Drag, node: Node): boolean => {
+    if (drag.node === node) return false;
+    if (drawnAs(drag.node) === drawnAs(node)) {
+      drag.node = node;
+      return false;
+    }
+    dropDrag("pathEdit.report.changed");
+    return true;
+  };
+
   const onPointerMove: NetworkEditTool["onPointerMove"] = (event) => {
     const drag = dragRef.current;
     const cur = currentRef.current;
     if (!drag || !cur || event.buttons === 0) return false;
+    if (dropIfChanged(drag, cur.node)) return true;
     if (!drag.moved && Math.hypot(event.clientX - drag.startClientX, event.clientY - drag.startClientY) < PEN_DRAG_THRESHOLD_PX) return true;
     drag.moved = true;
     const o = optionsRef.current;
@@ -264,12 +287,17 @@ export function useNetworkEdit(options: PathEditOptions): NetworkEditTool {
   const onPointerUp: NetworkEditTool["onPointerUp"] = () => {
     const drag = dragRef.current;
     if (!drag) return false;
+    if (currentRef.current && dropIfChanged(drag, currentRef.current.node)) return true;
     const next = draftRef.current;
     dragRef.current = null;
     setGuides([]);
     setDraft(null);
     if (drag.moved && next) moveVertex(next, drag.vertexId);
     return true;
+  };
+
+  const onPointerCancel: NetworkEditTool["onPointerCancel"] = () => {
+    if (dragRef.current) dropDrag("pathEdit.report.cancelled");
   };
 
   const onDoubleClick: NetworkEditTool["onDoubleClick"] = (event) => {
@@ -301,12 +329,8 @@ export function useNetworkEdit(options: PathEditOptions): NetworkEditTool {
     const cur = currentRef.current;
     if (!cur) return false;
     if (event.key === "Escape") {
-      if (dragRef.current) {
-        dragRef.current = null;
-        setDraft(null);
-        setGuides([]);
-        o.report(tRef.current("pathEdit.report.cancelled"));
-      } else exit();
+      if (dragRef.current) dropDrag("pathEdit.report.cancelled");
+      else exit();
       return consume();
     }
     if (event.ctrlKey || event.metaKey || event.altKey) return false;
@@ -428,6 +452,7 @@ export function useNetworkEdit(options: PathEditOptions): NetworkEditTool {
     onPointerDown,
     onPointerMove,
     onPointerUp,
+    onPointerCancel,
     onKeyDown,
     onDoubleClick,
     overlay,

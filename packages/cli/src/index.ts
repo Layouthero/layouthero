@@ -779,7 +779,7 @@ async function buildMcpServeServer(path: string, channel?: ApprovalChannel, remo
         // The design-system check names only what the agent may see; `mayTell` still drops what it cannot tell.
         qualityOptions: {
           layoutProjections: await engineLayout(current, undefined),
-          excluded: new Set(withheldLayerIds(current, { includeHidden })),
+          excluded: new Set([...withheldLayerIds(current, { includeHidden }), ...withholding(current as Document, { includeHidden }).library.layers]),
         },
         includeQuality: true,
         includeExport: false,

@@ -6,6 +6,8 @@
 import {
   blurDraws,
   collapseGradientToSolid,
+  drawingBoxOf,
+  drawingScale,
   fitDrawing,
   isKnownBlend,
   sampleGradient,
@@ -22,6 +24,7 @@ import {
   type VectorNetwork,
   type VectorRegion,
 } from "@layouthero/core";
+import { boxFollowsAtSomeWidth } from "./boxFollows";
 import type { ExportDiagnostic, RasterFillRef } from "./types";
 
 /** Same constants as the engine. */
@@ -51,6 +54,19 @@ export function isNetworkNode(node: Node): boolean {
   // An image layer paints its picture in its box, whatever path it carries.
   if (node.kind === "text" || imageLayerAsset(node)) return false;
   return (node.surface?.curves?.length ?? 0) > 0 || (node.surface?.network?.edges.length ?? 0) > 0;
+}
+
+/** The size attributes of the `<svg>` that holds a drawing: px of the box, or all of a box that the page works out. */
+export function drawingFrame(node: Node): Record<string, string | number> {
+  const { width, height } = node.geometry;
+  const grid = drawingBoxOf(node.surface);
+  if (grid && boxFollowsAtSomeWidth(node)) {
+    // The part of the box the grid is fitted to. A browser fits it into the box it has as the editor does.
+    const scale = drawingScale(grid, width, height);
+    const [across, down] = [grid.width * scale, grid.height * scale];
+    return { width: "100%", height: "100%", viewBox: `${num((width - across) / 2)} ${num((height - down) / 2)} ${num(across)} ${num(down)}` };
+  }
+  return { width, height };
 }
 
 /** The surface without everything the network SVG draws, so CSS does not paint the box as well. */
@@ -226,11 +242,14 @@ export interface NetworkSvg {
  * Draw a network or path node. Coordinates are node-local: (0,0) is the top-left corner of the node box.
  * `ink` writes the color of the node paint as this value instead, so that a style sheet can set it.
  */
-export function networkSvg(authored: Node, imageUrl: (assetRef: string) => string, rasters?: Record<string, RasterFillRef>, ink?: string): NetworkSvg {
+export function networkSvg(authored: Node, imageUrl: (assetRef: string) => string, rasters?: Record<string, RasterFillRef>, ink?: string, framed = true): NetworkSvg {
   const { width: w, height: h, rotation } = authored.geometry;
   // A drawing on a grid (an icon) is fitted to the box first, as the engine does.
   const fitted = fitDrawing(authored.surface, authored.paint, w, h);
   const node: Node = fitted ? { ...authored, ...fitted } : authored;
+  // The line of an icon grows with its grid, unless it is said to keep its width. A file of its own is not stretched.
+  const kept = boxFollowsAtSomeWidth(authored) && drawingBoxOf(authored.surface)?.line_fixed === true;
+  const unscaled = framed && kept ? ' vector-effect="non-scaling-stroke"' : "";
   const surface = node.surface ?? {};
   // Outlines that cut holes into each other stay one shape; others never do.
   const together = surface.fill_rule === "nonzero";
@@ -292,7 +311,7 @@ export function networkSvg(authored: Node, imageUrl: (assetRef: string) => strin
    */
   const strokeMarkup = (stroke: StrokeLayer, thickness: number, color: string, whole = false, only: readonly Run[] = runs, aligned?: true): string => {
     const styled = (d: string, width: number, dash: string | null, extra = "") =>
-      `<path d="${d}" fill="none" stroke="${color}" stroke-width="${num(width)}" stroke-linecap="${stroke.cap}" stroke-linejoin="${stroke.join}" stroke-miterlimit="${MITER_LIMIT}"${dash ? ` stroke-dasharray="${dash}"` : ""}${extra}/>`;
+      `<path d="${d}" fill="none" stroke="${color}" stroke-width="${num(width)}" stroke-linecap="${stroke.cap}" stroke-linejoin="${stroke.join}" stroke-miterlimit="${MITER_LIMIT}"${dash ? ` stroke-dasharray="${dash}"` : ""}${unscaled}${extra}/>`;
     const centered = new Map<string, string[]>();
     let out = "";
     let oneSided = false;
@@ -416,8 +435,8 @@ export function networkSvg(authored: Node, imageUrl: (assetRef: string) => strin
     if (boxDependent && rotation !== 0) {
       report("warning", "SURFACE_NETWORK_FILL_ROTATED", `${noun === "network" ? "Network" : "Path"} ${node.id.value} is rotated and has a gradient or image fill. The editor keeps the fill upright; the export rotates it with the shape.`, "Set the rotation to 0, or use a solid fill.");
     }
-    if (boxDependent && node.size_mode.some((mode) => mode !== "fixed")) {
-      report("warning", "SURFACE_NETWORK_FILL_SIZE", `${noun === "network" ? "Network" : "Path"} ${node.id.value} has a Fill or Hug size; its gradient or image fill is exported for the ${num(w)}x${num(h)} box.`, "Give the object a fixed size.");
+    if (boxDependent && boxFollowsAtSomeWidth(node)) {
+      report("warning", "SURFACE_NETWORK_FILL_SIZE", `${noun === "network" ? "Network" : "Path"} ${node.id.value} has a size that changes; its gradient or image fill is exported for the ${num(w)}x${num(h)} box.`, "Give the object a fixed size.");
     }
   }
 
@@ -578,7 +597,7 @@ export function networkSvg(authored: Node, imageUrl: (assetRef: string) => strin
 
 /** A stand-alone `.svg` file of one network or path node, with everything it leaves out reported. */
 export function networkSvgFile(node: Node, imageUrl: (assetRef: string) => string): { content: string; diagnostics: ExportDiagnostic[] } {
-  const { inner, bounds, diagnostics, assetRefs } = networkSvg(node, imageUrl);
+  const { inner, bounds, diagnostics, assetRefs } = networkSvg(node, imageUrl, undefined, undefined, false);
   const { width, height, rotation } = node.geometry;
   const warn = (ruleId: string, message: string) => diagnostics.push({ ruleId, severity: "warning", nodeId: node.id, message });
   for (const ref of new Set(assetRefs)) warn("ASSET_NOT_EMBEDDED", `Asset ${ref} is referenced but not embedded in this export.`);

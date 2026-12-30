@@ -1,6 +1,6 @@
 // The document as an export may show it: private and confidential layers left out, by default.
 // The caller's document is never changed, and when nothing is private the same object comes back.
-import { parseId, type Component, type Document, type Node, type Page } from "./index";
+import { parseId, type Component, type Document, type Node, type Page, type Token } from "./index";
 import { propertyTargets } from "./componentProperties";
 import {
   findComponentProperty,
@@ -176,6 +176,61 @@ function emptyComponent(taken: ReadonlySet<string>): Component {
     ],
     overrides_whitelist: [],
   };
+}
+
+/** The variables that the layers write their words from, `written`, or bind to anything at all. */
+function boundVariables(document: Pick<Document, "manifest" | "components">, written: boolean): Set<string> {
+  const found = new Set<string>();
+  const add = (value: unknown): void => {
+    const id = typeof value === "string" ? value : (value as { value?: unknown } | null | undefined)?.value;
+    if (typeof id === "string") found.add(id);
+  };
+  const bindings = (value: Record<string, unknown> | null | undefined): void => {
+    for (const [property, id] of Object.entries(value ?? {})) if (!written || property === "characters") add(id);
+  };
+  const nodes = [...document.manifest.pages.flatMap((page) => page.nodes), ...document.components.flatMap((component) => component.nodes)];
+  for (const node of nodes) {
+    bindings(node.token_bindings as Record<string, unknown> | null | undefined);
+    for (const [key, value] of Object.entries(node.overrides)) {
+      if (key.endsWith("token_bindings.characters")) add(value);
+      else if (key.endsWith("token_bindings")) bindings(value as Record<string, unknown>);
+    }
+    if (!written) for (const id of Object.values(node.variant_tokens ?? {})) add(id);
+  }
+  return found;
+}
+
+/** `ids` and every variable one of them stands for, in any theme or mode. */
+function withAliased(tokens: readonly Token[], ids: ReadonlySet<string>): Set<string> {
+  const byId = new Map(tokens.map((token) => [token.id.value, token]));
+  const out = new Set(ids);
+  // A set may grow while it is walked: what is added is walked too.
+  for (const id of out) {
+    const token = byId.get(id);
+    if (!token) continue;
+    if (token.alias) out.add(token.alias.value);
+    for (const mode of Object.values(token.mode_values ?? {})) if (mode.alias) out.add(mode.alias);
+  }
+  return out;
+}
+
+/**
+ * The words of a layer that is left out do not go out as the value of its variable either. A text variable that only
+ * such layers write their words from is emptied; one that a layer that stays uses, or that no layer uses, is kept.
+ */
+function withoutWords(document: Document, shown: Document): Token[] {
+  const before = withAliased(document.tokens, boundVariables(document, true));
+  const stays = withAliased(document.tokens, boundVariables(shown, false));
+  const blank = (modes: object) => Object.fromEntries(Object.keys(modes).map((mode) => [mode, ""]));
+  return shown.tokens.map((token) => {
+    if (token.kind.kind !== "text" || !before.has(token.id.value) || stays.has(token.id.value)) return token;
+    return {
+      ...token,
+      ...(token.alias ? {} : { value: "" }),
+      ...(token.modes ? { modes: blank(token.modes) } : {}),
+      ...(token.mode_values ? { mode_values: Object.fromEntries(Object.entries(token.mode_values).map(([mode, item]) => [mode, item.alias ? item : { ...item, value: "", ...(item.modes ? { modes: blank(item.modes) } : {}) }])) } : {}),
+    } as Token;
+  });
 }
 
 export function withoutPrivateLayers(document: Document): PublicDocument {
@@ -409,6 +464,7 @@ export function withoutPrivateLayers(document: Document): PublicDocument {
   };
   // The releases of a pinned library still hold the private layers; a reduced document has none.
   delete (result.document as { library?: unknown }).library;
+  result.document.tokens = withoutWords(used, result.document);
   if (used.component_sets) {
     if (cleanSets.length > 0) result.document.component_sets = cleanSets;
     else delete result.document.component_sets;
