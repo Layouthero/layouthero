@@ -93,6 +93,22 @@ jobs:
       fail-fast: false
       matrix:
         part: [1, 2, 3, 4]
+    env:
+      TIMED: >-
+        src/canvas/imageDecode.browser.test.ts
+        src/canvas/DesignSystemDialog.test.tsx
+        src/canvas/frameFromCellsSpeed.wasm.test.ts
+        src/canvas/selectionSpeed.test.ts
+        src/canvas/selectionValues.perf.browser.test.ts
+        src/canvas/smartSelect.test.ts
+        src/canvas/variableEditsScale.test.ts
+        src/canvas/variantSetEdits.test.ts
+        src/export/exportWorker.browser.test.ts
+        src/real/findInsert.real.browser.test.ts
+        src/real/pictureExport.real.browser.test.ts
+        src/real/playMotion.real.browser.test.ts
+        src/real/reviewBusy.real.browser.test.ts
+        src/real/seeThemAll.real.browser.test.ts
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -113,11 +129,12 @@ jobs:
       - run: cargo build --locked --profile encoders -p lh-encode-jpg -p lh-encode-avif --target wasm32-unknown-unknown
       - run: cargo build --locked --release --workspace
       - run: pnpm exec playwright install --with-deps chromium
-      # A limit of 50 or 200 ms for one task says something about the app only when no other browser is at work.
+      # A limit of 50 or 400 ms for one task says something about the app only when nothing else is at work on the computer.
+      # So the files of TIMED go one after another in part 1, and the four parts leave out exactly the same files.
       - name: Time limits, with nothing beside them
         if: matrix.part == 1
-        run: pnpm --filter web exec vitest run --maxWorkers=1 src/canvas/imageDecode.browser.test.ts src/real/reviewBusy.real.browser.test.ts
-      - run: pnpm --filter web exec vitest run --shard=${{ matrix.part }}/4 --exclude '**/imageDecode.browser.test.ts' --exclude '**/reviewBusy.real.browser.test.ts'
+        run: pnpm --filter web exec vitest run --maxWorkers=1 $TIMED
+      - run: pnpm --filter web exec vitest run --shard=${{ matrix.part }}/4 $(printf -- '--exclude %s ' $TIMED)
       # Normal test runs must not rewrite committed evidence (see docs/testing-evidence.md).
       - run: node scripts/check-clean-tree.mjs
 
