@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.1, pre-alpha, 2026-12-30
+
+- **Its own place in a layout**: give one layer its own alignment, margins on each side, and let it keep its space while it is hidden.
+- **Percent sizes**: make a width or a height a percent of the parent or of the main frame, with the size in px beside it. Choosing a percent keeps the size the layer has. Review names a percent that has nothing to be a part of.
+- **Space**: space around or evenly, place the rows of a wrap, let items overlap with a gap below zero, and choose whether strokes take space.
+- **Order**: lay a row or a column out in reverse, put the first layer on top, or give a layer a stack order of its own.
+- **Everywhere**: all of it can differ per width range, and HTML, React and Tailwind write it.
+- **Older versions**: a project that uses these needs 0.5.1 or later; an older version says so and leaves the file as it was.
+- **Browsers**: in Safari a reversed row or column that spreads its layers around or evenly, and has no room for them, starts them at the other side than the editor.
+
 ## 0.5.0, pre-alpha, 2026-12-30
 
 - **Grid sizes**: give each column and row of a grid its own size: a share of the space, pixels, its content, or its widest item.

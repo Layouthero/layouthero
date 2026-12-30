@@ -2,6 +2,7 @@
 //! large it is, fixed or by content, whatever its component says. Without the field a side follows
 //! the component, as before. The TypeScript twin is `packages/core/src/ownSize.ts`.
 
+use crate::layout_item::SizeRel;
 use crate::width_overrides::{
     WidthOverride, WidthOverrideSet, clear_override_values, set_override_values,
 };
@@ -50,6 +51,27 @@ pub fn instance_size_mode(template: (SizeMode, SizeMode), instance: &Node) -> (S
     )
 }
 
+/// The percent sizes of an instance as it is seen: what it says itself, side by side. A side it
+/// says nothing about takes the component's percent, unless the instance has a size of its own
+/// there or takes the free room of its frame.
+#[must_use]
+pub fn instance_size_rel(template: Option<SizeRel>, instance: &Node) -> Option<SizeRel> {
+    let follows =
+        |axis: usize, mode: SizeMode| !owns_side(instance, axis) && mode != SizeMode::Fill;
+    let own = instance.size_rel;
+    let width = own.and_then(|rel| rel.width).or_else(|| {
+        template
+            .filter(|_| follows(0, instance.size_mode.0))
+            .and_then(|rel| rel.width)
+    });
+    let height = own.and_then(|rel| rel.height).or_else(|| {
+        template
+            .filter(|_| follows(1, instance.size_mode.1))
+            .and_then(|rel| rel.height)
+    });
+    (width.is_some() || height.is_some()).then_some(SizeRel { width, height })
+}
+
 /// The per-width values a component's root gives to an instance of it: a range does not change the
 /// size or the mode of a side that is the instance's own. Its limits and the other side stay the
 /// component's.
@@ -89,7 +111,14 @@ pub fn keep_own_sides(overrides: &mut Vec<WidthOverride>, instance: &Node) {
 
 /// Per-width values that belong to the place of an instance: its component's own say nothing about
 /// them.
-const OF_THE_PLACE: [&str; 5] = ["visible", "size", "placement", "grid_span", "grid_cell"];
+const OF_THE_PLACE: [&str; 6] = [
+    "visible",
+    "size",
+    "placement",
+    "grid_span",
+    "grid_cell",
+    "size_rel",
+];
 
 /// The per-width values of an instance as it is seen, for the picture and for the layer that takes
 /// its place when it is detached: those of the component's root, without what the place decides,

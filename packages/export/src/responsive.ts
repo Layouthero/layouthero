@@ -4,19 +4,23 @@
 // The engine keys a range off the ROOT frame's width, CSS off the viewport; the two are equal for a
 // root that fills the viewport. Any other root is exported with its base values and a warning.
 import { breakpointGaps, nodeForRange, type Document, type Node } from "@layouthero/core";
+import { asksMainFrame, keepsSpace } from "./layoutCss";
 import { pageClass } from "./pages";
 import type { ExportDiagnostic } from "./types";
 
 /** Final declaration of each property of one node, keyed by CSS property name. */
-export type StyleOf = (node: Node, parent: Node | null, diags: ExportDiagnostic[]) => Map<string, string>;
+export type StyleOf = (node: Node, parent: Node | null, diags: ExportDiagnostic[], frame?: Node) => Map<string, string>;
 
 export interface ResponsiveCss {
   /** Empty when nothing is exported per width. */
   css: string;
   diagnostics: ExportDiagnostic[];
-  /** Nodes hidden in the base that a range shows: they must not get the `!important` hidden class. */
+  /** Nodes with no box in the base that a range shows or keeps space for: they must not get the `!important` hidden class. */
   shownByRange: Set<string>;
 }
+
+/** Whether the page has a box for a layer: it is drawn, or hidden with its space kept. */
+const hasBox = (node: Node): boolean => node.visible || keepsSpace(node);
 
 const px = (value: number): string => `${Number(value.toFixed(4))}px`;
 
@@ -92,16 +96,19 @@ export function responsiveCss(
     const rules: string[] = [];
     for (const entries of trees) {
       const effective = new Map(entries.map((e) => [e.node.id.value, nodeForRange(e.node, range.id.value)]));
+      const root = entries[0]!.node;
+      const frame = effective.get(root.id.value)!;
       for (const { node, parent } of entries) {
         const next = effective.get(node.id.value)!;
         const nextParent = parent ? effective.get(parent.id.value)! : null;
-        if (next === node && nextParent === parent) continue;
+        // A percent of the main frame follows what the range does to that frame, however far up it is.
+        if (next === node && nextParent === parent && !(frame !== root && asksMainFrame(next))) continue;
         const diags: ExportDiagnostic[] = [];
         const before = styleOf(node, parent, []);
-        const after = styleOf(next, nextParent, diags);
+        const after = styleOf(next, nextParent, diags, frame);
         for (const diag of diags) {
-          if (diag.ruleId !== "GRID_SPAN_CLAMPED") continue;
-          const key = `${diag.ruleId}:${diag.nodeId?.value}`;
+          if (diag.ruleId !== "GRID_SPAN_CLAMPED" && diag.ruleId !== "PERCENT_OF_HUG") continue;
+          const key = `${diag.ruleId}:${diag.nodeId?.value}:${diag.message}`;
           if (!reported.has(key)) out.diagnostics.push(diag);
           reported.add(key);
         }
@@ -112,7 +119,7 @@ export function responsiveCss(
           if (before.get(property) !== value) lines.push(`    ${property}: ${value}${suffix};`);
         }
         if (lines.length === 0) continue;
-        if (!node.visible && next.visible) out.shownByRange.add(node.id.value);
+        if (!hasBox(node) && hasBox(next)) out.shownByRange.add(node.id.value);
         rules.push(`  ${selector(node)} {`, ...lines, "  }");
       }
     }

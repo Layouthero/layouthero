@@ -22,12 +22,13 @@ describe("both axes of an imported flex container", () => {
   it("writes one alignment where it says the same", () => {
     expect(load("display:flex;justify-content:center;align-items:center")).toEqual({ align: "center", distribute: undefined, messages: [] });
     expect(load("display:flex;justify-content:space-between")).toEqual({ align: "justify", distribute: undefined, messages: [] });
+    expect(load("display:flex;justify-content:space-around")).toEqual({ align: "start", distribute: "around", messages: [] });
+    expect(load("display:flex;justify-content:space-evenly")).toEqual({ align: "start", distribute: "evenly", messages: [] });
     expect(load("display:flex")).toEqual({ align: "start", distribute: undefined, messages: [] });
   });
 
-  it("names a distribution it can only come near to", () => {
-    const { align, distribute, messages } = load("display:flex;justify-content:space-evenly;align-items:center");
-    expect([align, distribute]).toEqual(["center", "between"]);
-    expect(messages.some((message) => message.includes("justify-content: space-evenly"))).toBe(true);
+  it("keeps around and evenly exactly, on either axis", () => {
+    expect(load("display:flex;justify-content:space-evenly;align-items:center")).toEqual({ align: "center", distribute: "evenly", messages: [] });
+    expect(load("display:flex;justify-content:space-around;align-items:flex-end")).toEqual({ align: "end", distribute: "around", messages: [] });
   });
 });

@@ -389,6 +389,27 @@ a:hover { text-decoration: underline; }
 .lh-button--icon.lh-button--compact { width: 28px; min-height: 28px; height: 28px; padding: 0; }
 .lh-button--icon.lh-button--comfortable { width: 34px; min-height: 34px; height: 34px; padding: 0; }
 
+/* The `±` of a number field that may go below zero: only with a coarse pointer, where the
+   keyboard may lack a minus; it keeps the 44px touch target. */
+.lh-sign-toggle { display: none; }
+.lh-sign-field { display: flex; gap: var(--space-2); align-items: stretch; }
+.lh-sign-field > .lh-inspector-input { flex: 1 1 auto; min-width: 0; }
+@media (pointer: coarse) {
+  .lh-sign-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+    border: 1px solid var(--control-border);
+    border-radius: var(--radius, 8px);
+    background: var(--panel);
+    color: var(--text);
+    font-size: var(--type-body-size);
+  }
+  .lh-sign-toggle:disabled { opacity: 0.42; cursor: not-allowed; }
+}
+
 /* Coarse pointers keep the 44px touch target (production plan), regardless of Forma density. */
 @media (pointer: coarse) {
   .lh-button--comfortable,
@@ -510,6 +531,8 @@ a:hover { text-decoration: underline; }
 
 .lh-file-field { display: grid; gap: var(--space-1); justify-items: start; }
 .lh-file-field > .lh-inspector-button { display: inline-flex; align-items: center; gap: 6px; }
+/* The percent of a relative size stands under its list, with the room the rows have. */
+.lh-size-percent { margin-top: var(--space-1); }
 .lh-file-field > .lh-inspector-hint { margin: 0; overflow-wrap: anywhere; }
 /* The browser's own file button, drawn like every other secondary button. */
 input[type="file"]::file-selector-button {
@@ -6126,6 +6149,10 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; 
 .lh-inspector-field[data-short] > label { position: absolute; inset-block: 0; inset-inline-start: 0; width: 24px; overflow: hidden; color: transparent; font-size: 1px; user-select: none; }
 .lh-inspector-field[data-short]:has(> label:hover)::before { color: var(--accent); }
 .lh-inspector-field[data-short] > .lh-inspector-input:not(textarea) { padding-inline-start: 25px; }
+/* The same, when the number shares its row with a ± button (margin sides). */
+.lh-inspector-field[data-short] > .lh-sign-field > label { position: absolute; inset-block: 0; inset-inline-start: 0; width: 24px; overflow: hidden; color: transparent; font-size: 1px; user-select: none; }
+.lh-inspector-field[data-short] > .lh-sign-field > .lh-inspector-input:not(textarea) { padding-inline-start: 25px; }
+.lh-inspector-field[data-short]:has(> .lh-sign-field > label:hover)::before { color: var(--accent); }
 
 .lh-inspector-field[data-short] > svg { position: absolute; z-index: 1; inset-block: 0; inset-inline-start: 5px; margin-block: auto; color: var(--muted); pointer-events: none; }
 .lh-inspector-field[data-short]:has(> label:hover) > svg { color: var(--accent); }
@@ -7036,6 +7063,8 @@ p.lh-icons-name { display: flex; flex-direction: column; gap: var(--space-1); }
 
 /* V5-F05: the mark of a layer that a token hides, and the kinds and groups of the number, text and on/off tokens. */
 .lh-layer-token { display: inline-flex; flex: none; color: var(--muted); }
+/* The layer's own order number, small beside its name. */
+.lh-layer-stack-order { display: inline-flex; flex: none; align-items: center; min-width: 18px; justify-content: center; padding: 0 4px; border-radius: 9px; background: var(--hover); color: var(--muted); font-size: var(--type-label-size); font-variant-numeric: tabular-nums; }
 /* The line of a token stands under its fields, across the grid of position and size. */
 .lh-inspector-grid > .lh-inspector-hint[data-bound] { grid-column: 1 / -1; margin: 0; }
 .lh-library [data-token-kind] > h3 { margin: var(--space-2) 0 0; font-size: 12px; font-weight: 650; }

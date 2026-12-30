@@ -163,6 +163,7 @@ function inPlaceOf(copy: Node, target: Node, parent: Node | undefined, offset: {
     // A size that came from an auto layout has here nothing that could give it.
     const [across, down] = next.size_mode;
     if (across === "fill" || down === "fill") next.size_mode = [across === "fill" ? "fixed" : across, down === "fill" ? "fixed" : down];
+    if (!parent) delete next.size_rel;
   }
   return next;
 }

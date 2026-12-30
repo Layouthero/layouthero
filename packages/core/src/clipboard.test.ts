@@ -53,6 +53,7 @@ function makeNode(idValue: string, overrides: Partial<Node> = {}): Node {
     semantic_role: overrides.semantic_role ?? null,
     ...(overrides.text !== undefined ? { text: overrides.text } : {}),
     ...(overrides.token_bindings !== undefined ? { token_bindings: overrides.token_bindings } : {}),
+    ...(overrides.stack_order !== undefined ? { stack_order: overrides.stack_order } : {}),
   };
 }
 
@@ -338,6 +339,52 @@ describe("ED01 structural clipboard", () => {
     expect(JSON.stringify(payload)).toBe(before);
     expect(toJson(document)).toBe(original);
   });
+
+  it("a pasted frame keeps reverse, stacking and stack_order", () => {
+    const frame = makeNode("order-frame", {
+      kind: "frame",
+      name: "Order",
+      layout: {
+        kind: "row", gap: 8, padding: { top: 2, right: 2, bottom: 2, left: 2 },
+        align: "start", reverse: true, stacking: "first_on_top",
+      },
+      stack_order: 3,
+    });
+    const document = makeDocument([makePage("page-1", [frame], ["order-frame"])]);
+    const store = new DocumentStore({ document });
+    const payload = serializeClipboard(document, "page-1", [parseId("order-frame")]);
+    const planned = planClipboardPaste({ document, pageId: "page-1", payload, idFactory: idFactory() });
+    expect(planned.ok).toBe(true);
+    if (!planned.ok) return;
+    expect(store.applyBatch({ expected_revision: store.getRevision(), operations: planned.operations }).ok).toBe(true);
+    const pasted = store.getDocument().manifest.pages[0]!.nodes.find((node) => node.id.value === planned.root_ids[0]!.value)!;
+    expect(pasted.layout).toEqual(frame.layout);
+    expect(pasted.stack_order).toBe(3);
+    expect(validateStrict(store.getDocument()).ok).toBe(true);
+  });
+
+  it("a pasted frame keeps distribute, align_content and a negative gap", () => {
+    const frame = makeNode("space-frame", {
+      kind: "frame",
+      name: "Space",
+      layout: {
+        kind: "wrap", gap: -8, row_gap: -4,
+        padding: { top: 4, right: 4, bottom: 4, left: 4 },
+        align: "start", distribute: "around", align_content: "center",
+      },
+    });
+    const document = makeDocument([makePage("page-1", [frame], ["space-frame"])]);
+    const store = new DocumentStore({ document });
+    const payload = serializeClipboard(document, "page-1", [parseId("space-frame")]);
+    const planned = planClipboardPaste({ document, pageId: "page-1", payload, idFactory: idFactory() });
+    expect(planned.ok).toBe(true);
+    if (!planned.ok) return;
+    expect(store.applyBatch({ expected_revision: store.getRevision(), operations: planned.operations }).ok).toBe(true);
+    const pasted = store.getDocument().manifest.pages[0]!.nodes.find((node) => node.id.value === planned.root_ids[0]!.value)!;
+    expect(pasted.layout).toEqual(frame.layout);
+    expect(validateStrict(store.getDocument()).ok).toBe(true);
+  });
+
 });
 
 describe("ED05 paste in place", () => {

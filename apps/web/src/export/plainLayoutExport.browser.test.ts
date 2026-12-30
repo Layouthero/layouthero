@@ -3,12 +3,15 @@
  *
  * The exported page puts the layers of rows, columns, wrapping frames and grids where the engine does, in Chromium,
  * Firefox and WebKit. Many frames are made from a fixed seed: layers that keep their size, follow their content or
- * fill the room, minimums and maximums, different paddings, every alignment, texts and layers inside layers.
+ * fill the room, minimums and maximums, different paddings, every alignment, texts and layers inside layers. Then the
+ * same with margins, alignments, percents and strokes of their own.
  *
  * Not compared, because the design asks for something that has no answer or a page has a better one:
  * - a layer that fills a frame which follows its content (the editor warns about it);
  * - a layer smaller than its own padding or that of a layer it shares the room with, or a text with no room for a word;
- * - content that hugs and is wider than the frame it stands in: the page breaks the line, the editor lets it stick out.
+ * - content that hugs and is wider than the frame it stands in: the page breaks the line, the editor lets it stick out;
+ * - in WebKit, a frame turned round that spreads its layers "around" or "evenly" and has no room for them: WebKit starts
+ *   them at the far side, the other browsers and the editor at the near one, and CSS has no word for it.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import fs from "node:fs";
@@ -100,6 +103,35 @@ function item(random: Random, id: string, columns: number, text: boolean): Node[
   );
   const layout = { kind: content, gap: 4, padding: pad(random.pick(0, 0, 5)), align: random.pick("start", "center", "end"), ...(content === "wrap" ? { row_gap: 3 } : {}) } as Layout;
   return [boxNode(id, "grid", kids.map((kid) => kid.id.value), { ...over, kind: "frame", layout }), ...kids];
+}
+
+/** Gives layers margins, alignments, percents and strokes of their own, and turns some frames round. */
+function withOwnPlaces(document: Document, seed: number): Document {
+  const random = seeded(seed + 500_000);
+  const nodes = document.manifest.pages[0]!.nodes;
+  const frame = nodes.find((node) => node.id.value === "grid")!;
+  const flips = frame.layout.kind !== "grid" && random.chance(0.25);
+  if (flips) frame.layout = { ...frame.layout, reverse: true } as Layout;
+  if (["row", "column", "wrap"].includes(frame.layout.kind) && random.chance(0.2)) frame.layout = { ...frame.layout, distribute: random.pick("around", "evenly") } as Layout;
+  if (frame.layout.kind === "wrap" && random.chance(0.4)) frame.layout = { ...frame.layout, align_content: random.pick("center", "end", "between", "around", "evenly") } as Layout;
+  const strokes = random.chance(0.3);
+  if (strokes) frame.layout = { ...frame.layout, strokes_take_space: true } as Layout;
+  for (const node of nodes) {
+    const parent = nodes.find((other) => other.id.value === node.parent_id?.value);
+    if (!parent || parent.id.value === "root") continue;
+    if (random.chance(0.3)) node.margin = { [random.pick("top", "bottom")]: random.pick(-4, 6, 11), [random.pick("left", "right")]: random.pick(-3, 5, 12) };
+    if (random.chance(0.3)) node.align_self = random.pick("start", "center", "end");
+    if (random.chance(0.15)) {
+      const axis = random.pick("width", "width", "height");
+      if (axis === "width" && random.chance(0.3)) node.size_rel = { width: { percent: random.pick(5, 20, 50), of: "main_frame" } };
+      else if (parent.size_mode[axis === "width" ? 0 : 1] !== "hug") node.size_rel = { [axis]: { percent: random.pick(20, 50, 100), of: "parent" } };
+    }
+    if (strokes && parent === frame && random.chance(0.4)) {
+      const stroke = { id: `${node.id.value}s`, visible: true, thickness: random.pick(1, 4), align: random.pick("inner", "center", "outer"), cap: "butt", join: "miter", dash: [], color: { r: 0, g: 0, b: 0, a: 1 } };
+      node.surface = { ...node.surface, strokes: [stroke] } as unknown as Node["surface"];
+    }
+  }
+  return document;
 }
 
 function scenario(seed: number, text: boolean): Document {
@@ -213,6 +245,17 @@ function hasNoAnswer(document: Document, engine: Boxes): boolean {
   });
 }
 
+/** Whether WebKit starts the layers of the frame at the other side, see the top of the file. */
+function startsAtFarSide(document: Document, engine: Boxes): boolean {
+  const nodes = document.manifest.pages[0]!.nodes;
+  const frame = nodes.find((node) => node.id.value === "grid")!;
+  const layout = frame.layout as { kind: string; reverse?: boolean; distribute?: string };
+  if (!layout.reverse || !["around", "evenly"].includes(layout.distribute ?? "")) return false;
+  const [at, size] = layout.kind === "column" ? (["y", "height"] as const) : (["x", "width"] as const);
+  const box = engine.grid!;
+  return nodes.some((node) => node.parent_id?.value === "grid" && (engine[node.id.value]![at] < box[at] || engine[node.id.value]![at] + engine[node.id.value]![size] > box[at] + box[size]));
+}
+
 withWasm("export vs engine: rows, columns, wrapping frames and grids", () => {
   const pages: [string, Page][] = [];
   const browsers: Browser[] = [];
@@ -229,18 +272,20 @@ withWasm("export vs engine: rows, columns, wrapping frames and grids", () => {
   });
 
   it.each([
-    ["boxes", false, 0, 1000],
-    ["boxes and texts", true, 10_000, 500],
-  ] as const)("agrees on every layer of many frames of %s", async (label, text, first, count) => {
+    ["boxes", false, 0, 1000, false],
+    ["boxes and texts", true, 10_000, 500, false],
+    ["boxes with places of their own", false, 20_000, 1000, true],
+    ["boxes and texts with places of their own", true, 30_000, 500, true],
+  ] as const)("agrees on every layer of many frames of %s", async (label, text, first, count, places) => {
     const wrong: string[] = [];
     let compared = 0;
     for (let seed = first; seed < first + count; seed += 1) {
-      const document = scenario(seed, text);
+      const document = places ? withOwnPlaces(scenario(seed, text), seed) : scenario(seed, text);
       const engine = engineBoxes(document);
       if (hasNoAnswer(document, engine)) continue;
       compared += 1;
       const ids = Object.keys(engine);
-      const found = await Promise.all(pages.map(async ([name, page]) => [name, difference(engine, await exportedBoxes(page, document, ids, text))] as const));
+      const found = await Promise.all(pages.filter(([name]) => name !== "webkit" || !startsAtFarSide(document, engine)).map(async ([name, page]) => [name, difference(engine, await exportedBoxes(page, document, ids, text))] as const));
       const differs = found.filter(([, result]) => result !== null).map(([name, result]) => `[${name} ${result}]`);
       if (differs.length > 0) wrong.push(`seed ${seed} ${document.manifest.pages[0]!.nodes[1]!.layout.kind} ${differs.join(" ")}`);
     }

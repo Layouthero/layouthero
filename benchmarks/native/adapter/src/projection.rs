@@ -33,6 +33,8 @@ use moved::take_moved;
 
 #[cfg(test)]
 mod known_keys_tests;
+#[cfg(test)]
+mod layout_patch_tests;
 
 /// Geometry comparison limit for this slice, in CSS px.
 pub const GEOMETRY_TOLERANCE_CSS_PX: f32 = 0.5;
@@ -82,6 +84,11 @@ const NODE_KEYS_SHAPES: &[&str] = &[
     "slot",
     "placement",
     "grid_span",
+    "stack_order",
+    "align_self",
+    "margin",
+    "keeps_space",
+    "size_rel",
     "own_size",
     "grid_cell",
     "width_overrides",
@@ -313,6 +320,11 @@ const NODE_KEYS: &[&str] = &[
     "slot",
     "placement",
     "grid_span",
+    "stack_order",
+    "align_self",
+    "margin",
+    "keeps_space",
+    "size_rel",
     "own_size",
     "grid_cell",
     "width_overrides",
@@ -384,8 +396,28 @@ const TOKEN_KEYS: &[&str] = &[
 ];
 
 const GEOMETRY_KEYS: &[&str] = &["x", "y", "width", "height", "rotation"];
-const LAYOUT_BODY_KEYS: &[&str] = &["gap", "padding", "align", "distribute"];
-const WRAP_BODY_KEYS: &[&str] = &["gap", "row_gap", "padding", "align", "distribute"];
+const LAYOUT_BODY_KEYS: &[&str] = &[
+    "gap",
+    "padding",
+    "align",
+    "distribute",
+    "reverse",
+    "stacking",
+    "baseline",
+    "strokes_take_space",
+];
+const WRAP_BODY_KEYS: &[&str] = &[
+    "gap",
+    "row_gap",
+    "padding",
+    "align",
+    "distribute",
+    "align_content",
+    "reverse",
+    "stacking",
+    "baseline",
+    "strokes_take_space",
+];
 const GRID_BODY_KEYS: &[&str] = &[
     "columns",
     "gap",
@@ -394,6 +426,9 @@ const GRID_BODY_KEYS: &[&str] = &[
     "align",
     "column_tracks",
     "row_tracks",
+    "stacking",
+    "baseline",
+    "strokes_take_space",
 ];
 const PADDING_KEYS: &[&str] = &["top", "right", "bottom", "left"];
 const SOLID_KEYS: &[&str] = &["r", "g", "b", "a"];
@@ -677,6 +712,12 @@ const PATCHABLE_NODE_FIELDS: &[&str] = &[
     "layout",
     "surface",
     "opacity",
+    // A patch that changes only the drawing order of siblings.
+    "stack_order",
+    "align_self",
+    "margin",
+    "keeps_space",
+    "size_rel",
 ];
 
 /// Where the named layers of the pages stand: page and place in its list. An edit of thousands of layers asks
@@ -1484,6 +1525,14 @@ fn layout_inputs_differ(a: &Node, b: &Node) -> bool {
         || a.visible != b.visible
         || a.text != b.text
         || a.token_bindings != b.token_bindings
+        || a.align_self != b.align_self
+        || a.margin != b.margin
+        || a.keeps_space != b.keeps_space
+        || a.size_rel != b.size_rel
+        // Strokes move layers where a frame lets them take space (`layout.space.1`): their width and
+        // place, not their color. A saved style can bring other strokes.
+        || a.style != b.style
+        || lh_core::stroke_room(a) != lh_core::stroke_room(b)
 }
 
 /// The items a raster shows, as `view` shows them: off-surface items are culled unless an unknown
@@ -3748,6 +3797,24 @@ impl<'a> PaintTree<'a> {
         if !node.visible || layer.in_hidden_layer {
             return;
         }
+        // The children in drawing order: `stack_order`, then layer order turned round by
+        // `first_on_top`. The one ordering function of `lh_core::layout_order`.
+        let ordered_children = |layers: &Self| -> Vec<Id> {
+            let children: Vec<Node> = node
+                .children
+                .iter()
+                .filter_map(|child| {
+                    layers
+                        .layers
+                        .get(child.as_str())
+                        .map(|layer| layer.node.as_ref().clone())
+                })
+                .collect();
+            lh_core::layout_order::ordered_child_indices(&children, &node.layout)
+                .into_iter()
+                .map(|index| children[index].id.clone())
+                .collect()
+        };
         let clip_of_children = |outer: &ClipChain| match layer.placed {
             Some(frame) if node.clips_content() => outer.inside(frame, node.surface.as_ref()),
             _ => outer.clone(),
@@ -3807,9 +3874,11 @@ impl<'a> PaintTree<'a> {
                     let mode = surface.blend.as_ref().map_or("normal", |b| b.mode.as_str());
                     if (blurred || isolated) && !node.children.is_empty() {
                         // The children belong to the picture that is blurred or blended as one.
+                        // They draw in paint order, as in the loop below; masks and boolean
+                        // sources keep layer order and do not go through here.
                         let mut group = Vec::new();
                         let inner = clip_of_children(&whole);
-                        for child in &node.children {
+                        for child in ordered_children(self) {
                             self.push_paint(
                                 fx_sources,
                                 depth + 1,
@@ -3978,7 +4047,7 @@ impl<'a> PaintTree<'a> {
             return;
         }
         let inner = clip_of_children(clip);
-        for child in &node.children {
+        for child in ordered_children(self) {
             self.push_paint(fx_sources, depth, child.as_str(), &inner, items);
         }
     }
@@ -4174,6 +4243,7 @@ fn expand_instance(
             lnode.grid_span = inst_node.grid_span;
             lnode.grid_cell = inst_node.grid_cell;
             lnode.size_mode = lh_core::own_size::instance_size_mode(lnode.size_mode, inst_node);
+            lnode.size_rel = lh_core::own_size::instance_size_rel(lnode.size_rel, inst_node);
             lnode.width_overrides = lh_core::own_size::instance_root_overrides(&lnode, inst_node);
             lnode.geometry.x = inst_node.geometry.x;
             lnode.geometry.y = inst_node.geometry.y;
@@ -5529,6 +5599,26 @@ mod tests {
         assert_eq!(rgba_at(&released, 15, 15), [20, 80, 160, 255]);
         assert_eq!(count(&released, [20, 80, 160]), 80 * 40 - 24 * 16);
         assert_ne!(masked.rgba().unwrap(), released.rgba().unwrap());
+    }
+
+    #[test]
+    fn a_mask_keeps_layer_order_even_when_stack_order_would_turn_it_round() {
+        // `stack_order` draws siblings in a new order, but a mask is not a sibling drawing:
+        // the mask source stays the first layer of its effect, and the masked node draws
+        // through it exactly as before.
+        let mut nodes = mask_nodes(Some(
+            serde_json::json!({"kind": "vector", "mask_id": "circle"}),
+        ));
+        nodes[1]["stack_order"] = serde_json::json!(-5);
+        nodes[2]["stack_order"] = serde_json::json!(5);
+        let ordered = fx_session(nodes).unwrap();
+        let plain = fx_session(mask_nodes(Some(
+            serde_json::json!({"kind": "vector", "mask_id": "circle"}),
+        )))
+        .unwrap();
+        assert_eq!(ordered.rgba().unwrap(), plain.rgba().unwrap());
+        assert_eq!(rgba_at(&ordered, 50, 25), [20, 80, 160, 255]);
+        assert_eq!(count(&ordered, [220, 40, 40]), 0);
     }
 
     #[test]

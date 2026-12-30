@@ -13,7 +13,8 @@ import type {
   Revision,
   WidthOverride,
 } from "@layouthero/core";
-import { canonicalJson, sha256Hex, snapshotView, validateStrict, widthOverrideFor } from "@layouthero/core";
+import {
+  type Layout, canonicalJson, sha256Hex, snapshotView, validateStrict, widthOverrideFor } from "@layouthero/core";
 import type { TaskContext } from "@layouthero/task-composer";
 import { ProposalEngine } from "./apply";
 import { computeProposalDiff } from "./diff";
@@ -313,6 +314,37 @@ async function hashDocument(doc: Document): Promise<string> {
  */
 const widthField = (rangeId: string, property: string) => `width:${rangeId}:${property}`;
 
+const takesStrokes = (layout: Layout | undefined): boolean =>
+  layout !== undefined && layout.kind !== "none" && layout.strokes_take_space === true;
+
+/** `layout` with strokes taking space or not. */
+function withStrokes(layout: Layout, take: boolean): Layout {
+  if (layout.kind === "none") return layout;
+  const { strokes_take_space: _old, ...rest } = layout;
+  return (take ? { ...rest, strokes_take_space: true } : rest) as Layout;
+}
+
+/**
+ * The operations of `changes`, in order. Where the layout of a layer and whether its strokes take space both
+ * change, the second is written last, over the changed layout, so that neither undoes the other.
+ */
+function operationsOf(changes: readonly BranchChange[]): Operation[] {
+  const layouts = new Map<string, Layout>();
+  for (const change of changes) {
+    if (change.field !== "layout") continue;
+    for (const op of change.operations) if (op.kind === "SetLayout") layouts.set(change.target_id, op.layout);
+  }
+  const last: Operation[] = [];
+  const out = changes.flatMap((change) => {
+    const layout = change.field === "strokes_take_space" ? layouts.get(change.target_id) : undefined;
+    if (!layout) return change.operations;
+    const op = change.operations.at(-1)!;
+    if (op.kind === "SetLayout") last.push({ ...op, layout: withStrokes(layout, takesStrokes(op.layout)) });
+    return [];
+  });
+  return [...out, ...last];
+}
+
 function splitChanges(operations: readonly Operation[], base: Document): BranchChange[] {
   const documentId = base.manifest.document_id.value;
   /** Overridden properties per node and range: in the base, or set earlier in this branch. */
@@ -391,9 +423,22 @@ function splitChanges(operations: readonly Operation[], base: Document): BranchC
         if (Object.keys(rest).length > 0) add(op.id.value, "icon", { ...op, style: rest });
         break;
       }
-      case "SetLayout":
-        add(op.id.value, "layout", op);
+      // Whether strokes take space is compared on its own, so that it merges with a change of the gap.
+      case "SetLayout": {
+        const before = collectNodes(base).get(op.id.value)?.layout;
+        const was = takesStrokes(before);
+        // A change of the kind of layout carries the setting over (`SetLayout`).
+        const is = takesStrokes(op.layout) || (was && before!.kind !== op.layout.kind && op.layout.kind !== "none");
+        if (!before || before.kind === "none" || op.layout.kind === "none" || was === is) {
+          add(op.id.value, "layout", op);
+          break;
+        }
+        if (canonicalJson(withStrokes(op.layout, false)) !== canonicalJson(withStrokes(before, false))) {
+          add(op.id.value, "layout", { ...op, layout: withStrokes(op.layout, was) });
+        }
+        add(op.id.value, "strokes_take_space", { ...op, layout: withStrokes(before, is) });
         break;
+      }
       case "SetPlacement":
         add(op.id.value, "placement", op);
         break;
@@ -402,6 +447,12 @@ function splitChanges(operations: readonly Operation[], base: Document): BranchC
         break;
       case "SetGridCell":
         add(op.id.value, "grid_cell", op);
+        break;
+      // One change per setting of the item, so two branches clash only on the same one.
+      case "SetLayoutItem":
+        for (const [field, value] of Object.entries(op.set)) {
+          if (value !== undefined) add(op.id.value, field, { ...op, set: { [field]: value } });
+        }
         break;
       case "SetWidthOverride":
         // One change per (range, property), so two branches clash only on the same value.
@@ -523,6 +574,8 @@ function fieldValue(doc: Document, targetId: string, field: string): string | nu
   if (!target) return null;
   if (field === "*delete" || field === "*create") return canonicalJson(target);
   const record = target as unknown as Record<string, unknown>;
+  if (field === "layout" && record["layout"] !== undefined) return canonicalJson(withStrokes(record["layout"] as Layout, false));
+  if (field === "strokes_take_space") return canonicalJson(takesStrokes(record["layout"] as Layout | undefined));
   // The one value of a set besides its name; see splitChanges.
   if (field === "members" && "axes" in record) return canonicalJson({ axes: record["axes"], members: record["members"] });
   if (field === "paint") {
@@ -533,8 +586,8 @@ function fieldValue(doc: Document, targetId: string, field: string): string | nu
     const node = target as Node;
     return canonicalJson({ icon: node.icon ?? null, drawing_box: node.surface?.drawing_box ?? null });
   }
-  // `placement`, `grid_span`, `own_size` and `grid_cell` are omitted when unused, so their absence is a value, not the whole layer.
-  if (["placement", "grid_span", "own_size", "grid_cell", "text", "token_bindings", "variant"].includes(field)) return canonicalJson(record[field] ?? null);
+  // `placement`, `grid_span`, `own_size`, `grid_cell` and the settings of an item are omitted when unused, so their absence is a value, not the whole layer.
+  if (["placement", "grid_span", "own_size", "grid_cell", "align_self", "margin", "keeps_space", "size_rel", "text", "token_bindings", "variant"].includes(field)) return canonicalJson(record[field] ?? null);
   if (field.startsWith("width:")) {
     const overrides = target as { width_overrides?: WidthOverride[] | null };
     const last = field.lastIndexOf(":");
@@ -1077,7 +1130,7 @@ export class ExplorationBoard {
     for (const part of resolved) {
       const preview = this.engine.previewOperations(
         this.baseDocument,
-        part.changes.flatMap((change) => change.operations),
+        operationsOf(part.changes),
       );
       if (!preview.ok) {
         return error(
@@ -1146,10 +1199,8 @@ export class ExplorationBoard {
       .filter((overlap) => !conflicts.some((conflict) => conflict.id === overlap.id))
       .map((overlap) => ({ kind: overlap.kind, id: overlap.id, branches: [...overlap.branches].sort() }));
 
-    const allOperations: Operation[] = resolved.flatMap((part) =>
-      part.changes
-        .filter((change) => !duplicates.has(`${part.branch.id}:${change.key}`))
-        .flatMap((change) => change.operations),
+    const allOperations: Operation[] = operationsOf(
+      resolved.flatMap((part) => part.changes.filter((change) => !duplicates.has(`${part.branch.id}:${change.key}`))),
     );
 
     let mergedDocument: Document | null = null;

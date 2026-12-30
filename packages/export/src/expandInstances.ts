@@ -2,7 +2,7 @@
 // expansion in benchmarks/native/adapter/src/projection.rs. Export-only: the document is not changed.
 import {
   combinedOpacity,
-  instanceRootOverrides, instanceSizeMode,
+  instanceRootOverrides, instanceSizeMode, instanceSizeRel,
   ownsSide,
   instanceSurface,
   documentInUse,
@@ -176,6 +176,10 @@ function expand(document: Document, instance: Node, content: readonly Node[], re
           height: height > 0 ? height : layer.geometry.height,
         },
       });
+      // A percent size is a size: the instance says its own.
+      const sizeRel = instanceSizeRel(item.node, instance);
+      if (sizeRel) layer.size_rel = sizeRel;
+      else delete layer.size_rel;
       // Whether the instance is shown and how large it is come from the instance layer, and so do their variables.
       layer.token_bindings = placedBindings(item.node, instance);
       // Slot fill layers placed inside the instance on the page stay its children.

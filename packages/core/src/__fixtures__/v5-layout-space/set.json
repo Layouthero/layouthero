@@ -1,0 +1,16 @@
+{
+  "files": [
+    {
+      "name": "space",
+      "file": "packages/core/src/__fixtures__/v5-layout-space/space.json",
+      "origin": "scripts/v5-f10/make-layout-space-set.ts",
+      "stored": "space.json",
+      "pictures": [],
+      "features": [
+        "document.format.1",
+        "layout.distribute.1",
+        "layout.space.1"
+      ]
+    }
+  ]
+}

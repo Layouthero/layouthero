@@ -102,6 +102,69 @@ describe("auto-layout export: children flow in their parent", () => {
     expect(at("justify")).toMatch(/align-items: flex-start;[\s\S]*justify-content: space-between;/);
   });
 
+  it("around and evenly write space-around / space-evenly, plain: every browser falls back to the start on overflow, like the engine", () => {
+    const at = (kind: "row" | "column" | "wrap", distribute: "around" | "evenly") => {
+      const layout = kind === "wrap"
+        ? { kind, gap: 8, row_gap: 4, padding: pad(0), align: "start", distribute } as Layout
+        : { kind, gap: 8, padding: pad(0), align: "start", distribute } as Layout;
+      return rules(family(layout, [["a", ["fixed", "fixed"]]]))["lh-p"]!;
+    };
+    for (const kind of ["row", "column", "wrap"] as const) {
+      expect(at(kind, "around")).toContain("justify-content: space-around;");
+      expect(at(kind, "evenly")).toContain("justify-content: space-evenly;");
+    }
+  });
+
+  it("a wrap writes align-content for align_content; a missing key stays flex-start", () => {
+    const at = (align_content?: "center" | "end" | "between" | "around" | "evenly") => {
+      const layout = { kind: "wrap", gap: 8, row_gap: 4, padding: pad(0), align: "start", ...(align_content ? { align_content } : {}) } as Layout;
+      return rules(family(layout, [["a", ["fixed", "fixed"]]]))["lh-p"]!;
+    };
+    expect(at()).toContain("align-content: flex-start;");
+    expect(at("center")).toContain("align-content: center;");
+    expect(at("end")).toContain("align-content: flex-end;");
+    expect(at("between")).toContain("align-content: space-between;");
+    expect(at("around")).toContain("align-content: space-around;");
+    expect(at("evenly")).toContain("align-content: space-evenly;");
+  });
+
+  it("a negative gap writes no CSS gap: start margins on the items and the same added to the start padding", () => {
+    const rowCss = rules(family({ kind: "row", gap: -8, padding: pad(4), align: "start" }, [["a", ["fixed", "fixed"]], ["b", ["fixed", "fixed"]]]));
+    expect(rowCss["lh-p"]).toContain("gap: 0px;");
+    expect(rowCss["lh-p"]).toContain("padding: 4px 4px 4px 12px;");
+    expect(rowCss["lh-a"]).toContain("margin-left: -8px;");
+    expect(rowCss["lh-b"]).toContain("margin-left: -8px;");
+    const colCss = rules(family({ kind: "column", gap: -6, padding: pad(2), align: "start" }, [["a", ["fixed", "fixed"]]]));
+    expect(colCss["lh-p"]).toContain("padding: 8px 2px 2px 2px;");
+    expect(colCss["lh-a"]).toContain("margin-top: -6px;");
+    const wrapCss = rules(family({ kind: "wrap", gap: -8, row_gap: -4, padding: pad(0), align: "start" }, [["a", ["fixed", "fixed"]]]));
+    expect(wrapCss["lh-p"]).toContain("column-gap: 0px;");
+    expect(wrapCss["lh-p"]).toContain("row-gap: 0px;");
+    expect(wrapCss["lh-p"]).toContain("padding: 4px 0px 0px 8px;");
+    expect(wrapCss["lh-a"]).toContain("margin-left: -8px;");
+    expect(wrapCss["lh-a"]).toContain("margin-top: -4px;");
+  });
+
+  it("a flow child keeps its negative-gap margin and position: relative; an anchored child keeps its offsets and takes no margin", () => {
+    // The frame has no margins of its own: the flow child's margin-left comes
+    // from the negative gap alone, and position: relative from being in flow.
+    // The anchored child is placed by its offsets instead and takes no part.
+    const doc = family({ kind: "row", gap: -8, padding: pad(4), align: "start" }, [["a", ["fixed", "fixed"]], ["b", ["fixed", "fixed"]]]);
+    doc.manifest.pages[0]!.nodes.find((n) => n.id.value === "b")!.placement = {
+      x: { kind: "end", offset: 12 },
+      y: { kind: "start", offset: 6 },
+    };
+    const css = rules(doc);
+    expect(css["lh-a"]).toContain("margin-left: -8px;");
+    expect(css["lh-a"]).toContain("position: relative;");
+    expect(css["lh-a"]).not.toMatch(/position: absolute|right:|top:/);
+    expect(css["lh-b"]).toContain("position: absolute;");
+    expect(css["lh-b"]).toContain("right: 12px;");
+    expect(css["lh-b"]).toContain("top: 6px;");
+    expect(css["lh-b"]).not.toContain("margin-left");
+    expect(css["lh-b"]).not.toContain("margin-top");
+  });
+
   it("wrap becomes flex-wrap with both gaps; grid becomes a column grid", () => {
     const wrap = rules(family({ kind: "wrap", gap: 5, row_gap: 7, padding: pad(2), align: "start" }, [["a", ["fixed", "fixed"]], ["f", ["fill", "fixed"]]]));
     expect(wrap["lh-p"]).toContain("flex-wrap: wrap;");
@@ -175,6 +238,102 @@ describe("hidden layers", () => {
     const tsx = exportReact(doc, { format: "react" }).files[0]!.content;
     const child = tsx.slice(tsx.indexOf("export const LHa"), tsx.indexOf("export const LHp"));
     expect(child).toContain('display: "none"');
+  });
+
+  it("reverse writes the reversed flex direction", () => {
+    const css = rules(
+      family({ kind: "row", gap: 8, padding: pad(0), align: "start", reverse: true }, [["a", ["fixed", "fixed"]]]),
+    );
+    expect(css["lh-p"]).toContain("flex-direction: row-reverse;");
+    const column = rules(
+      family({ kind: "column", gap: 8, padding: pad(0), align: "start", reverse: true }, [["a", ["fixed", "fixed"]]]),
+    );
+    expect(column["lh-p"]).toContain("flex-direction: column-reverse;");
+    const wrap = rules(
+      family({ kind: "wrap", gap: 8, row_gap: 4, padding: pad(0), align: "start", reverse: true }, [["a", ["fixed", "fixed"]]]),
+    );
+    expect(wrap["lh-p"]).toContain("flex-direction: row-reverse;");
+    expect(wrap["lh-p"]).not.toContain("flex-direction: column");
+  });
+
+  it("a negative gap with reverse puts the negative margin and the padding growth on the far side", () => {
+    const css = rules(
+      family({ kind: "row", gap: -10, padding: pad(0), align: "start", reverse: true }, [["a", ["fixed", "fixed"]]]),
+    );
+    expect(css["lh-a"]).toContain("margin-right: -10px;");
+    expect(css["lh-a"]).not.toContain("margin-left");
+    expect(css["lh-p"]).toContain("padding: 0px 10px 0px 0px;");
+    const column = rules(
+      family({ kind: "column", gap: -10, padding: pad(0), align: "start", reverse: true }, [["a", ["fixed", "fixed"]]]),
+    );
+    expect(column["lh-a"]).toContain("margin-bottom: -10px;");
+    expect(column["lh-p"]).toContain("padding: 0px 0px 10px 0px;");
+  });
+
+  it("stack_order writes z-index on the item and isolation on the parent", () => {
+    const doc = family(row, [["a", ["fixed", "fixed"]], ["b", ["fixed", "fixed"]]]);
+    doc.manifest.pages[0]!.nodes.find((n) => n.id.value === "b")!.stack_order = 3;
+    const css = rules(doc);
+    expect(css["lh-b"]).toContain("z-index: 3;");
+    expect(css["lh-a"]).not.toContain("z-index");
+    expect(css["lh-p"]).toContain("isolation: isolate;");
+  });
+
+  it("first_on_top puts the first item highest", () => {
+    const css = rules(
+      family(
+        { kind: "row", gap: 8, padding: pad(0), align: "start", stacking: "first_on_top" },
+        [["a", ["fixed", "fixed"]], ["b", ["fixed", "fixed"]], ["c", ["fixed", "fixed"]]],
+      ),
+    );
+    expect(css["lh-a"]).toContain("z-index: 3;");
+    expect(css["lh-b"]).toContain("z-index: 2;");
+    expect(css["lh-c"]).toContain("z-index: 1;");
+    expect(css["lh-p"]).toContain("isolation: isolate;");
+  });
+
+  it("first_on_top with stack_order: every item's z-index is (stack_order ?? 0) * length + (length - index)", () => {
+    const ids = [["a", undefined], ["b", 1], ["c", 2], ["d", -1], ["e", undefined]] as const;
+    const five = (layout: Layout): Document => {
+      const doc = family(layout, ids.map(([id]) => [id, ["fixed", "fixed"]] as [string, [SizeMode, SizeMode]]));
+      for (const [id, order] of ids) if (order !== undefined) doc.manifest.pages[0]!.nodes.find((n) => n.id.value === id)!.stack_order = order;
+      return doc;
+    };
+    const layouts: Layout[] = [
+      { kind: "row", gap: -20, padding: pad(0), align: "start", stacking: "first_on_top" },
+      { kind: "column", gap: -20, padding: pad(0), align: "start", stacking: "first_on_top" },
+      { kind: "wrap", gap: -20, row_gap: -10, padding: pad(0), align: "start", stacking: "first_on_top" },
+      { kind: "grid", columns: 2, gap: 8, row_gap: 4, padding: pad(0), align: "start", stacking: "first_on_top" },
+    ];
+    for (const layout of layouts) {
+      const css = rules(five(layout));
+      // Draw order: c (2) on top, then b (1), then a, d, e by layer order turned round, then d (-1) at the bottom.
+      const want: Record<string, number> = { a: 5, b: 9, c: 13, d: -3, e: 1 };
+      for (const [id, z] of Object.entries(want)) expect(css[`lh-${id}`], `${layout.kind} ${id}`).toContain(`z-index: ${z};`);
+      expect(css["lh-p"], layout.kind).toContain("isolation: isolate;");
+    }
+  });
+
+  it("first_on_top with stack_order in a width range writes the formula in the media query", () => {
+    const doc = family(
+      { kind: "row", gap: -20, padding: pad(0), align: "start" },
+      [["a", ["fixed", "fixed"]], ["b", ["fixed", "fixed"]], ["c", ["fixed", "fixed"]], ["d", ["fixed", "fixed"]], ["e", ["fixed", "fixed"]]],
+      { size_mode: ["fill", "fixed"], width_overrides: [{ range_ids: [parseId("phone")], set: { layout: { kind: "row", gap: -20, padding: pad(0), align: "start", stacking: "first_on_top" } } }] },
+    );
+    const middle = doc.manifest.pages[0]!.nodes.find((n) => n.id.value === "c")!;
+    middle.width_overrides = [{ range_ids: [parseId("phone")], set: { stack_order: 1 } }];
+    doc.manifest.breakpoints = [{ id: parseId("phone"), name: "Phone", min_width: 0, max_width: 768 }];
+    const sheet = exportHtml(doc, { format: "html" }).files.find((f) => f.path.endsWith(".css"))!.content;
+    const media = sheet.slice(sheet.indexOf("@media (0px"));
+    expect(media).toContain("isolation: isolate;");
+    const want: Record<string, number> = { a: 5, b: 4, c: 8, d: 2, e: 1 };
+    for (const [id, z] of Object.entries(want)) expect(media, `media ${id}`).toContain(`z-index: ${z};`);
+  });
+
+  it("a stack_order on a child of a none frame writes nothing", () => {
+    const doc = family({ kind: "none" }, [["a", ["fixed", "fixed"]]]);
+    doc.manifest.pages[0]!.nodes.find((n) => n.id.value === "a")!.stack_order = 3;
+    expect(rules(doc)["lh-a"]).not.toContain("z-index");
   });
 
   it("writes no limits that limit nothing, but keeps those of a page frame, real ones and the zero minimum in a flow", () => {

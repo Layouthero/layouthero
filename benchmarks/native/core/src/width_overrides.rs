@@ -11,6 +11,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::grid_place::GridCell;
 use crate::grid_span::GridSpan;
+use crate::layout_item::{AlignSelf, Margin};
 use crate::placement::Placement;
 use crate::{Id, Layout, MAX_COORDINATE, Node, SizeMode, ValidationError};
 
@@ -97,6 +98,41 @@ pub struct WidthOverrideSet {
         skip_serializing_if = "Option::is_none"
     )]
     pub grid_cell: Option<Option<GridCell>>,
+    /// `Some(None)` removes the stacking order (`layout.order.1`); `Some(Some(0))` normalises away.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub stack_order: Option<Option<i64>>,
+    /// The item's own cross-axis alignment (`layout.item.1`); `Some(None)` clears it.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub align_self: Option<Option<AlignSelf>>,
+    /// The item's room (`layout.item.1`); `Some(None)` clears it.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub margin: Option<Option<Margin>>,
+    /// Whether a hidden layer stays in flow (`layout.item.1`); `Some(None)` clears it.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub keeps_space: Option<Option<bool>>,
+    /// A size as a percent of the parent or of the main frame (`layout.item.1`); `Some(None)` clears it.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub size_rel: Option<Option<crate::layout_item::SizeRel>>,
 }
 
 /// Names accepted by `ClearWidthOverride.properties`.
@@ -110,6 +146,11 @@ pub const OVERRIDABLE_PROPERTIES: &[&str] = &[
     "placement",
     "grid_span",
     "grid_cell",
+    "stack_order",
+    "align_self",
+    "margin",
+    "keeps_space",
+    "size_rel",
 ];
 
 impl WidthOverrideSet {
@@ -118,7 +159,7 @@ impl WidthOverrideSet {
         *self == Self::default()
     }
 
-    /// Stored form: a span of 1 is written as `null`.
+    /// Stored form: a span of 1 is written as `null`; a stacking order of 0 is written as `null`.
     #[must_use]
     pub fn normalized(mut self) -> Self {
         if let Some(span) = &mut self.grid_span
@@ -128,6 +169,22 @@ impl WidthOverrideSet {
         }
         if let Some(cell) = &mut self.grid_cell {
             *cell = cell.and_then(GridCell::normalized);
+        }
+        if let Some(order) = &mut self.stack_order
+            && *order == Some(0)
+        {
+            *order = None;
+        }
+        if let Some(margin) = &mut self.margin
+            && margin.is_some_and(|value| Margin::normalized(Some(value)).is_none())
+        {
+            *margin = None;
+        }
+        if let Some(size_rel) = &mut self.size_rel
+            && size_rel
+                .is_some_and(|value| crate::layout_item::normalized_size_rel(Some(value)).is_none())
+        {
+            *size_rel = None;
         }
         self
     }
@@ -162,6 +219,21 @@ impl WidthOverrideSet {
         if let Some(cell) = self.grid_cell {
             node.grid_cell = cell;
         }
+        if let Some(order) = self.stack_order {
+            node.stack_order = order.filter(|v| *v != 0);
+        }
+        if let Some(align_self) = self.align_self {
+            node.align_self = align_self;
+        }
+        if let Some(margin) = self.margin {
+            node.margin = Margin::normalized(margin);
+        }
+        if let Some(keeps_space) = self.keeps_space {
+            node.keeps_space = crate::layout_item::normalized_keeps_space(keeps_space);
+        }
+        if let Some(size_rel) = self.size_rel {
+            node.size_rel = crate::layout_item::normalized_size_rel(size_rel);
+        }
     }
 
     /// `patch` on top of `self`; `size` merges per axis.
@@ -183,6 +255,11 @@ impl WidthOverrideSet {
             placement: patch.placement.or(self.placement),
             grid_span: patch.grid_span.or(self.grid_span),
             grid_cell: patch.grid_cell.or(self.grid_cell),
+            stack_order: patch.stack_order.or(self.stack_order),
+            align_self: patch.align_self.or(self.align_self),
+            margin: patch.margin.or(self.margin),
+            keeps_space: patch.keeps_space.or(self.keeps_space),
+            size_rel: patch.size_rel.or(self.size_rel),
         }
         .normalized()
     }
@@ -200,6 +277,11 @@ impl WidthOverrideSet {
                 "placement" => out.placement = None,
                 "grid_span" => out.grid_span = None,
                 "grid_cell" => out.grid_cell = None,
+                "stack_order" => out.stack_order = None,
+                "align_self" => out.align_self = None,
+                "margin" => out.margin = None,
+                "keeps_space" => out.keeps_space = None,
+                "size_rel" => out.size_rel = None,
                 _ => {}
             }
         }

@@ -301,6 +301,53 @@ fn patched_export_rows(rows: Option<&serde_json::Value>) -> Option<serde_json::V
     )
 }
 
+/// The `set` of a `SetLayoutItem` command: each key sets or clears one field, a key left out
+/// leaves the field as it is. `None` (present as JSON `null`) clears.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LayoutItemSet {
+    #[serde(
+        default,
+        deserialize_with = "deserialize_double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub align_self: Option<Option<lh_core::layout_item::AlignSelf>>,
+    #[serde(
+        default,
+        deserialize_with = "deserialize_double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub margin: Option<Option<lh_core::layout_item::Margin>>,
+    #[serde(
+        default,
+        deserialize_with = "deserialize_double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub keeps_space: Option<Option<bool>>,
+    #[serde(
+        default,
+        deserialize_with = "deserialize_double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub size_rel: Option<Option<lh_core::layout_item::SizeRel>>,
+}
+
+impl LayoutItemSet {
+    fn is_empty(&self) -> bool {
+        self.align_self.is_none()
+            && self.margin.is_none()
+            && self.keeps_space.is_none()
+            && self.size_rel.is_none()
+    }
+
+    fn size_rel_only(&self) -> bool {
+        self.size_rel.is_some()
+            && self.align_self.is_none()
+            && self.margin.is_none()
+            && self.keeps_space.is_none()
+    }
+}
+
 /// A discriminated union of document mutations.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Operation {
@@ -488,6 +535,12 @@ pub enum Operation {
     SetGridCell {
         id: Id,
         grid_cell: Option<lh_core::grid_place::GridCell>,
+    },
+    /// The layout item settings of a layer inside a row, a column or a wrapping row
+    /// (`layout.item.1`). Each key of `set` sets or clears one field; `null` clears.
+    SetLayoutItem {
+        id: Id,
+        set: LayoutItemSet,
     },
     /// Pin a node to its parent box (`layout.out-of-flow.1`), or back in flow with `None`.
     /// `size_mode` follows the anchors; `position` is kept as the authored offset.
@@ -1055,6 +1108,14 @@ pub struct NodePatch {
         deserialize_with = "deserialize_double_option"
     )]
     pub export_settings: Option<Option<serde_json::Value>>,
+    /// Drawing order among the siblings of an auto layout (`layout.order.1`); `null` and `0`
+    /// remove it. A `SetLayoutItem` command takes it over when that part lands.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub stack_order: Option<Option<i64>>,
 }
 
 impl NodePatch {
@@ -1088,6 +1149,7 @@ impl NodePatch {
             && self.variant_tokens.is_none()
             && self.own_size.is_none()
             && self.export_settings.is_none()
+            && self.stack_order.is_none()
     }
 }
 
@@ -3302,7 +3364,40 @@ impl DocumentStore {
                     stored_layout_of(doc, container, id, layout.clone(), current.as_slice());
                 let node = find_node_in_container_mut(doc, container, id)
                     .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
-                node.layout = layout;
+                // `baseline` and `strokes_take_space` are kept when the layout kind changes; without
+                // effect, `baseline` in a column or a grid.
+                let mut next = layout;
+                let other_kind =
+                    std::mem::discriminant(&next) != std::mem::discriminant(&node.layout);
+                let keep_baseline = !next.baseline() && node.layout.baseline();
+                let keep_strokes = other_kind && node.layout.strokes_take_space();
+                match &mut next {
+                    lh_core::Layout::Row {
+                        baseline,
+                        strokes_take_space,
+                        ..
+                    }
+                    | lh_core::Layout::Column {
+                        baseline,
+                        strokes_take_space,
+                        ..
+                    }
+                    | lh_core::Layout::Wrap {
+                        baseline,
+                        strokes_take_space,
+                        ..
+                    }
+                    | lh_core::Layout::Grid {
+                        baseline,
+                        strokes_take_space,
+                        ..
+                    } => {
+                        *baseline |= keep_baseline;
+                        *strokes_take_space |= keep_strokes;
+                    }
+                    lh_core::Layout::None => {}
+                }
+                node.layout = stored_layout(next);
                 changed_ids.push(id.clone());
                 Ok(())
             }
@@ -3333,6 +3428,105 @@ impl DocumentStore {
                 let node = find_node_in_container_mut(doc, container, id)
                     .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
                 node.grid_cell = cell;
+                changed_ids.push(id.clone());
+                Ok(())
+            }
+            Operation::SetLayoutItem { id, set } => {
+                let container = find_node_container(doc, id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                ensure_unlocked(doc, container, id)?;
+                if set.is_empty() {
+                    return Err(invalid_command(
+                        "SetLayoutItem must set or clear at least one field".to_string(),
+                    ));
+                }
+                let node = find_node_in_container(doc, container, id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                if node.kind == NodeKind::Instance && !set.size_rel_only() {
+                    return Err(invalid_command(format!(
+                        "Layer {id} is an instance, so its layout item settings come from its component; change the component layer instead."
+                    )));
+                }
+                let parent = node
+                    .parent_id
+                    .as_ref()
+                    .and_then(|parent_id| find_node_in_container(doc, container, parent_id));
+                let in_flow_item = matches!(
+                    parent.map(|parent| &parent.layout),
+                    Some(
+                        lh_core::Layout::Row { .. }
+                            | lh_core::Layout::Column { .. }
+                            | lh_core::Layout::Wrap { .. }
+                            | lh_core::Layout::Grid { .. }
+                    )
+                ) && node.placement.is_none();
+                if set.size_rel_only() && matches!(set.size_rel, Some(None)) {
+                    // Taking a percent away is always possible, also where a layer was moved to a place that gives none.
+                } else if set.size_rel_only() {
+                    let Some(parent) = parent else {
+                        return Err(invalid_command(format!(
+                            "Layer {id} has no parent, so size_rel has nothing to take a percent of."
+                        )));
+                    };
+                    if node.placement.is_some() {
+                        return Err(invalid_command(format!(
+                            "Layer {id} is anchored, so size_rel does not apply to it."
+                        )));
+                    }
+                    if !matches!(
+                        parent.layout,
+                        lh_core::Layout::Row { .. }
+                            | lh_core::Layout::Column { .. }
+                            | lh_core::Layout::Wrap { .. }
+                            | lh_core::Layout::Grid { .. }
+                    ) {
+                        let hug_axes: Vec<&str> = [
+                            ("width", parent.size_mode.0),
+                            ("height", parent.size_mode.1),
+                        ]
+                        .into_iter()
+                        .filter(|(axis, mode)| {
+                            *mode == SizeMode::Hug
+                                && set.size_rel.is_some_and(|rel| {
+                                    rel.and_then(|r| r.axis(axis == &"width")).is_some()
+                                })
+                        })
+                        .map(|(axis, _)| axis)
+                        .collect();
+                        if !hug_axes.is_empty() {
+                            return Err(invalid_command(format!(
+                                "Layer {id} sits outside auto layout and its parent hugs {}, so size_rel has no definite size to take a percent of.",
+                                hug_axes.join(" and ")
+                            )));
+                        }
+                    }
+                } else if !in_flow_item {
+                    return Err(invalid_command(format!(
+                        "Layer {id} is not an item of a row, column, wrapping or grid auto layout, so its layout item settings do not apply."
+                    )));
+                }
+                if let Some(margin) = set.margin
+                    && lh_core::layout_item::Margin::normalized(margin).is_none()
+                    && margin.is_some()
+                {
+                    return Err(invalid_command(
+                        "SetLayoutItem margin with all four sides 0 is never stored; clear it with null instead.".to_string(),
+                    ));
+                }
+                let node = find_node_in_container_mut(doc, container, id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                if let Some(align_self) = set.align_self {
+                    node.align_self = align_self;
+                }
+                if let Some(margin) = set.margin {
+                    node.margin = lh_core::layout_item::Margin::normalized(margin);
+                }
+                if let Some(keeps_space) = set.keeps_space {
+                    node.keeps_space = lh_core::layout_item::normalized_keeps_space(keeps_space);
+                }
+                if let Some(size_rel) = set.size_rel {
+                    node.size_rel = lh_core::layout_item::normalized_size_rel(size_rel);
+                }
                 changed_ids.push(id.clone());
                 Ok(())
             }
@@ -4268,6 +4462,11 @@ impl DocumentStore {
                     placement: None,
                     grid_span: None,
                     grid_cell: None,
+                    stack_order: None,
+                    align_self: None,
+                    margin: None,
+                    keeps_space: None,
+                    size_rel: None,
                     width_overrides: Vec::new(),
                     opacity: None,
                     clip_content: None,
@@ -5113,7 +5312,7 @@ fn apply_node_patch_fields(node: &mut Node, patch: &NodePatch) {
         node.geometry = *g;
     }
     if let Some(l) = &patch.layout {
-        node.layout = l.clone();
+        node.layout = stored_layout(l.clone());
     }
     if let Some(sides) = patch.own_size {
         node.own_size = sides.filter(|sides| sides[0] || sides[1]);
@@ -5211,6 +5410,10 @@ fn apply_node_patch_fields(node: &mut Node, patch: &NodePatch) {
         #[allow(clippy::float_cmp)]
         let kept = factor.filter(|factor| *factor != 1.0);
         node.fill_color_opacity = kept;
+    }
+    if let Some(order) = patch.stack_order {
+        // 0 is what a layer without the field has.
+        node.stack_order = order.filter(|order| *order != 0);
     }
 }
 
@@ -5697,6 +5900,7 @@ fn collect_target_ids(operations: &[Operation]) -> Vec<Id> {
             | Operation::SetStyle { id, .. }
             | Operation::SetGridSpan { id, .. }
             | Operation::SetGridCell { id, .. }
+            | Operation::SetLayoutItem { id, .. }
             | Operation::SetPlacement { id, .. }
             | Operation::DeleteBreakpoint { id }
             | Operation::SetWidthOverride { id, .. }
@@ -5909,6 +6113,16 @@ fn collect_all_node_ids(doc: &lh_core::Document) -> HashSet<String> {
         }
     }
     ids
+}
+
+/// A layout as stored: a grid takes no negative gap, so switching to one sets a negative
+/// gap or row_gap to 0, and a grid takes no `reverse`, so switching to one drops it.
+fn stored_layout(mut layout: lh_core::Layout) -> lh_core::Layout {
+    if let lh_core::Layout::Grid { gap, row_gap, .. } = &mut layout {
+        *gap = (*gap).max(0.0);
+        *row_gap = (*row_gap).max(0.0);
+    }
+    layout
 }
 
 const MAX_PAGE_NAME_LENGTH: usize = 80;
@@ -6418,7 +6632,7 @@ fn collect_subtree_ids(doc: &lh_core::Document, container: Container, root_id: &
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lh_core::{Id, NodeKind, TokenKind, to_json};
+    use lh_core::{Alignment, Id, NodeKind, Padding, TokenKind, to_json};
 
     fn make_node(id: Id, kind: NodeKind, parent_id: Option<Id>) -> Node {
         Node {
@@ -6458,6 +6672,11 @@ mod tests {
             placement: None,
             grid_span: None,
             grid_cell: None,
+            stack_order: None,
+            align_self: None,
+            margin: None,
+            keeps_space: None,
+            size_rel: None,
             width_overrides: Vec::new(),
             opacity: None,
             clip_content: None,
@@ -6799,6 +7018,115 @@ mod tests {
             .find(|node| &node.id == id)
             .cloned()
             .unwrap()
+    }
+
+    fn row_store(child_kind: NodeKind) -> (DocumentStore, Id, Id) {
+        let mut store = make_store();
+        let root_id = store.current.manifest.pages[0].ordered_root_ids[0].clone();
+        let child_id = Id::new();
+        let mut root = make_node(root_id.clone(), NodeKind::Frame, None);
+        root.layout = Layout::Row {
+            reverse: None,
+            stacking: None,
+            gap: 8.0,
+            padding: Padding::default(),
+            align: Alignment::Start,
+            distribute: None,
+            baseline: false,
+            strokes_take_space: false,
+        };
+        root.children = vec![child_id.clone()];
+        let mut child = make_node(child_id.clone(), child_kind, Some(root_id.clone()));
+        store.current.manifest.pages[0].nodes[0] = root;
+        store.current.manifest.pages[0].nodes.push(child);
+        (store, root_id, child_id)
+    }
+
+    fn set_size_rel(
+        store: &mut DocumentStore,
+        id: &Id,
+        value: serde_json::Value,
+    ) -> CommandResult<ApplyResult> {
+        run(
+            store,
+            serde_json::json!({
+                "SetLayoutItem": {
+                    "id": id.as_str(),
+                    "set": { "size_rel": value },
+                },
+            }),
+        )
+    }
+
+    #[test]
+    fn set_layout_item_size_rel_sets_and_clears() {
+        use serde_json::json;
+        let (mut store, root, child) = row_store(NodeKind::Rect);
+        assert!(
+            set_size_rel(
+                &mut store,
+                &child,
+                json!({ "width": { "percent": 50.0, "of": "parent" } })
+            )
+            .is_ok()
+        );
+        assert_eq!(
+            find_node(&store, &child).size_rel,
+            Some(lh_core::layout_item::SizeRel {
+                width: Some(lh_core::layout_item::SizeRelAxis {
+                    percent: 50.0,
+                    of: lh_core::layout_item::SizeRelOf::Parent
+                }),
+                height: None,
+            })
+        );
+        assert!(set_size_rel(&mut store, &child, json!(null)).is_ok());
+        assert_eq!(find_node(&store, &child).size_rel, None);
+        // Taking it away is also possible where nothing could give one.
+        assert!(set_size_rel(&mut store, &root, json!(null)).is_ok());
+    }
+
+    #[test]
+    fn set_layout_item_size_rel_refuses_a_root_and_bad_percents() {
+        use serde_json::json;
+        let (mut store, root, child) = row_store(NodeKind::Rect);
+        assert!(
+            set_size_rel(
+                &mut store,
+                &root,
+                json!({ "width": { "percent": 50.0, "of": "parent" } })
+            )
+            .is_err()
+        );
+        assert!(
+            set_size_rel(
+                &mut store,
+                &child,
+                json!({ "width": { "percent": 1001.0, "of": "parent" } })
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn set_layout_item_size_rel_only_on_an_instance() {
+        use serde_json::json;
+        let (mut store, _root, child) = row_store(NodeKind::Instance);
+        assert!(
+            set_size_rel(
+                &mut store,
+                &child,
+                json!({ "width": { "percent": 50.0, "of": "parent" } })
+            )
+            .is_ok()
+        );
+        assert!(
+            run(
+                &mut store,
+                json!({ "SetLayoutItem": { "id": child.as_str(), "set": { "size_rel": { "width": { "percent": 50.0, "of": "parent" } }, "align_self": "center" } } }),
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -7509,6 +7837,7 @@ mod tests {
                         layout_grids: None,
                         fill_color_opacity: None,
                         export_settings: None,
+                        stack_order: None,
                     },
                 }],
             })
@@ -7563,6 +7892,7 @@ mod tests {
                         layout_grids: None,
                         fill_color_opacity: None,
                         export_settings: None,
+                        stack_order: None,
                     },
                 }],
             })
@@ -7794,6 +8124,7 @@ mod tests {
                                     layout_grids: None,
                                     fill_color_opacity: None,
                                     export_settings: None,
+                                    stack_order: None,
                                 },
                             });
                         }
@@ -7846,6 +8177,10 @@ mod tests {
                                 ops.push(Operation::SetLayout {
                                     id: target.id.clone(),
                                     layout: Layout::Row {
+                                        reverse: None,
+                                        stacking: None,
+                                        baseline: false,
+                                        strokes_take_space: false,
                                         gap: rng.range(20) as f32,
                                         padding: lh_core::Padding::default(),
                                         align: lh_core::Alignment::Start,
@@ -7986,6 +8321,7 @@ mod tests {
                                 layout_grids: None,
                                 fill_color_opacity: None,
                                 export_settings: None,
+                                stack_order: None,
                             },
                         },
                         Operation::CreateNode {
@@ -8028,6 +8364,7 @@ mod tests {
                                 layout_grids: None,
                                 fill_color_opacity: None,
                                 export_settings: None,
+                                stack_order: None,
                             },
                         },
                     ],
@@ -8103,7 +8440,11 @@ mod tests {
                     7 => Operation::SetLayout {
                         id: frame_id.clone(),
                         layout: Layout::Row {
-                            gap: -1.0,
+                            reverse: None,
+                            stacking: None,
+                            baseline: false,
+                            strokes_take_space: false,
+                            gap: -1001.0,
                             padding: lh_core::Padding::default(),
                             align: lh_core::Alignment::Start,
                             distribute: None,
@@ -8218,6 +8559,7 @@ mod tests {
                 layout_grids: None,
                 fill_color_opacity: None,
                 export_settings: None,
+                stack_order: None,
             },
         }];
         let owner_batch = Batch {
@@ -9619,6 +9961,8 @@ mod tests {
         let frame_id = store.current.manifest.pages[0].nodes[0].id.clone();
 
         let wrap = Layout::Wrap {
+            reverse: None,
+            stacking: None,
             gap: 12.0,
             row_gap: 8.0,
             padding: lh_core::Padding {
@@ -9629,6 +9973,9 @@ mod tests {
             },
             align: lh_core::Alignment::Center,
             distribute: None,
+            align_content: None,
+            baseline: false,
+            strokes_take_space: false,
         };
         store
             .apply_batch(&Batch {
@@ -9643,6 +9990,7 @@ mod tests {
         assert_eq!(store.current.manifest.pages[0].nodes[0].layout, wrap);
 
         let grid = Layout::Grid {
+            stacking: None,
             columns: 3,
             gap: 16.0,
             row_gap: 12.0,
@@ -9650,6 +9998,8 @@ mod tests {
             align: lh_core::Alignment::Justify,
             column_tracks: None,
             row_tracks: None,
+            baseline: false,
+            strokes_take_space: false,
         };
         store
             .apply_batch(&Batch {
@@ -9663,6 +10013,46 @@ mod tests {
             .unwrap();
         assert_eq!(store.current.manifest.pages[0].nodes[0].layout, grid);
 
+        // Switching to a grid sets a negative gap or row_gap to 0, in one undo step.
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::SetLayout {
+                    id: frame_id.clone(),
+                    layout: Layout::Grid {
+                        baseline: false,
+                        strokes_take_space: false,
+                        stacking: None,
+                        columns: 3,
+                        gap: -8.0,
+                        row_gap: -4.0,
+                        padding: lh_core::Padding::default(),
+                        align: lh_core::Alignment::Start,
+                        column_tracks: None,
+                        row_tracks: None,
+                    },
+                }],
+            })
+            .unwrap();
+        assert_eq!(
+            store.current.manifest.pages[0].nodes[0].layout,
+            Layout::Grid {
+                baseline: false,
+                strokes_take_space: false,
+                stacking: None,
+                columns: 3,
+                gap: 0.0,
+                row_gap: 0.0,
+                padding: lh_core::Padding::default(),
+                align: lh_core::Alignment::Start,
+                column_tracks: None,
+                row_tracks: None,
+            }
+        );
+        store.undo().unwrap();
+        assert_eq!(store.current.manifest.pages[0].nodes[0].layout, grid);
+
         // Invalid grid columns must be rejected atomically without bumping revision
         let rev_before = store.revision();
         let bad = store.apply_batch(&Batch {
@@ -9671,6 +10061,9 @@ mod tests {
             operations: vec![Operation::SetLayout {
                 id: frame_id.clone(),
                 layout: Layout::Grid {
+                    stacking: None,
+                    baseline: false,
+                    strokes_take_space: false,
                     columns: 0,
                     gap: 8.0,
                     row_gap: 8.0,

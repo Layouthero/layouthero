@@ -7,7 +7,7 @@ import type { FrameRaster, FrameRasterResult } from "./framePreview.ts";
 import { HotspotOverlay } from "./HotspotOverlay.tsx";
 import { TextLinkOverlay } from "./TextLinkOverlay.tsx";
 import { hotspotsForFrame, variantsOfFrame, type PlayHotspot } from "./hotspots.ts";
-import { controlKey, controlsOfFrame, layerOrderOf, type PlayControl } from "./controls.ts";
+import { controlKey, controlsOfFrame, layerOrderOf, paintOrderOf, type PlayControl } from "./controls.ts";
 import type { PlayOverlay, PlayVariants } from "./playNavigation.ts";
 import { useFrameRaster } from "./useFrameRaster.ts";
 import { useSharpPicture, type DrawExact } from "./useSharpPicture.ts";
@@ -83,6 +83,7 @@ export const OverlayLayer: React.FC<OverlayLayerProps> = (props) => {
     [documentKey, overlay.frameId, JSON.stringify(variants)],
   );
   const layerOrder = React.useMemo(() => layerOrderOf(document, overlay.frameId), [document, overlay.frameId]);
+  const paintOrder = React.useMemo(() => paintOrderOf(document, overlay.frameId), [document, overlay.frameId]);
   const shownWidth = raster && base && view ? Math.floor(overlayWidthPx(raster, base, view)) : null;
   const sharp = useSharpPicture(raster, shownWidth, drawSharp, pending);
   const lookRegion = useLookRegion({
@@ -168,6 +169,7 @@ export const OverlayLayer: React.FC<OverlayLayerProps> = (props) => {
                     grown,
                   )}
                   orderOf={(nodeId) => layerOrder.get(nodeId) ?? Number.MAX_SAFE_INTEGER}
+                  paintOrderOf={(nodeId) => paintOrder.get(nodeId) ?? Number.MAX_SAFE_INTEGER}
                   onControlFlags={onControlFlags}
                 />
                 <TextLinkOverlay links={grown?.textLinks ?? raster.textLinks ?? []} frameWidth={grown?.width ?? raster.width} frameHeight={grown?.height ?? raster.height} />

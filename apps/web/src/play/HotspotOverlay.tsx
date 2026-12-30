@@ -31,6 +31,8 @@ export interface HotspotOverlayProps {
   controls?: readonly PlayControlOverlay[];
   /** Layer order of a page node id, for Tab to go as a person reads the layers. */
   orderOf?: (nodeId: string) => number;
+  /** Paint order of a page node id: where two hotspots overlap, the one drawn later takes the click. */
+  paintOrderOf?: (nodeId: string) => number;
   /** A control's flags changed: the caller draws its look. */
   onControlFlags?: (control: PlayControl, flags: ControlStateFlags) => void;
   /** A look gave the frame another size: the sizes and boxes given are those of the frame as drawn now. */
@@ -131,6 +133,7 @@ export const HotspotOverlay: React.FC<HotspotOverlayProps> = ({
   testId = "play-hotspots",
   controls = [],
   orderOf,
+  paintOrderOf,
   onControlFlags,
   grown = false,
 }) => {
@@ -313,22 +316,22 @@ export const HotspotOverlay: React.FC<HotspotOverlayProps> = ({
   };
 
   // What is wrong is said beside the place, so the design under it stays seen: a red edge alone would not say it.
-  const broken = (rect: NonNullable<ReturnType<typeof clamp>>, words: string) => (
-    <BrokenLinkBadge box={rect} frameWidth={frameWidth} frameHeight={frameHeight} zIndex={1}>{words}</BrokenLinkBadge>
+  const broken = (rect: NonNullable<ReturnType<typeof clamp>>, words: string, paint = 1) => (
+    <BrokenLinkBadge box={rect} frameWidth={frameWidth} frameHeight={frameHeight} zIndex={paint}>{words}</BrokenLinkBadge>
   );
 
-  const renderHotspot = (hotspot: PlayHotspot, rect: NonNullable<ReturnType<typeof clamp>>) => (
+  const renderHotspot = (hotspot: PlayHotspot, rect: NonNullable<ReturnType<typeof clamp>>, paint?: number) => (
     <React.Fragment key={hotspot.linkId}>
     <HotspotButton
       hotspot={hotspot}
-      style={styleOf(rect)}
+      style={{ ...styleOf(rect), ...(paint !== undefined ? { zIndex: paint } : {}) }}
       label={hotspotLabel(hotspot)}
       inactive={hotspot.blocked || (hotspot.action === "close_overlay" && !canClose)}
       pointed={hotspot.linkId === pointed}
       graceOk={() => Date.now() - shownAt.current >= HOVER_GRACE_MS}
       onActivate={onActivate}
     />
-    {hotspot.blocked ? broken(rect, hotspotLabel(hotspot)) : null}
+    {hotspot.blocked ? broken(rect, hotspotLabel(hotspot), paint) : null}
     </React.Fragment>
   );
 
@@ -339,7 +342,7 @@ export const HotspotOverlay: React.FC<HotspotOverlayProps> = ({
           if (!hotspot.rect || hotspot.trigger === "after_delay") return null;
           const clamped = clamp(hotspot.rect);
           if (!clamped) return null;
-          return renderHotspot(hotspot, clamped);
+          return renderHotspot(hotspot, clamped, paintOrderOf?.(hotspot.nodeId));
         })}
       </div>
     );
@@ -347,15 +350,15 @@ export const HotspotOverlay: React.FC<HotspotOverlayProps> = ({
 
   // With controls in the frame, every element stands in layer order.
   type Item =
-    | { kind: "hotspot"; hotspot: PlayHotspot; rect: NonNullable<ReturnType<typeof clamp>>; order: number }
-    | { kind: "control"; entry: PlayControlOverlay; hotspots: PlayHotspot[]; rect: NonNullable<ReturnType<typeof clamp>>; order: number };
+    | { kind: "hotspot"; hotspot: PlayHotspot; rect: NonNullable<ReturnType<typeof clamp>>; order: number; paint?: number }
+    | { kind: "control"; entry: PlayControlOverlay; hotspots: PlayHotspot[]; rect: NonNullable<ReturnType<typeof clamp>>; order: number; paint?: number };
   const items: Item[] = [];
   for (const hotspot of hotspots) {
     if (!hotspot.rect || hotspot.trigger === "after_delay") continue;
     const rect = clamp(hotspot.rect);
     if (!rect) continue;
     const merged = controls.find((entry) => entry.control.instanceId === hotspot.nodeId && entry.control.path.length === 0 && entry.rect);
-    if (!merged) items.push({ kind: "hotspot", hotspot, rect, order: orderOf?.(hotspot.nodeId) ?? Number.MAX_SAFE_INTEGER });
+    if (!merged) items.push({ kind: "hotspot", hotspot, rect, order: orderOf?.(hotspot.nodeId) ?? Number.MAX_SAFE_INTEGER, paint: paintOrderOf?.(hotspot.nodeId) });
   }
   // In a grown frame a control the pointer or the keys are on, and what is inside it, is held where it was at
   // rest as well as where it is drawn now, above the others: a look that moves it never takes it from under the
@@ -368,14 +371,16 @@ export const HotspotOverlay: React.FC<HotspotOverlayProps> = ({
     const rect = rest ? (drawn ? union(drawn, rest) : rest) : drawn;
     if (!rect) continue;
     const links = hotspots.filter((candidate) => candidate.nodeId === entry.control.instanceId && entry.control.path.length === 0 && candidate.rect);
-    items.push({ kind: "control", entry, hotspots: links, rect, order: orderOf?.(entry.control.instanceId) ?? Number.MAX_SAFE_INTEGER });
+    items.push({ kind: "control", entry, hotspots: links, rect, order: orderOf?.(entry.control.instanceId) ?? Number.MAX_SAFE_INTEGER, paint: paintOrderOf?.(entry.control.instanceId) });
   }
   items.sort((a, b) => a.order - b.order);
+  // A held control stands above everything that is drawn over it.
+  const above = 1 + Math.max(0, ...items.map((item) => item.paint ?? 0));
 
   return (
     <div ref={layerRef} className="lh-play-hotspots" data-testid={testId}>
       {items.map((item) => {
-        if (item.kind === "hotspot") return renderHotspot(item.hotspot, item.rect);
+        if (item.kind === "hotspot") return renderHotspot(item.hotspot, item.rect, item.paint);
         const { entry, hotspots: links, rect } = item;
         const { control } = entry;
         const key = controlKey(control);
@@ -387,7 +392,7 @@ export const HotspotOverlay: React.FC<HotspotOverlayProps> = ({
         };
         const label = links.length > 0 ? hotspotLabel(links[0]!) : control.name;
         const blockedLink = links.find((hotspot) => hotspot.blocked);
-        const style = { ...styleOf(rect), ...(isHeld(control) ? { zIndex: 1 + control.path.length } : {}) };
+        const style = { ...styleOf(rect), ...(item.paint !== undefined ? { zIndex: item.paint } : {}), ...(isHeld(control) ? { zIndex: above + control.path.length } : {}) };
         const common = {
           className: "lh-play-hotspot",
           style,
@@ -466,7 +471,7 @@ export const HotspotOverlay: React.FC<HotspotOverlayProps> = ({
             if (link && event.key === "Enter" && enterArmedRef.current.delete(key)) activate(event.currentTarget, "click");
           }
         };
-        const note = blockedLink ? broken(rect, hotspotLabel(blockedLink)) : null;
+        const note = blockedLink ? broken(rect, hotspotLabel(blockedLink), item.paint) : null;
         if (control.role === "link") {
           return (
             <React.Fragment key={key}>

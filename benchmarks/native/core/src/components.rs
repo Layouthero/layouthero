@@ -7,8 +7,11 @@ use crate::component_properties::{
 };
 use crate::component_sets::{Library, own_rule_choices, sets_for_values, siblings_of};
 use crate::distribution::parse_distribution;
+use crate::layout_order::{parse_reverse, parse_stacking};
+use crate::layout_space::parse_align_content;
+use crate::layout_space::parse_strokes_take_space;
 use crate::modes::{modes_at, set_instance_modes};
-use crate::own_size::{instance_root_overrides, instance_size_mode, owns_side};
+use crate::own_size::{instance_root_overrides, instance_size_mode, instance_size_rel, owns_side};
 use crate::tokens::{
     ArtworkTheme, TokenBindingProperty, TypedTokenValue, TypographyValue, bound_token_id,
     effective_artwork_theme, parse_color_value, parse_non_negative_scalar, parse_typography_value,
@@ -337,6 +340,35 @@ pub fn parse_property_path(
             ));
         }
     }
+    // layout.order.1: drawing order comes from the component node, never overridden per instance.
+    if key == "stack_order" || key.ends_with(".stack_order") {
+        return Err(format!(
+            "stack_order cannot be overridden on an instance ('{key}'): instances inherit it from the component node"
+        ));
+    }
+    // layout.item.1: an item's own alignment, room, space-keeping and relative size come from the component node, never overridden per instance.
+    if key == "align_self"
+        || key.ends_with(".align_self")
+        || key == "margin"
+        || key.ends_with(".margin")
+        || key == "keeps_space"
+        || key.ends_with(".keeps_space")
+        || key == "size_rel"
+        || key.ends_with(".size_rel")
+    {
+        let field = if key == "margin" || key.ends_with(".margin") {
+            "margin"
+        } else if key == "keeps_space" || key.ends_with(".keeps_space") {
+            "keeps_space"
+        } else if key == "size_rel" || key.ends_with(".size_rel") {
+            "size_rel"
+        } else {
+            "align_self"
+        };
+        return Err(format!(
+            "{field} cannot be overridden on an instance ('{key}'): instances inherit it from the component node"
+        ));
+    }
     // layout.width-overrides.1: per-width values come from the component node, never an instance.
     if key == "width_overrides" || key.ends_with(".width_overrides") {
         return Err(format!(
@@ -447,10 +479,33 @@ fn parse_columns(value: &Value) -> std::result::Result<u32, String> {
     Ok(columns as u32)
 }
 
+/// A gap below zero down to -1000 (`layout.space.1`); a grid refuses it.
+fn parse_gap_scalar(value: &Value, label: &str, is_grid: bool) -> std::result::Result<f32, String> {
+    let Some(num) = value.as_f64() else {
+        return Err(format!("{label} must be a number"));
+    };
+    if !num.is_finite() {
+        return Err(format!("{label} must be finite"));
+    }
+    if is_grid && num < 0.0 {
+        return Err(format!("{label} cannot be negative in a grid"));
+    }
+    if num < -1000.0 || num > f64::from(MAX_COORDINATE) {
+        return Err(format!("{label} is out of range"));
+    }
+    #[allow(clippy::cast_possible_truncation)]
+    Ok(num as f32)
+}
+
 fn parse_flow_fields(
+    kind: &str,
     body: &serde_json::Map<String, Value>,
 ) -> std::result::Result<(f32, Padding, Alignment), String> {
-    let gap = parse_non_negative_scalar(body.get("gap").unwrap_or(&Value::Null), "layout.gap")?;
+    let gap = parse_gap_scalar(
+        body.get("gap").unwrap_or(&Value::Null),
+        "layout.gap",
+        kind == "grid",
+    )?;
     let padding = parse_padding(body.get("padding").unwrap_or(&Value::Null))?;
     let align = body
         .get("align")
@@ -460,10 +515,14 @@ fn parse_flow_fields(
     Ok((gap, padding, align))
 }
 
-fn parse_row_gap(body: &serde_json::Map<String, Value>) -> std::result::Result<f32, String> {
-    parse_non_negative_scalar(
+fn parse_row_gap(
+    kind: &str,
+    body: &serde_json::Map<String, Value>,
+) -> std::result::Result<f32, String> {
+    parse_gap_scalar(
         body.get("row_gap").unwrap_or(&Value::Null),
         "layout.row_gap",
+        kind == "grid",
     )
 }
 
@@ -486,13 +545,24 @@ fn layout_from_kind(
     match kind {
         "none" => Ok(Layout::None),
         "row" | "column" => {
-            let (gap, padding, align) = parse_flow_fields(body)?;
+            let (gap, padding, align) = parse_flow_fields(kind, body)?;
+            let reverse = parse_reverse(body)?;
+            let stacking = parse_stacking(body)?;
+            let strokes_take_space = parse_strokes_take_space(body);
+            let baseline = body
+                .get("baseline")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
             if kind == "row" {
                 Ok(Layout::Row {
                     gap,
                     padding,
                     align,
                     distribute: parse_distribution(body)?,
+                    reverse,
+                    stacking,
+                    baseline,
+                    strokes_take_space,
                 })
             } else {
                 Ok(Layout::Column {
@@ -500,29 +570,47 @@ fn layout_from_kind(
                     padding,
                     align,
                     distribute: parse_distribution(body)?,
+                    reverse,
+                    stacking,
+                    baseline,
+                    strokes_take_space,
                 })
             }
         }
         "wrap" => {
-            let (gap, padding, align) = parse_flow_fields(body)?;
+            let (gap, padding, align) = parse_flow_fields(kind, body)?;
             Ok(Layout::Wrap {
                 gap,
-                row_gap: parse_row_gap(body)?,
+                row_gap: parse_row_gap(kind, body)?,
                 padding,
                 align,
                 distribute: parse_distribution(body)?,
+                align_content: parse_align_content(body)?,
+                reverse: parse_reverse(body)?,
+                stacking: parse_stacking(body)?,
+                baseline: body
+                    .get("baseline")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+                strokes_take_space: parse_strokes_take_space(body),
             })
         }
         "grid" => {
-            let (gap, padding, align) = parse_flow_fields(body)?;
+            let (gap, padding, align) = parse_flow_fields(kind, body)?;
             let layout = Layout::Grid {
                 columns: parse_columns(body.get("columns").unwrap_or(&Value::Null))?,
                 gap,
-                row_gap: parse_row_gap(body)?,
+                row_gap: parse_row_gap(kind, body)?,
                 padding,
                 align,
                 column_tracks: parse_tracks(body, "column_tracks")?,
                 row_tracks: parse_tracks(body, "row_tracks")?,
+                stacking: parse_stacking(body)?,
+                baseline: body
+                    .get("baseline")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+                strokes_take_space: parse_strokes_take_space(body),
             };
             match crate::grid_tracks::grid_tracks_error(&layout, "layout") {
                 Some(error) => Err(error),
@@ -1632,6 +1720,16 @@ pub fn validate_override_entry(
         || key.ends_with(".grid_span")
         || key == "grid_cell"
         || key.ends_with(".grid_cell")
+        || key == "stack_order"
+        || key.ends_with(".stack_order")
+        || key == "align_self"
+        || key.ends_with(".align_self")
+        || key == "margin"
+        || key.ends_with(".margin")
+        || key == "keeps_space"
+        || key.ends_with(".keeps_space")
+        || key == "size_rel"
+        || key.ends_with(".size_rel")
         || key == "width_overrides"
         || key.ends_with(".width_overrides")
     {
@@ -3751,6 +3849,8 @@ pub fn build_detached_subtree(
             concrete.locked = instance_node.locked;
             concrete.geometry = instance_node.geometry;
             // As large as it was seen: a side that filled or was its own keeps the instance's mode.
+            // A percent size is a size: what the instance says itself stays.
+            concrete.size_rel = instance_size_rel(concrete.size_rel, instance_node);
             concrete.size_mode = instance_size_mode(concrete.size_mode, instance_node);
             // Where it stands is the instance's: its pins, its cells and what it says for a range of
             // widths.
@@ -3929,6 +4029,11 @@ mod tests {
             placement: None,
             grid_span: None,
             grid_cell: None,
+            stack_order: None,
+            align_self: None,
+            margin: None,
+            keeps_space: None,
+            size_rel: None,
             width_overrides: Vec::new(),
             opacity: None,
             clip_content: None,

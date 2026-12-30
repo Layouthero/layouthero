@@ -54,11 +54,16 @@ fn c2_01_wrap_grid_mutations_overflow_and_undo_restore_exact_oracle() {
             operations: vec![Operation::SetLayout {
                 id: wrap_id.clone(),
                 layout: Layout::Wrap {
+                    reverse: None,
+                    stacking: None,
+                    baseline: false,
+                    strokes_take_space: false,
                     gap: 20.0,
                     row_gap: 14.0,
                     padding: Padding::default(),
                     align: Alignment::Center,
                     distribute: None,
+                    align_content: None,
                 },
             }],
         })
@@ -82,6 +87,9 @@ fn c2_01_wrap_grid_mutations_overflow_and_undo_restore_exact_oracle() {
                 Operation::SetLayout {
                     id: grid_id.clone(),
                     layout: Layout::Grid {
+                        stacking: None,
+                        baseline: false,
+                        strokes_take_space: false,
                         columns: 3,
                         gap: 12.0,
                         row_gap: 10.0,
@@ -139,6 +147,9 @@ fn c2_01_wrap_grid_mutations_overflow_and_undo_restore_exact_oracle() {
         operations: vec![Operation::SetLayout {
             id: grid_id.clone(),
             layout: Layout::Grid {
+                stacking: None,
+                baseline: false,
+                strokes_take_space: false,
                 columns: 0,
                 gap: 8.0,
                 row_gap: 8.0,

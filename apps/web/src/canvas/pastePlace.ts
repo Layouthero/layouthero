@@ -5,6 +5,7 @@
  */
 import type { ClipboardPagePlace, Geometry, Node, Operation, Page, Paint } from "@layouthero/core";
 import { unionBounds } from "./camera.ts";
+import { withoutPercent } from "./percentByHand.ts";
 import { dropFinder, drawnBoxes } from "./dropTarget.ts";
 import { ChildOrder, makeWorld, parentRect, round, worldRect } from "./hierarchyCommand.ts";
 import { freeSpot } from "./newLayer.ts";
@@ -148,7 +149,8 @@ export function putPasted(operations: readonly Operation[], page: Page, rootIds:
 }
 
 function settle(node: Node, geometry: Geometry, place: PastePlace): Node {
-  const next: Node = { ...node };
+  // On the page itself there is no parent to take a percent of.
+  const next: Node = place.parentId === null ? { ...withoutPercent(node) } : { ...node };
   if (place.flows) return next;
   if (!place.keepsPins) delete next.placement;
   next.geometry = geometry;

@@ -11,16 +11,13 @@ use lh_core::grid_place::{CellAlignment, cell_alignment};
 use lh_core::grid_tracks::{GridTrack, TrackKind};
 use lh_core::{Alignment, Layout, NodeKind, SizeMode};
 
-use super::flow::{
-    FlowPlan, FlowSlot, GridCell as FlowCell, axis_bounds, cross_offset, definite_inner_width,
-    flow_gaps,
-};
+use super::flow::{FlowPlan, FlowSlot, GridCell as FlowCell, axis_bounds, cross_offset, flow_gaps};
 use super::tracks::{Contribution, Space, Track, size_open_tracks, size_tracks};
 
 /// The room for text in a cell of no width. A text given no room breaks between any two letters;
 /// zero would mean "do not wrap".
 pub(super) const NO_ROOM: f32 = 0.01;
-use super::{GridLines, LayoutEngine, LayoutNode, clamp_f32, padding_of};
+use super::{GridLines, LayoutEngine, LayoutNode, clamp_f32, margin_of, padding_of};
 
 /// Whether the grid says the size of a column or a row.
 pub(super) fn is_tracked(layout: &Layout) -> bool {
@@ -137,13 +134,16 @@ impl LayoutEngine {
             .filter_map(|id| self.nodes.get(id).cloned())
             .collect();
         // Whether each layer takes the whole width and height of its cell.
+        // A percent is a size of its own: it leaves nothing to stretch.
         let whole: Vec<(bool, bool)> = children
             .iter()
             .map(|child| {
                 let (across, down) = cell_alignment(child.grid_cell, *align);
+                let relative_width = self.cell_percent(node, child, true).is_some()
+                    || self.size_rel_pixels(&child.id, true).is_some();
                 (
-                    across == CellAlignment::Stretch,
-                    down == CellAlignment::Stretch,
+                    across == CellAlignment::Stretch && !relative_width,
+                    down == CellAlignment::Stretch && !self.has_relative_height(node, child),
                 )
             })
             .collect();
@@ -151,7 +151,7 @@ impl LayoutEngine {
             .iter()
             .zip(&cells)
             .zip(&whole)
-            .map(|((child, cell), whole)| self.width_contribution(child, *cell, whole.0))
+            .map(|((child, cell), whole)| self.width_contribution(node, child, *cell, whole.0))
             .collect();
         let columns = size_tracks(
             &column_kinds,
@@ -165,7 +165,16 @@ impl LayoutEngine {
             .zip(&whole)
             .map(|((child, cell), whole)| {
                 let room = area(&columns, gap, cell.column, cell.columns).1;
-                self.grid_item_width(child, whole.0, room)
+                if let Some(percent) = self.cell_percent(node, child, true) {
+                    let (min, max, _, _) = axis_bounds(child);
+                    let (_, right, _, left) = padding_of(&child);
+                    return clamp_f32(room * percent / 100.0, min, max).max(left + right);
+                }
+                if let Some(width) = self.size_rel_pixels(&child.id, true) {
+                    return width;
+                }
+                let (_, margin_right, _, margin_left) = margin_of(child);
+                self.grid_item_width(child, whole.0, (room - margin_left - margin_right).max(0.0))
             })
             .collect();
 
@@ -190,9 +199,16 @@ impl LayoutEngine {
             .enumerate()
             .map(|(index, (child, cell))| {
                 let (_, _, min_height, max_height) = axis_bounds(child);
-                let (top, _, bottom, _) = padding_of(&child.layout);
-                let (minimum, content) = if child.size_mode.1 == SizeMode::Fixed && !whole[index].1
-                {
+                let (top, _, bottom, _) = padding_of(&child);
+                let of_cell = self.cell_percent(node, child, false).is_some();
+                let of_frame = if of_cell {
+                    None
+                } else {
+                    self.size_rel_pixels(&child.id, false)
+                };
+                let (minimum, content) = if let Some(height) = of_frame {
+                    (height, height)
+                } else if child.size_mode.1 == SizeMode::Fixed && !whole[index].1 && !of_cell {
                     let fixed =
                         clamp_f32(child.geometry.height, min_height, max_height).max(top + bottom);
                     (fixed, fixed)
@@ -201,12 +217,14 @@ impl LayoutEngine {
                     (min_height.max(top + bottom), content)
                 };
                 natural[index] = content;
+                let (margin_top, _, margin_bottom, _) = margin_of(child);
+                let margins = margin_top + margin_bottom;
                 Contribution {
                     start: cell.row,
                     span: cell.rows,
-                    minimum,
-                    min_content: content,
-                    max_content: content,
+                    minimum: minimum + margins,
+                    min_content: content + margins,
+                    max_content: content + margins,
                 }
             })
             .collect();
@@ -218,7 +236,7 @@ impl LayoutEngine {
             }
             None => {
                 let (_, _, min, max) = axis_bounds(node);
-                let (top, _, bottom, _) = padding_of(&node.layout);
+                let (top, _, bottom, _) = padding_of(&node);
                 let padding = top + bottom;
                 let limits = ((min - padding).max(0.0), (max - padding).max(0.0));
                 size_open_tracks(&row_kinds, &asked, row_gap, limits)
@@ -229,12 +247,21 @@ impl LayoutEngine {
             .zip(&cells)
             .enumerate()
             .map(|(index, (child, cell))| {
-                let fills = child.size_mode.1 == SizeMode::Fill;
-                let height = if fills || whole[index].1 {
-                    let (_, _, min_height, max_height) = axis_bounds(child);
-                    let room = area(&rows, row_gap, cell.row, cell.rows).1;
-                    let (top, _, bottom, _) = padding_of(&child.layout);
-                    clamp_f32(room, min_height, max_height).max(top + bottom)
+                let relative = self.has_relative_height(node, child);
+                let fills = child.size_mode.1 == SizeMode::Fill && !relative;
+                let (_, _, min_height, max_height) = axis_bounds(child);
+                let (top, _, bottom, _) = padding_of(&child);
+                let room = area(&rows, row_gap, cell.row, cell.rows).1;
+                let height = if let Some(percent) = self.cell_percent(node, child, false) {
+                    clamp_f32(room * percent / 100.0, min_height, max_height).max(top + bottom)
+                } else if fills || whole[index].1 {
+                    let (margin_top, _, margin_bottom, _) = margin_of(child);
+                    clamp_f32(
+                        (room - margin_top - margin_bottom).max(0.0),
+                        min_height,
+                        max_height,
+                    )
+                    .max(top + bottom)
                 } else {
                     natural[index]
                 };
@@ -282,9 +309,15 @@ impl LayoutEngine {
                 } = placed;
                 let (x, room) = area(&sizes.columns, gap, cell.column, cell.columns);
                 let (y, tall) = area(&sizes.rows, row_gap, cell.row, cell.rows);
+                // Margins inset the layer in its cell.
+                let (mt, mr, mb, ml) = node
+                    .children
+                    .get(index)
+                    .and_then(|id| self.nodes.get(id))
+                    .map_or((0.0, 0.0, 0.0, 0.0), margin_of);
                 let (dx, dy) = (
-                    cross_offset(stands.0, room, width),
-                    cross_offset(stands.1, tall, height),
+                    ml + cross_offset(stands.0, (room - ml - mr).max(0.0), width),
+                    mt + cross_offset(stands.1, (tall - mt - mb).max(0.0), height),
                 );
                 // A text whose box is measured again at its width must still wrap in no room.
                 let text = node
@@ -307,6 +340,7 @@ impl LayoutEngine {
                 .collect()
         };
         FlowPlan {
+            first_line: 0,
             slots,
             content_h: sizes.height,
             lines: GridLines {
@@ -323,14 +357,14 @@ impl LayoutEngine {
         available_outer: Option<f32>,
     ) -> (f32, f32) {
         let (gap, _) = flow_gaps(&node.layout);
-        let inner = definite_inner_width(node, available_outer);
+        let inner = self.definite_inner(node, available_outer);
         let sizes = self.tracked_sizes(node, inner, None);
         (total(&sizes.columns, gap), sizes.height)
     }
 
     fn grid_item_width(&mut self, child: &LayoutNode, stretched: bool, room: f32) -> f32 {
         let (min, max, _, _) = axis_bounds(child);
-        let (_, right, _, left) = padding_of(&child.layout);
+        let (_, right, _, left) = padding_of(&child);
         let width = match child.size_mode.0 {
             _ if stretched => room,
             SizeMode::Fill => room,
@@ -343,29 +377,40 @@ impl LayoutEngine {
 
     fn width_contribution(
         &mut self,
+        grid: &LayoutNode,
         child: &LayoutNode,
         cell: Cell,
         stretched: bool,
     ) -> Contribution {
         let (min, max, _, _) = axis_bounds(child);
-        let (_, right, _, left) = padding_of(&child.layout);
-        let (minimum, min_content, max_content) =
-            if !stretched && child.size_mode.0 != SizeMode::Fill {
-                let width = self.grid_item_width(child, false, 0.0);
-                (width, width, width)
-            } else {
-                (
-                    min.max(left + right),
-                    clamp_f32(self.min_content_width(child), min, max),
-                    clamp_f32(self.max_content_width(child), min, max),
-                )
-            };
+        let (_, right, _, left) = padding_of(&child);
+        // A percent of the cell asks for its content only, as in the browsers.
+        let of_cell = self.cell_percent(grid, child, true).is_some();
+        let of_frame = if of_cell {
+            None
+        } else {
+            self.size_rel_pixels(&child.id, true)
+        };
+        let (minimum, min_content, max_content) = if let Some(width) = of_frame {
+            (width, width, width)
+        } else if !stretched && !of_cell && child.size_mode.0 != SizeMode::Fill {
+            let width = self.grid_item_width(child, false, 0.0);
+            (width, width, width)
+        } else {
+            (
+                min.max(left + right),
+                clamp_f32(self.min_content_width(child), min, max),
+                clamp_f32(self.max_content_width(child), min, max),
+            )
+        };
+        let (_, margin_right, _, margin_left) = margin_of(child);
+        let margins = margin_left + margin_right;
         Contribution {
             start: cell.column,
             span: cell.columns,
-            minimum,
-            min_content,
-            max_content,
+            minimum: minimum + margins,
+            min_content: min_content + margins,
+            max_content: max_content + margins,
         }
     }
 
@@ -381,7 +426,7 @@ impl LayoutEngine {
     /// cannot break, and equal columns shrink to nothing.
     fn min_content_width(&mut self, node: &LayoutNode) -> f32 {
         let (min, max, _, _) = axis_bounds(node);
-        let (_, right, _, left) = padding_of(&node.layout);
+        let (_, right, _, left) = padding_of(&node);
         let view = self.flow_view(node);
         let children: Vec<LayoutNode> = view
             .children
@@ -396,12 +441,21 @@ impl LayoutEngine {
                     .map_or(0.0, |metrics| metrics.width)
             }
             Layout::Row { gap, .. } => {
-                let sum: f32 = children.iter().map(|child| self.narrowest(child)).sum();
+                let sum: f32 = children
+                    .iter()
+                    .map(|child| {
+                        let (_, mr, _, ml) = margin_of(child);
+                        self.narrowest(child) + ml + mr
+                    })
+                    .sum();
                 sum + gap * children.len().saturating_sub(1) as f32
             }
             Layout::Column { .. } | Layout::Wrap { .. } => children
                 .iter()
-                .map(|child| self.narrowest(child))
+                .map(|child| {
+                    let (_, mr, _, ml) = margin_of(child);
+                    self.narrowest(child) + ml + mr
+                })
                 .fold(0.0, f32::max),
             Layout::Grid { .. } if self.is_tracked_grid(&view) => {
                 let (gap, _) = flow_gaps(&view.layout);
@@ -427,7 +481,7 @@ impl LayoutEngine {
                     .map(|(child, cell)| {
                         let stretched =
                             cell_alignment(child.grid_cell, align).0 == CellAlignment::Stretch;
-                        self.width_contribution(child, Cell::from(*cell), stretched)
+                        self.width_contribution(&view, child, Cell::from(*cell), stretched)
                     })
                     .collect();
                 total(&size_tracks(&kinds, &asked, gap, Space::MinContent), gap)
@@ -585,6 +639,9 @@ mod tests {
                 align,
                 column_tracks: sized.then(|| vec![track(TrackKind::Fr, None); 2]),
                 row_tracks: None,
+                baseline: false,
+                stacking: None,
+                strokes_take_space: false,
             };
             let tall = layer("tall", "rect", 20.0, 60.0);
             let mut filled = layer("filled", "rect", 10.0, 10.0);
@@ -625,6 +682,8 @@ mod tests {
         let grid = |columns: u32, column_tracks: Option<Vec<GridTrack>>| {
             let mut root = layer("root", "frame", 400.0, 300.0);
             root.layout = Layout::Grid {
+                baseline: false,
+                strokes_take_space: false,
                 columns,
                 gap: 10.0,
                 row_gap: 5.0,
@@ -637,6 +696,7 @@ mod tests {
                 align: Alignment::Start,
                 column_tracks,
                 row_tracks: None,
+                stacking: None,
             };
             let mut engine = LayoutEngine::new(1440.0, 900.0);
             for index in 0..columns + 1 {
@@ -684,6 +744,8 @@ mod tests {
         let grid = |first: f32, children: Vec<Id>| {
             let mut root = layer("root", "frame", 1440.0, 900.0);
             root.layout = Layout::Grid {
+                baseline: false,
+                strokes_take_space: false,
                 columns: 12,
                 gap: 8.0,
                 row_gap: 8.0,
@@ -699,6 +761,7 @@ mod tests {
                         })
                         .collect(),
                 ),
+                stacking: None,
             };
             root.children = children;
             root

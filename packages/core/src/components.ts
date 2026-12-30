@@ -2,7 +2,7 @@
 // instance resolution, propagation diagnostics, and dependency graphs (M2-04 / C2-03).
 // Framework-independent: no DOM, React, SDK, or network imports.
 
-import { instanceRootOverrides, instanceSizeMode, ownsSide } from "./ownSize";
+import { instanceRootOverrides, instanceSizeMode, instanceSizeRel, ownsSide } from "./ownSize";
 import { itemTokenIds } from "./surfaceTokens";
 import { detachedStylePatch, type StyleField } from "./styles";
 import { pointToCopies, validateSurfaceRaw } from "./surface";
@@ -66,6 +66,9 @@ import { instanceModes, modesAt, standingIn } from "./modes";
 import { boundNode, type ResolvedValues } from "./variables";
 import { distributionError, distributionField } from "./distribution";
 import { gridTrackFields, gridTracksError } from "./gridTracks";
+import { alignContentError, alignContentField } from "./layoutSpace";
+import { strokesTakeSpaceField } from "./strokeRoom";
+import { reverseError, reverseField, stackingError, stackingField } from "./layoutOrder";
 import { combinedOpacity, opacityError } from "./opacity";
 import { instanceSurface } from "./paintFields";
 import { applyInstanceIcon, iconDrawingError, iconRefusal, type IconDrawing } from "./icons";
@@ -333,6 +336,21 @@ export function parsePropertyPath(
       error: `${inherited} cannot be overridden on an instance ('${key}'): instances inherit it from the component node`,
     };
   }
+  // layout.order.1: drawing order is inherited from the component node, never overridden per instance.
+  if (key === "stack_order" || key.endsWith(".stack_order")) {
+    return {
+      ok: false,
+      error: `stack_order cannot be overridden on an instance ('${key}'): instances inherit it from the component node`,
+    };
+  }
+  // layout.item.1: an item's own alignment, room and relative size are inherited from the component node, never overridden per instance.
+  if (key === "align_self" || key.endsWith(".align_self") || key === "margin" || key.endsWith(".margin") || key === "keeps_space" || key.endsWith(".keeps_space") || key === "size_rel" || key.endsWith(".size_rel")) {
+    const field = key === "margin" || key.endsWith(".margin") ? "margin" : key === "keeps_space" || key.endsWith(".keeps_space") ? "keeps_space" : key === "size_rel" || key.endsWith(".size_rel") ? "size_rel" : "align_self";
+    return {
+      ok: false,
+      error: `${field} cannot be overridden on an instance ('${key}'): instances inherit it from the component node`,
+    };
+  }
   // layout.width-overrides.1: per-width values come from the component node, never from an instance.
   if (key === "width_overrides" || key.endsWith(".width_overrides")) {
     return {
@@ -441,13 +459,28 @@ function parseColumnsValue(
   return { ok: true, value };
 }
 
+/** A gap below zero down to -1000 (`layout.space.1`); a grid refuses it. */
+function parseGapScalar(
+  value: unknown,
+  label: string,
+  isGrid: boolean,
+): { ok: true; value: number } | { ok: false; error: string } {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return { ok: false, error: `${label} must be a finite number` };
+  }
+  if (isGrid && value < 0) return { ok: false, error: `${label} cannot be negative in a grid` };
+  if (value < -1000) return { ok: false, error: `${label} cannot be below -1000` };
+  if (value > MAX_COORDINATE) return { ok: false, error: `${label} exceeds coordinate bound` };
+  return { ok: true, value };
+}
+
 function layoutFromKind(
   kind: string,
   body: Record<string, unknown>
 ): { ok: true; value: Layout } | { ok: false; error: string } {
   if (kind === "none") return { ok: true, value: { kind: "none" } };
   if (kind === "row" || kind === "column" || kind === "wrap" || kind === "grid") {
-    const gap = parseNonNegativeScalar(body.gap, "layout.gap");
+    const gap = parseGapScalar(body.gap, "layout.gap", kind === "grid");
     if (!gap.ok) return gap;
     const padding = parsePaddingValue(body.padding);
     if (!padding.ok) return padding;
@@ -455,18 +488,26 @@ function layoutFromKind(
     if (!align) return { ok: false, error: `invalid layout alignment '${String(body.align)}'` };
     const distributionErr = distributionError({ kind, distribute: body.distribute }, "layout");
     if (distributionErr) return { ok: false, error: distributionErr };
+    const alignContentErr = alignContentError({ kind, align_content: body.align_content }, "layout");
+    if (alignContentErr) return { ok: false, error: alignContentErr };
+    const reverseErr = reverseError({ kind, reverse: body.reverse }, "layout");
+    if (reverseErr) return { ok: false, error: reverseErr };
+    const stackingErr = stackingError({ kind, stacking: body.stacking }, "layout");
+    if (stackingErr) return { ok: false, error: stackingErr };
+    const baseline = body.baseline === true ? { baseline: true as const } : {};
+    const space = strokesTakeSpaceField(body);
     if (kind === "wrap") {
-      const rowGap = parseNonNegativeScalar(body.row_gap, "layout.row_gap");
+      const rowGap = parseGapScalar(body.row_gap, "layout.row_gap", false);
       if (!rowGap.ok) return rowGap;
       return {
         ok: true,
-        value: { kind: "wrap", gap: gap.value, row_gap: rowGap.value, padding: padding.value, align, ...distributionField(body) },
+        value: { kind: "wrap", gap: gap.value, row_gap: rowGap.value, padding: padding.value, align, ...distributionField(body), ...alignContentField(body), ...reverseField(body), ...stackingField(body), ...baseline, ...space },
       };
     }
     if (kind === "grid") {
       const columns = parseColumnsValue(body.columns);
       if (!columns.ok) return columns;
-      const rowGap = parseNonNegativeScalar(body.row_gap, "layout.row_gap");
+      const rowGap = parseGapScalar(body.row_gap, "layout.row_gap", true);
       if (!rowGap.ok) return rowGap;
       const tracksErr = gridTracksError({ ...body, kind }, "layout");
       if (tracksErr) return { ok: false, error: tracksErr };
@@ -480,10 +521,13 @@ function layoutFromKind(
           padding: padding.value,
           align,
           ...gridTrackFields(body),
+          ...stackingField(body),
+          ...baseline,
+          ...space,
         },
       };
     }
-    return { ok: true, value: { kind, gap: gap.value, padding: padding.value, align, ...distributionField(body) } };
+    return { ok: true, value: { kind, gap: gap.value, padding: padding.value, align, ...distributionField(body), ...reverseField(body), ...stackingField(body), ...baseline, ...space } };
   }
   return { ok: false, error: `unsupported layout kind '${kind}'` };
 }
@@ -1778,7 +1822,7 @@ export function validateOverrideEntry(
     return validatePropertyValue(parsed.propName, value, tokens, true);
   }
   // Say why, instead of "not in the whitelist": the key can never be whitelisted.
-  if (key === "grid_span" || key.endsWith(".grid_span") || key === "grid_cell" || key.endsWith(".grid_cell") || key === "width_overrides" || key.endsWith(".width_overrides")) {
+  if (key === "grid_span" || key.endsWith(".grid_span") || key === "align_self" || key.endsWith(".align_self") || key === "margin" || key.endsWith(".margin") || key === "keeps_space" || key.endsWith(".keeps_space") || key === "size_rel" || key.endsWith(".size_rel") || key === "grid_cell" || key.endsWith(".grid_cell") || key === "stack_order" || key.endsWith(".stack_order") || key === "width_overrides" || key.endsWith(".width_overrides")) {
     const parsed = parsePropertyPath(component, key);
     if (!parsed.ok) return parsed;
   }
@@ -3438,6 +3482,10 @@ export function buildDetachedSubtree(
       concrete.locked = instanceNode.locked;
       concrete.geometry = deepClone(instanceNode.geometry);
       // As large as it was seen: a side that filled or was its own keeps the instance's mode.
+      // A percent size is a size: what the instance says itself stays. Read before its own modes go onto the layer.
+      const sizeRel = instanceSizeRel(concrete, instanceNode);
+      if (sizeRel) concrete.size_rel = sizeRel;
+      else delete concrete.size_rel;
       concrete.size_mode = instanceSizeMode(concrete, instanceNode);
       // Where it stands is the instance's: its pins, its cells and what it says for a range of widths.
       if (instanceNode.placement) concrete.placement = deepClone(instanceNode.placement);

@@ -31,8 +31,8 @@ export function shownGeometry(page: Page, node: Node, sceneNodes: readonly Scene
   return {
     x: local ? pick(local.x, own.x) : own.x,
     y: local ? pick(local.y, own.y) : own.y,
-    width: measured || node.size_mode[0] !== "fixed" ? pick(box.width, own.width) : own.width,
-    height: measured || node.size_mode[1] !== "fixed" ? pick(box.height, own.height) : own.height,
+    width: measured || node.size_mode[0] !== "fixed" || node.size_rel?.width ? pick(box.width, own.width) : own.width,
+    height: measured || node.size_mode[1] !== "fixed" || node.size_rel?.height ? pick(box.height, own.height) : own.height,
     rotation: own.rotation,
   };
 }

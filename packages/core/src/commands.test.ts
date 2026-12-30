@@ -993,7 +993,7 @@ describe("DocumentStore commands (M1-03)", () => {
               id: frame.id,
               layout: {
                 kind: "row",
-                gap: -1,
+                gap: -1001,
                 padding: { top: 0, right: 0, bottom: 0, left: 0 },
                 align: "start",
               },
@@ -1685,8 +1685,8 @@ describe("DocumentStore commands (M1-03)", () => {
     expect(afterChild.min).toEqual([40, 24]);
     expect(afterChild.max).toEqual([320, 120]);
 
-    // 3. Reject invalid negative gap or min > max without mutating revision
-    const revBeforeInvalid = store.getRevision();
+    // 3. A negative gap on a row, column or wrap is valid (layout.space.1); a grid refuses it,
+    // and min > max is refused, without mutating revision.
     const negGap = store.applyBatch(
       setLayoutBatch(store.getDocument(), rowId, {
         kind: "column",
@@ -1695,8 +1695,24 @@ describe("DocumentStore commands (M1-03)", () => {
         align: "start",
       })
     );
-    expect(negGap.ok).toBe(false);
-    expect(store.getRevision()).toBe(revBeforeInvalid);
+    expect(negGap.ok).toBe(true);
+    const negGridGap = store.applyBatch(
+      setLayoutBatch(store.getDocument(), rowId, {
+        kind: "grid",
+        columns: 2,
+        gap: -4,
+        row_gap: 0,
+        padding: { top: 0, right: 0, bottom: 0, left: 0 },
+        align: "start",
+      })
+    );
+    expect(negGridGap.ok).toBe(true); // switching to a grid sets the negative gap to 0
+    expect(store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === rowId.value)!.layout).toEqual({
+      kind: "grid", columns: 2, gap: 0, row_gap: 0, padding: { top: 0, right: 0, bottom: 0, left: 0 }, align: "start",
+    });
+    expect(store.undo().ok).toBe(true);
+    expect(store.undo().ok).toBe(true); // back to the row layout of section 1
+    const revBeforeInvalid = store.getRevision();
 
     const impossibleMinMax = store.applyBatch(
       updateNodeSizingBatch(store.getDocument(), childId, {

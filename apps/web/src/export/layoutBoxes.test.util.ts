@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Browser } from "playwright";
-import { fromJson, parseId, toJson, type Document, type Node } from "@layouthero/core";
+import { BUNDLED_FACES, fromJson, parseId, toJson, type Document, type Node } from "@layouthero/core";
 import { exportHtml } from "@layouthero/export";
 import { openCanvasRenderer } from "../canvas/wasmArtifact.ts";
 
@@ -59,13 +59,23 @@ export async function exportAndEngineBoxes(
     renderer.dispose();
   }
   const html = exportHtml(document, { format: "html" }).files.find((f) => f.path.endsWith(".html"))!.content;
+  // The texts are drawn with the bundled faces; without their files the browser draws a
+  // fallback face and a baseline case compares two different fonts. Data URIs, since a
+  // `setContent` page has no origin for relative font files to resolve against.
+  const fontCss = `<style>${BUNDLED_FACES.map(({ family, weight, file }) => {
+    const data = fs.readFileSync(path.join(repoDir, "benchmarks/native/text/fonts", file)).toString("base64");
+    return `@font-face{font-family:"${family}";font-weight:${weight};src:url("data:font/ttf;base64,${data}") format("truetype")}`;
+  }).join("")}</style>`;
   const context = await browser.newContext({ viewport: { width: viewportWidth ?? 1200, height: 900 } });
   try {
     const page = await context.newPage();
     // A style before the doctype puts the page in quirks mode, and a hug text is then 0 px high.
-    await page.setContent(html.replace("</head>", "<style>body{margin:0}</style></head>"));
+    await page.setContent(html.replace("</head>", `<style>body{margin:0}</style>${fontCss}</head>`));
     const exported = await page.evaluate(
-      ({ ids, rootId }) => {
+      async ({ ids, rootId }) => {
+        // Text boxes are laid out with the pinned faces; measuring before they load
+        // compares the engine against a fallback face instead.
+        await window.document.fonts.ready;
         const rect = (id: string) => window.document.querySelector(`.lh-${id}`)!.getBoundingClientRect();
         const origin = rect(rootId);
         return Object.fromEntries(

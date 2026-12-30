@@ -49,3 +49,20 @@ describe("export time grows with the number of texts, not with its square", () =
     expect(second / first).toBeLessThan(8);
   }, 600_000);
 });
+
+describe("what the page asks of all layers is read once", () => {
+  it("whether anything is a percent of a main frame, for a page of many frames", () => {
+    const count = 200;
+    const document = texts(count);
+    const page = document.manifest.pages[0]!;
+    // Every layer a main frame of its own, and one that only says how often it was asked.
+    const frames = page.nodes.slice(1).map((node) => ({ ...node, kind: "rect", text: undefined, parent_id: null }) as Node);
+    let reads = 0;
+    Object.defineProperty(frames.at(-1)!, "size_rel", { enumerable: false, get: () => ((reads += 1), undefined) });
+    page.nodes = frames;
+    page.ordered_root_ids = frames.map((frame) => frame.id);
+    exportHtml(document, { format: "html" });
+    // Its own style asks a few times; a walk per frame would ask `count` times.
+    expect(reads).toBeLessThan(20);
+  });
+});

@@ -31,6 +31,7 @@ const KEYWORDS: Record<string, string> = {
   "display:flex": "flex",
   "display:grid": "grid",
   "display:none": "hidden",
+  "visibility:hidden": "invisible",
   "flex-direction:row": "flex-row",
   "flex-direction:column": "flex-col",
   "flex-wrap:wrap": "flex-wrap",

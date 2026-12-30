@@ -8,21 +8,23 @@ import type { Alignment, Layout } from "./index";
 
 export const LAYOUT_DISTRIBUTE_FEATURE = "layout.distribute.1";
 
-/** `between`: equal spaces between the children, on top of the gap. */
-export type Distribution = "start" | "center" | "end" | "between";
+/** `between`: equal spaces between the children, on top of the gap. `around` and `evenly` spread the
+ * leftover over the children too (`layout.space.1`); on overflow they fall back to the start,
+ * as every value does and as the browsers draw `space-around` and `space-evenly` now. */
+export type Distribution = "start" | "center" | "end" | "between" | "around" | "evenly";
 /** What `align` can say about the cross axis alone. */
 export type CrossAlignment = Exclude<Alignment, "justify">;
 /** A layout with a main axis; the cells of a grid have none. */
 export type AxisLayout = Extract<Layout, { kind: "row" | "column" | "wrap" }>;
 
-const DISTRIBUTIONS: readonly unknown[] = ["start", "center", "end", "between"];
+const DISTRIBUTIONS: readonly unknown[] = ["start", "center", "end", "between", "around", "evenly"];
 
 /** Validate `distribute` of a raw or typed layout. Null when valid or absent. */
 export function distributionError(layout: { kind?: unknown; distribute?: unknown }, context: string): string | null {
   const raw = layout.distribute;
   if (raw === undefined || raw === null) return null;
   if (layout.kind === "grid" || layout.kind === "none") return `${context}.distribute belongs to a row, a column or a wrapping row.`;
-  return DISTRIBUTIONS.includes(raw) ? null : `${context}.distribute must be start, center, end or between.`;
+  return DISTRIBUTIONS.includes(raw) ? null : `${context}.distribute must be start, center, end, between, around or evenly.`;
 }
 
 /** The field to spread into a layout that is written again; nothing when the layout has none. */

@@ -613,10 +613,14 @@ describe("Document v1 schema", () => {
 
   it("rejects invalid layout bounds, min>max, RGBA channels, coordinate bounds, and depth limits", () => {
     const negGap = makeRect("root", {
-      layout: { kind: "row", gap: -1, padding: { top: 0, right: 0, bottom: 0, left: 0 }, align: "start" },
+      layout: { kind: "row", gap: -1001, padding: { top: 0, right: 0, bottom: 0, left: 0 }, align: "start" },
     });
     expect(validate(makeDocument([makePage("p", [negGap], ["root"])])).ok).toBe(false);
 
+    const negGridGap = makeRect("root", {
+      layout: { kind: "grid", columns: 2, gap: -1, row_gap: 0, padding: { top: 0, right: 0, bottom: 0, left: 0 }, align: "start" },
+    });
+    expect(validate(makeDocument([makePage("p", [negGridGap], ["root"])])).ok).toBe(false);
     const nanPad = makeRect("root", {
       layout: {
         kind: "column",
@@ -1105,7 +1109,7 @@ describe("Document v1 schema", () => {
       layout: {
         kind: "wrap",
         gap: 8,
-        row_gap: -2,
+        row_gap: -1001,
         padding: { top: 0, right: 0, bottom: 0, left: 0 },
         align: "start",
       },

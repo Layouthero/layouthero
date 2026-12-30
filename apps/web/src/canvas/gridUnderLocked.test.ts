@@ -24,6 +24,17 @@ describe("layers that a step puts under a locked one", () => {
     expect(newlyUnderLocked(grid, [at("lock", 3, 1, { locked: true }), at("a", 1, 1)], [to("a", 3, 1)])).toEqual([]);
     // A locked layer that is hidden covers nothing.
     expect(newlyUnderLocked(grid, [at("a", 1, 1), at("lock", 3, 1, { locked: true, visible: false })], [to("a", 3, 1)])).toEqual([]);
+    expect(newlyUnderLocked(grid, [at("a", 1, 1), at("lock", 3, 1, { locked: true, visible: false, keeps_space: true })], [to("a", 3, 1)])).toEqual([]);
+  });
+
+  it("go by the order the layers are painted in, which their stack order and the stacking of the grid change", () => {
+    const lock = (over: Partial<UnderChild> = {}) => at("lock", 3, 1, { locked: true, ...over });
+    // A higher order paints the layer over the locked one, though it stands before it in the list.
+    expect(newlyUnderLocked(grid, [at("a", 1, 1, { stack_order: 1 }), lock()], [to("a", 3, 1)])).toEqual([]);
+    expect(newlyUnderLocked(grid, [lock({ stack_order: 1 }), at("a", 1, 1)], [to("a", 3, 1)])).toEqual(["a"]);
+    const turned = { ...grid, layout: { ...layout, stacking: "first_on_top" as const } };
+    expect(newlyUnderLocked(turned, [lock(), at("a", 1, 1)], [to("a", 3, 1)])).toEqual(["a"]);
+    expect(newlyUnderLocked(turned, [at("a", 1, 1), lock()], [to("a", 3, 1)])).toEqual([]);
   });
 
   it("are found by a span, a row span and a change of the number of columns", () => {

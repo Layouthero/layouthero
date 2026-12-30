@@ -42,6 +42,20 @@ export function instanceSizeMode(template: Pick<Node, "size_mode">, instance: Pi
 }
 
 /**
+ * The percent sizes of an instance as it is seen: what it says itself, side by side. A side it says nothing about takes
+ * the component's percent, unless the instance has a size of its own there or takes the free room of its frame.
+ */
+export function instanceSizeRel(template: Pick<Node, "size_rel">, instance: Pick<Node, "size_rel" | "size_mode" | "own_size">): Node["size_rel"] {
+  const side = (axis: 0 | 1) => {
+    const key = axis === 0 ? "width" : "height";
+    return instance.size_rel?.[key] ?? (ownsSide(instance, axis) || instance.size_mode[axis] === "fill" ? undefined : template.size_rel?.[key]);
+  };
+  const width = side(0);
+  const height = side(1);
+  return width || height ? { ...(width ? { width } : {}), ...(height ? { height } : {}) } : undefined;
+}
+
+/**
  * The per-width values a component's root gives to an instance of it: a range does not change the size or the mode of a
  * side that is the instance's own. Its limits and the other side stay the component's.
  */
@@ -67,7 +81,7 @@ export function ownSideOverrides(overrides: Node["width_overrides"], instance: P
 }
 
 /** Per-width values that belong to the place of an instance: its component's own say nothing about them. */
-const OF_THE_PLACE: readonly OverridableProperty[] = ["visible", "size", "placement", "grid_span", "grid_cell"];
+const OF_THE_PLACE: readonly OverridableProperty[] = ["visible", "size", "placement", "grid_span", "grid_cell", "size_rel"];
 
 /**
  * The per-width values of an instance as it is seen, for the picture, for exports and for the layer that takes its place

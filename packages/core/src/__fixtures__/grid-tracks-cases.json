@@ -1453,6 +1453,125 @@
    }
   },
   {
+   "name": "a hidden layer that keeps its space fills its row",
+   "layers": [
+    [
+     true,
+     false,
+     1
+    ],
+    [
+     true,
+     false,
+     1
+    ],
+    [
+     false,
+     false,
+     1,
+     true
+    ]
+   ],
+   "layout": {
+    "kind": "grid",
+    "columns": 2,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "row_tracks": [
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     }
+    ]
+   },
+   "stored": {
+    "kind": "grid",
+    "columns": 2,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start"
+   }
+  },
+  {
+   "name": "a private layer keeps no space and fills no row",
+   "layers": [
+    [
+     true,
+     false,
+     1
+    ],
+    [
+     true,
+     false,
+     1
+    ],
+    [
+     false,
+     false,
+     1,
+     true,
+     "private"
+    ]
+   ],
+   "layout": {
+    "kind": "grid",
+    "columns": 2,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "row_tracks": [
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     }
+    ]
+   },
+   "stored": {
+    "kind": "grid",
+    "columns": 2,
+    "gap": 8,
+    "row_gap": 8,
+    "padding": {
+     "top": 0,
+     "right": 0,
+     "bottom": 0,
+     "left": 0
+    },
+    "align": "start",
+    "row_tracks": [
+     {
+      "kind": "hug"
+     },
+     {
+      "kind": "hug"
+     }
+    ]
+   }
+  },
+  {
    "name": "a layer pinned to the frame fills no row",
    "layers": [
     [

@@ -13,6 +13,8 @@ import {
   turnedBounds,
   turnedCorners,
   turnedOverlap,
+  percentOfHugSentence,
+  percentsOfHug,
   uprightPoint,
   type Document,
   type Id,
@@ -81,6 +83,7 @@ function layoutCodeToRule(code: string): QualityRuleId | null {
     case "OVERFLOW_VERTICAL": return "OVERFLOW_VERTICAL";
     case "OVERFLOW_BOTH": return "OVERFLOW_BOTH";
     case "FILL_IN_HUG_PARENT": return "FILL_IN_HUG_PARENT";
+    case "PERCENT_OF_HUG": return "PERCENT_OF_HUG";
     case "INVALID_CONSTRAINT": return "INVALID_CONSTRAINT";
     case "CHILD_MIN_EXCEEDS_CONTAINER": return "CHILD_MIN_EXCEEDS_CONTAINER";
     case "PADDING_EXCEEDS_SIZE": return "PADDING_EXCEEDS_SIZE";
@@ -178,7 +181,8 @@ function* checkLayoutOverflowSteps(
       const parentId = node.parent_id;
       if (!parentId) continue;
       const parent = byId.get(parentId.value);
-      if (!parent || parent.layout.kind === "none") continue;
+      // A parent without a layout decides nothing about a child, except what a percent of it is.
+      if (!parent || (parent.layout.kind === "none" && !node.size_rel)) continue;
       const frame = rootFrame(node);
       // One issue per node and code; the message names every preview width that triggers it.
       const byCode = new Map<string, { message: string; widths: number[] }>();
@@ -190,6 +194,7 @@ function* checkLayoutOverflowSteps(
           view ? frame.boxes(view) : null,
         );
         for (const d of diags) {
+          if (parent.layout.kind === "none" && d.code !== "PERCENT_OF_HUG") continue;
           const hit = byCode.get(d.code);
           if (hit) {
             if (view) hit.widths.push(view.width);
@@ -232,6 +237,37 @@ function* checkLayoutOverflowSteps(
     }
     yield;
   }
+  // Percent-of-hug inside a component definition: the export expands every instance, so the
+  // finding would repeat per copy. Say it once per component, with a count, naming no private layer.
+  for (const component of document.components ?? []) {
+    if (!component.root_node_id || !component.nodes) continue;
+    if (!inComponentScope(scope, component.id.value)) continue;
+    const byId = new Map(component.nodes.map((item) => [item.id.value, item]));
+    let first: string | null = null;
+    let count = 0;
+    for (const item of component.nodes) {
+      if (!item.parent_id) continue;
+      const parent = byId.get(item.parent_id.value);
+      if (!parent) continue;
+      let main = parent;
+      while (main.parent_id) main = byId.get(main.parent_id.value) ?? main;
+      const hits = percentsOfHug(item, parent, main);
+      if (hits.length > 0) {
+        count += 1;
+        first ??= percentOfHugSentence(hits[0]!);
+      }
+    }
+    if (first) {
+      issues.push({
+        ruleId: "PERCENT_OF_HUG",
+        severity: "warning",
+        // No `nodeId`: the layer stands on no page, so there is no place on the canvas to show.
+        message: `Component "${component.name}" (layers: ${count}): ${first}`,
+        evidence,
+      });
+    }
+  }
+  yield;
 }
 
 export function checkLayoutOverflow(

@@ -50,7 +50,7 @@ export interface ValueUse {
 export type ExcludedKind = "locked" | "hidden" | "inInstances";
 export type ValueExcluded = Record<ExcludedKind, string[]>;
 
-export type ValueKind = "color" | "font" | "text_size" | "corner" | "gap" | "padding";
+export type ValueKind = "color" | "font" | "text_size" | "corner" | "gap" | "padding" | "order";
 
 export interface SelectionValueRow {
   kind: ValueKind;
@@ -397,6 +397,12 @@ function collect(
     push({ kind: "padding", key: JSON.stringify(four), value: oneOrFour(four), link: allSameSource ? (paddingSource ? `token:${paddingSource.id}` : "") : `sides:${sideSources.map((source) => source?.id ?? "-").join(",")}`, source: paddingSource,
       use: { layer: node.id.value, property: "layout", field: sameFour(four) && sideSources.every(Boolean) ? "padding" : "padding_sides", // Four sides bound to one variable each on its own are no binding of the whole padding.
         ...(boundTokenId(styled, "padding") && paddingSource ? { binding: "padding" as const } : {}) } });
+    if (resolvedLayout.kind !== "grid" && resolvedLayout.reverse) {
+      push({ kind: "order", key: "reverse", value: true, link: "", source: null, use: { layer: node.id.value, property: "layout", field: "reverse" } });
+    }
+    if (resolvedLayout.stacking) {
+      push({ kind: "order", key: "stacking", value: resolvedLayout.stacking, link: "", source: null, use: { layer: node.id.value, property: "layout", field: "stacking" } });
+    }
   }
 
   // Corners, from a radius variable or as stored.
@@ -532,6 +538,7 @@ function kindOf(use: ValueUse): ValueKind | null {
     case "layout":
       if (use.field === "gap" || use.field === "row_gap") return "gap";
       if (use.field === "padding" || use.field === "padding_sides" || use.field?.startsWith("padding_")) return "padding";
+      if (use.field === "reverse" || use.field === "stacking") return "order";
       return null;
     case "corners":
       return use.field === "radius" || use.field === "radii" ? "corner" : null;
@@ -563,6 +570,7 @@ function normalizeValue(kind: ValueKind, value: unknown): NormTarget | null {
       const four = fourValues(value);
       return four ? { kind, value: four } : null;
     }
+    case "order": return null; // `reverse` and `stacking` take no variable.
   }
 }
 
@@ -571,6 +579,7 @@ const NUMERIC_TOKEN_KINDS = ["number", "spacing", "radius"] as const;
 /** The binding a variable takes for this place, or a refusal reason when it takes none. `color` is the item property of BindItemToken. */
 function tokenBindingFor(use: ValueUse, kind: ValueKind, token: Token, document: Document, byPage: Map<string, Node>): { property: TokenBindingProperty | "color" } | { reason: ReplaceRefusalReason } {
   if (use.range) return { reason: "runs_cannot_bind" };
+  if (kind === "order") return { reason: "token_kind" }; // `reverse` and `stacking` take no variable.
   const tokenKind = token.kind.kind;
   if (kind === "color") {
     if (use.property === "paint") return tokenKind === "color" ? { property: "fill" } : { reason: "token_kind" };

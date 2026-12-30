@@ -139,18 +139,19 @@ export function placeItems(asks: readonly PlaceAsk[], columns: number): PlacedAr
  * order is the one a keyboard and a screen reader follow, and putting a layer in a cell does not change
  * it. `children` are the layers the grid places: the shown ones without anchors.
  */
-export function gridOrderDifference(children: readonly Pick<Node, "name" | "grid_span" | "grid_cell">[], columns: number): [string, string] | null {
-  const areas = placeItems(children.map(placeAsk), columns);
-  for (let index = 1; index < areas.length; index += 1) {
-    const before = areas[index - 1]!;
-    const area = areas[index]!;
-    if (area.row < before.row || (area.row === before.row && area.column < before.column)) return [children[index]!.name, children[index - 1]!.name];
+export function gridOrderDifference(children: readonly (Pick<Node, "name" | "grid_span" | "grid_cell"> & Partial<Pick<Node, "visible">>)[], columns: number): [string, string] | null {
+  // A hidden layer that keeps its space moves the others, and nobody sees it out of its order.
+  const seen = placeItems(children.map(placeAsk), columns).flatMap((area, index) => (children[index]!.visible === false ? [] : [{ area, name: children[index]!.name }]));
+  for (let index = 1; index < seen.length; index += 1) {
+    const { area: before, name } = seen[index - 1]!;
+    const { area } = seen[index]!;
+    if (area.row < before.row || (area.row === before.row && area.column < before.column)) return [seen[index]!.name, name];
   }
   return null;
 }
 
 /** Whether the layers of a grid are seen in another order than the order they are in. */
-export function readsInAnotherOrder(children: readonly Pick<Node, "name" | "grid_span" | "grid_cell">[], columns: number): boolean {
+export function readsInAnotherOrder(children: Parameters<typeof gridOrderDifference>[0], columns: number): boolean {
   return gridOrderDifference(children, columns) !== null;
 }
 

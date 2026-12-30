@@ -1,0 +1,928 @@
+[
+  {
+    "name": "row reverse positive gap",
+    "kind": "row",
+    "width": 300,
+    "height": 200,
+    "size_mode": [
+      "fixed",
+      "fixed"
+    ],
+    "gap": 10,
+    "padding": {
+      "top": 0,
+      "right": 0,
+      "bottom": 0,
+      "left": 0
+    },
+    "align": "start",
+    "children": [
+      [
+        40,
+        20
+      ],
+      [
+        40,
+        20
+      ],
+      [
+        40,
+        20
+      ]
+    ],
+    "positions": [
+      [
+        260,
+        0
+      ],
+      [
+        210,
+        0
+      ],
+      [
+        160,
+        0
+      ]
+    ],
+    "reverse": true
+  },
+  {
+    "name": "row reverse zero gap",
+    "kind": "row",
+    "width": 200,
+    "height": 200,
+    "size_mode": [
+      "fixed",
+      "fixed"
+    ],
+    "gap": 0,
+    "padding": {
+      "top": 0,
+      "right": 0,
+      "bottom": 0,
+      "left": 0
+    },
+    "align": "start",
+    "children": [
+      [
+        40,
+        20
+      ],
+      [
+        40,
+        20
+      ],
+      [
+        40,
+        20
+      ]
+    ],
+    "positions": [
+      [
+        160,
+        0
+      ],
+      [
+        120,
+        0
+      ],
+      [
+        80,
+        0
+      ]
+    ],
+    "reverse": true
+  },
+  {
+    "name": "row reverse negative gap",
+    "kind": "row",
+    "width": 300,
+    "height": 200,
+    "size_mode": [
+      "fixed",
+      "fixed"
+    ],
+    "gap": -8,
+    "padding": {
+      "top": 0,
+      "right": 0,
+      "bottom": 0,
+      "left": 0
+    },
+    "align": "start",
+    "children": [
+      [
+        40,
+        20
+      ],
+      [
+        40,
+        20
+      ],
+      [
+        40,
+        20
+      ]
+    ],
+    "positions": [
+      [
+        260,
+        0
+      ],
+      [
+        228,
+        0
+      ],
+      [
+        196,
+        0
+      ]
+    ],
+    "reverse": true
+  },
+  {
+    "name": "row reverse with padding",
+    "kind": "row",
+    "width": 300,
+    "height": 200,
+    "size_mode": [
+      "fixed",
+      "fixed"
+    ],
+    "gap": 10,
+    "padding": {
+      "top": 0,
+      "right": 20,
+      "bottom": 0,
+      "left": 20
+    },
+    "align": "start",
+    "children": [
+      [
+        40,
+        20
+      ],
+      [
+        40,
+        20
+      ],
+      [
+        40,
+        20
+      ]
+    ],
+    "positions": [
+      [
+        240,
+        0
+      ],
+      [
+        190,
+        0
+      ],
+      [
+        140,
+        0
+      ]
+    ],
+    "reverse": true
+  },
+  {
+    "name": "row reverse distribute end",
+    "kind": "row",
+    "width": 300,
+    "height": 200,
+    "size_mode": [
+      "fixed",
+      "fixed"
+    ],
+    "gap": 10,
+    "padding": {
+      "top": 0,
+      "right": 0,
+      "bottom": 0,
+      "left": 0
+    },
+    "align": "start",
+    "children": [
+      [
+        40,
+        20
+      ],
+      [
+        40,
+        20
+      ],
+      [
+        40,
+        20
+      ]
+    ],
+    "positions": [
+      [
+        100,
+        0
+      ],
+      [
+        50,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "distribute": "end",
+    "reverse": true
+  },
+  {
+    "name": "row reverse distribute between",
+    "kind": "row",
+    "width": 300,
+    "height": 200,
+    "size_mode": [
+      "fixed",
+      "fixed"
+    ],
+    "gap": 10,
+    "padding": {
+      "top": 0,
+      "right": 0,
+      "bottom": 0,
+      "left": 0
+    },
+    "align": "start",
+    "children": [
+      [
+        40,
+        20
+      ],
+      [
+        40,
+        20
+      ],
+      [
+        40,
+        20
+      ]
+    ],
+    "positions": [
+      [
+        260,
+        0
+      ],
+      [
+        130,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "distribute": "between",
+    "reverse": true
+  },
+  {
+    "name": "row reverse distribute around",
+    "kind": "row",
+    "width": 300,
+    "height": 200,
+    "size_mode": [
+      "fixed",
+      "fixed"
+    ],
+    "gap": 10,
+    "padding": {
+      "top": 0,
+      "right": 0,
+      "bottom": 0,
+      "left": 0
+    },
+    "align": "start",
+    "children": [
+      [
+        40,
+        20
+      ],
+      [
+        40,
+        20
+      ],
+      [
+        40,
+        20
+      ]
+    ],
+    "positions": [
+      [
+        233.3333,
+        0
+      ],
+      [
+        130,
+        0
+      ],
+      [
+        26.6667,
+        0
+      ]
+    ],
+    "distribute": "around",
+    "reverse": true
+  },
+  {
+    "name": "row reverse distribute evenly",
+    "kind": "row",
+    "width": 300,
+    "height": 200,
+    "size_mode": [
+      "fixed",
+      "fixed"
+    ],
+    "gap": 10,
+    "padding": {
+      "top": 0,
+      "right": 0,
+      "bottom": 0,
+      "left": 0
+    },
+    "align": "start",
+    "children": [
+      [
+        40,
+        20
+      ],
+      [
+        40,
+        20
+      ],
+      [
+        40,
+        20
+      ]
+    ],
+    "positions": [
+      [
+        220,
+        0
+      ],
+      [
+        130,
+        0
+      ],
+      [
+        40,
+        0
+      ]
+    ],
+    "distribute": "evenly",
+    "reverse": true
+  },
+  {
+    "name": "row reverse on overflow",
+    "kind": "row",
+    "width": 300,
+    "height": 200,
+    "size_mode": [
+      "fixed",
+      "fixed"
+    ],
+    "gap": 10,
+    "padding": {
+      "top": 0,
+      "right": 0,
+      "bottom": 0,
+      "left": 0
+    },
+    "align": "start",
+    "children": [
+      [
+        120,
+        20
+      ],
+      [
+        120,
+        20
+      ],
+      [
+        120,
+        20
+      ]
+    ],
+    "positions": [
+      [
+        180,
+        0
+      ],
+      [
+        50,
+        0
+      ],
+      [
+        -80,
+        0
+      ]
+    ],
+    "reverse": true
+  },
+  {
+    "name": "row reverse one child",
+    "kind": "row",
+    "width": 300,
+    "height": 200,
+    "size_mode": [
+      "fixed",
+      "fixed"
+    ],
+    "gap": 10,
+    "padding": {
+      "top": 0,
+      "right": 0,
+      "bottom": 0,
+      "left": 0
+    },
+    "align": "start",
+    "children": [
+      [
+        40,
+        20
+      ]
+    ],
+    "positions": [
+      [
+        260,
+        0
+      ]
+    ],
+    "reverse": true
+  },
+  {
+    "name": "column reverse positive gap",
+    "kind": "column",
+    "width": 200,
+    "height": 300,
+    "size_mode": [
+      "fixed",
+      "fixed"
+    ],
+    "gap": 10,
+    "padding": {
+      "top": 0,
+      "right": 0,
+      "bottom": 0,
+      "left": 0
+    },
+    "align": "start",
+    "children": [
+      [
+        40,
+        20
+      ],
+      [
+        40,
+        20
+      ],
+      [
+        40,
+        20
+      ]
+    ],
+    "positions": [
+      [
+        0,
+        280
+      ],
+      [
+        0,
+        250
+      ],
+      [
+        0,
+        220
+      ]
+    ],
+    "reverse": true
+  },
+  {
+    "name": "column reverse distribute end",
+    "kind": "column",
+    "width": 200,
+    "height": 300,
+    "size_mode": [
+      "fixed",
+      "fixed"
+    ],
+    "gap": 10,
+    "padding": {
+      "top": 0,
+      "right": 0,
+      "bottom": 0,
+      "left": 0
+    },
+    "align": "start",
+    "children": [
+      [
+        40,
+        20
+      ],
+      [
+        40,
+        20
+      ],
+      [
+        40,
+        20
+      ]
+    ],
+    "positions": [
+      [
+        0,
+        60
+      ],
+      [
+        0,
+        30
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "distribute": "end",
+    "reverse": true
+  },
+  {
+    "name": "column reverse negative gap",
+    "kind": "column",
+    "width": 200,
+    "height": 300,
+    "size_mode": [
+      "fixed",
+      "fixed"
+    ],
+    "gap": -8,
+    "padding": {
+      "top": 0,
+      "right": 0,
+      "bottom": 0,
+      "left": 0
+    },
+    "align": "start",
+    "children": [
+      [
+        40,
+        20
+      ],
+      [
+        40,
+        20
+      ],
+      [
+        40,
+        20
+      ]
+    ],
+    "positions": [
+      [
+        0,
+        280
+      ],
+      [
+        0,
+        268
+      ],
+      [
+        0,
+        256
+      ]
+    ],
+    "reverse": true
+  },
+  {
+    "name": "wrap reverse three rows",
+    "kind": "wrap",
+    "width": 130,
+    "height": 200,
+    "size_mode": [
+      "fixed",
+      "fixed"
+    ],
+    "gap": 10,
+    "padding": {
+      "top": 0,
+      "right": 0,
+      "bottom": 0,
+      "left": 0
+    },
+    "align": "start",
+    "children": [
+      [
+        40,
+        20
+      ],
+      [
+        40,
+        20
+      ],
+      [
+        40,
+        20
+      ],
+      [
+        40,
+        20
+      ],
+      [
+        40,
+        20
+      ]
+    ],
+    "positions": [
+      [
+        90,
+        0
+      ],
+      [
+        40,
+        0
+      ],
+      [
+        90,
+        30
+      ],
+      [
+        40,
+        30
+      ],
+      [
+        90,
+        60
+      ]
+    ],
+    "row_gap": 10,
+    "reverse": true
+  },
+  {
+    "name": "wrap reverse negative gap",
+    "kind": "wrap",
+    "width": 130,
+    "height": 200,
+    "size_mode": [
+      "fixed",
+      "fixed"
+    ],
+    "gap": -8,
+    "padding": {
+      "top": 0,
+      "right": 0,
+      "bottom": 0,
+      "left": 0
+    },
+    "align": "start",
+    "children": [
+      [
+        40,
+        20
+      ],
+      [
+        40,
+        20
+      ],
+      [
+        40,
+        20
+      ],
+      [
+        40,
+        20
+      ]
+    ],
+    "positions": [
+      [
+        90,
+        0
+      ],
+      [
+        58,
+        0
+      ],
+      [
+        26,
+        0
+      ],
+      [
+        90,
+        16
+      ]
+    ],
+    "row_gap": -4,
+    "reverse": true
+  },
+  {
+    "name": "row reverse fill children",
+    "kind": "row",
+    "width": 300,
+    "height": 200,
+    "size_mode": [
+      "fixed",
+      "fixed"
+    ],
+    "gap": 10,
+    "padding": {
+      "top": 0,
+      "right": 0,
+      "bottom": 0,
+      "left": 0
+    },
+    "align": "start",
+    "children": [
+      {
+        "width": 40,
+        "height": 20
+      },
+      {
+        "width": 40,
+        "height": 20,
+        "size_mode": [
+          "fill",
+          "fixed"
+        ]
+      },
+      {
+        "width": 40,
+        "height": 20
+      }
+    ],
+    "positions": [
+      [
+        260,
+        0
+      ],
+      [
+        50,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "reverse": true
+  },
+  {
+    "name": "row reverse min and max",
+    "kind": "row",
+    "width": 300,
+    "height": 200,
+    "size_mode": [
+      "fixed",
+      "fixed"
+    ],
+    "gap": 0,
+    "padding": {
+      "top": 0,
+      "right": 0,
+      "bottom": 0,
+      "left": 0
+    },
+    "align": "start",
+    "children": [
+      {
+        "width": 40,
+        "height": 20,
+        "size_mode": [
+          "fill",
+          "fixed"
+        ],
+        "min": [
+          30,
+          0
+        ],
+        "max": [
+          50,
+          1000
+        ]
+      },
+      {
+        "width": 40,
+        "height": 20,
+        "size_mode": [
+          "fill",
+          "fixed"
+        ]
+      },
+      {
+        "width": 40,
+        "height": 20
+      }
+    ],
+    "positions": [
+      [
+        250,
+        0
+      ],
+      [
+        40,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "reverse": true
+  },
+  {
+    "name": "row without reverse keeps layer order",
+    "kind": "row",
+    "width": 300,
+    "height": 200,
+    "size_mode": [
+      "fixed",
+      "fixed"
+    ],
+    "gap": 10,
+    "padding": {
+      "top": 0,
+      "right": 0,
+      "bottom": 0,
+      "left": 0
+    },
+    "align": "start",
+    "children": [
+      [
+        40,
+        20
+      ],
+      [
+        40,
+        20
+      ],
+      [
+        40,
+        20
+      ]
+    ],
+    "positions": [
+      [
+        0,
+        0
+      ],
+      [
+        50,
+        0
+      ],
+      [
+        100,
+        0
+      ]
+    ]
+  },
+  {
+    "name": "column without reverse keeps layer order",
+    "kind": "column",
+    "width": 200,
+    "height": 300,
+    "size_mode": [
+      "fixed",
+      "fixed"
+    ],
+    "gap": 10,
+    "padding": {
+      "top": 0,
+      "right": 0,
+      "bottom": 0,
+      "left": 0
+    },
+    "align": "start",
+    "children": [
+      [
+        40,
+        20
+      ],
+      [
+        40,
+        20
+      ],
+      [
+        40,
+        20
+      ]
+    ],
+    "positions": [
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        30
+      ],
+      [
+        0,
+        60
+      ]
+    ]
+  }
+]

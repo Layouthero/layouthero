@@ -14,7 +14,7 @@ import { useLookRegion } from "../play/useLookRegion.ts";
 import { grownControls, LookLayer, underLook } from "../play/LookLayer.tsx";
 import { FrameChooser } from "../play/FrameChooser.tsx";
 import { HotspotOverlay, type PlayControlOverlay } from "../play/HotspotOverlay.tsx";
-import { controlKey, controlsOfFrame, layerOrderOf, shownDocument, type PlayControl } from "../play/controls.ts";
+import { controlKey, controlsOfFrame, layerOrderOf, paintOrderOf, shownDocument, type PlayControl } from "../play/controls.ts";
 import { TextLinkOverlay } from "../play/TextLinkOverlay.tsx";
 import { distinctTextLinks } from "../play/textLinks.ts";
 import {
@@ -245,6 +245,7 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
   // The look each control draws, per frame: only while a flag holds, never stored.
   const [looksByFrame, setLooksByFrame] = React.useState<Record<string, Record<string, string>>>({});
   const frameLayerOrder = React.useMemo(() => (document ? layerOrderOf(document, currentFrame?.id ?? "") : new Map<string, number>()), [document, currentFrame?.id]);
+  const framePaintOrder = React.useMemo(() => (document ? paintOrderOf(document, currentFrame?.id ?? "") : new Map<string, number>()), [document, currentFrame?.id]);
   const handleControlFlags = React.useCallback((frameId: string, control: PlayControl, flags: ControlStateFlags) => {
     const member = stateMember(control.set, control.values, flags);
     const key = controlKey(control);
@@ -865,6 +866,7 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
                   pointed={pointed}
                   controls={grownControls(frameControls, grown)}
                   orderOf={(nodeId) => frameLayerOrder.get(nodeId) ?? Number.MAX_SAFE_INTEGER}
+                  paintOrderOf={(nodeId) => framePaintOrder.get(nodeId) ?? Number.MAX_SAFE_INTEGER}
                   onControlFlags={(control, flags) => handleControlFlags(currentFrame.id, control, flags)}
                 />
                 <TextLinkOverlay links={grown?.textLinks ?? shown.raster.textLinks ?? []} frameWidth={grown?.width ?? shown.raster.width} frameHeight={grown?.height ?? shown.raster.height} />

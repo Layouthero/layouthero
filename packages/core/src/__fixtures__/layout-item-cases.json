@@ -1,0 +1,2884 @@
+{
+  "cases": [
+    {
+      "name": "row: align_self end and center over a start container",
+      "kind": "row",
+      "align": "start",
+      "gap": 8,
+      "container": {
+        "width": 200,
+        "height": 80
+      },
+      "children": [
+        {
+          "id": "a",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ]
+        },
+        {
+          "id": "b",
+          "width": 40,
+          "height": 30,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "align_self": "end"
+        },
+        {
+          "id": "c",
+          "width": 40,
+          "height": 10,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "align_self": "center"
+        }
+      ],
+      "expected": {
+        "a": [
+          0,
+          0,
+          40,
+          20
+        ],
+        "b": [
+          48,
+          50,
+          40,
+          30
+        ],
+        "c": [
+          96,
+          35,
+          40,
+          10
+        ]
+      }
+    },
+    {
+      "name": "row: align_self start over an end container",
+      "kind": "row",
+      "align": "end",
+      "gap": 0,
+      "container": {
+        "width": 200,
+        "height": 80
+      },
+      "children": [
+        {
+          "id": "a",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "align_self": "start"
+        },
+        {
+          "id": "b",
+          "width": 40,
+          "height": 30,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ]
+        }
+      ],
+      "expected": {
+        "a": [
+          120,
+          0,
+          40,
+          20
+        ],
+        "b": [
+          160,
+          50,
+          40,
+          30
+        ]
+      }
+    },
+    {
+      "name": "row: a fill on the cross axis stays filled",
+      "kind": "row",
+      "align": "start",
+      "gap": 8,
+      "container": {
+        "width": 200,
+        "height": 80
+      },
+      "children": [
+        {
+          "id": "a",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fill"
+          ],
+          "align_self": "end"
+        },
+        {
+          "id": "b",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "align_self": "end"
+        }
+      ],
+      "expected": {
+        "a": [
+          0,
+          0,
+          40,
+          80
+        ],
+        "b": [
+          48,
+          60,
+          40,
+          20
+        ]
+      }
+    },
+    {
+      "name": "column: align_self end and center over a start container",
+      "kind": "column",
+      "align": "start",
+      "gap": 8,
+      "container": {
+        "width": 100,
+        "height": 200
+      },
+      "children": [
+        {
+          "id": "a",
+          "width": 20,
+          "height": 40,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "align_self": "end"
+        },
+        {
+          "id": "b",
+          "width": 20,
+          "height": 40,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "align_self": "center"
+        },
+        {
+          "id": "c",
+          "width": 20,
+          "height": 40,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ]
+        }
+      ],
+      "expected": {
+        "a": [
+          80,
+          0,
+          20,
+          40
+        ],
+        "b": [
+          40,
+          48,
+          20,
+          40
+        ],
+        "c": [
+          0,
+          96,
+          20,
+          40
+        ]
+      }
+    },
+    {
+      "name": "row: margin adds to the item's room",
+      "kind": "row",
+      "align": "start",
+      "gap": 8,
+      "container": {
+        "width": 200,
+        "height": 80
+      },
+      "children": [
+        {
+          "id": "a",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "margin": {
+            "left": 10,
+            "right": 6,
+            "top": 4
+          }
+        },
+        {
+          "id": "b",
+          "width": 40,
+          "height": 30,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "margin": {
+            "right": 8,
+            "bottom": 6
+          }
+        },
+        {
+          "id": "c",
+          "width": 40,
+          "height": 10,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "margin": {
+            "top": 10
+          },
+          "align_self": "end"
+        }
+      ],
+      "expected": {
+        "a": [
+          10,
+          4,
+          40,
+          20
+        ],
+        "b": [
+          64,
+          0,
+          40,
+          30
+        ],
+        "c": [
+          120,
+          70,
+          40,
+          10
+        ]
+      }
+    },
+    {
+      "name": "row: negative margin pulls the item over",
+      "kind": "row",
+      "align": "start",
+      "gap": 8,
+      "container": {
+        "width": 200,
+        "height": 80
+      },
+      "children": [
+        {
+          "id": "a",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "margin": {
+            "left": -8,
+            "top": -4
+          }
+        },
+        {
+          "id": "b",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ]
+        }
+      ],
+      "expected": {
+        "a": [
+          -8,
+          -4,
+          40,
+          20
+        ],
+        "b": [
+          40,
+          0,
+          40,
+          20
+        ]
+      }
+    },
+    {
+      "name": "row: a fill on the cross axis shrinks by its margins",
+      "kind": "row",
+      "align": "start",
+      "gap": 8,
+      "container": {
+        "width": 200,
+        "height": 80
+      },
+      "children": [
+        {
+          "id": "a",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fill"
+          ],
+          "margin": {
+            "top": 5,
+            "bottom": 15
+          }
+        },
+        {
+          "id": "b",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "margin": {
+            "left": 12
+          }
+        }
+      ],
+      "expected": {
+        "a": [
+          0,
+          5,
+          40,
+          60
+        ],
+        "b": [
+          60,
+          0,
+          40,
+          20
+        ]
+      }
+    },
+    {
+      "name": "column: margin adds to the item's room",
+      "kind": "column",
+      "align": "start",
+      "gap": 8,
+      "container": {
+        "width": 100,
+        "height": 200
+      },
+      "children": [
+        {
+          "id": "a",
+          "width": 20,
+          "height": 40,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "margin": {
+            "top": 6,
+            "left": 4,
+            "right": 10
+          }
+        },
+        {
+          "id": "b",
+          "width": 20,
+          "height": 40,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "margin": {
+            "left": 8
+          },
+          "align_self": "end"
+        },
+        {
+          "id": "c",
+          "width": 20,
+          "height": 40,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ]
+        }
+      ],
+      "expected": {
+        "a": [
+          4,
+          6,
+          20,
+          40
+        ],
+        "b": [
+          80,
+          54,
+          20,
+          40
+        ],
+        "c": [
+          0,
+          102,
+          20,
+          40
+        ]
+      }
+    },
+    {
+      "name": "wrap: margins take part in line breaking and line height",
+      "kind": "wrap",
+      "align": "start",
+      "gap": 8,
+      "row_gap": 6,
+      "container": {
+        "width": 200,
+        "height": 100
+      },
+      "children": [
+        {
+          "id": "a",
+          "width": 40,
+          "height": 50,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "margin": {
+            "right": 10,
+            "bottom": 8
+          }
+        },
+        {
+          "id": "b",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "margin": {
+            "left": 6,
+            "top": 4
+          },
+          "align_self": "end"
+        },
+        {
+          "id": "c",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ]
+        }
+      ],
+      "expected": {
+        "a": [
+          0,
+          0,
+          40,
+          50
+        ],
+        "b": [
+          64,
+          38,
+          40,
+          20
+        ],
+        "c": [
+          112,
+          0,
+          40,
+          20
+        ]
+      }
+    },
+    {
+      "name": "row hug: margins grow a hugging parent",
+      "kind": "row",
+      "align": "start",
+      "gap": 8,
+      "root_size_mode": [
+        "hug",
+        "hug"
+      ],
+      "container": {
+        "width": 0,
+        "height": 0
+      },
+      "children": [
+        {
+          "id": "a",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "margin": {
+            "left": 10,
+            "right": 6,
+            "top": 4,
+            "bottom": 8
+          }
+        },
+        {
+          "id": "b",
+          "width": 40,
+          "height": 30,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "margin": {
+            "left": 4
+          }
+        }
+      ],
+      "expected": {
+        "root": [
+          0,
+          0,
+          108,
+          32
+        ],
+        "a": [
+          10,
+          4,
+          40,
+          20
+        ],
+        "b": [
+          68,
+          0,
+          40,
+          30
+        ]
+      }
+    },
+    {
+      "name": "row: a hidden item with keeps_space stays in the flow",
+      "kind": "row",
+      "align": "start",
+      "gap": 8,
+      "container": {
+        "width": 200,
+        "height": 80
+      },
+      "children": [
+        {
+          "id": "a",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ]
+        },
+        {
+          "id": "b",
+          "width": 40,
+          "height": 30,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "visible": false,
+          "keeps_space": true
+        },
+        {
+          "id": "c",
+          "width": 40,
+          "height": 10,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ]
+        }
+      ],
+      "expected": {
+        "a": [
+          0,
+          0,
+          40,
+          20
+        ],
+        "b": [
+          48,
+          0,
+          40,
+          30
+        ],
+        "c": [
+          96,
+          0,
+          40,
+          10
+        ]
+      }
+    },
+    {
+      "name": "row: a hidden item without keeps_space takes no room",
+      "kind": "row",
+      "align": "start",
+      "gap": 8,
+      "container": {
+        "width": 200,
+        "height": 80
+      },
+      "children": [
+        {
+          "id": "a",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ]
+        },
+        {
+          "id": "b",
+          "width": 40,
+          "height": 30,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "visible": false
+        },
+        {
+          "id": "c",
+          "width": 40,
+          "height": 10,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ]
+        }
+      ],
+      "expected": {
+        "a": [
+          0,
+          0,
+          40,
+          20
+        ],
+        "c": [
+          48,
+          0,
+          40,
+          10
+        ]
+      }
+    },
+    {
+      "name": "row: a private item never keeps space",
+      "kind": "row",
+      "align": "start",
+      "gap": 8,
+      "container": {
+        "width": 200,
+        "height": 80
+      },
+      "children": [
+        {
+          "id": "a",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ]
+        },
+        {
+          "id": "b",
+          "width": 40,
+          "height": 30,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "visible": false,
+          "keeps_space": true,
+          "semantic_role": "private"
+        },
+        {
+          "id": "c",
+          "width": 40,
+          "height": 10,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ]
+        }
+      ],
+      "expected": {
+        "a": [
+          0,
+          0,
+          40,
+          20
+        ],
+        "c": [
+          48,
+          0,
+          40,
+          10
+        ]
+      }
+    },
+    {
+      "name": "wrap: align_self places an item in its line",
+      "kind": "wrap",
+      "align": "start",
+      "gap": 8,
+      "row_gap": 6,
+      "container": {
+        "width": 200,
+        "height": 100
+      },
+      "children": [
+        {
+          "id": "a",
+          "width": 40,
+          "height": 50,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ]
+        },
+        {
+          "id": "b",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "align_self": "end"
+        },
+        {
+          "id": "c",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "align_self": "center"
+        }
+      ],
+      "expected": {
+        "a": [
+          0,
+          0,
+          40,
+          50
+        ],
+        "b": [
+          48,
+          30,
+          40,
+          20
+        ],
+        "c": [
+          96,
+          15,
+          40,
+          20
+        ]
+      }
+    },
+    {
+      "name": "row baseline: two sizes of text",
+      "align": "start",
+      "gap": 8,
+      "container": {
+        "width": 200,
+        "height": 80
+      },
+      "expected": {
+        "a": [
+          0.0,
+          11.63,
+          100.0,
+          24.2
+        ],
+        "b": [
+          108.0,
+          0.0,
+          100.0,
+          38.72
+        ]
+      },
+      "kind": "row",
+      "baseline": true,
+      "children": [
+        {
+          "id": "a",
+          "width": 100,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "hug"
+          ],
+          "text": {
+            "characters": "Hello",
+            "font_size": 20
+          }
+        },
+        {
+          "id": "b",
+          "width": 100,
+          "height": 32,
+          "size_mode": [
+            "fixed",
+            "hug"
+          ],
+          "text": {
+            "characters": "Hello",
+            "font_size": 32
+          }
+        }
+      ]
+    },
+    {
+      "name": "row baseline: text beside a box",
+      "align": "start",
+      "gap": 8,
+      "container": {
+        "width": 200,
+        "height": 80
+      },
+      "expected": {
+        "a": [
+          0.0,
+          0.63,
+          100.0,
+          24.2
+        ],
+        "b": [
+          108.0,
+          0.0,
+          40.0,
+          20.0
+        ]
+      },
+      "kind": "row",
+      "baseline": true,
+      "children": [
+        {
+          "id": "a",
+          "width": 100,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "hug"
+          ],
+          "text": {
+            "characters": "Hello",
+            "font_size": 20
+          }
+        },
+        {
+          "id": "b",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "row baseline: text in a padded frame",
+      "align": "start",
+      "gap": 8,
+      "container": {
+        "width": 200,
+        "height": 80
+      },
+      "expected": {
+        "a": [
+          0.0,
+          0.0,
+          120.0,
+          36.2
+        ],
+        "b": [
+          128.0,
+          5.38,
+          40.0,
+          20.0
+        ],
+        "t": [
+          8.0,
+          6.0,
+          80.0,
+          24.2
+        ]
+      },
+      "kind": "row",
+      "baseline": true,
+      "children": [
+        {
+          "id": "a",
+          "width": 120,
+          "height": 40,
+          "size_mode": [
+            "fixed",
+            "hug"
+          ],
+          "layout": {
+            "kind": "row",
+            "gap": 0,
+            "padding": {
+              "top": 6,
+              "right": 8,
+              "bottom": 6,
+              "left": 8
+            }
+          },
+          "children": [
+            {
+              "id": "t",
+              "width": 80,
+              "height": 20,
+              "size_mode": [
+                "fixed",
+                "hug"
+              ],
+              "text": {
+                "characters": "Hi",
+                "font_size": 20
+              }
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "row baseline: text trimmed at the top",
+      "align": "start",
+      "gap": 8,
+      "container": {
+        "width": 200,
+        "height": 80
+      },
+      "expected": {
+        "a": [
+          0.0,
+          5.45,
+          100.0,
+          14.55
+        ],
+        "b": [
+          108.0,
+          0.0,
+          40.0,
+          20.0
+        ]
+      },
+      "kind": "row",
+      "baseline": true,
+      "children": [
+        {
+          "id": "a",
+          "width": 100,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "hug"
+          ],
+          "text": {
+            "characters": "Hello",
+            "font_size": 20,
+            "trim": "cap"
+          }
+        },
+        {
+          "id": "b",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "row baseline: own font of the project",
+      "align": "start",
+      "gap": 8,
+      "container": {
+        "width": 200,
+        "height": 80
+      },
+      "expected": {
+        "a": [
+          0.0,
+          0.0,
+          100.0,
+          38.72
+        ],
+        "b": [
+          108.0,
+          11.63,
+          100.0,
+          24.2
+        ]
+      },
+      "kind": "row",
+      "baseline": true,
+      "children": [
+        {
+          "id": "a",
+          "width": 100,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "hug"
+          ],
+          "text": {
+            "characters": "Hello",
+            "font_size": 32,
+            "font_id": "inter-bold-4.0"
+          }
+        },
+        {
+          "id": "b",
+          "width": 100,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "hug"
+          ],
+          "text": {
+            "characters": "Hello",
+            "font_size": 20
+          }
+        }
+      ]
+    },
+    {
+      "name": "row baseline: emoji in the first line",
+      "align": "start",
+      "gap": 8,
+      "container": {
+        "width": 200,
+        "height": 80
+      },
+      "expected": {
+        "a": [
+          0.0,
+          0.63,
+          120.0,
+          24.2
+        ],
+        "b": [
+          128.0,
+          0.0,
+          40.0,
+          20.0
+        ]
+      },
+      "kind": "row",
+      "baseline": true,
+      "children": [
+        {
+          "id": "a",
+          "width": 120,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "hug"
+          ],
+          "text": {
+            "characters": "\ud83d\ude00 Hi",
+            "font_size": 20
+          }
+        },
+        {
+          "id": "b",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "row baseline: Japanese in the first line",
+      "align": "start",
+      "gap": 8,
+      "container": {
+        "width": 200,
+        "height": 80
+      },
+      "expected": {
+        "a": [
+          0.0,
+          0.63,
+          120.0,
+          24.2
+        ],
+        "b": [
+          128.0,
+          0.0,
+          40.0,
+          20.0
+        ]
+      },
+      "kind": "row",
+      "baseline": true,
+      "children": [
+        {
+          "id": "a",
+          "width": 120,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "hug"
+          ],
+          "text": {
+            "characters": "\u65e5\u672c\u8a9e",
+            "font_size": 20
+          }
+        },
+        {
+          "id": "b",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "row baseline: text of an instance that was changed",
+      "align": "start",
+      "gap": 8,
+      "container": {
+        "width": 200,
+        "height": 80
+      },
+      "expected": {
+        "a": [
+          0.0,
+          0.0,
+          100.0,
+          58.08
+        ],
+        "b": [
+          108.0,
+          3.25,
+          40.0,
+          20.0
+        ]
+      },
+      "kind": "row",
+      "baseline": true,
+      "children": [
+        {
+          "id": "a",
+          "width": 100,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "hug"
+          ],
+          "text": {
+            "characters": "Changed label",
+            "font_size": 24
+          }
+        },
+        {
+          "id": "b",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "row baseline: a hidden first item keeps its space",
+      "align": "start",
+      "gap": 8,
+      "container": {
+        "width": 200,
+        "height": 80
+      },
+      "expected": {
+        "a": [
+          0.0,
+          0.0,
+          40.0,
+          30.0
+        ],
+        "b": [
+          48.0,
+          10.63,
+          100.0,
+          24.2
+        ]
+      },
+      "kind": "row",
+      "baseline": true,
+      "children": [
+        {
+          "id": "a",
+          "width": 40,
+          "height": 30,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "visible": false,
+          "keeps_space": true
+        },
+        {
+          "id": "b",
+          "width": 100,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "hug"
+          ],
+          "text": {
+            "characters": "Hello",
+            "font_size": 20
+          }
+        }
+      ]
+    },
+    {
+      "name": "wrap baseline: two lines",
+      "align": "start",
+      "gap": 8,
+      "container": {
+        "width": 120,
+        "height": 100
+      },
+      "expected": {
+        "a": [
+          0.0,
+          0.0,
+          60.0,
+          24.2
+        ],
+        "b": [
+          0.0,
+          30.2,
+          60.0,
+          77.44
+        ],
+        "c": [
+          68.0,
+          41.2,
+          40.0,
+          20.0
+        ]
+      },
+      "kind": "wrap",
+      "baseline": true,
+      "row_gap": 6,
+      "children": [
+        {
+          "id": "a",
+          "width": 60,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "hug"
+          ],
+          "text": {
+            "characters": "Hello",
+            "font_size": 20
+          }
+        },
+        {
+          "id": "b",
+          "width": 60,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "hug"
+          ],
+          "text": {
+            "characters": "Hello",
+            "font_size": 32
+          }
+        },
+        {
+          "id": "c",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "row baseline: an item with margin",
+      "align": "start",
+      "gap": 8,
+      "container": {
+        "width": 200,
+        "height": 80
+      },
+      "expected": {
+        "a": [
+          0.0,
+          6.0,
+          100.0,
+          24.2
+        ],
+        "b": [
+          108.0,
+          5.38,
+          40.0,
+          20.0
+        ]
+      },
+      "kind": "row",
+      "baseline": true,
+      "children": [
+        {
+          "id": "a",
+          "width": 100,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "hug"
+          ],
+          "text": {
+            "characters": "Hello",
+            "font_size": 20
+          },
+          "margin": {
+            "top": 6
+          }
+        },
+        {
+          "id": "b",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "row: align_self baseline over an end container",
+      "align": "end",
+      "gap": 8,
+      "container": {
+        "width": 200,
+        "height": 80
+      },
+      "expected": {
+        "a": [
+          0.0,
+          11.63,
+          100.0,
+          24.2
+        ],
+        "b": [
+          108.0,
+          0.0,
+          100.0,
+          38.72
+        ]
+      },
+      "kind": "row",
+      "children": [
+        {
+          "id": "a",
+          "width": 100,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "hug"
+          ],
+          "text": {
+            "characters": "Hello",
+            "font_size": 20
+          },
+          "align_self": "baseline"
+        },
+        {
+          "id": "b",
+          "width": 100,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "hug"
+          ],
+          "text": {
+            "characters": "Hello",
+            "font_size": 32
+          },
+          "align_self": "baseline"
+        }
+      ]
+    },
+    {
+      "name": "row baseline: a fill on the cross axis stays filled",
+      "align": "start",
+      "gap": 8,
+      "container": {
+        "width": 200,
+        "height": 80
+      },
+      "expected": {
+        "a": [
+          0.0,
+          0.0,
+          40.0,
+          80.0
+        ],
+        "b": [
+          48.0,
+          0.0,
+          100.0,
+          38.72
+        ]
+      },
+      "kind": "row",
+      "baseline": true,
+      "children": [
+        {
+          "id": "a",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fill"
+          ]
+        },
+        {
+          "id": "b",
+          "width": 100,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "hug"
+          ],
+          "text": {
+            "characters": "Hello",
+            "font_size": 32
+          }
+        }
+      ]
+    },
+    {
+      "name": "row: width and height as a percent of the parent",
+      "kind": "row",
+      "align": "start",
+      "gap": 8,
+      "padding": {
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      },
+      "container": {
+        "width": 200,
+        "height": 80
+      },
+      "children": [
+        {
+          "id": "a",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ]
+        },
+        {
+          "id": "b",
+          "width": 10,
+          "height": 10,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "size_rel": {
+            "width": {
+              "percent": 50,
+              "of": "parent"
+            },
+            "height": {
+              "percent": 50,
+              "of": "parent"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "a": [
+          0,
+          0,
+          40,
+          20
+        ],
+        "b": [
+          48,
+          0,
+          100,
+          40
+        ],
+        "root": [
+          0,
+          0,
+          200,
+          80
+        ]
+      }
+    },
+    {
+      "name": "column: width as a percent of the parent, height fixed",
+      "kind": "column",
+      "align": "start",
+      "gap": 8,
+      "padding": {
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      },
+      "container": {
+        "width": 200,
+        "height": 160
+      },
+      "children": [
+        {
+          "id": "a",
+          "width": 10,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "size_rel": {
+            "width": {
+              "percent": 25,
+              "of": "parent"
+            }
+          }
+        },
+        {
+          "id": "b",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ]
+        }
+      ],
+      "expected": {
+        "a": [
+          0,
+          0,
+          50,
+          20
+        ],
+        "b": [
+          0,
+          28,
+          40,
+          20
+        ],
+        "root": [
+          0,
+          0,
+          200,
+          160
+        ]
+      }
+    },
+    {
+      "name": "row: percent of the main frame from a nested frame",
+      "kind": "row",
+      "align": "start",
+      "gap": 8,
+      "padding": {
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      },
+      "container": {
+        "width": 200,
+        "height": 80
+      },
+      "children": [
+        {
+          "id": "a",
+          "width": 120,
+          "height": 60,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "layout": {
+            "kind": "row",
+            "gap": 0,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          },
+          "children": [
+            {
+              "id": "b",
+              "width": 10,
+              "height": 10,
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "size_rel": {
+                "width": {
+                  "percent": 50,
+                  "of": "main_frame"
+                },
+                "height": {
+                  "percent": 50,
+                  "of": "main_frame"
+                }
+              }
+            },
+            {
+              "id": "c",
+              "width": 10,
+              "height": 10,
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "size_rel": {
+                "width": {
+                  "percent": 50,
+                  "of": "parent"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "a": [
+          0,
+          0,
+          120,
+          60
+        ],
+        "b": [
+          0,
+          0,
+          100,
+          40
+        ],
+        "c": [
+          100,
+          0,
+          60,
+          10
+        ],
+        "root": [
+          0,
+          0,
+          200,
+          80
+        ]
+      }
+    },
+    {
+      "name": "row: percent over 100 grows past the parent",
+      "kind": "row",
+      "align": "start",
+      "gap": 8,
+      "padding": {
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      },
+      "container": {
+        "width": 200,
+        "height": 80
+      },
+      "children": [
+        {
+          "id": "a",
+          "width": 10,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "size_rel": {
+            "width": {
+              "percent": 150,
+              "of": "parent"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "a": [
+          0,
+          0,
+          300,
+          20
+        ],
+        "root": [
+          0,
+          0,
+          200,
+          80
+        ]
+      }
+    },
+    {
+      "name": "row: percent clamped by max",
+      "kind": "row",
+      "align": "start",
+      "gap": 8,
+      "padding": {
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      },
+      "container": {
+        "width": 200,
+        "height": 80
+      },
+      "children": [
+        {
+          "id": "a",
+          "width": 10,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "max": [
+            120,
+            1000
+          ],
+          "size_rel": {
+            "width": {
+              "percent": 150,
+              "of": "parent"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "a": [
+          0,
+          0,
+          120,
+          20
+        ],
+        "root": [
+          0,
+          0,
+          200,
+          80
+        ]
+      }
+    },
+    {
+      "name": "grid: width as a percent of the cell",
+      "kind": "grid",
+      "align": "start",
+      "gap": 8,
+      "row_gap": 6,
+      "padding": {
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      },
+      "columns": 2,
+      "container": {
+        "width": 200,
+        "height": 80
+      },
+      "children": [
+        {
+          "id": "a",
+          "width": 10,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "size_rel": {
+            "width": {
+              "percent": 50,
+              "of": "parent"
+            }
+          }
+        },
+        {
+          "id": "b",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ]
+        }
+      ],
+      "expected": {
+        "a": [
+          0,
+          0,
+          48,
+          20
+        ],
+        "b": [
+          104,
+          0,
+          40,
+          20
+        ],
+        "root": [
+          0,
+          0,
+          200,
+          80
+        ]
+      }
+    },
+    {
+      "name": "wrap: width as a percent of the parent wraps a line",
+      "kind": "wrap",
+      "align": "start",
+      "gap": 8,
+      "row_gap": 6,
+      "padding": {
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      },
+      "container": {
+        "width": 120,
+        "height": 100
+      },
+      "children": [
+        {
+          "id": "a",
+          "width": 60,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ]
+        },
+        {
+          "id": "b",
+          "width": 10,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "size_rel": {
+            "width": {
+              "percent": 75,
+              "of": "parent"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "a": [
+          0,
+          0,
+          60,
+          20
+        ],
+        "b": [
+          0,
+          26,
+          90,
+          20
+        ],
+        "root": [
+          0,
+          0,
+          120,
+          100
+        ]
+      }
+    },
+    {
+      "name": "row: percent of a hugging parent reports size_rel_cycle",
+      "kind": "row",
+      "align": "start",
+      "gap": 8,
+      "padding": {
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      },
+      "container": {
+        "width": 200,
+        "height": 80
+      },
+      "root_size_mode": [
+        "hug",
+        "fixed"
+      ],
+      "children": [
+        {
+          "id": "a",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "size_rel": {
+            "width": {
+              "percent": 50,
+              "of": "parent"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "a": [
+          0,
+          0,
+          40,
+          20
+        ],
+        "root": [
+          0,
+          0,
+          40,
+          80
+        ]
+      },
+      "diagnostics": [
+        "size_rel_cycle:a:width"
+      ]
+    },
+    {
+      "name": "row: height as a percent of the parent",
+      "kind": "row",
+      "align": "start",
+      "gap": 8,
+      "padding": {
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      },
+      "container": {
+        "width": 200,
+        "height": 80
+      },
+      "children": [
+        {
+          "id": "a",
+          "width": 40,
+          "height": 10,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "size_rel": {
+            "height": {
+              "percent": 50,
+              "of": "parent"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "a": [
+          0,
+          0,
+          40,
+          40
+        ],
+        "root": [
+          0,
+          0,
+          200,
+          80
+        ]
+      }
+    },
+    {
+      "name": "row: percent of a filled parent",
+      "kind": "row",
+      "align": "start",
+      "gap": 8,
+      "padding": {
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      },
+      "container": {
+        "width": 200,
+        "height": 80
+      },
+      "children": [
+        {
+          "id": "a",
+          "width": 40,
+          "height": 40,
+          "size_mode": [
+            "fill",
+            "fixed"
+          ],
+          "layout": {
+            "kind": "row",
+            "gap": 0,
+            "padding": {
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "left": 0
+            }
+          },
+          "children": [
+            {
+              "id": "b",
+              "width": 10,
+              "height": 20,
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "size_rel": {
+                "width": {
+                  "percent": 50,
+                  "of": "parent"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "a": [
+          0,
+          0,
+          200,
+          40
+        ],
+        "b": [
+          0,
+          0,
+          100,
+          20
+        ],
+        "root": [
+          0,
+          0,
+          200,
+          80
+        ]
+      }
+    },
+    {
+      "name": "meet row: margins and a negative gap",
+      "kind": "row",
+      "align": "start",
+      "gap": -8,
+      "container": {
+        "width": 200,
+        "height": 100
+      },
+      "children": [
+        {
+          "id": "a",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "margin": {
+            "left": 10,
+            "right": 6,
+            "top": 4
+          }
+        },
+        {
+          "id": "b",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "margin": {
+            "right": 4
+          }
+        },
+        {
+          "id": "c",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ]
+        }
+      ],
+      "expected": {
+        "a": [
+          10,
+          4,
+          40,
+          20
+        ],
+        "b": [
+          48,
+          0,
+          40,
+          20
+        ],
+        "c": [
+          84,
+          0,
+          40,
+          20
+        ]
+      }
+    },
+    {
+      "name": "meet row: margins, a negative gap and reverse",
+      "kind": "row",
+      "align": "start",
+      "gap": -8,
+      "container": {
+        "width": 200,
+        "height": 100
+      },
+      "reverse": true,
+      "children": [
+        {
+          "id": "a",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "margin": {
+            "left": 10,
+            "right": 6,
+            "top": 4
+          }
+        },
+        {
+          "id": "b",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "margin": {
+            "right": 4
+          }
+        },
+        {
+          "id": "c",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ]
+        }
+      ],
+      "expected": {
+        "a": [
+          154,
+          4,
+          40,
+          20
+        ],
+        "b": [
+          108,
+          0,
+          40,
+          20
+        ],
+        "c": [
+          76,
+          0,
+          40,
+          20
+        ]
+      }
+    },
+    {
+      "name": "meet column: margins and a negative gap",
+      "kind": "column",
+      "align": "start",
+      "gap": -8,
+      "container": {
+        "width": 100,
+        "height": 200
+      },
+      "children": [
+        {
+          "id": "a",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "margin": {
+            "top": 10,
+            "bottom": 6,
+            "left": 4
+          }
+        },
+        {
+          "id": "b",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "margin": {
+            "bottom": 4
+          }
+        },
+        {
+          "id": "c",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ]
+        }
+      ],
+      "expected": {
+        "a": [
+          4,
+          10,
+          40,
+          20
+        ],
+        "b": [
+          0,
+          28,
+          40,
+          20
+        ],
+        "c": [
+          0,
+          44,
+          40,
+          20
+        ]
+      }
+    },
+    {
+      "name": "meet column: margins, a negative gap and reverse",
+      "kind": "column",
+      "align": "start",
+      "gap": -8,
+      "container": {
+        "width": 100,
+        "height": 200
+      },
+      "reverse": true,
+      "children": [
+        {
+          "id": "a",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "margin": {
+            "top": 10,
+            "bottom": 6,
+            "left": 4
+          }
+        },
+        {
+          "id": "b",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "margin": {
+            "bottom": 4
+          }
+        },
+        {
+          "id": "c",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ]
+        }
+      ],
+      "expected": {
+        "a": [
+          4,
+          174,
+          40,
+          20
+        ],
+        "b": [
+          0,
+          148,
+          40,
+          20
+        ],
+        "c": [
+          0,
+          136,
+          40,
+          20
+        ]
+      }
+    },
+    {
+      "name": "meet wrap: margins and negative gaps",
+      "kind": "wrap",
+      "align": "start",
+      "gap": -8,
+      "container": {
+        "width": 100,
+        "height": 120
+      },
+      "row_gap": -4,
+      "children": [
+        {
+          "id": "a",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "margin": {
+            "left": 10,
+            "right": 6,
+            "top": 4
+          }
+        },
+        {
+          "id": "b",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "margin": {
+            "right": 4
+          }
+        },
+        {
+          "id": "c",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ]
+        }
+      ],
+      "expected": {
+        "a": [
+          10,
+          4,
+          40,
+          20
+        ],
+        "b": [
+          48,
+          0,
+          40,
+          20
+        ],
+        "c": [
+          0,
+          20,
+          40,
+          20
+        ]
+      }
+    },
+    {
+      "name": "meet wrap: margins, negative gaps and reverse",
+      "kind": "wrap",
+      "align": "start",
+      "gap": -8,
+      "container": {
+        "width": 100,
+        "height": 120
+      },
+      "row_gap": -4,
+      "reverse": true,
+      "children": [
+        {
+          "id": "a",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "margin": {
+            "left": 10,
+            "right": 6,
+            "top": 4
+          }
+        },
+        {
+          "id": "b",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "margin": {
+            "right": 4
+          }
+        },
+        {
+          "id": "c",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ]
+        }
+      ],
+      "expected": {
+        "a": [
+          54,
+          4,
+          40,
+          20
+        ],
+        "b": [
+          8,
+          0,
+          40,
+          20
+        ],
+        "c": [
+          60,
+          20,
+          40,
+          20
+        ]
+      }
+    },
+    {
+      "name": "meet row: a line that overflows starts at the start, margins counted",
+      "kind": "row",
+      "align": "start",
+      "gap": 0,
+      "container": {
+        "width": 100,
+        "height": 60
+      },
+      "children": [
+        {
+          "id": "a",
+          "width": 60,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "margin": {
+            "left": 10
+          }
+        },
+        {
+          "id": "b",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ]
+        }
+      ],
+      "expected": {
+        "a": [
+          10,
+          0,
+          60,
+          20
+        ],
+        "b": [
+          70,
+          0,
+          40,
+          20
+        ]
+      },
+      "distribute": "end"
+    },
+    {
+      "name": "meet row: baseline, margins and reverse",
+      "kind": "row",
+      "align": "start",
+      "gap": 8,
+      "container": {
+        "width": 200,
+        "height": 80
+      },
+      "reverse": true,
+      "baseline": true,
+      "children": [
+        {
+          "id": "a",
+          "width": 100,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "hug"
+          ],
+          "text": {
+            "characters": "Hello",
+            "font_size": 20
+          },
+          "margin": {
+            "top": 6
+          }
+        },
+        {
+          "id": "b",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ]
+        }
+      ],
+      "expected": {
+        "a": [
+          100.0,
+          6.0,
+          100.0,
+          24.2
+        ],
+        "b": [
+          52.0,
+          5.38,
+          40.0,
+          20.0
+        ]
+      }
+    },
+    {
+      "name": "meet row: kept space counts as an item with reverse and stacking",
+      "kind": "row",
+      "align": "start",
+      "gap": 8,
+      "container": {
+        "width": 200,
+        "height": 80
+      },
+      "reverse": true,
+      "stacking": "first_on_top",
+      "children": [
+        {
+          "id": "a",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ]
+        },
+        {
+          "id": "b",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "visible": false,
+          "keeps_space": true,
+          "stack_order": 3
+        },
+        {
+          "id": "c",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "margin": {
+            "right": 4
+          }
+        }
+      ],
+      "expected": {
+        "a": [
+          160,
+          0,
+          40,
+          20
+        ],
+        "b": [
+          112,
+          0,
+          40,
+          20
+        ],
+        "c": [
+          60,
+          0,
+          40,
+          20
+        ]
+      }
+    },
+    {
+      "name": "meet row: a percent size keeps its place with a stack order",
+      "kind": "row",
+      "align": "start",
+      "gap": 8,
+      "container": {
+        "width": 200,
+        "height": 80
+      },
+      "children": [
+        {
+          "id": "a",
+          "width": 10,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "size_rel": {
+            "width": {
+              "percent": 50,
+              "of": "parent"
+            }
+          },
+          "stack_order": 5
+        },
+        {
+          "id": "b",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "stack_order": -1
+        }
+      ],
+      "expected": {
+        "a": [
+          0,
+          0,
+          100,
+          20
+        ],
+        "b": [
+          108,
+          0,
+          40,
+          20
+        ]
+      }
+    },
+    {
+      "name": "meet grid: a percent of the cells a layer spans",
+      "kind": "grid",
+      "align": "start",
+      "gap": 10,
+      "container": {
+        "width": 200,
+        "height": 80
+      },
+      "row_gap": 6,
+      "columns": 3,
+      "children": [
+        {
+          "id": "a",
+          "width": 10,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "size_rel": {
+            "width": {
+              "percent": 50,
+              "of": "parent"
+            }
+          },
+          "span": 2
+        },
+        {
+          "id": "b",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ]
+        }
+      ],
+      "expected": {
+        "a": [
+          0,
+          0,
+          65,
+          20
+        ],
+        "b": [
+          140,
+          0,
+          40,
+          20
+        ]
+      }
+    },
+    {
+      "name": "row baseline: a fill that a percent replaces joins the group",
+      "kind": "row",
+      "align": "end",
+      "gap": 8,
+      "container": {
+        "width": 200,
+        "height": 100
+      },
+      "children": [
+        {
+          "id": "a",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fixed"
+          ],
+          "align_self": "baseline"
+        },
+        {
+          "id": "b",
+          "width": 40,
+          "height": 20,
+          "size_mode": [
+            "fixed",
+            "fill"
+          ],
+          "size_rel": {
+            "height": {
+              "percent": 30,
+              "of": "parent"
+            }
+          },
+          "align_self": "baseline"
+        }
+      ],
+      "expected": {
+        "a": [
+          112,
+          10,
+          40,
+          20
+        ],
+        "b": [
+          160,
+          0,
+          40,
+          30
+        ]
+      }
+    }
+  ]
+}

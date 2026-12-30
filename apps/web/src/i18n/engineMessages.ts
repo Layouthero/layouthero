@@ -1,6 +1,7 @@
 // Engine messages exist in one language each and in the words of the engine. The UI writes its own
 // sentence in both languages here, by rule code. The engine output itself (messages, codes, reports,
 // exports) is not changed.
+import { exportDiagnosticText } from "./exportMessages.ts";
 import type { BriefIssue, LayoutConstraintDiagnostic } from "@layouthero/core";
 import type { QualityIssue } from "@layouthero/quality";
 import { formatLocaleNumber } from "./format.ts";
@@ -37,6 +38,9 @@ export function layoutDiagnosticText(diag: Pick<LayoutConstraintDiagnostic, "cod
       const match = /^The layers of “(.*)” are seen in another order than they are read\. “(.*)” is seen before “(.*)”\.$/.exec(diag.message);
       return match ? t("layoutDiag.gridOrder", { grid: match[1]!, before: match[2]!, after: match[3]! }) : diag.message;
     }
+    // One sentence for the check and the export: the export's forms translate it.
+    case "PERCENT_OF_HUG":
+      return exportDiagnosticText({ ruleId: diag.code, message: diag.message }, locale, { layer: (id) => id, readable: (text) => text });
     case "FILL_IN_HUG_PARENT": {
       const axis = diag.message.includes("(height)") ? "Height" : "Width";
       return t(diag.message.includes("chain") ? `layoutDiag.fillChain${axis}` : `layoutDiag.fill${axis}`);
@@ -79,6 +83,9 @@ export function findingText(
 ): string {
   const t = (key: MessageKey, params?: Record<string, string | number>) => translate(locale, key, params);
   const message = issue.message;
+  // One finding for all layers of a component; the sentence after the colon is the one a layer on a page gets.
+  const inComponent = /^Component "(.*)" \(layers: (\d+)\): (.+)$/s.exec(message);
+  if (inComponent) return t("finding.inComponent", { name: inComponent[1]!, layers: inComponent[2]!, text: findingText({ ...issue, message: inComponent[3]! }, locale, names) });
   const nodeIds = issue.nodeIds?.map((id) => id.value) ?? (issue.nodeId ? [issue.nodeId.value] : []);
   const layer = nodeIds[0] ? names.layer(nodeIds[0]) : "—";
   const other = nodeIds[1] ? names.layer(nodeIds[1]) : "—";

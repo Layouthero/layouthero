@@ -2410,8 +2410,8 @@ describe("C1-02 snap, drag, resize, marquee, synthetic trackpad wheel, stale bou
 
     // 1. Switch to wrap and edit row_gap
     fireEvent.click(screen.getByRole("radio", { name: "Zawijanie" }));
-    typeAndCommit(screen.getByLabelText(/Odstęp między wierszami/), "14");
-    fireEvent.blur(screen.getByLabelText(/Odstęp między wierszami/));
+    typeAndCommit(screen.getByLabelText(/^Odstęp między wierszami/), "14");
+    fireEvent.blur(screen.getByLabelText(/^Odstęp między wierszami/));
     const afterWrap = store
       .getDocument()
       .manifest.pages[0]!.nodes.find((n) => n.id.value === "canvas")!;
@@ -2435,8 +2435,8 @@ describe("C1-02 snap, drag, resize, marquee, synthetic trackpad wheel, stale bou
     fireEvent.click(screen.getByRole("radio", { name: "Siatka" }));
     typeAndCommit(screen.getByLabelText(/Kolumny/), "3");
     fireEvent.blur(screen.getByLabelText(/Kolumny/));
-    typeAndCommit(screen.getByLabelText(/Odstęp między wierszami/), "18");
-    fireEvent.blur(screen.getByLabelText(/Odstęp między wierszami/));
+    typeAndCommit(screen.getByLabelText(/^Odstęp między wierszami/), "18");
+    fireEvent.blur(screen.getByLabelText(/^Odstęp między wierszami/));
     const afterGrid = store
       .getDocument()
       .manifest.pages[0]!.nodes.find((n) => n.id.value === "canvas")!;
@@ -2470,10 +2470,10 @@ describe("C1-02 snap, drag, resize, marquee, synthetic trackpad wheel, stale bou
     expect(screen.getByRole("alert")).toHaveTextContent(/kolumn/i);
     expect(store.getRevision()).toBe(revBeforeInvalid);
 
-    typeAndCommit(screen.getByLabelText(/Odstęp między wierszami/), "-5");
+    typeAndCommit(screen.getByLabelText(/^Odstęp między wierszami/), "-5");
 
-    fireEvent.blur(screen.getByLabelText(/Odstęp między wierszami/));
-    expect(screen.getByRole("alert")).toHaveTextContent("Odstęp między wierszami nie może być ujemny.");
+    fireEvent.blur(screen.getByLabelText(/^Odstęp między wierszami/));
+    expect(screen.getByRole("alert")).toHaveTextContent("Wpisz liczbę od 0 do 1000000000.");
     expect(store.getRevision()).toBe(revBeforeInvalid);
 
     // 4. Undo reverts row_gap/columns/grid back to wrap cleanly, redo restores grid

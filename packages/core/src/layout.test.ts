@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseId, type Document, type Node, type Page, type Layout } from "./index";
+import { parseId, type Document, type Node, type Page, type Layout, type StrokeLayer } from "./index";
 import { analyzeNodeLayoutDiagnostics, validateLayoutInput } from "./layout";
 
 function makeRect(idValue: string, overrides: Partial<Node> = {}): Node {
@@ -133,6 +133,23 @@ describe("Layout engine bug reproduction — M2-01/C2-01", () => {
       const doc = makeDocument([makePage("p1", [padded], ["n1"])]);
       const diags = analyzeNodeLayoutDiagnostics(doc, "p1", "n1");
       expect(diags.some((d) => d.code === "PADDING_EXCEEDS_SIZE")).toBe(true);
+    });
+    it("counts the inner stroke room when strokes take space", () => {
+      const stroke: StrokeLayer = { id: "s", visible: true, thickness: 12, align: "inner", cap: "butt", join: "miter", dash: [], color: { r: 0, g: 0, b: 0, a: 255 } };
+      const base: Partial<Node> = {
+        layout: { kind: "row", gap: 0, align: "start", padding: { top: 20, right: 20, bottom: 20, left: 20 } },
+        size_mode: ["fixed", "fixed"],
+        geometry: { x: 0, y: 0, width: 50, height: 50, rotation: 0 },
+        min: [0, 0],
+        max: [200, 200],
+      };
+      const stroked = makeRect("n1", { ...base, layout: { kind: "row", gap: 0, align: "start", padding: { top: 20, right: 20, bottom: 20, left: 20 }, strokes_take_space: true } });
+      stroked.surface = { strokes: [stroke] };
+      const doc = makeDocument([makePage("p1", [stroked], ["n1"])]);
+      expect(analyzeNodeLayoutDiagnostics(doc, "p1", "n1").some((d) => d.code === "PADDING_EXCEEDS_SIZE")).toBe(true);
+      const plain = makeRect("n1", base);
+      plain.surface = { strokes: [stroke] };
+      expect(analyzeNodeLayoutDiagnostics(makeDocument([makePage("p1", [plain], ["n1"])]), "p1", "n1").some((d) => d.code === "PADDING_EXCEEDS_SIZE")).toBe(false);
     });
     it("does not flag padding within container size", () => {
       const node = makeRect("n1", {

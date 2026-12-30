@@ -1500,6 +1500,38 @@
    }
   },
   {
+   "name": "detach keeps the percent size an instance says itself",
+   "operations": [
+    {
+     "kind": "SetLayoutItem",
+     "id": "held",
+     "set": {
+      "size_rel": {
+       "width": {
+        "percent": 50,
+        "of": "parent"
+       }
+      }
+     }
+    },
+    {
+     "kind": "DetachInstance",
+     "instance_id": "held"
+    }
+   ],
+   "expect": {
+    "held": {
+     "kind": "frame",
+     "size_rel": {
+      "width": {
+       "percent": 50,
+       "of": "parent"
+      }
+     }
+    }
+   }
+  },
+  {
    "name": "detach keeps a side that fills",
    "operations": [
     {

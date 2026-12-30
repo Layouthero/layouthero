@@ -2,6 +2,7 @@ import { shownDocument } from "../canvas/boundValues.ts";
 import { useStateOf } from "../components/useStateOf.ts";
 import { withHandDetach } from "../canvas/handDetach.ts";
 import { withOwnSize } from "../canvas/ownSizeByHand.ts";
+import { withReleasedPercents } from "../canvas/percentByHand.ts";
 import * as React from "react";
 import { assetDataUrl } from "../canvas/assetLayers.ts";
 import { primeProjectFontMetrics } from "../canvas/textParagraphCommand.ts";
@@ -359,7 +360,7 @@ export const Design: React.FC<DesignProps> = ({
         const { document: before, storedDocument: stored, projectedNodes: nodes } = fitGroups.current;
         const fitted = before ? withFittedGroups(before, batch, nodes) : batch;
         const hand = stored ? withHandDetach(stored, fitted) : { batch: fitted, detached: [], styles: [] };
-        const edit = stored ? { ...hand, batch: withOwnSize(stored, hand.batch) } : hand;
+        const edit = stored ? { ...hand, batch: withOwnSize(stored, withReleasedPercents(stored, hand.batch)) } : hand;
         if (!onlyShown.current) {
           // Deleting leaves prototype links in the page; say when they now lead nowhere.
           const deletedIds = edit.batch.operations.filter((op) => op.kind === "DeleteNode").map((op) => op.id.value);
@@ -402,7 +403,7 @@ export const Design: React.FC<DesignProps> = ({
       onCheck &&
       ((batch: CanvasBatch): CommandResult<PreviewResult> => {
         const stored = fitGroups.current.storedDocument;
-        if (!onlyShown.current) return onCheck(stored ? withOwnSize(stored, withHandDetach(stored, batch).batch) : batch);
+        if (!onlyShown.current) return onCheck(stored ? withOwnSize(stored, withReleasedPercents(stored, withHandDetach(stored, batch).batch)) : batch);
         const revision = batch.expected_revision;
         return { ok: true, value: { base_revision: revision, revision, changed_ids: [], valid: true, diff: { added_ids: [], removed_ids: [], modified_ids: [] } } };
       }),

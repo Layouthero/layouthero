@@ -4,7 +4,7 @@
  *
  * The picture during the drag and the edit at its end come from the same function, so they cannot differ.
  */
-import { MAX_COORDINATE, normalizedGridCell, nodeForRange, parseId, setOverrideValues, type Document, type GridCell, type Node, type Operation, type Placement, type SizeMode } from "@layouthero/core";
+import { MAX_COORDINATE, normalizedGridCell, nodeForRange, parseId, setOverrideValues, takesPlaceInFlow, type Document, type GridCell, type Node, type Operation, type Placement, type SizeMode } from "@layouthero/core";
 import type { RendererGrid } from "@layouthero/renderer";
 import { translateNow } from "../i18n/index.ts";
 import { copySubtree } from "./duplicate.ts";
@@ -17,6 +17,7 @@ import { splitChangeable } from "./changeable.ts";
 import { describeSelectionBlock, paintOrder, selectionBlock, topmostIds } from "./selection.ts";
 import { centreOf, rectInParent, turnPoint } from "./turnedBox.ts";
 import type { CanvasBatch, SceneBox } from "./types.ts";
+import { percentsLeftBehind, releasePercent } from "./percentByHand.ts";
 
 export interface DropInput {
   document: Document;
@@ -67,7 +68,7 @@ export type DropResult =
   | { ok: false; message: string };
 
 /** The fields of a layer that a drop changes. */
-type Change = Partial<Pick<Node, "geometry" | "size_mode" | "placement">>;
+type Change = Partial<Pick<Node, "geometry" | "size_mode" | "placement" | "size_rel">>;
 
 export function dropCommand(input: DropInput): DropResult {
   const { document, pageId, finder, at, copyOf } = input;
@@ -160,7 +161,7 @@ export function dropCommand(input: DropInput): DropResult {
       ) {
         const shownChildren = shownParent!.children
           .flatMap((child) => shownById.get(child.value) ?? [])
-          .filter((child) => child.id.value !== id && child.visible && child.placement == null);
+          .filter((child) => child.id.value !== id && takesPlaceInFlow(child));
         const hit = gridDrop({
           grid: shownParent!,
           box: gridBox,
@@ -211,6 +212,14 @@ export function dropCommand(input: DropInput): DropResult {
         const fixed = (mode: SizeMode): SizeMode => (mode === "fill" ? "fixed" : mode);
         change.size_mode = [fixed(across), fixed(down)];
       }
+      // A percent of the parent that it leaves goes too; a percent of the main frame stays while there is one.
+      const percents = leaves && !node.placement ? percentsLeftBehind(node, newParent) : [];
+      const release = releasePercent(node, percents);
+      if (release?.kind === "SetLayoutItem") {
+        change.size_rel = release.set.size_rel ?? null;
+        if (percents.includes("width")) width = round(drawn.width);
+        if (percents.includes("height")) height = round(drawn.height);
+      }
       if (!flows || floats) {
         const turn = leaves ? (parentRect(world, ownParent).rotation ?? 0) - (parentBox.rotation ?? 0) : 0;
         change.geometry = { x: round(local.x), y: round(local.y), width, height, rotation: round(node.geometry.rotation + turn) };
@@ -229,6 +238,7 @@ export function dropCommand(input: DropInput): DropResult {
       if (!top) return { ok: false, message: translateNow("cmd.duplicate.selectedLayersAreNotOn") };
       Object.assign(top, change, { parent_id: newParent === null ? null : { value: newParent } });
       if (top.placement == null) delete top.placement;
+      if (top.size_rel == null) delete top.size_rel;
       // A copy carries the new cell (or the cleared one) in its CreateNode, in the base or in
       // its width override for the range, by the same rule as a SetGridCell.
       if (cellHit || clearsCell) {
@@ -255,6 +265,8 @@ export function dropCommand(input: DropInput): DropResult {
       if (change.placement !== undefined) {
         operations.push({ kind: "SetPlacement", id: { value: id }, placement: change.placement ?? null });
       }
+      // The percent goes first too: on the page itself there is no parent to take one of.
+      if (change.size_rel !== undefined) operations.push({ kind: "SetLayoutItem", id: { value: id }, set: { size_rel: change.size_rel } });
       if (!cellSameParent && (leaves || floats || before !== undefined)) {
         const index = places.place(id, ownParent, newParent, floats ? null : (before ?? null));
         if (index !== null) operations.push({ kind: "MoveNode", id: { value: id }, parent_id: newParent === null ? null : { value: newParent }, index });

@@ -18,6 +18,7 @@
 // columns do not reach the rectangle, refuses and names the width.
 import { createId, parseId, MAX_GRID_COLUMNS, type Document, type GridCell, type Id, type LayoutGrid, type Node } from "./index";
 import { MAX_GRID_ROWS, normalizedGridCell, placeAsk, placeItems, type PlacedArea } from "./gridPlace";
+import { takesPlaceInFlow } from "./layoutItem";
 import { normalizedGridSpan } from "./gridSpan";
 import { columnTracksOf, rowTracksOf, storedGridLayout, storedTrack } from "./gridTracks";
 import { nodeForRange, type BreakpointRange } from "./widthOverrides";
@@ -246,7 +247,7 @@ export function frameFromCells(input: {
     }
     const flowing = [...grid.children]
       .map((childId) => effective.get(childId.value))
-      .filter((child): child is Node => child !== undefined && child.visible && child.placement == null);
+      .filter((child): child is Node => child !== undefined && takesPlaceInFlow(child));
     const areas = new Map<string, PlacedArea>();
     placeItems(flowing.map(placeAsk), effectiveGrid.layout.columns).forEach((area, index) => {
       areas.set(flowing[index]!.id.value, area);
@@ -404,7 +405,7 @@ export function frameFromCells(input: {
           asks.push({ ask: { columns, rows, at: { column, row } }, id });
         } else {
           const effective = context.effective.get(id);
-          if (!effective || !effective.visible || effective.placement != null) continue;
+          if (!effective || !takesPlaceInFlow(effective)) continue;
           asks.push({ ask: placeAsk(pinned(context, id) ?? effective), id });
         }
       }

@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
+  - name: Question or idea
+    url: https://github.com/layouthero/layouthero/discussions
+    about: Ask, suggest something, or show what you made. One sentence is enough.
   - name: Security problem
     url: https://github.com/layouthero/layouthero/security/policy
     about: Please do not write about a vulnerability in a public issue. This page says how to report it privately.

@@ -21,6 +21,10 @@ pub enum Distribution {
     End,
     /// Equal spaces between the children, on top of the gap.
     Between,
+    /// Half the leftover on each side of every child (`layout.space.1`).
+    Around,
+    /// The leftover split into equal spaces, ends included (`layout.space.1`).
+    Evenly,
 }
 
 impl Distribution {
@@ -29,7 +33,9 @@ impl Distribution {
             Self::Start => Alignment::Start,
             Self::Center => Alignment::Center,
             Self::End => Alignment::End,
-            Self::Between => Alignment::Justify,
+            // `around` and `evenly` have no `Alignment` word: solvers ask for
+            // [`Layout::main_distribution`] and place them directly.
+            Self::Between | Self::Around | Self::Evenly => Alignment::Justify,
         }
     }
 }
@@ -43,6 +49,53 @@ impl Layout {
             | Layout::Column { distribute, .. }
             | Layout::Wrap { distribute, .. } => *distribute,
             Layout::Grid { .. } | Layout::None => None,
+        }
+    }
+
+    /// The rule of the main axis: `distribute`, or `align` when the layout has no such field,
+    /// as a distribution. `Justify` means equal spaces between the children.
+    #[must_use]
+    pub fn main_distribution(&self) -> Distribution {
+        self.distribution()
+            .unwrap_or_else(|| match self.main_align() {
+                Alignment::Start => Distribution::Start,
+                Alignment::Center => Distribution::Center,
+                Alignment::End => Distribution::End,
+                Alignment::Justify => Distribution::Between,
+            })
+    }
+
+    /// Whether items stand on a common first baseline (`layout.item.1`); only a row or a wrap
+    /// puts it into effect.
+    #[must_use]
+    pub fn baseline(&self) -> bool {
+        match self {
+            Layout::Row { baseline, .. }
+            | Layout::Column { baseline, .. }
+            | Layout::Wrap { baseline, .. }
+            | Layout::Grid { baseline, .. } => *baseline,
+            Layout::None => false,
+        }
+    }
+
+    /// Whether strokes take room here (`layout.space.1`): the inner part of the frame's own stroke
+    /// adds to its padding, and the outer part of an item's stroke is kept free around the item.
+    #[must_use]
+    pub fn strokes_take_space(&self) -> bool {
+        match self {
+            Layout::Row {
+                strokes_take_space, ..
+            }
+            | Layout::Column {
+                strokes_take_space, ..
+            }
+            | Layout::Wrap {
+                strokes_take_space, ..
+            }
+            | Layout::Grid {
+                strokes_take_space, ..
+            } => *strokes_take_space,
+            Layout::None => false,
         }
     }
 
@@ -158,16 +211,18 @@ mod tests {
     fn the_field_survives_a_round_trip_and_declares_the_feature() {
         assert!(SUPPORTED_FORMAT_FEATURES.contains(&LAYOUT_DISTRIBUTE_FEATURE));
         for kind in ["row", "column", "wrap"] {
-            for value in ["start", "center", "end", "between"] {
+            for value in ["start", "center", "end", "between", "around", "evenly"] {
                 let raw = document(&flow(kind, Some(json!(value)))).to_string();
                 let out = to_json(&from_json(&raw).unwrap()).unwrap();
                 let out: Value = serde_json::from_str(&out).unwrap();
                 let node = &out["manifest"]["pages"][0]["nodes"][0];
                 assert_eq!(node["layout"][kind]["distribute"], value);
-                assert_eq!(
-                    out["manifest"]["required_features"],
-                    json!([LAYOUT_DISTRIBUTE_FEATURE])
-                );
+                // `around` and `evenly` are the values of `layout.space.1` on top of the field.
+                let mut features = vec![json!(LAYOUT_DISTRIBUTE_FEATURE)];
+                if matches!(value, "around" | "evenly") {
+                    features.push(json!("layout.space.1"));
+                }
+                assert_eq!(out["manifest"]["required_features"], json!(features));
             }
         }
     }
@@ -189,7 +244,7 @@ mod tests {
 
     #[test]
     fn an_unknown_value_is_refused() {
-        for value in [json!("around"), json!("justify"), json!(1)] {
+        for value in [json!("justify"), json!("space-between"), json!(1)] {
             let layout = flow("row", Some(value));
             assert!(from_json(&document(&layout).to_string()).is_err());
             assert!(parse_distribution(layout["row"].as_object().unwrap()).is_err());

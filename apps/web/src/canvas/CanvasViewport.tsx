@@ -136,6 +136,7 @@ import { collectVisibleLayoutGrids } from "./layoutGrid.ts";
 import { collectGuideLines } from "./guideLines.ts";
 import { useGuideTool } from "./guideTool.tsx";
 import { useSpacingTool } from "./spacingTool.tsx";
+import { MarginBand } from "./MarginBand.tsx";
 import { useGridTrackTool } from "./gridTrackTool.tsx";
 import { fitOrFill, sidesAt, type Axes } from "./fitFill.ts";
 import { linkArrangeCommand } from "./linkArrange.ts";
@@ -5134,6 +5135,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           {trackTool.lines}
           {/* Before the chosen layers: their handles that resize, turn and round then win where the two meet. */}
           {spacingTool.overlay}
+          {page ? <MarginBand page={page} camera={camera} selection={selection} boxForNode={boxForNode} rotationForNode={rotationForNode} /> : null}
           {/* With the area tool the handles on the canvas are the area's: the layers keep their selection unmarked. */}
           {tool === "slice" ? null : (
             <>

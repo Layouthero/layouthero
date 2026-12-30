@@ -240,6 +240,7 @@ function replacementFor(row: SelectionValueRow): unknown {
     case "corner": return other([3, 9, [1, 2, 3, 4] as [number, number, number, number]]);
     case "gap": return other([4, 10, 16]);
     case "padding": return other([6, 10, [1, 2, 3, 4] as [number, number, number, number]]);
+    case "order": return null;
   }
 }
 
@@ -252,6 +253,7 @@ function tokenTargetFor(row: SelectionValueRow, uses: ValueUse[]): { kind: "toke
     case "corner": return row.value === 12 ? null : { kind: "token", token_id: "radius2" };
     case "gap": return row.value === 16 ? null : { kind: "token", token_id: "space2" };
     case "padding": return row.value === 16 ? null : { kind: "token", token_id: "space2" };
+    case "order": return null;
   }
 }
 

@@ -47,7 +47,8 @@ The interface speaks English and Polish and works with the keyboard.
 You do not have to write code to help.
 
 - **Try it and tell us where it hurts.** [Report a problem](https://github.com/layouthero/layouthero/issues/new/choose) or describe what you missed.
-- **Show us your design.** Real projects find the faults that tests do not.
+- **Say hello or ask.** [Discussions](https://github.com/layouthero/layouthero/discussions) are open, also for a single sentence about your first ten minutes.
+- **Show us your design** in [Show and tell](https://github.com/layouthero/layouthero/discussions/categories/show-and-tell). Real projects find the faults that tests do not.
 - **Write code.** Read [CONTRIBUTING.md](CONTRIBUTING.md) first: code from outside is merged only after a contributor agreement, and its text is not final yet.
 
 Report a security problem as [SECURITY.md](SECURITY.md) says, not in an issue.

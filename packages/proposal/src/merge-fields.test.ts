@@ -149,3 +149,71 @@ describe("field-level merge of grid span and width overrides", () => {
     expect(other.conflicts).toEqual([]);
   });
 });
+
+const item = (set: Record<string, unknown>): Operation => ({ kind: "SetLayoutItem", id: parseId("child"), set }) as Operation;
+
+/** A board over a row with one item, whose settings the branches change. */
+async function itemBoard(one: Operation[], two: Operation[]) {
+  const row = base();
+  const page = row.manifest.pages[0]!;
+  page.nodes = [
+    { ...node("a"), layout: { kind: "row", gap: 0, padding: { top: 0, right: 0, bottom: 0, left: 0 }, align: "start" }, children: [parseId("child")] },
+    { ...node("child"), parent_id: parseId("a") },
+  ] as Node[];
+  const b = new ExplorationBoard(row);
+  for (const [id, operations] of [["one", one], ["two", two]] as const) {
+    const made = await b.createBranch({ id, name: id, rationale: "r", tradeoffs: "t", operations: [...operations] });
+    if (!made.ok) throw new Error(made.error.message);
+  }
+  return b;
+}
+
+describe("field-level merge of layout item settings", () => {
+  const values: [string, unknown, unknown][] = [
+    ["align_self", "center", "end"],
+    ["margin", { left: 4 }, { left: 8 }],
+    ["size_rel", { width: { percent: 50, of: "parent" } }, { width: { percent: 25, of: "parent" } }],
+  ];
+
+  it.each(values)("reports two values of %s as a conflict", async (field, one, two) => {
+    const clash = await preview(await itemBoard([item({ [field]: one })], [item({ [field]: two, align_self: field === "align_self" ? two : "center" })]));
+    expect(clash.conflicts.map((c) => c.field)).toEqual([field]);
+  });
+
+  it("merges different settings of one item", async () => {
+    const merged = await preview(await itemBoard([item({ margin: { left: 4 }, keeps_space: true })], [item({ align_self: "end" })]));
+    expect(merged.conflicts).toEqual([]);
+    expect(merged.merged_document!.manifest.pages[0]!.nodes[1]).toMatchObject({ margin: { left: 4 }, keeps_space: true, align_self: "end" });
+  });
+});
+
+const rowLayout = (more: Record<string, unknown> = {}) =>
+  ({ kind: "row", gap: 0, padding: { top: 0, right: 0, bottom: 0, left: 0 }, align: "start", ...more }) as never;
+const layoutOp = (more: Record<string, unknown>): Operation => ({ kind: "SetLayout", id: parseId("a"), layout: rowLayout(more) });
+const layoutOf = (document: Document) => document.manifest.pages[0]!.nodes[0]!.layout;
+
+describe("field-level merge of strokes that take space", () => {
+  it("merges it with another change of the same layout, whichever branch comes first", async () => {
+    for (const [one, two] of [[{ gap: 8 }, { strokes_take_space: true }], [{ strokes_take_space: true }, { gap: 8 }]]) {
+      const b = await itemBoard([layoutOp(one!)], [layoutOp(two!)]);
+      const merged = await preview(b);
+      expect(merged.conflicts).toEqual([]);
+      expect(layoutOf(merged.merged_document!)).toMatchObject({ gap: 8, strokes_take_space: true });
+    }
+  });
+
+  it("lists one change for the layout and one for the strokes", async () => {
+    const b = await itemBoard([layoutOp({ gap: 8, strokes_take_space: true })], [layoutOp({ strokes_take_space: true })]);
+    expect(b.listBranchChanges("one").map((change) => change.field)).toEqual(["layout", "strokes_take_space"]);
+    expect(b.listBranchChanges("two").map((change) => change.field)).toEqual(["strokes_take_space"]);
+    const merged = await preview(b, ["a#layout"], ["a#strokes_take_space"]);
+    expect(layoutOf(merged.merged_document!)).toMatchObject({ gap: 8, strokes_take_space: true });
+    const alone = await b.previewMerge([{ branch_id: "one", change_ids: ["a#layout"] }]);
+    expect(alone.ok && layoutOf(alone.value.merged_document!)).not.toHaveProperty("strokes_take_space");
+  });
+
+  it("still reports two values of the rest of the layout as a conflict", async () => {
+    const clash = await preview(await itemBoard([layoutOp({ gap: 8 })], [layoutOp({ gap: 4, strokes_take_space: true })]));
+    expect(clash.conflicts.map((c) => c.field)).toEqual(["layout"]);
+  });
+});

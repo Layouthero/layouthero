@@ -8,6 +8,7 @@ import {
   activeRange,
   MAX_GRID_ROWS,
   placeAsk,
+  paddingWithStrokeRoom,
   placeItems,
   uprightPoint,
   widthOverrideFor,
@@ -82,7 +83,7 @@ export function gridDrop(input: GridDropInput): GridDropHit | null {
   const point = uprightPoint(box as TurnedBox, at.x, at.y);
   const localX = point.x - box.x;
   const localY = point.y - box.y;
-  const { padding } = layout;
+  const padding = paddingWithStrokeRoom(layout, grid);
   if (localX < padding.left || localX > box.width - padding.right || localY < padding.top || localY > box.height - padding.bottom) return null;
 
   const columnLine = lineAt(lines.columns, localX);

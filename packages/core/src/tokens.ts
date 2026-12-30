@@ -20,6 +20,9 @@ import {
   type TokenKind,
 } from "./index";
 import { distributionField } from "./distribution";
+import { alignContentField } from "./layoutSpace";
+import { strokesTakeSpaceField } from "./strokeRoom";
+import { reverseField, stackingField } from "./layoutOrder";
 import { familyFace, fontSizeInRange, lengthInRange, lineHeightInRange, weightInRange } from "./variableRanges";
 import { gridTrackFields } from "./gridTracks";
 import type { CornerRadii } from "./surface";
@@ -1520,6 +1523,8 @@ export function resolveNodeLayout(document: Document, node: Node, theme: Artwork
     if (bound !== null) padding[name] = bound;
   }
 
+  const baseline = node.layout.baseline === true ? { baseline: true as const } : {};
+  const space = strokesTakeSpaceField(node.layout);
   if (node.layout.kind === "wrap") {
     return {
       kind: "wrap",
@@ -1528,6 +1533,11 @@ export function resolveNodeLayout(document: Document, node: Node, theme: Artwork
       padding,
       align: node.layout.align,
       ...distributionField(node.layout),
+      ...alignContentField(node.layout),
+      ...reverseField(node.layout),
+      ...stackingField(node.layout),
+      ...baseline,
+      ...space,
     };
   }
   if (node.layout.kind === "grid") {
@@ -1539,6 +1549,9 @@ export function resolveNodeLayout(document: Document, node: Node, theme: Artwork
       padding,
       align: node.layout.align,
       ...gridTrackFields(node.layout),
+      ...stackingField(node.layout),
+      ...baseline,
+      ...space,
     };
   }
   return {
@@ -1547,6 +1560,10 @@ export function resolveNodeLayout(document: Document, node: Node, theme: Artwork
     padding,
     align: node.layout.align,
     ...distributionField(node.layout),
+    ...reverseField(node.layout),
+    ...stackingField(node.layout),
+    ...baseline,
+    ...space,
   };
 }
 

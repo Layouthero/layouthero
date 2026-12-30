@@ -9,6 +9,17 @@
 // a `fixed` root its authored width). A root's own override may change its box, never the range.
 import { distributionError, distributionField } from "./distribution";
 import { normalizedGridCell, type GridCell } from "./gridPlace";
+import { alignContentError, alignContentField } from "./layoutSpace";
+import { strokesTakeSpaceField } from "./strokeRoom";
+import {
+  normalizedStackOrder,
+  reverseError,
+  reverseField,
+  stackOrderError,
+  stackingError,
+  stackingField,
+} from "./layoutOrder";
+import { alignSelfError, keepsSpaceError, marginError, normalizedAlignSelf, normalizedKeepsSpace, normalizedMargin, normalizedSizeRel, sizeRelError, type AlignSelf, type Margin, type SizeRel } from "./layoutItem";
 import { normalizedGridSpan, type GridSpan } from "./gridSpan";
 import { gridTrackFields, gridTracksError } from "./gridTracks";
 import { normalizedPlacement, type Placement } from "./placement";
@@ -42,6 +53,16 @@ export interface WidthOverrideSet {
   /** `null` is a span of one column. */
   grid_span?: GridSpan | null;
   grid_cell?: GridCell | null;
+  /** `null` and `0` remove the stacking order (`layout.order.1`). */
+  stack_order?: number | null;
+  /** The item's own cross-axis alignment (`layout.item.1`); `null` clears it. */
+  align_self?: AlignSelf | null;
+  /** The item's room (`layout.item.1`); `null` clears it. */
+  margin?: Margin | null;
+  /** Whether a hidden layer stays in flow (`layout.item.1`); `null` clears it. */
+  keeps_space?: boolean | null;
+  /** A size as a percent of the parent or of the main frame (`layout.item.1`); `null` clears it. */
+  size_rel?: SizeRel | null;
 }
 
 export type OverridableProperty = keyof WidthOverrideSet;
@@ -56,6 +77,11 @@ export const OVERRIDABLE_PROPERTIES: readonly OverridableProperty[] = [
   "placement",
   "grid_span",
   "grid_cell",
+  "stack_order",
+  "align_self",
+  "margin",
+  "keeps_space",
+  "size_rel",
 ];
 
 export interface WidthOverride {
@@ -91,7 +117,7 @@ export function widthOverrideSetError(raw: unknown, context: string): string | n
       return `${context}.${key} cannot be overridden per width.`;
     }
     const value = raw[key];
-    if (value === null && key !== "placement" && key !== "grid_span" && key !== "grid_cell") return `${context}.${key} must not be null.`;
+    if (value === null && key !== "placement" && key !== "grid_span" && key !== "grid_cell" && key !== "stack_order" && key !== "align_self" && key !== "margin" && key !== "keeps_space" && key !== "size_rel") return `${context}.${key} must not be null.`;
   }
   if (raw.visible !== undefined && typeof raw.visible !== "boolean") return `${context}.visible must be a boolean.`;
   if (raw.size_mode !== undefined) {
@@ -132,6 +158,46 @@ export function widthOverrideSetError(raw: unknown, context: string): string | n
     if (distributionErr) return distributionErr;
     const tracksErr = gridTracksError(layout, `${context}.layout`);
     if (tracksErr) return tracksErr;
+    const alignContentErr = alignContentError(layout, `${context}.layout`);
+    if (alignContentErr) return alignContentErr;
+    const reverseErr = reverseError(layout, `${context}.layout`);
+    if (reverseErr) return reverseErr;
+    const stackingErr = stackingError(layout, `${context}.layout`);
+    if (stackingErr) return stackingErr;
+    if (layout.kind !== "none") {
+      const gapCheck = (label: string, value: unknown): string | null =>
+        typeof value !== "number" || !Number.isFinite(value)
+          ? `${context}.layout.${label} must be a finite number.`
+          : layout.kind === "grid" && value < 0
+            ? `${context}.layout.${label} cannot be negative in a grid.`
+            : value < -1000 || value > MAX_COORDINATE
+              ? `${context}.layout.${label} is out of range.`
+              : null;
+      return gapCheck("gap", layout.gap) ?? ((layout.kind === "wrap" || layout.kind === "grid") ? gapCheck("row_gap", layout.row_gap) : null);
+    }
+  }
+  if (raw.stack_order !== undefined) {
+    const err = stackOrderError(raw.stack_order, context);
+    if (err) return err;
+  }
+  if (raw.align_self !== undefined) {
+    const alignErr = alignSelfError(raw, context);
+    if (alignErr) return alignErr;
+  }
+  if (raw.margin !== undefined) {
+    const marginErr = marginError(raw, context);
+    if (marginErr) return marginErr;
+  }
+  if (raw.keeps_space !== undefined) {
+    const keepsErr = keepsSpaceError(raw, context);
+    if (keepsErr) return keepsErr;
+  }
+  if (raw.size_rel !== undefined) {
+    const relErr = sizeRelError(raw, context);
+    if (relErr) return relErr;
+    if (raw.size_rel !== null && normalizedSizeRel(raw.size_rel as SizeRel | null) === undefined) {
+      return `${context}.size_rel with no axis is never stored; clear it with null instead.`;
+    }
   }
   return null;
 }
@@ -302,6 +368,30 @@ export function applyWidthOverride(node: Node, set: WidthOverrideSet): Node {
     if (set.grid_cell === null) delete out.grid_cell;
     else out.grid_cell = set.grid_cell;
   }
+  if (set.stack_order !== undefined) {
+    const order = normalizedStackOrder(set.stack_order);
+    if (order === undefined) delete out.stack_order;
+    else out.stack_order = order;
+  }
+  if (set.align_self !== undefined) {
+    const alignSelf = normalizedAlignSelf(set.align_self);
+    if (alignSelf) out.align_self = alignSelf;
+    else delete out.align_self;
+  }
+  if (set.margin !== undefined) {
+    const margin = normalizedMargin(set.margin);
+    if (margin) out.margin = margin;
+    else delete out.margin;
+  }
+  if (set.keeps_space !== undefined) {
+    if (normalizedKeepsSpace(set.keeps_space)) out.keeps_space = true;
+    else delete out.keeps_space;
+  }
+  if (set.size_rel !== undefined) {
+    const sizeRel = normalizedSizeRel(set.size_rel);
+    if (sizeRel) out.size_rel = sizeRel;
+    else delete out.size_rel;
+  }
   return out;
 }
 
@@ -338,13 +428,15 @@ function copyLayout(layout: Layout): Layout {
     bottom: layout.padding.bottom,
     left: layout.padding.left,
   };
+  const baseline = layout.baseline === true ? { baseline: true as const } : {};
+  const space = strokesTakeSpaceField(layout);
   if (layout.kind === "grid") {
-    return { kind: "grid", columns: layout.columns, gap: layout.gap, row_gap: layout.row_gap, padding, align: layout.align, ...gridTrackFields(layout) };
+    return { kind: "grid", columns: layout.columns, gap: layout.gap, row_gap: layout.row_gap, padding, align: layout.align, ...gridTrackFields(layout), ...stackingField(layout), ...baseline, ...space };
   }
   if (layout.kind === "wrap") {
-    return { kind: "wrap", gap: layout.gap, row_gap: layout.row_gap, padding, align: layout.align, ...distributionField(layout) };
+    return { kind: "wrap", gap: layout.gap, row_gap: layout.row_gap, padding, align: layout.align, ...distributionField(layout), ...alignContentField(layout), ...reverseField(layout), ...stackingField(layout), ...baseline, ...space };
   }
-  return { kind: layout.kind, gap: layout.gap, padding, align: layout.align, ...distributionField(layout) };
+  return { kind: layout.kind, gap: layout.gap, padding, align: layout.align, ...distributionField(layout), ...reverseField(layout), ...stackingField(layout), ...baseline, ...space };
 }
 
 /** The stored form of one set: known keys only, in a fixed order, explicit `null`s kept. */
@@ -364,6 +456,11 @@ export function normalizedWidthOverrideSet(set: WidthOverrideSet): WidthOverride
   if (set.placement !== undefined) out.placement = normalizedPlacement(set.placement) ?? null;
   if (set.grid_span !== undefined) out.grid_span = normalizedGridSpan(set.grid_span) ?? null;
   if (set.grid_cell !== undefined) out.grid_cell = normalizedGridCell(set.grid_cell) ?? null;
+  if (set.stack_order !== undefined) out.stack_order = normalizedStackOrder(set.stack_order) ?? null;
+  if (set.align_self !== undefined) out.align_self = normalizedAlignSelf(set.align_self) ?? null;
+  if (set.margin !== undefined) out.margin = normalizedMargin(set.margin) ?? null;
+  if (set.keeps_space !== undefined) out.keeps_space = normalizedKeepsSpace(set.keeps_space) ?? null;
+  if (set.size_rel !== undefined) out.size_rel = normalizedSizeRel(set.size_rel) ?? null;
   return out;
 }
 

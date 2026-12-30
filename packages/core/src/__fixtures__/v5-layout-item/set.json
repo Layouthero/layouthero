@@ -1,0 +1,16 @@
+{
+  "files": [
+    {
+      "name": "layout-item",
+      "file": "packages/core/src/__fixtures__/v5-layout-item/layout-item.lhproj",
+      "origin": "scripts/v5-w02/make-layout-item-set.ts",
+      "stored": "layout-item.json",
+      "pictures": [],
+      "features": [
+        "document.format.1",
+        "layout.item.1",
+        "layout.width-overrides.1"
+      ]
+    }
+  ]
+}

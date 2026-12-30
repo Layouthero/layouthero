@@ -1,7 +1,7 @@
 // V5-F08, 0.4.7: the handles for spacing on the canvas: the gap and padding of a chosen auto layout,
 // and the gaps and places of three or more evenly spaced layers. One drag is one step; Escape leaves nothing.
 import * as React from "react";
-import { activeRange, effectiveArtworkTheme, isAnchored, placeAsk, placeItems, resolveNodeLayout, type CommandResult, type ApplyResult, type Document, type Layout, type Node, type Operation, type Page } from "@layouthero/core";
+import { activeRange, effectiveArtworkTheme, isAnchored, placeAsk, placeItems, resolveNodeLayout, takesPlaceInFlow, type CommandResult, type ApplyResult, type Document, type Layout, type Node, type Operation, type Page } from "@layouthero/core";
 import { useI18n } from "../i18n/index.ts";
 import { useStateOf } from "../components/useStateOf.ts";
 import { commandErrorText } from "../i18n/commandErrors.ts";
@@ -117,7 +117,7 @@ function subjectOf(document: Document, page: Page, selection: readonly string[],
     const layout = resolveNodeLayout(document, node, effectiveArtworkTheme(document)) as Auto;
     const placed = node.children.flatMap(({ value }) => {
       const child = byId.get(value);
-      return child && child.visible && !isAnchored(child) ? [child] : [];
+      return child && takesPlaceInFlow(child) ? [child] : [];
     });
     const children = placed.flatMap((child) => {
       const drawn = scene.get(child.id.value);
@@ -125,7 +125,7 @@ function subjectOf(document: Document, page: Page, selection: readonly string[],
     });
     const lines = layout.kind === "grid" ? grids?.find((grid) => grid.id === node.id.value && grid.columns.length === layout.columns) : undefined;
     const cells = lines && layout.kind === "grid" ? { columns: lines.columns, rows: lines.rows, areas: placeItems(placed.map(placeAsk), layout.columns) } : undefined;
-    return { kind: "layout", node, box, layout, handles: layoutHandles(layout, box, children, zoom, cells) };
+    return { kind: "layout", node, box, layout, handles: layoutHandles(layout, box, children, zoom, node, cells) };
   }
   const nodes = topmostIds(page, selection).flatMap((id) => byId.get(id) ?? []);
   // Layers of one parent only, as the spacing of the inspector: a shared gap would push one out of its frame.

@@ -9,7 +9,7 @@ const MIGRATIONS: &str = include_str!("../../../../packages/core/src/migrations.
 const PLANNED: &str = include_str!("../../../../packages/core/src/plannedFeatures.ts");
 
 /// The set of the last build before V4.1, and one later set beside it for each feature added since.
-const SETS: [&str; 24] = [
+const SETS: [&str; 27] = [
     "v4-baseline",
     "v41-layers",
     "v41-fonts",
@@ -34,6 +34,9 @@ const SETS: [&str; 24] = [
     "v41-styles-corners",
     "v41-grid-tracks",
     "v41-grid-place",
+    "v5-layout-item",
+    "v5-layout-space",
+    "v5-layout-order",
 ];
 
 fn set_dir(set: &str) -> PathBuf {

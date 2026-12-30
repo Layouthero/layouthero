@@ -130,6 +130,20 @@ describe("a drop on an empty cell", () => {
     expect(hit).toEqual({ column: 1, row: 1, area: { x: 20, y: 20, width: 120, height: 40 } });
   });
 
+  it("counts the inner stroke room in the padding of a grid that takes strokes for space", () => {
+    const stroked = layer("frame", "Grid", [100, 100, 400, 300], {
+      layout: { ...gridLayout, strokes_take_space: true },
+      surface: { strokes: [{ id: "s", visible: true, thickness: 12, align: "inner", cap: "butt", join: "miter", dash: [], color: { r: 0, g: 0, b: 0, a: 255 } }] },
+    });
+    // Local x 25 is inside the authored padding (20) but inside the stroke room (32).
+    expect(gridDrop(input({ grid: stroked, at: { x: 125, y: 145 } }))).toBeNull();
+    const hit = gridDrop(input({ grid: stroked, lines: { ...lines, rows: [] }, at: { x: 160, y: 140 } }));
+    expect(hit?.area.y).toBe(32);
+    // Without the switch the same stroke asks for no room.
+    const plain = layer("frame", "Grid", [100, 100, 400, 300], { layout: gridLayout, surface: stroked.surface });
+    expect(gridDrop(input({ grid: plain, at: { x: 125, y: 145 } }))?.column).toBe(1);
+  });
+
   it("is null without lines, or when the lines do not say what the layout says", () => {
     expect(gridDrop(input({ lines: undefined }))).toBeNull();
     expect(gridDrop(input({ lines: { ...lines, columns: lines.columns.slice(0, 2) } }))).toBeNull();
