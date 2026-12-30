@@ -319,6 +319,12 @@ async function cmdInspect(args: string[]): Promise<number> {
         );
         return states.length > 0 ? { componentSetStates: states } : {};
       })(),
+      ...(() => {
+        const followed = (doc.component_sets ?? []).flatMap((set: { name: string; width_axis?: string }) =>
+          set.width_axis === undefined ? [] : [{ set: set.name, axis: set.width_axis }],
+        );
+        return followed.length > 0 ? { componentSetWidth: followed } : {};
+      })(),
       ...slotSummary(doc),
       ...ownSizeSummary(doc),
       ...(inspectedValues ? { selectionValues: inspectedValues } : {}),

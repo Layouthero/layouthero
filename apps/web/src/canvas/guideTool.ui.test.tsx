@@ -86,6 +86,8 @@ async function open(document: Document, zoom = 1, untranslated = false): Promise
   fireEvent.click(screen.getByRole("button", { name: "Rulers" }));
   // The scene is there once the status of the canvas no longer says that it is loading.
   await waitFor(() => expect(document_().querySelector("[data-frame-name]")).not.toBeNull());
+  // The names of the frames may come first; until then the canvas takes no press.
+  await waitFor(() => expect(screen.queryByTestId("canvas-loading")).toBeNull());
   return view;
 }
 

@@ -1,0 +1,1352 @@
+[
+ {
+  "name": "words of a text",
+  "edits": [
+   {
+    "part": "html",
+    "find": "Hello world",
+    "replace": "Hello &amp; welcome"
+   }
+  ],
+  "operations": [
+   {
+    "kind": "UpdateNode",
+    "id": {
+     "value": "title"
+    },
+    "patch": {
+     "text": {
+      "characters": "Hello & welcome",
+      "font_size": 24,
+      "font_id": "inter-regular-4.0"
+     }
+    }
+   }
+  ],
+  "findings": []
+ },
+ {
+  "name": "words around styled parts keep the styles",
+  "edits": [
+   {
+    "part": "html",
+    "find": ">two<",
+    "replace": ">2<"
+   }
+  ],
+  "operations": [
+   {
+    "kind": "UpdateNode",
+    "id": {
+     "value": "rich"
+    },
+    "patch": {
+     "text": {
+      "characters": "One 2 three",
+      "font_size": 16,
+      "font_id": "inter-regular-4.0",
+      "runs": [
+       {
+        "start": 4,
+        "end": 5,
+        "font_weight": 700
+       },
+       {
+        "start": 6,
+        "end": 11,
+        "underline": true
+       }
+      ]
+     }
+    }
+   }
+  ],
+  "findings": []
+ },
+ {
+  "name": "a styled part taken out of its element is refused",
+  "edits": [
+   {
+    "part": "html",
+    "find": "<span class=\"lh-rich__r1\">two</span>",
+    "replace": "two"
+   }
+  ],
+  "operations": [],
+  "findings": [
+   {
+    "code": "text_structure",
+    "line": 3
+   }
+  ]
+ },
+ {
+  "name": "a padding in its short form",
+  "edits": [
+   {
+    "part": "css",
+    "rule": ".lh-card",
+    "find": "padding: 16px 16px 16px 16px",
+    "replace": "padding: 8px 16px"
+   }
+  ],
+  "operations": [
+   {
+    "kind": "UpdateNode",
+    "id": {
+     "value": "card"
+    },
+    "patch": {
+     "layout": {
+      "kind": "column",
+      "gap": 8,
+      "padding": {
+       "top": 8,
+       "right": 16,
+       "bottom": 8,
+       "left": 16
+      },
+      "align": "start"
+     }
+    }
+   }
+  ],
+  "findings": []
+ },
+ {
+  "name": "one side of a padding",
+  "edits": [
+   {
+    "part": "css",
+    "rule": ".lh-card",
+    "find": "width: 320px;",
+    "replace": "width: 320px;\n  padding-left: 4px;"
+   }
+  ],
+  "operations": [
+   {
+    "kind": "UpdateNode",
+    "id": {
+     "value": "card"
+    },
+    "patch": {
+     "layout": {
+      "kind": "column",
+      "gap": 8,
+      "padding": {
+       "top": 16,
+       "right": 16,
+       "bottom": 16,
+       "left": 4
+      },
+      "align": "start"
+     }
+    }
+   }
+  ],
+  "findings": []
+ },
+ {
+  "name": "a gap and a direction",
+  "edits": [
+   {
+    "part": "css",
+    "rule": ".lh-row",
+    "find": "flex-direction: row",
+    "replace": "flex-direction: column"
+   },
+   {
+    "part": "css",
+    "rule": ".lh-row",
+    "find": "gap: 4px",
+    "replace": "gap: 10px"
+   }
+  ],
+  "operations": [
+   {
+    "kind": "UpdateNode",
+    "id": {
+     "value": "row"
+    },
+    "patch": {
+     "layout": {
+      "kind": "column",
+      "gap": 10,
+      "padding": {
+       "top": 0,
+       "right": 0,
+       "bottom": 0,
+       "left": 0
+      },
+      "align": "start"
+     }
+    }
+   }
+  ],
+  "findings": []
+ },
+ {
+  "name": "alignment on both axes",
+  "edits": [
+   {
+    "part": "css",
+    "rule": ".lh-card",
+    "find": "align-items: flex-start",
+    "replace": "align-items: center"
+   },
+   {
+    "part": "css",
+    "rule": ".lh-card",
+    "find": "justify-content: flex-start",
+    "replace": "justify-content: space-between"
+   }
+  ],
+  "operations": [
+   {
+    "kind": "UpdateNode",
+    "id": {
+     "value": "card"
+    },
+    "patch": {
+     "layout": {
+      "kind": "column",
+      "gap": 8,
+      "padding": {
+       "top": 16,
+       "right": 16,
+       "bottom": 16,
+       "left": 16
+      },
+      "align": "center",
+      "distribute": "between"
+     }
+    }
+   }
+  ],
+  "findings": []
+ },
+ {
+  "name": "a width",
+  "edits": [
+   {
+    "part": "css",
+    "rule": ".lh-chip",
+    "find": "width: 64px",
+    "replace": "width: 100px"
+   }
+  ],
+  "operations": [
+   {
+    "kind": "UpdateNode",
+    "id": {
+     "value": "chip"
+    },
+    "patch": {
+     "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 100,
+      "height": 24,
+      "rotation": 0
+     },
+     "size_mode": [
+      "fixed",
+      "fixed"
+     ]
+    }
+   }
+  ],
+  "findings": []
+ },
+ {
+  "name": "a corner radius",
+  "edits": [
+   {
+    "part": "css",
+    "rule": ".lh-a",
+    "find": "display: block;",
+    "replace": "display: block;\n  border-radius: 4px 8px;"
+   }
+  ],
+  "operations": [
+   {
+    "kind": "UpdateNode",
+    "id": {
+     "value": "a"
+    },
+    "patch": {
+     "surface": {
+      "corners": {
+       "radii": [
+        4,
+        8,
+        4,
+        8
+       ],
+       "smooth": 0,
+       "proportion_lock": false
+      }
+     }
+    }
+   }
+  ],
+  "findings": []
+ },
+ {
+  "name": "colours in the forms the app reads",
+  "edits": [
+   {
+    "part": "css",
+    "rule": ".lh-title",
+    "find": "color: rgb(20,20,20)",
+    "replace": "color: #f00"
+   },
+   {
+    "part": "css",
+    "rule": ".lh-card",
+    "find": "background-color: rgb(255,255,255)",
+    "replace": "background: hsl(120 100% 25% / 50%)"
+   }
+  ],
+  "operations": [
+   {
+    "kind": "UpdateNode",
+    "id": {
+     "value": "card"
+    },
+    "patch": {
+     "paint": {
+      "kind": "solid",
+      "r": 0,
+      "g": 128,
+      "b": 0,
+      "a": 128
+     }
+    }
+   },
+   {
+    "kind": "UpdateNode",
+    "id": {
+     "value": "title"
+    },
+    "patch": {
+     "paint": {
+      "kind": "solid",
+      "r": 255,
+      "g": 0,
+      "b": 0,
+      "a": 255
+     }
+    }
+   }
+  ],
+  "findings": []
+ },
+ {
+  "name": "the same value written otherwise",
+  "edits": [
+   {
+    "part": "css",
+    "rule": ".lh-card",
+    "find": "gap: 8px",
+    "replace": "gap: 8.0px"
+   }
+  ],
+  "operations": [
+   {
+    "kind": "UpdateNode",
+    "id": {
+     "value": "card"
+    },
+    "patch": {
+     "layout": {
+      "kind": "column",
+      "gap": 8,
+      "padding": {
+       "top": 16,
+       "right": 16,
+       "bottom": 16,
+       "left": 16
+      },
+      "align": "start"
+     }
+    }
+   }
+  ],
+  "findings": []
+ },
+ {
+  "name": "opacity, size, weight and line height of a text",
+  "edits": [
+   {
+    "part": "css",
+    "rule": ".lh-title",
+    "find": "font-size: 24px",
+    "replace": "font-size: 32px"
+   },
+   {
+    "part": "css",
+    "rule": ".lh-title",
+    "find": "font-weight: 400",
+    "replace": "font-weight: bold"
+   },
+   {
+    "part": "css",
+    "rule": ".lh-title",
+    "find": "line-height: 1.21",
+    "replace": "line-height: 40px"
+   },
+   {
+    "part": "css",
+    "rule": ".lh-title",
+    "find": "position: relative;",
+    "replace": "position: relative;\n  opacity: 0.5;\n  text-align: center;"
+   }
+  ],
+  "operations": [
+   {
+    "kind": "UpdateNode",
+    "id": {
+     "value": "title"
+    },
+    "patch": {
+     "text": {
+      "characters": "Hello world",
+      "font_size": 32,
+      "font_id": "inter-bold-4.0",
+      "line_height": 40,
+      "align": "center"
+     },
+     "opacity": 0.5
+    }
+   }
+  ],
+  "findings": []
+ },
+ {
+  "name": "a variable stays while its text is as it was",
+  "edits": [
+   {
+    "part": "css",
+    "rule": ".lh-chip",
+    "find": "height: 24px",
+    "replace": "height: 30px"
+   }
+  ],
+  "operations": [
+   {
+    "kind": "UpdateNode",
+    "id": {
+     "value": "chip"
+    },
+    "patch": {
+     "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 64,
+      "height": 30,
+      "rotation": 0
+     },
+     "size_mode": [
+      "fixed",
+      "fixed"
+     ]
+    }
+   }
+  ],
+  "findings": []
+ },
+ {
+  "name": "a variable is let go when its value is written",
+  "edits": [
+   {
+    "part": "css",
+    "rule": ".lh-chip",
+    "find": "var(--lh-token-accent)",
+    "replace": "#00ff00"
+   }
+  ],
+  "operations": [
+   {
+    "kind": "BindToken",
+    "node_id": {
+     "value": "chip"
+    },
+    "property": "fill",
+    "token_id": null
+   },
+   {
+    "kind": "UpdateNode",
+    "id": {
+     "value": "chip"
+    },
+    "patch": {
+     "paint": {
+      "kind": "solid",
+      "r": 0,
+      "g": 255,
+      "b": 0,
+      "a": 255
+     }
+    }
+   }
+  ],
+  "findings": [],
+  "detached": [
+   "Accent"
+  ]
+ },
+ {
+  "name": "a layer taken out",
+  "edits": [
+   {
+    "part": "html",
+    "find": "<div class=\"lh-node lh-kind-rect lh-id-b lh-b\"></div>\n",
+    "replace": ""
+   }
+  ],
+  "operations": [
+   {
+    "kind": "DeleteNode",
+    "id": {
+     "value": "b"
+    }
+   }
+  ],
+  "findings": [],
+  "removed": [
+   "b"
+  ]
+ },
+ {
+  "name": "a frame taken out with its layers",
+  "edits": [
+   {
+    "part": "html",
+    "find": "<div class=\"lh-node lh-kind-frame lh-id-row lh-row\">\n    <div class=\"lh-node lh-kind-rect lh-id-a lh-a\"></div>\n    <div class=\"lh-node lh-kind-rect lh-id-b lh-b\"></div>\n  </div>\n",
+    "replace": ""
+   }
+  ],
+  "operations": [
+   {
+    "kind": "DeleteNode",
+    "id": {
+     "value": "row"
+    }
+   }
+  ],
+  "findings": [],
+  "removed": [
+   "row"
+  ]
+ },
+ {
+  "name": "two layers change places",
+  "edits": [
+   {
+    "part": "html",
+    "find": "lh-id-a lh-a\"></div>",
+    "replace": "lh-id-X lh-a\"></div>"
+   },
+   {
+    "part": "html",
+    "find": "lh-id-b lh-b\"></div>",
+    "replace": "lh-id-a lh-a\"></div>"
+   },
+   {
+    "part": "html",
+    "find": "lh-id-X lh-a\"></div>",
+    "replace": "lh-id-b lh-b\"></div>"
+   }
+  ],
+  "operations": [
+   {
+    "kind": "MoveNode",
+    "id": {
+     "value": "b"
+    },
+    "parent_id": {
+     "value": "row"
+    },
+    "index": 0
+   }
+  ],
+  "findings": []
+ },
+ {
+  "name": "a property the editor does not take is named; the rest is applied",
+  "edits": [
+   {
+    "part": "css",
+    "rule": ".lh-card",
+    "find": "gap: 8px;",
+    "replace": "gap: 12px;\n  cursor: pointer;"
+   }
+  ],
+  "operations": [
+   {
+    "kind": "UpdateNode",
+    "id": {
+     "value": "card"
+    },
+    "patch": {
+     "layout": {
+      "kind": "column",
+      "gap": 12,
+      "padding": {
+       "top": 16,
+       "right": 16,
+       "bottom": 16,
+       "left": 16
+      },
+      "align": "start"
+     }
+    }
+   }
+  ],
+  "findings": [
+   {
+    "code": "property",
+    "line": 8
+   }
+  ]
+ },
+ {
+  "name": "values outside the limits are findings, not cut values",
+  "edits": [
+   {
+    "part": "css",
+    "rule": ".lh-card",
+    "find": "gap: 8px",
+    "replace": "gap: -4px"
+   },
+   {
+    "part": "css",
+    "rule": ".lh-title",
+    "find": "position: relative;",
+    "replace": "position: relative;\n  opacity: 2;"
+   },
+   {
+    "part": "css",
+    "rule": ".lh-a",
+    "find": "width: 20px",
+    "replace": "width: 200000px"
+   }
+  ],
+  "operations": [],
+  "findings": [
+   {
+    "code": "limit",
+    "line": 7
+   },
+   {
+    "code": "limit"
+   },
+   {
+    "code": "limit"
+   }
+  ]
+ },
+ {
+  "name": "a value that cannot be read is named",
+  "edits": [
+   {
+    "part": "css",
+    "rule": ".lh-title",
+    "find": "color: rgb(20,20,20)",
+    "replace": "color: chartreuse-ish"
+   }
+  ],
+  "operations": [],
+  "findings": [
+   {
+    "code": "value",
+    "line": 23
+   }
+  ]
+ },
+ {
+  "name": "a line without a colon is named and takes nothing away",
+  "edits": [
+   {
+    "part": "css",
+    "rule": ".lh-card",
+    "find": "gap: 8px",
+    "replace": "gap 9px"
+   }
+  ],
+  "operations": [],
+  "findings": [
+   {
+    "code": "css_line",
+    "line": 7
+   }
+  ]
+ },
+ {
+  "name": "a broken element leaves the HTML alone and applies the CSS",
+  "edits": [
+   {
+    "part": "html",
+    "find": "Hello world</p>",
+    "replace": "Changed"
+   },
+   {
+    "part": "css",
+    "rule": ".lh-card",
+    "find": "gap: 8px",
+    "replace": "gap: 12px"
+   }
+  ],
+  "operations": [
+   {
+    "kind": "UpdateNode",
+    "id": {
+     "value": "card"
+    },
+    "patch": {
+     "layout": {
+      "kind": "column",
+      "gap": 12,
+      "padding": {
+       "top": 16,
+       "right": 16,
+       "bottom": 16,
+       "left": 16
+      },
+      "align": "start"
+     }
+    }
+   }
+  ],
+  "findings": [
+   {
+    "code": "html_end"
+   }
+  ]
+ },
+ {
+  "name": "a locked layer",
+  "edits": [
+   {
+    "part": "css",
+    "rule": ".lh-seal",
+    "find": "width: 64px",
+    "replace": "width: 80px"
+   }
+  ],
+  "operations": [],
+  "findings": [
+   {
+    "code": "locked",
+    "line": 81
+   }
+  ]
+ },
+ {
+  "name": "a locked layer is not taken out",
+  "edits": [
+   {
+    "part": "html",
+    "find": "<div class=\"lh-node lh-kind-rect lh-id-seal lh-locked lh-seal\"></div>\n",
+    "replace": ""
+   }
+  ],
+  "operations": [],
+  "findings": [
+   {
+    "code": "locked"
+   }
+  ]
+ },
+ {
+  "name": "a frame that holds a layer the text does not show stays",
+  "edits": [
+   {
+    "part": "html",
+    "find": "<div class=\"lh-node lh-kind-frame lh-id-boxed lh-boxed\"></div>\n",
+    "replace": ""
+   }
+  ],
+  "operations": [],
+  "findings": [
+   {
+    "code": "holds_unshown",
+    "line": 1
+   }
+  ]
+ },
+ {
+  "name": "words inside an instance become an override",
+  "edits": [
+   {
+    "part": "html",
+    "find": ">Send<",
+    "replace": ">Send now<"
+   }
+  ],
+  "operations": [
+   {
+    "kind": "SetOverride",
+    "instance_id": {
+     "value": "send"
+    },
+    "key": "label.text.characters",
+    "value": "Send now"
+   }
+  ],
+  "findings": []
+ },
+ {
+  "name": "a change the component does not allow is refused",
+  "edits": [
+   {
+    "part": "css",
+    "rule": ".lh-send__label",
+    "find": "color: rgb(255,255,255)",
+    "replace": "color: #000000"
+   }
+  ],
+  "operations": [],
+  "findings": [
+   {
+    "code": "refused",
+    "line": 141
+   }
+  ]
+ },
+ {
+  "name": "a size inside an instance is not taken",
+  "edits": [
+   {
+    "part": "css",
+    "rule": ".lh-send__label",
+    "find": "font-size: 16px",
+    "replace": "font-size: 20px"
+   }
+  ],
+  "operations": [],
+  "findings": [
+   {
+    "code": "inside_instance"
+   }
+  ]
+ },
+ {
+  "name": "a rule that is not a layer's is not applied",
+  "edits": [
+   {
+    "part": "css",
+    "find": "/* read only */\n.lh-rich__r1 {\n  font-weight: 700;",
+    "replace": "/* read only */\n.lh-rich__r1 {\n  font-weight: 800;"
+   }
+  ],
+  "operations": [],
+  "findings": [
+   {
+    "code": "css_read_only"
+   }
+  ]
+ },
+ {
+  "name": "an element of another kind is not made",
+  "edits": [
+   {
+    "part": "html",
+    "find": "<div class=\"lh-node lh-kind-rect lh-id-chip lh-chip\"></div>",
+    "replace": "<div class=\"lh-node lh-kind-rect lh-id-chip lh-chip\"></div>\n  <img src=\"https://example.com/a.png\">"
+   }
+  ],
+  "operations": [],
+  "findings": [
+   {
+    "code": "element_new",
+    "line": 5
+   }
+  ]
+ },
+ {
+  "name": "an attribute is not applied",
+  "edits": [
+   {
+    "part": "html",
+    "find": "class=\"lh-node lh-kind-rect lh-id-chip lh-chip\"",
+    "replace": "class=\"lh-node lh-kind-rect lh-id-chip lh-chip\" onclick=\"x()\""
+   }
+  ],
+  "operations": [],
+  "findings": [
+   {
+    "code": "attribute_changed",
+    "line": 4
+   }
+  ]
+ },
+ {
+  "name": "the frame itself is not taken out",
+  "edits": [
+   {
+    "part": "html",
+    "find": "class=\"lh-node lh-kind-frame lh-id-card lh-card\"",
+    "replace": "class=\"x\""
+   }
+  ],
+  "operations": [],
+  "findings": [
+   {
+    "code": "frame_removed"
+   }
+  ]
+ },
+ {
+  "name": "a new paragraph after the title",
+  "edits": [
+   {
+    "part": "html",
+    "find": ">Hello world</p>",
+    "replace": ">Hello world</p>\n  <p>Fresh words</p>"
+   }
+  ],
+  "operations": [
+   {
+    "kind": "CreateNode",
+    "node": {
+     "id": {
+      "value": "new"
+     },
+     "kind": "text",
+     "name": "Fresh words",
+     "parent_id": {
+      "value": "card"
+     },
+     "children": [],
+     "visible": true,
+     "locked": false,
+     "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 100,
+      "height": 20,
+      "rotation": 0
+     },
+     "layout": {
+      "kind": "none"
+     },
+     "size_mode": [
+      "fill",
+      "hug"
+     ],
+     "min": [
+      0,
+      0
+     ],
+     "max": [
+      100000,
+      100000
+     ],
+     "paint": {
+      "kind": "solid",
+      "r": 0,
+      "g": 0,
+      "b": 0,
+      "a": 255
+     },
+     "asset_ref": null,
+     "component_ref": null,
+     "overrides": {},
+     "semantic_role": null,
+     "text": {
+      "characters": "Fresh words",
+      "font_size": 16,
+      "font_id": "inter-regular-4.0"
+     }
+    },
+    "page_id": {
+     "value": "page-1"
+    }
+   },
+   {
+    "kind": "MoveNode",
+    "id": {
+     "value": "new"
+    },
+    "parent_id": {
+     "value": "card"
+    },
+    "index": 1
+   }
+  ],
+  "findings": []
+ },
+ {
+  "name": "a new heading with its own style",
+  "edits": [
+   {
+    "part": "html",
+    "find": ">Hello world</p>",
+    "replace": ">Hello world</p>\n  <h2 style=\"color: #ff0000; font-size: 40px\">News</h2>"
+   }
+  ],
+  "operations": [
+   {
+    "kind": "CreateNode",
+    "node": {
+     "id": {
+      "value": "new"
+     },
+     "kind": "text",
+     "name": "News",
+     "parent_id": {
+      "value": "card"
+     },
+     "children": [],
+     "visible": true,
+     "locked": false,
+     "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 100,
+      "height": 20,
+      "rotation": 0
+     },
+     "layout": {
+      "kind": "none"
+     },
+     "size_mode": [
+      "fill",
+      "hug"
+     ],
+     "min": [
+      0,
+      0
+     ],
+     "max": [
+      100000,
+      100000
+     ],
+     "paint": {
+      "kind": "solid",
+      "r": 255,
+      "g": 0,
+      "b": 0,
+      "a": 255
+     },
+     "asset_ref": null,
+     "component_ref": null,
+     "overrides": {},
+     "semantic_role": "heading",
+     "text": {
+      "characters": "News",
+      "font_size": 40,
+      "font_id": "inter-bold-4.0"
+     }
+    },
+    "page_id": {
+     "value": "page-1"
+    }
+   },
+   {
+    "kind": "MoveNode",
+    "id": {
+     "value": "new"
+    },
+    "parent_id": {
+     "value": "card"
+    },
+    "index": 1
+   }
+  ],
+  "findings": []
+ },
+ {
+  "name": "a new box with a rule of its own, at the end",
+  "edits": [
+   {
+    "part": "html",
+    "find": "lh-id-boxed lh-boxed\"></div>",
+    "replace": "lh-id-boxed lh-boxed\"></div>\n  <div class=\"note\"></div>"
+   },
+   {
+    "part": "css",
+    "find": ".lh-card {",
+    "replace": ".note { width: 40px; height: 12px; background: #000000 }\n.lh-card {"
+   }
+  ],
+  "operations": [
+   {
+    "kind": "CreateNode",
+    "node": {
+     "id": {
+      "value": "new"
+     },
+     "kind": "frame",
+     "name": "div 1",
+     "parent_id": {
+      "value": "card"
+     },
+     "children": [],
+     "visible": true,
+     "locked": false,
+     "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 40,
+      "height": 12,
+      "rotation": 0
+     },
+     "layout": {
+      "kind": "none"
+     },
+     "size_mode": [
+      "fixed",
+      "fixed"
+     ],
+     "min": [
+      0,
+      0
+     ],
+     "max": [
+      100000,
+      100000
+     ],
+     "paint": {
+      "kind": "solid",
+      "r": 0,
+      "g": 0,
+      "b": 0,
+      "a": 255
+     },
+     "asset_ref": null,
+     "component_ref": null,
+     "overrides": {},
+     "semantic_role": null
+    },
+    "page_id": {
+     "value": "page-1"
+    }
+   }
+  ],
+  "findings": []
+ },
+ {
+  "name": "a locked layer keeps its place",
+  "edits": [
+   {
+    "part": "html",
+    "find": "lh-id-chip lh-chip\"></div>",
+    "replace": "lh-id-X lh-chip\"></div>"
+   },
+   {
+    "part": "html",
+    "find": "lh-id-seal lh-locked lh-seal\"></div>",
+    "replace": "lh-id-chip lh-chip\"></div>"
+   },
+   {
+    "part": "html",
+    "find": "lh-id-X lh-chip\"></div>",
+    "replace": "lh-id-seal lh-locked lh-seal\"></div>"
+   }
+  ],
+  "operations": [],
+  "findings": [
+   {
+    "code": "locked"
+   }
+  ]
+ },
+ {
+  "name": "a layer inside an instance is not taken out",
+  "edits": [
+   {
+    "part": "html",
+    "find": "<p class=\"lh-node lh-kind-text lh-id-send__label lh-send__label\">Send</p>\n",
+    "replace": ""
+   }
+  ],
+  "operations": [],
+  "findings": [
+   {
+    "code": "inside_instance"
+   }
+  ]
+ },
+ {
+  "name": "an instance taken out goes as one layer",
+  "edits": [
+   {
+    "part": "html",
+    "find": "<div class=\"lh-node lh-kind-frame lh-id-send lh-send\">\n    <p class=\"lh-node lh-kind-text lh-id-send__label lh-send__label\">Send</p>\n  </div>\n",
+    "replace": ""
+   }
+  ],
+  "operations": [
+   {
+    "kind": "DeleteNode",
+    "id": {
+     "value": "send"
+    }
+   }
+  ],
+  "findings": [],
+  "removed": [
+   "send"
+  ]
+ },
+ {
+  "name": "the size of an instance is its own",
+  "edits": [
+   {
+    "part": "css",
+    "rule": ".lh-send",
+    "find": "width: 120px",
+    "replace": "width: 160px"
+   }
+  ],
+  "operations": [
+   {
+    "kind": "UpdateNode",
+    "id": {
+     "value": "send"
+    },
+    "patch": {
+     "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 160,
+      "height": 0,
+      "rotation": 0
+     },
+     "size_mode": [
+      "fixed",
+      "fixed"
+     ]
+    }
+   }
+  ],
+  "findings": []
+ },
+ {
+  "name": "a rule added at the end counts after the layer's own",
+  "edits": [
+   {
+    "part": "css",
+    "find": "  width: 100px;\n  display: block;\n  background-color: rgb(9,9,9);\n  position: relative;\n}",
+    "replace": "  width: 100px;\n  display: block;\n  background-color: rgb(9,9,9);\n  position: relative;\n}\n.lh-row { gap: 14px }"
+   }
+  ],
+  "operations": [
+   {
+    "kind": "UpdateNode",
+    "id": {
+     "value": "row"
+    },
+    "patch": {
+     "layout": {
+      "kind": "row",
+      "gap": 14,
+      "padding": {
+       "top": 0,
+       "right": 0,
+       "bottom": 0,
+       "left": 0
+      },
+      "align": "start"
+     }
+    }
+   }
+  ],
+  "findings": []
+ },
+ {
+  "name": "the place of a layer that stands freely",
+  "edits": [
+   {
+    "part": "css",
+    "rule": ".lh-dot",
+    "find": "left: 5px",
+    "replace": "left: 12px"
+   },
+   {
+    "part": "css",
+    "rule": ".lh-dot",
+    "find": "top: 6px",
+    "replace": "top: -4px"
+   }
+  ],
+  "operations": [
+   {
+    "kind": "UpdateNode",
+    "id": {
+     "value": "dot"
+    },
+    "patch": {
+     "geometry": {
+      "x": 12,
+      "y": -4,
+      "width": 10,
+      "height": 10,
+      "rotation": 0
+     }
+    }
+   }
+  ],
+  "findings": []
+ },
+ {
+  "name": "the place of the frame itself is not taken",
+  "edits": [
+   {
+    "part": "css",
+    "rule": ".lh-card",
+    "find": "left: 0px",
+    "replace": "left: 40px"
+   }
+  ],
+  "operations": [],
+  "findings": [
+   {
+    "code": "property"
+   }
+  ]
+ },
+ {
+  "name": "a line height written above the size of the letters counts from the new size",
+  "edits": [
+   {
+    "part": "css",
+    "rule": ".lh-title",
+    "find": "font-size: 24px;",
+    "replace": ""
+   },
+   {
+    "part": "css",
+    "rule": ".lh-title",
+    "find": "{",
+    "replace": "{\n  line-height: 1.5;\n  font-size: 40px;"
+   },
+   {
+    "part": "css",
+    "rule": ".lh-title",
+    "find": "line-height: 1.21;",
+    "replace": ""
+   }
+  ],
+  "operations": [
+   {
+    "kind": "UpdateNode",
+    "id": {
+     "value": "title"
+    },
+    "patch": {
+     "text": {
+      "characters": "Hello world",
+      "font_size": 40,
+      "font_id": "inter-regular-4.0",
+      "line_height": 60
+     }
+    }
+   }
+  ],
+  "findings": []
+ }
+]

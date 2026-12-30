@@ -2872,6 +2872,7 @@ function wireComponentSet(set: DeepReadonly<ComponentSet>): Record<string, unkno
         : {}),
     })),
     members: set.members.map((member) => ({ component_id: member.component_id.value, values: [...member.values] })),
+    ...(set.width_axis !== undefined ? { width_axis: set.width_axis } : {}),
   };
 }
 
@@ -2921,7 +2922,13 @@ function readRustSets(raw: unknown, context: string): ValidationResult<Component
         ...(states !== undefined ? { states } : {}),
       });
     }
-    sets.push({ id: id.value, name: entry.name as string, axes, members });
+    sets.push({
+      id: id.value,
+      name: entry.name as string,
+      axes,
+      members,
+      ...(entry.width_axis !== undefined && entry.width_axis !== null ? { width_axis: entry.width_axis as string } : {}),
+    });
   }
   return ok(sets);
 }
@@ -4807,6 +4814,7 @@ export * from "./textRuns";
 export * from "./textLayout";
 export * from "./textLists";
 export * from "./widthOverrides";
+export * from "./arrangeWidth";
 export * from "./bidiCaret";
 export * from "./snapshot";
 export * from "./components";
@@ -4817,6 +4825,7 @@ export * from "./followComponents";
 export * from "./followingStore";
 export * from "./componentProperties";
 export * from "./componentSets";
+export * from "./widthVariant";
 export * from "./componentDescription";
 export { applyControlLooks, controlKey, controlsOfInstance, type ControlLook, type InstanceControl } from "./controlLooks";
 export { directKeys, writeDefaults } from "./componentPropertyChange";

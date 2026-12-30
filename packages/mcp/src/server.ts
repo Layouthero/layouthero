@@ -566,6 +566,8 @@ function listedSets(
     const named = { id: set.id.value, name: set.name };
     const entry = {
       ...named,
+      // The property whose value named like the width range of a frame says which variant is drawn there.
+      ...(set.width_axis === undefined ? {} : { width_axis: set.width_axis }),
       axes: set.axes.map((axis) => ({
         name: axis.name,
         values: axis.values.slice(0, LISTED_VALUES),

@@ -1,13 +1,13 @@
 // The license file an export with icons carries: the text of every set it holds a drawing of. A drawing is
 // the set's whether or not somebody has edited it since, so a record that was turned into paths counts too.
 import { ICON_LICENSE_TEXTS, iconOf, type Document, type IconRef } from "@layouthero/core";
-import { expandInstances } from "./expandInstances";
+import { expandForExport } from "./widthCopies";
 
 export const ICON_NOTICE_PATH = "icons/LICENSE.txt";
 
 /** The records of the icons an export of `source` draws, instance overrides included. */
 function drawnIcons(source: Document): IconRef[] {
-  return expandInstances(source).document.manifest.pages.flatMap((page) => page.nodes.flatMap((node) => iconOf(node) ?? []));
+  return expandForExport(source).document.manifest.pages.flatMap((page) => page.nodes.flatMap((node) => iconOf(node) ?? []));
 }
 
 /** Null without icons. */

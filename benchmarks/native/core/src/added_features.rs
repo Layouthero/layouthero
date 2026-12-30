@@ -227,6 +227,13 @@ pub(crate) const ADDED_FEATURES: &[AddedFeature] = &[
         component: paint_fields::no_component_field,
         document: crate::component_sets::document_uses_component_states,
     },
+    // A set may name the axis that follows the width.
+    AddedFeature {
+        name: crate::component_sets::WIDTH_VARIANT_FEATURE,
+        node: |_| false,
+        component: paint_fields::no_component_field,
+        document: crate::component_sets::document_uses_width_variant,
+    },
     AddedFeature {
         name: crate::TEXT_EMOJI_FEATURE,
         node: |_| false,

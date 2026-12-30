@@ -176,6 +176,8 @@ export function diffDocuments(prev: Document, next: Document, options: { sameRev
   if (prev.manifest.pages.length !== next.manifest.pages.length) return full("page set changed");
   if (!sameJson(prev.tokens, next.tokens)) return full("tokens changed");
   if (!sameJson(prev.components, next.components)) return full("components changed");
+  // A set says which variant a width draws, so it changes the picture without changing a layer.
+  if (!sameJson(prev.component_sets, next.component_sets)) return full("component sets changed");
   if (!sameJson(prev.library, next.library)) return full("library changed");
   if (!sameJson(prev.fonts, next.fonts)) return full("fonts changed");
   if (!sameJson(prev.script_fonts, next.script_fonts)) return full("fetched fonts changed");

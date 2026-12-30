@@ -75,6 +75,15 @@ describe("checkContrast (D18)", () => {
     expect(issues[0]).toMatchObject({ ruleId: "CONTRAST_LOW", severity: "warning" });
   });
 
+  it("counts a text as large only when it is large at every width", () => {
+    // #888888 on white = 3.54:1: enough for large text, not for small.
+    const ranged = (size: number) => node("t", { kind: "text", size: 24, paint: solid(0x88, 0x88, 0x88), width_overrides: [{ range_ids: [parseId("phone")], set: { text: { font_size: size } } }] });
+    expect(run([ranged(30)])).toEqual([]);
+    const issues = run([ranged(12)]);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({ ruleId: "CONTRAST_LOW" });
+  });
+
   it("is an error below 3:1", () => {
     const issues = run([node("t", { kind: "text", paint: solid(0xcc, 0xcc, 0xcc) })]); // 1.6:1
     expect(issues[0]).toMatchObject({ ruleId: "CONTRAST_LOW", severity: "error" });

@@ -116,6 +116,69 @@ fn inspect_shows_the_states_of_a_set() {
 }
 
 #[test]
+fn apply_keeps_the_width_axis_and_inspect_says_it() {
+    let root = temp_dir();
+    fs::create_dir(&root).unwrap();
+    let doc = root.join("width.json");
+    let call = |args: &[&str]| {
+        let mut all = vec!["--root", root.to_str().unwrap(), "--json"];
+        all.extend_from_slice(args);
+        let out = run(&all);
+        assert!(
+            out.status.success(),
+            "{args:?} failed: {}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap()
+    };
+    call(&["init", doc.to_str().unwrap()]);
+    let mut value: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&doc).unwrap()).unwrap();
+    value["components"] = serde_json::json!([{
+        "id": "v0", "name": "Button/Phone", "root_node_id": "v0-root", "overrides_whitelist": [],
+        "nodes": [{ "id": "v0-root", "kind": "frame", "name": "Root", "parent_id": null, "children": [],
+            "visible": true, "locked": false, "geometry": { "x": 0, "y": 0, "width": 1, "height": 1, "rotation": 0 },
+            "layout": "none", "size_mode": ["fixed", "fixed"], "min": [0, 0], "max": [10, 10], "paint": "none",
+            "asset_ref": null, "component_ref": null, "overrides": {} }]
+    }]);
+    value["component_sets"] = serde_json::json!([{
+        "id": "buttons", "name": "Button",
+        "axes": [{ "name": "Size", "values": ["Phone"] }],
+        "members": [{ "component_id": "v0", "values": ["Phone"] }]
+    }]);
+    fs::write(&doc, serde_json::to_string(&value).unwrap()).unwrap();
+    let apply = |name: &str, operation: serde_json::Value| {
+        let revision = call(&["inspect", doc.to_str().unwrap()])["inspect"]["revision"].clone();
+        let batch = root.join(name);
+        fs::write(
+            &batch,
+            serde_json::json!({ "expected_revision": revision, "operations": [operation] })
+                .to_string(),
+        )
+        .unwrap();
+        call(&[
+            "apply",
+            doc.to_str().unwrap(),
+            "--batch",
+            batch.to_str().unwrap(),
+        ]);
+    };
+    apply(
+        "set.json",
+        serde_json::json!({ "UpdateComponentSet": { "id": "buttons", "patch": { "width_axis": "Size" } } }),
+    );
+    apply(
+        "rename.json",
+        serde_json::json!({ "UpdateComponentSet": { "id": "buttons", "patch": { "name": "Action" } } }),
+    );
+    assert_eq!(
+        call(&["inspect", doc.to_str().unwrap()])["inspect"]["width_axes"],
+        serde_json::json!([{ "set": "Action", "axis": "Size" }])
+    );
+}
+
+#[test]
 fn init_refuses_to_overwrite_without_force() {
     let root = temp_dir();
     fs::create_dir(&root).unwrap();

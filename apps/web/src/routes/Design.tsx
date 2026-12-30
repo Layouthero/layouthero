@@ -1,4 +1,5 @@
 import { shownDocument } from "../canvas/boundValues.ts";
+import { useToolsRoom } from "../canvas/useToolsRoom.ts";
 import { useStateOf } from "../components/useStateOf.ts";
 import { withHandDetach } from "../canvas/handDetach.ts";
 import { withOwnSize } from "../canvas/ownSizeByHand.ts";
@@ -84,6 +85,7 @@ import { LayerTree } from "../canvas/LayerTree.tsx";
 import { ComponentsView } from "../canvas/ComponentsView.tsx";
 import { LibraryPanel } from "../canvas/LibraryPanel.tsx";
 import { IconSwapContext, useIconLibrary } from "../canvas/iconLibrary.ts";
+import { CodeEditContext, keptFrame } from "../canvas/codeEdit/context.ts";
 import { LibraryInPlace } from "../canvas/LibraryAside.tsx";
 import { SlicePanel } from "../canvas/slice/SlicePanel.tsx";
 import { boxAround } from "../canvas/slice/areaRect.ts";
@@ -93,7 +95,8 @@ import { SelectedLayerBar } from "../canvas/SelectedLayerBar.tsx";
 import { EditAuditPanel } from "../editor/EditAuditPanel.tsx";
 import { useEditAudit } from "../editor/useEditAudit.ts";
 import { WidthViews } from "../canvas/WidthViews.tsx";
-import { SYNC_WIDTHS, widthForRange } from "../canvas/widthViews.ts";
+import { ArrangeWidthDialog } from "../canvas/ArrangeWidthDialog.tsx";
+import { SYNC_WIDTHS, screenRootId, widthForRange } from "../canvas/widthViews.ts";
 import { BatchRenameDialog } from "../canvas/BatchRenameDialog.tsx";
 import { ReplaceColorDialog } from "../canvas/ReplaceColorDialog.tsx";
 import { DesignSystemDialog } from "../canvas/DesignSystemDialog.tsx";
@@ -157,6 +160,9 @@ const PANELS = {
 
 type Panel = keyof typeof PANELS;
 type LeftTab = "layers" | "library";
+
+// Loaded with the first "Edit code": the exporter and the reader of code are not needed before.
+const CodeEditor = React.lazy(() => import("../canvas/codeEdit/CodeEditor.tsx").then((module) => ({ default: module.CodeEditor })));
 
 const PHONE_BAR_QUERY = "(max-width: 700px)";
 /** Buttons as large as a finger, in a row as narrow as this: a phone, and a tablet between its two panels. */
@@ -281,6 +287,12 @@ export const Design: React.FC<DesignProps> = ({
   const document = React.useMemo(() => storedDocument && shownDocument(storedDocument), [storedDocument]);
   const [activePanel, setActivePanel] = React.useState<Panel | null>(null);
   // UX14: optional AI assist dock. Closed by default; purely view state.
+  // E075: the frame whose code is being edited. The editor stays with it whatever is selected meanwhile.
+  const [codeFrame, setCodeFrame] = React.useState<string | null>(() => storedDocument && pageId ? keptFrame(storedDocument, pageId) : null);
+  const openCode = React.useCallback((frameId: string) => {
+    setCodeFrame(frameId);
+    setActivePanel(null);
+  }, []);
   const ownAssistant = useAiDockSession(storedDocument?.manifest.project_id.value);
   const assistant = assistantSession ?? ownAssistant;
   const aiOpen = useAiDockOpen(assistant);
@@ -344,6 +356,11 @@ export const Design: React.FC<DesignProps> = ({
     setWidthView((view) => (id ? "range" : view === "range" ? null : view));
   }, []);
   React.useEffect(() => setWidthView(null), [pageId]);
+  /** The boxes of the screen as the view of one range draws it. */
+  const [rangeBoxes, setRangeBoxes] = React.useState<readonly SceneBox[] | null>(null);
+  /** The window "Arrange a width"; `rangeId` null: the range is chosen in it. */
+  const [arrange, setArrange] = React.useState<{ rangeId: string | null } | null>(null);
+  React.useEffect(() => setArrange(null), [pageId]);
   const [assets, setAssets] = React.useState<Asset[]>([]);
   const [assetBytes, setAssetBytes] = React.useState<Record<string, Uint8Array>>({});
   // The trim of a text in a font of the project is counted from its file; read once, before any editor opens.
@@ -445,6 +462,7 @@ export const Design: React.FC<DesignProps> = ({
     }),
     [],
   );
+  const showCode = React.useCallback((next: Document | null) => canvasActions.current?.liveDocument(next && shownDocument(next)), []);
   const [gradientTarget, setGradientTarget] = React.useState<GradientTarget | null>(null);
   const gradientEditing = React.useMemo(() => ({ target: gradientTarget, setTarget: setGradientTarget }), [gradientTarget]);
   const [rendererDiagnostics, setRendererDiagnostics] = React.useState<readonly RendererDiagnostic[]>([]);
@@ -814,6 +832,7 @@ export const Design: React.FC<DesignProps> = ({
   const leftTabsId = React.useId();
   const canvasMenu = React.useRef<OpenCanvasMenu | null>(null);
   const [canvasReady, setCanvasReady] = React.useState(false);
+  const toolsRef = useToolsRoom();
   const [pillSlot, setPillSlot] = React.useState<HTMLElement | null>(null);
   const [pagesAsideSlot, setPagesAsideSlot] = React.useState<HTMLElement | null>(null);
   const [pagesDrawerSlot, setPagesDrawerSlot] = React.useState<HTMLElement | null>(null);
@@ -1435,6 +1454,19 @@ export const Design: React.FC<DesignProps> = ({
   const [tokenEditorHost, setTokenEditorHost] = React.useState<HTMLElement | null>(null);
   const dockOpen = aiOpen && Boolean(document);
   const assistantBeside = dockOpen && desktop;
+  const codeOpen = codeFrame !== null && Boolean(storedDocument && onCommand);
+  const codeBeside = codeOpen && desktop;
+  // The canvas gets narrower beside the code: the frame that is edited is brought into sight, and the view goes back after.
+  React.useEffect(() => {
+    if (!codeBeside) return undefined;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => canvasActions.current?.showOverSheet());
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      canvasActions.current?.leaveSheet();
+    };
+  }, [codeBeside]);
   const assistantWidth = Math.max(layout.rightWidth, ASSISTANT_WIDTH);
   React.useLayoutEffect(() => {
     const host = dockHost.current;
@@ -1517,7 +1549,7 @@ export const Design: React.FC<DesignProps> = ({
   /** A narrow row, or one of finger-sized buttons, has no room for one more: there the tool is in the menu of the zoom. */
   const shortRow = narrowCanvas || touchPhone || touchTablet;
   const toolPill = (
-    <div className="lh-tool-pill" role="group" aria-label={t("design.tools.aria")}>
+    <div ref={toolsRef} className="lh-tool-pill" role="group" aria-label={t("design.tools.aria")}>
       {toolButton("select", "select", "command.select", MousePointer2)}
       {toolButton("frame", "frame", "command.frame", Frame)}
       {touchPhone || touchTablet ? shapeMenu : null}
@@ -1703,10 +1735,12 @@ export const Design: React.FC<DesignProps> = ({
   const viewedWidths =
     widthView === "sync" ? SYNC_WIDTHS : widthView === "range" && viewedRange ? [widthForRange(viewedRange)] : null;
   const widthTarget = {
+    rangeBoxes: widthView === "range" ? rangeBoxes : null,
     widthRangeId,
     onWidthRangeChange: chooseWidthRange,
     rangeShown: widthView === "range",
     onShowRange: () => setWidthView("range"),
+    onArrangeRange: canEdit ? (rangeId: string) => setArrange({ rangeId }) : undefined,
   };
 
   // The windows of the project, once: its menu shows them and the command palette finds them. What is about the selected
@@ -1722,6 +1756,7 @@ export const Design: React.FC<DesignProps> = ({
           windowCommand("find-replace", t("design.findText"), () => setFindOpen(true)),
           windowCommand("replace-color", t("design.replaceColor"), () => setReplaceColor({ color: null })),
           windowCommand("design-system", t("design.checkDesignSystem"), () => setDesignSystem({ initialKey: null })),
+          ...(hasPage && !safeMode ? [windowCommand("arrange-width", t("arrangeWidth.command"), () => setArrange({ rangeId: widthRangeId }))] : []),
           windowCommand("export-project", t("design.export"), handleExportLhproj),
           windowCommand("see-all-components", t("complib.viewAll"), openComponentsView),
           ...(pageActions
@@ -1798,6 +1833,7 @@ export const Design: React.FC<DesignProps> = ({
 
   return (
     <LivePictureContext.Provider value={livePicture}>
+    <CodeEditContext.Provider value={onEdit ? openCode : null}>
     <LiveEditContext.Provider value={liveEdit}>
     <LiveRevisionContext.Provider value={liveRevision}>
     <GradientEditContext.Provider value={gradientEditing}>
@@ -1935,11 +1971,11 @@ export const Design: React.FC<DesignProps> = ({
       <div
         className="lh-design-workspace"
         data-left={leftHidden ? "hidden" : "shown"}
-        data-right={rightHidden && !assistantBeside ? "hidden" : "shown"}
+        data-right={rightHidden && !assistantBeside && !codeBeside ? "hidden" : "shown"}
         style={
           {
             "--lh-left-w": `${layout.leftWidth}px`,
-            "--lh-right-w": `${assistantBeside ? assistantWidth : layout.rightWidth}px`,
+            "--lh-right-w": codeBeside ? "min(620px, 44vw)" : `${assistantBeside ? assistantWidth : layout.rightWidth}px`,
           } as React.CSSProperties
         }
       >
@@ -2201,6 +2237,8 @@ export const Design: React.FC<DesignProps> = ({
                 selection={selection}
                 onSelectionChange={setSelection}
                 onClose={() => setWidthView(null)}
+                onBoxes={setRangeBoxes}
+                onArrange={widthView === "range" && viewedRange && canEdit ? () => setArrange({ rangeId: viewedRange.id.value }) : undefined}
                 loadRenderer={loadRenderer}
                 assetUrls={assetUrls}
               />
@@ -2219,7 +2257,7 @@ export const Design: React.FC<DesignProps> = ({
           data-panel="inspector"
           aria-label={t("design.panel.inspectorTitle")}
           tabIndex={-1}
-          hidden={rightHidden || assistantBeside}
+          hidden={rightHidden || assistantBeside || codeBeside}
         >
           {desktop && !rightHidden ? (
             <PanelResizer
@@ -2303,6 +2341,19 @@ export const Design: React.FC<DesignProps> = ({
           )}
           </div>
         </aside>
+        {codeOpen ? (
+          <React.Suspense fallback={null}>
+            <CodeEditor
+              key={codeFrame}
+              document={storedDocument!}
+              frameId={codeFrame!}
+              full={!desktop}
+              onPreview={showCode}
+              onApply={onCommand!}
+              onClose={() => setCodeFrame(null)}
+            />
+          </React.Suspense>
+        ) : null}
       </div>
       {panel && (
         <Drawer
@@ -2536,6 +2587,29 @@ export const Design: React.FC<DesignProps> = ({
           />
         </>
       ) : null}
+      {arrange && canEdit && storedDocument && pageId && onProposal ? (
+        <ArrangeWidthDialog
+          document={storedDocument}
+          pageId={pageId}
+          rangeId={arrange.rangeId}
+          selection={selection}
+          assetUrls={assetUrls}
+          loadRenderer={loadRenderer}
+          onApply={onProposal}
+          onApplied={(rangeId, rootId) => {
+            setArrange(null);
+            const page = storedDocument.manifest.pages.find((item) => item.id.value === pageId);
+            // The width view shows the screen of the selection: keep it when it is in the arranged one.
+            if (page && screenRootId(page, selection[0]) !== rootId) setSelection([rootId]);
+            chooseWidthRange(rangeId);
+          }}
+          onShowLayer={(id) => {
+            setArrange(null);
+            setSelection([id]);
+          }}
+          onClose={() => setArrange(null)}
+        />
+      ) : null}
       {clipboard.dialog}
       {pictureLayers && document && pageId ? (
         <PictureExportDialog
@@ -2643,6 +2717,7 @@ export const Design: React.FC<DesignProps> = ({
     </GradientEditContext.Provider>
     </LiveRevisionContext.Provider>
     </LiveEditContext.Provider>
+    </CodeEditContext.Provider>
     </LivePictureContext.Provider>
   );
 };

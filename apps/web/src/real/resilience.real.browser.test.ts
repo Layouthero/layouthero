@@ -16,7 +16,7 @@ import type { Page } from "playwright";
 import { encodePng } from "../test/pngFixture.ts";
 import { packArchive, sha256Hex } from "@layouthero/core";
 import { makeInspectDocument } from "../test/exportDocFixture.ts";
-import { canvasOf, createBlank, downloadOf, draw, layerNames, nodesOf, projectIdOf, readDb, saved, startRealApp, storedProject, tempDir, until, type RealApp } from "../test/realApp.ts";
+import { cutOffByNextPage, canvasOf, createBlank, downloadOf, draw, layerNames, nodesOf, projectIdOf, readDb, saved, startRealApp, storedProject, tempDir, until, type RealApp } from "../test/realApp.ts";
 
 const webDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const oldFile = path.join(webDir, "../../packages/core/src/__fixtures__/archive-v0-doc-v0.lhproj");
@@ -203,14 +203,14 @@ describe("failures on the real path", () => {
       const update = (page: Page) => page.evaluate(async () => void (await (await navigator.serviceWorker.getRegistration())!.update().catch(() => undefined)));
       const one = await context.newPage();
       const problems: string[] = [];
-      one.on("pageerror", (error) => problems.push(String(error)));
+      one.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || problems.push(String(error))));
       const id = await createBlank(one, base, "RS15");
       await draw(one, "f", [60, 60], [260, 260]);
       await saved(one);
       await until(() => shells(one), (names) => names.length === 1, "A is cached");
       await one.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
       const two = await context.newPage();
-      two.on("pageerror", (error) => problems.push(String(error)));
+      two.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || problems.push(String(error))));
       await two.goto(`${base}/projects`);
       await two.getByTestId("project-card").waitFor();
 

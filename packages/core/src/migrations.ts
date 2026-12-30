@@ -13,7 +13,7 @@ import { OUT_OF_FLOW_FEATURE } from "./placement";
 import { surfaceFeatureFlags } from "./surface";
 import { TEXT_PARAGRAPH_FEATURE, componentUsesTextParagraph, nodeUsesTextParagraph } from "./textParagraph";
 import { TEXT_WEIGHT_FEATURE, componentUsesTextWeight, nodeUsesTextWeight } from "./textWeight";
-import { WIDTH_OVERRIDES_FEATURE } from "./widthOverrides";
+import { textValuesOf, WIDTH_OVERRIDES_FEATURE, WIDTH_TEXT_FEATURE, type WidthTextSet } from "./widthOverrides";
 import { LHPROJ_ARCHIVE_VERSION } from "./types";
 
 export const CURRENT_DOCUMENT_FORMAT_VERSION = 1;
@@ -91,6 +91,9 @@ export const SUPPORTED_FORMAT_FEATURES = [
   // manifest.breakpoints and Node.width_overrides: layout values per width range. format_version
   // stays 1; an older build refuses a document that uses them instead of dropping them.
   "layout.width-overrides.1",
+  // WidthOverrideSet.text: size, line height and letter spacing of a text in a width range. An older
+  // build refuses a document that uses them instead of drawing the text at its base size.
+  "layout.width-text.1",
   // TextBody.align and TextBody.line_height. format_version stays 1; an older build refuses a
   // document that uses them instead of drawing it without them.
   "text.paragraph.1",
@@ -144,6 +147,7 @@ export const SUPPORTED_FORMAT_FEATURES = [
   "components.description.1",
   // One axis of a set may name the looks of a control (V5-F06). An older build refuses the document.
   "components.states.1",
+  "components.width-variant.1",
   // Document.script_fonts.emoji (V5-E03). An older build would draw boxes for emoji, so it refuses.
   "text.emoji.1",
   // Document.script_fonts.cjk and TextBody.language (V5-E03). An older build would draw boxes, so it refuses.
@@ -259,6 +263,7 @@ export function computeRequiredFeatures(document: unknown): string[] {
         const set = isPlainRecord(override) && isPlainRecord(override.set) ? override.set : {};
         if (isPlainRecord(set.placement)) features.add(OUT_OF_FLOW_FEATURE);
         if (normalizedGridSpan(set.grid_span as GridSpan | null | undefined)) features.add(GRID_SPAN_FEATURE);
+        if (isPlainRecord(set.text) && textValuesOf(set.text as WidthTextSet)) features.add(WIDTH_TEXT_FEATURE);
       }
     }
   };

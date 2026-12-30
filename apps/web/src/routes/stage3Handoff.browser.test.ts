@@ -195,6 +195,8 @@ describe("Deliver handoff in Chromium (M4-02.02, M4-02.03, M4-03.01, M4-05.01)",
         // Inspect: pick a layer, copy its CSS to the real clipboard.
         await openDeliverPart(page, "code");
         await page.getByTestId("code-layer-select").selectOption({ label: "Nagłówek" });
+        // Files are written with rgb(); the code view starts with HEX, so the same writing is chosen to compare them. Only the space after a comma in it differs.
+        await page.getByTestId("code-color-select").selectOption("rgb");
         const shown = await page.getByTestId("inspect-css-code").innerText();
         expect(shown).toContain(".lh-head {");
         await page.getByTestId("inspect-css-copy").click();
@@ -203,7 +205,8 @@ describe("Deliver handoff in Chromium (M4-02.02, M4-02.03, M4-03.01, M4-05.01)",
         expect(clipboard.trim()).toBe(shown.trim());
         // The copied rule is exactly what the downloaded stylesheet of the page contains; the React file has its own beside it.
         const css = new TextDecoder().decode(entries.find((entry) => entry.path.endsWith(".css") && !entry.path.startsWith("Document-"))!.bytes);
-        expect(css).toContain(clipboard);
+        const tight = (text: string) => text.replace(/, (?=\d)/g, ",");
+        expect(tight(css)).toContain(tight(clipboard));
         await page.getByTestId("inspect-css").scrollIntoViewIfNeeded();
         await shot(page, `inspect-css-${scheme}`);
         expect(problems).toEqual([]);

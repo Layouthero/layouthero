@@ -298,7 +298,7 @@ describe("After a change, and when it is refused (point 7)", () => {
 
   it("gives every refusal a sentence in English and in Polish, naming the layer", async () => {
     const { refusalText } = await import("./selectionValuesRefusals.ts");
-    const reasons: ReplaceRefusalReason[] = ["no_places", "unknown_layer", "unknown_place", "in_instance", "locked", "hidden", "mixed_kinds", "value_out_of_range", "unknown_token", "token_kind", "runs_cannot_bind", "unknown_font"];
+    const reasons: ReplaceRefusalReason[] = ["no_places", "unknown_layer", "unknown_place", "in_instance", "locked", "hidden", "mixed_kinds", "value_out_of_range", "unknown_token", "token_kind", "runs_cannot_bind", "range_cannot_bind", "unknown_font"];
     for (const reason of reasons) {
       const en = refusalText(reason, "Card", (key, params) => translate("en", key, params));
       expect(en).not.toBe(reason);

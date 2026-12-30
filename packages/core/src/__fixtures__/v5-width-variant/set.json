@@ -1,0 +1,21 @@
+{
+  "files": [
+    {
+      "name": "width-variant",
+      "file": "packages/core/src/__fixtures__/v5-width-variant/width-variant.lhproj",
+      "origin": "scripts/v5-w02/make-width-variant-set.ts",
+      "stored": "width-variant.json",
+      "pictures": [],
+      "features": [
+        "components.properties",
+        "components.properties.2",
+        "components.sets.1",
+        "components.states.1",
+        "components.width-variant.1",
+        "document.format.1",
+        "layout.width-overrides.1",
+        "text.body"
+      ]
+    }
+  ]
+}

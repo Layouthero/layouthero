@@ -41,6 +41,24 @@ function rgb({ r, g, b, a }: NonNullable<TextRunStyle["color"]>): string {
  * The parts of a text layer, in order; undefined: the text has no ranges and is written as one string.
  * The joined text of the parts is `textCharacters`.
  */
+const SCRIPT_SIZE = "--lh-script-size";
+const SUPER_RISE = "--lh-super-rise";
+const SUB_RISE = "--lh-sub-rise";
+
+/**
+ * The sizes of raised and lowered letters for a text of `size`, in whole px as the engine rounds them;
+ * empty for a text without them.
+ */
+export function scriptVariables(node: Node, size: number): Map<string, string> {
+  const runs = node.text ? runsOf(node.text) : [];
+  if (!runs.some((run) => run.position !== undefined && run.font_size === undefined)) return new Map();
+  const up = scriptBox(size, "super");
+  return new Map([[SCRIPT_SIZE, `${up.size}px`], [SUPER_RISE, `${up.rise}px`], [SUB_RISE, `${scriptBox(size, "sub").rise}px`]]);
+}
+
+/** Whether a width range gives the text a size of its own (`layout.width-text.1`). */
+export const hasRangeTextSize = (node: Node): boolean => (node.width_overrides ?? []).some((entry) => typeof entry.set.text?.font_size === "number");
+
 export function textParts(
   node: Node,
   typography: TypographyValue | null,
@@ -54,6 +72,7 @@ export function textParts(
   const base = baseFace(text, typography, fonts);
   const own = drawnFace(text, typography, fonts);
   const size = textFont(node, typography, fonts)!.size;
+  const ranged = hasRangeTextSize(node);
   const fixedHeight = typography?.line_height !== undefined || text.line_height !== undefined;
   const painted = node.surface?.on_content === true && (node.surface.fills ?? []).some((fill) => fill.visible && fill.opacity > 0);
   const missing = new Set<string>();
@@ -106,6 +125,12 @@ export function textParts(
     const fontSize = script?.size ?? run.font_size ?? size;
     if (script || run.font_size !== undefined) style.fontSize = `${num(fontSize)}px`;
     if (script) style.verticalAlign = `${script.rise}px`;
+    // Raised letters without a size of their own follow the size a width range gives the text: the rule of
+    // the range sets these variables (`scriptVariables`), and the size of the base stands where none does.
+    if (script && ranged && run.font_size === undefined) {
+      style.fontSize = `var(${SCRIPT_SIZE}, ${style.fontSize})`;
+      style.verticalAlign = `var(${run.position === "super" ? SUPER_RISE : SUB_RISE}, ${style.verticalAlign})`;
+    }
     // Capitalized words come here as single capital letters (`drawnRuns`).
     if (run.case === "upper" || run.case === "lower") style.textTransform = `${run.case}case`;
     if (run.color) {

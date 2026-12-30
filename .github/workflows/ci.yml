@@ -134,6 +134,9 @@ jobs:
         src/real/pictureExport.real.browser.test.ts
         src/real/playMotion.real.browser.test.ts
         src/real/reviewBusy.real.browser.test.ts
+        src/real/codeEdit.real.browser.test.ts
+        src/canvas/codeEdit/parse.test.ts
+        src/canvas/arrangeWidth.wasm.test.ts
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -196,7 +199,7 @@ jobs:
       - run: pnpm --filter web exec vitest run svgLooks.browser svgRules.browser -t "emoji|cjk|chinese"
       # What has to be the same in a second browser: the other jobs have only Chromium.
       - run: pnpm exec playwright install --with-deps firefox
-      - run: pnpm --filter web exec vitest run svgBytes.browser gridTracksExport.browser
+      - run: pnpm --filter web exec vitest run svgBytes.browser gridTracksExport.browser widthVariant.browser
       - run: cargo test --locked -p lh-text --test cjk_breaks --test cjk_chinese -- --ignored
       - run: node scripts/check-clean-tree.mjs
 

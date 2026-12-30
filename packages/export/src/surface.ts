@@ -3,7 +3,7 @@
 import { blendDiagnostic, blurDraws, compositeFills, fileNamePart, isKnownBlend, resolveCornerRadii, sampleGradient, type FillImage, type FillLayer, type Document, type Gradient, type GradientStop, type Node, type Rgba, type StrokeLayer, grownRadius, type BlurEffect, type ShadowEffect, parseId } from "@layouthero/core";
 import { statePlan } from "./controlStates";
 import { boxFollows } from "./boxFollows";
-import { expandInstances } from "./expandInstances";
+import { expandForExport } from "./widthCopies";
 import { blendsUnlikeCss, imageLayerAsset, isNetworkNode, surfaceWithoutNetwork } from "./networkSvg";
 import { needsOwnBox, ownStrokeBoxes, type ExtraRule } from "./strokeBox";
 import { stillFileName } from "./assetNames";
@@ -211,9 +211,9 @@ export function lookRasterNode(node: Node, atRest: Node | undefined): Node {
 /** Visible, non-exact angular gradient fills of the exported layers (instances expanded), in document order. */
 export function angularRasterTargets(document: Document): AngularRasterTarget[] {
   const out: AngularRasterTarget[] = [];
-  const expanded = expandInstances(document);
+  const expanded = expandForExport(document);
   // With controls: the layers that only looks have, and the looks that draw another gradient than the page.
-  const plan = statePlan(document, expanded, expanded.document, (part) => part);
+  const plan = statePlan(expanded.source, expanded, expanded.document, (part) => part, expanded.choice);
   const nodes = (plan ? plan.document() : expanded.document).manifest.pages.flatMap((page) => page.nodes);
   const atRest = new Map(plan ? nodes.map((node) => [node.id.value, node]) : []);
   const looks = (plan?.lookNodes ?? []).map((node) => {

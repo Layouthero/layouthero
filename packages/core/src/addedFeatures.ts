@@ -5,7 +5,7 @@
 import { COMPONENT_DESCRIPTION_FEATURE, componentUsesDescription } from "./componentDescription";
 import { componentUsesIcons, nodeUsesIcons } from "./icons";
 import { componentUsesProperties2 } from "./componentProperties";
-import { documentUsesComponentSets, documentUsesComponentStates } from "./componentSets";
+import { documentUsesComponentSets, documentUsesComponentStates, documentUsesWidthVariant, WIDTH_VARIANT_FEATURE } from "./componentSets";
 import { componentUsesGridTracks, nodeUsesGridTracks } from "./gridTracks";
 import { documentUsesPageGuides, nodeUsesGuides } from "./guides";
 import { EXPORT_SETTINGS_FEATURE, documentUsesExportSettings, nodeUsesExportSettings } from "./exportSettings";
@@ -110,6 +110,8 @@ export const ADDED_FEATURES: readonly AddedFeature[] = [
   { name: COMPONENT_DESCRIPTION_FEATURE, component: (component) => componentUsesDescription(component) },
   // One axis of a set may name the looks of a control.
   { name: "components.states.1", document: (document) => documentUsesComponentStates(document) },
+  // A set may name the axis whose value follows the width range.
+  { name: WIDTH_VARIANT_FEATURE, document: (document) => documentUsesWidthVariant(document) },
   { name: TEXT_EMOJI_FEATURE, document: (document) => documentUsesEmojiFont(document) },
   {
     name: TEXT_CJK_FEATURE,

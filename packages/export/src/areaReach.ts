@@ -31,7 +31,8 @@ export function ownReach(node: Node, size: Size): number {
   const shadow = Math.hypot(Math.max(-margin.x, margin.x + margin.width), Math.max(-margin.y, margin.y + margin.height));
   const stroke = MITER_LIMIT * Math.max(0, ...(node.surface?.strokes ?? []).map((item) => (item.visible ? item.thickness : 0)));
   // Letters may reach past the box of their text.
-  const letters = node.kind === "text" ? (node.text?.font_size ?? 16) : 0;
+  const ranged = (node.width_overrides ?? []).map((entry) => entry.set.text?.font_size ?? 0);
+  const letters = node.kind === "text" ? Math.max(node.text?.font_size ?? 16, ...ranged) : 0;
   // Blurs follow one another, so their reaches add up; a progressive one is widest at one of its two ends.
   const blurs = [node.surface?.blur, ...(node.surface?.more_blur ?? [])].reduce((sum, blur) => sum + (blur ? Math.max(blur.radius, blur.progressive?.start ?? 0) : 0), 0);
   return shadow + stroke + letters + blurs + pathOverhang(node, size);

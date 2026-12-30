@@ -1,0 +1,5994 @@
+{
+ "match": [
+  {
+   "name": "the name itself",
+   "values": [
+    "Phone",
+    "Desktop"
+   ],
+   "range": "Phone",
+   "value": "Phone"
+  },
+  {
+   "name": "letter case",
+   "values": [
+    "phone",
+    "desktop"
+   ],
+   "range": "PHONE",
+   "value": "phone"
+  },
+  {
+   "name": "spaces around the name of the range",
+   "values": [
+    "Phone"
+   ],
+   "range": "  Phone \t",
+   "value": "Phone"
+  },
+  {
+   "name": "a Polish letter with a stroke",
+   "values": [
+    "mały",
+    "duży"
+   ],
+   "range": "MAŁY",
+   "value": "mały"
+  },
+  {
+   "name": "a capital L with a stroke in the value",
+   "values": [
+    "Łódź"
+   ],
+   "range": "łódź",
+   "value": "Łódź"
+  },
+  {
+   "name": "a dotted capital I is not a plain i",
+   "values": [
+    "İki"
+   ],
+   "range": "iki",
+   "value": null
+  },
+  {
+   "name": "a dotted capital I is its own lower case",
+   "values": [
+    "İki"
+   ],
+   "range": "i̇ki",
+   "value": "İki"
+  },
+  {
+   "name": "a sharp s is not two letters",
+   "values": [
+    "groß"
+   ],
+   "range": "GROSS",
+   "value": null
+  },
+  {
+   "name": "a sharp s in capitals",
+   "values": [
+    "groß"
+   ],
+   "range": "GROẞ",
+   "value": "groß"
+  },
+  {
+   "name": "a final sigma",
+   "values": [
+    "ΟΔΟΣ"
+   ],
+   "range": "οδος",
+   "value": "ΟΔΟΣ"
+  },
+  {
+   "name": "another word",
+   "values": [
+    "Phone",
+    "Desktop"
+   ],
+   "range": "Tablet",
+   "value": null
+  },
+  {
+   "name": "a part of a word",
+   "values": [
+    "Phone"
+   ],
+   "range": "Pho",
+   "value": null
+  }
+ ],
+ "validation": [
+  {
+   "name": "an axis of the set",
+   "width_axis": "Size",
+   "error": null
+  },
+  {
+   "name": "no axis of that name",
+   "width_axis": "Width",
+   "error": "the width axis 'Width' is not an axis of the set"
+  },
+  {
+   "name": "the axis with states",
+   "width_axis": "Tone",
+   "error": "the axis 'Tone' has states and cannot follow the width"
+  }
+ ],
+ "member": [
+  {
+   "name": "the value named as the range",
+   "component": "ps",
+   "range": "large",
+   "expected": "pl"
+  },
+  {
+   "name": "the other axis stays",
+   "component": "gs",
+   "range": "Large",
+   "expected": "gl"
+  },
+  {
+   "name": "no value of that name",
+   "component": "ps",
+   "range": "Phone",
+   "expected": null
+  },
+  {
+   "name": "already on it",
+   "component": "ps",
+   "range": "Small",
+   "expected": null
+  },
+  {
+   "name": "a value chosen by hand stays",
+   "component": "pl",
+   "range": "Small",
+   "expected": null
+  },
+  {
+   "name": "a component outside the set",
+   "component": "other",
+   "range": "Large",
+   "expected": null
+  }
+ ],
+ "drawn": [
+  {
+   "name": "a frame in the range",
+   "document": {
+    "manifest": {
+     "format_version": 1,
+     "document_id": "doc-width",
+     "project_id": "proj-width",
+     "title": "Widths",
+     "created_at": "2026-12-28T00:00:00.000Z",
+     "updated_at": "2026-12-28T00:00:00.000Z",
+     "active_branch": null,
+     "revision": 1,
+     "breakpoints": [
+      {
+       "id": "phone",
+       "name": "Phone",
+       "min_width": 150,
+       "max_width": 600
+      }
+     ],
+     "required_features": [
+      "components.properties.2",
+      "components.sets.1",
+      "components.width-variant.1",
+      "layout.width-overrides.1"
+     ],
+     "pages": [
+      {
+       "id": "page",
+       "name": "Page 1",
+       "nodes": [
+        {
+         "asset_ref": null,
+         "children": [
+          "plain",
+          "hand",
+          "nested",
+          "held",
+          "wide"
+         ],
+         "component_ref": null,
+         "geometry": {
+          "x": 0,
+          "y": 0,
+          "width": 400,
+          "height": 400,
+          "rotation": 0
+         },
+         "id": "frame",
+         "kind": "frame",
+         "layout": "none",
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "name": "frame",
+         "overrides": {},
+         "paint": {
+          "solid": {
+           "r": 74,
+           "g": 91,
+           "b": 214,
+           "a": 255
+          }
+         },
+         "parent_id": null,
+         "semantic_role": null,
+         "size_mode": [
+          "fixed",
+          "fixed"
+         ],
+         "visible": true
+        },
+        {
+         "asset_ref": null,
+         "children": [],
+         "component_ref": "bd",
+         "geometry": {
+          "x": 0,
+          "y": 0,
+          "width": 200,
+          "height": 48,
+          "rotation": 0
+         },
+         "id": "plain",
+         "kind": "instance",
+         "layout": "none",
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "name": "plain",
+         "overrides": {
+          "caption": "Buy"
+         },
+         "paint": "none",
+         "parent_id": "frame",
+         "semantic_role": null,
+         "size_mode": [
+          "fixed",
+          "fixed"
+         ],
+         "visible": true
+        },
+        {
+         "asset_ref": null,
+         "children": [],
+         "component_ref": "bp",
+         "geometry": {
+          "x": 0,
+          "y": 60,
+          "width": 100,
+          "height": 32,
+          "rotation": 0
+         },
+         "id": "hand",
+         "kind": "instance",
+         "layout": "none",
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "name": "hand",
+         "overrides": {},
+         "paint": "none",
+         "parent_id": "frame",
+         "semantic_role": null,
+         "size_mode": [
+          "fixed",
+          "fixed"
+         ],
+         "visible": true
+        },
+        {
+         "asset_ref": null,
+         "children": [],
+         "component_ref": "card",
+         "geometry": {
+          "x": 0,
+          "y": 100,
+          "width": 240,
+          "height": 60,
+          "rotation": 0
+         },
+         "id": "nested",
+         "kind": "instance",
+         "layout": "none",
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "name": "nested",
+         "overrides": {},
+         "paint": "none",
+         "parent_id": "frame",
+         "semantic_role": null,
+         "size_mode": [
+          "fixed",
+          "fixed"
+         ],
+         "visible": true
+        },
+        {
+         "asset_ref": null,
+         "children": [
+          "inside"
+         ],
+         "component_ref": "holder",
+         "geometry": {
+          "x": 0,
+          "y": 170,
+          "width": 260,
+          "height": 80,
+          "rotation": 0
+         },
+         "id": "held",
+         "kind": "instance",
+         "layout": "none",
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "name": "held",
+         "overrides": {},
+         "paint": "none",
+         "parent_id": "frame",
+         "semantic_role": null,
+         "size_mode": [
+          "fixed",
+          "fixed"
+         ],
+         "visible": true
+        },
+        {
+         "asset_ref": null,
+         "children": [],
+         "component_ref": "bd",
+         "geometry": {
+          "x": 0,
+          "y": 0,
+          "width": 200,
+          "height": 48,
+          "rotation": 0
+         },
+         "id": "inside",
+         "kind": "instance",
+         "layout": "none",
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "name": "inside",
+         "overrides": {},
+         "paint": "none",
+         "parent_id": "held",
+         "semantic_role": null,
+         "size_mode": [
+          "fixed",
+          "fixed"
+         ],
+         "visible": true,
+         "slot": "content"
+        },
+        {
+         "asset_ref": null,
+         "children": [],
+         "component_ref": "bd",
+         "geometry": {
+          "x": 0,
+          "y": 260,
+          "width": 300,
+          "height": 48,
+          "rotation": 0
+         },
+         "id": "wide",
+         "kind": "instance",
+         "layout": "none",
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "name": "wide",
+         "overrides": {},
+         "paint": "none",
+         "parent_id": "frame",
+         "semantic_role": null,
+         "size_mode": [
+          "fixed",
+          "fixed"
+         ],
+         "visible": true
+        }
+       ],
+       "ordered_root_ids": [
+        "frame"
+       ]
+      }
+     ]
+    },
+    "components": [
+     {
+      "id": "bd",
+      "name": "bd",
+      "root_node_id": "bd-root",
+      "overrides_whitelist": [],
+      "properties": [
+       {
+        "default": "Button",
+        "id": "caption",
+        "name": "Caption",
+        "targets": [
+         "bd-label.text.characters"
+        ],
+        "type": "text"
+       }
+      ],
+      "nodes": [
+       {
+        "asset_ref": null,
+        "children": [
+         "bd-label"
+        ],
+        "component_ref": null,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 200,
+         "height": 48,
+         "rotation": 0
+        },
+        "id": "bd-root",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "Root",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": null,
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       },
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": null,
+        "geometry": {
+         "x": 4,
+         "y": 4,
+         "width": 180,
+         "height": 20,
+         "rotation": 0
+        },
+        "id": "bd-label",
+        "kind": "text",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "Label",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": "bd-root",
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true,
+        "text": {
+         "characters": "Button",
+         "font_id": "inter-regular-4.0",
+         "font_size": 14
+        }
+       }
+      ]
+     },
+     {
+      "id": "bp",
+      "name": "bp",
+      "root_node_id": "bp-root",
+      "overrides_whitelist": [],
+      "properties": [
+       {
+        "default": "Button",
+        "id": "caption",
+        "name": "Caption",
+        "targets": [
+         "bp-label.text.characters"
+        ],
+        "type": "text"
+       }
+      ],
+      "nodes": [
+       {
+        "asset_ref": null,
+        "children": [
+         "bp-label"
+        ],
+        "component_ref": null,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 100,
+         "height": 32,
+         "rotation": 0
+        },
+        "id": "bp-root",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "Root",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": null,
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       },
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": null,
+        "geometry": {
+         "x": 4,
+         "y": 4,
+         "width": 80,
+         "height": 20,
+         "rotation": 0
+        },
+        "id": "bp-label",
+        "kind": "text",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "Label",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": "bp-root",
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true,
+        "text": {
+         "characters": "Button",
+         "font_id": "inter-regular-4.0",
+         "font_size": 14
+        }
+       }
+      ]
+     },
+     {
+      "id": "card",
+      "name": "Card",
+      "root_node_id": "card-root",
+      "overrides_whitelist": [],
+      "nodes": [
+       {
+        "asset_ref": null,
+        "children": [
+         "card-btn"
+        ],
+        "component_ref": null,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 240,
+         "height": 60,
+         "rotation": 0
+        },
+        "id": "card-root",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "card-root",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": null,
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       },
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": "bd",
+        "geometry": {
+         "x": 8,
+         "y": 6,
+         "width": 200,
+         "height": 48,
+         "rotation": 0
+        },
+        "id": "card-btn",
+        "kind": "instance",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "card-btn",
+        "overrides": {},
+        "paint": "none",
+        "parent_id": "card-root",
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       }
+      ]
+     },
+     {
+      "id": "holder",
+      "name": "Holder",
+      "root_node_id": "holder-root",
+      "overrides_whitelist": [],
+      "slots": [
+       {
+        "name": "content",
+        "node_id": "holder-slot",
+        "allowed_kinds": [
+         "instance"
+        ]
+       }
+      ],
+      "nodes": [
+       {
+        "asset_ref": null,
+        "children": [
+         "holder-slot"
+        ],
+        "component_ref": null,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 260,
+         "height": 80,
+         "rotation": 0
+        },
+        "id": "holder-root",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "holder-root",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": null,
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       },
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": null,
+        "geometry": {
+         "x": 10,
+         "y": 10,
+         "width": 240,
+         "height": 60,
+         "rotation": 0
+        },
+        "id": "holder-slot",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "holder-slot",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": "holder-root",
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       }
+      ]
+     }
+    ],
+    "component_sets": [
+     {
+      "id": "buttons",
+      "name": "Button",
+      "width_axis": "Size",
+      "axes": [
+       {
+        "name": "Size",
+        "values": [
+         "Desktop",
+         "Phone"
+        ]
+       }
+      ],
+      "members": [
+       {
+        "component_id": "bd",
+        "values": [
+         "Desktop"
+        ]
+       },
+       {
+        "component_id": "bp",
+        "values": [
+         "Phone"
+        ]
+       }
+      ]
+     }
+    ],
+    "tokens": []
+   },
+   "layers": {
+    "plain": [
+     100,
+     32
+    ],
+    "plain__bp-label": [
+     80,
+     20
+    ],
+    "hand": [
+     100,
+     32
+    ],
+    "hand__bp-label": [
+     80,
+     20
+    ],
+    "nested__card-btn": [
+     100,
+     32
+    ],
+    "nested__card-btn__bp-label": [
+     80,
+     20
+    ],
+    "inside": [
+     100,
+     32
+    ],
+    "inside__bp-label": [
+     80,
+     20
+    ],
+    "wide": [
+     300,
+     32
+    ],
+    "wide__bp-label": [
+     80,
+     20
+    ]
+   }
+  },
+  {
+   "name": "a wider frame keeps the usual variant",
+   "document": {
+    "manifest": {
+     "format_version": 1,
+     "document_id": "doc-width",
+     "project_id": "proj-width",
+     "title": "Widths",
+     "created_at": "2026-12-28T00:00:00.000Z",
+     "updated_at": "2026-12-28T00:00:00.000Z",
+     "active_branch": null,
+     "revision": 1,
+     "breakpoints": [
+      {
+       "id": "phone",
+       "name": "Phone",
+       "min_width": 150,
+       "max_width": 600
+      }
+     ],
+     "required_features": [
+      "components.properties.2",
+      "components.sets.1",
+      "components.width-variant.1",
+      "layout.width-overrides.1"
+     ],
+     "pages": [
+      {
+       "id": "page",
+       "name": "Page 1",
+       "nodes": [
+        {
+         "asset_ref": null,
+         "children": [
+          "plain",
+          "hand",
+          "nested",
+          "held",
+          "wide"
+         ],
+         "component_ref": null,
+         "geometry": {
+          "x": 0,
+          "y": 0,
+          "width": 900,
+          "height": 400,
+          "rotation": 0
+         },
+         "id": "frame",
+         "kind": "frame",
+         "layout": "none",
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "name": "frame",
+         "overrides": {},
+         "paint": {
+          "solid": {
+           "r": 74,
+           "g": 91,
+           "b": 214,
+           "a": 255
+          }
+         },
+         "parent_id": null,
+         "semantic_role": null,
+         "size_mode": [
+          "fixed",
+          "fixed"
+         ],
+         "visible": true
+        },
+        {
+         "asset_ref": null,
+         "children": [],
+         "component_ref": "bd",
+         "geometry": {
+          "x": 0,
+          "y": 0,
+          "width": 200,
+          "height": 48,
+          "rotation": 0
+         },
+         "id": "plain",
+         "kind": "instance",
+         "layout": "none",
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "name": "plain",
+         "overrides": {
+          "caption": "Buy"
+         },
+         "paint": "none",
+         "parent_id": "frame",
+         "semantic_role": null,
+         "size_mode": [
+          "fixed",
+          "fixed"
+         ],
+         "visible": true
+        },
+        {
+         "asset_ref": null,
+         "children": [],
+         "component_ref": "bp",
+         "geometry": {
+          "x": 0,
+          "y": 60,
+          "width": 100,
+          "height": 32,
+          "rotation": 0
+         },
+         "id": "hand",
+         "kind": "instance",
+         "layout": "none",
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "name": "hand",
+         "overrides": {},
+         "paint": "none",
+         "parent_id": "frame",
+         "semantic_role": null,
+         "size_mode": [
+          "fixed",
+          "fixed"
+         ],
+         "visible": true
+        },
+        {
+         "asset_ref": null,
+         "children": [],
+         "component_ref": "card",
+         "geometry": {
+          "x": 0,
+          "y": 100,
+          "width": 240,
+          "height": 60,
+          "rotation": 0
+         },
+         "id": "nested",
+         "kind": "instance",
+         "layout": "none",
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "name": "nested",
+         "overrides": {},
+         "paint": "none",
+         "parent_id": "frame",
+         "semantic_role": null,
+         "size_mode": [
+          "fixed",
+          "fixed"
+         ],
+         "visible": true
+        },
+        {
+         "asset_ref": null,
+         "children": [
+          "inside"
+         ],
+         "component_ref": "holder",
+         "geometry": {
+          "x": 0,
+          "y": 170,
+          "width": 260,
+          "height": 80,
+          "rotation": 0
+         },
+         "id": "held",
+         "kind": "instance",
+         "layout": "none",
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "name": "held",
+         "overrides": {},
+         "paint": "none",
+         "parent_id": "frame",
+         "semantic_role": null,
+         "size_mode": [
+          "fixed",
+          "fixed"
+         ],
+         "visible": true
+        },
+        {
+         "asset_ref": null,
+         "children": [],
+         "component_ref": "bd",
+         "geometry": {
+          "x": 0,
+          "y": 0,
+          "width": 200,
+          "height": 48,
+          "rotation": 0
+         },
+         "id": "inside",
+         "kind": "instance",
+         "layout": "none",
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "name": "inside",
+         "overrides": {},
+         "paint": "none",
+         "parent_id": "held",
+         "semantic_role": null,
+         "size_mode": [
+          "fixed",
+          "fixed"
+         ],
+         "visible": true,
+         "slot": "content"
+        },
+        {
+         "asset_ref": null,
+         "children": [],
+         "component_ref": "bd",
+         "geometry": {
+          "x": 0,
+          "y": 260,
+          "width": 300,
+          "height": 48,
+          "rotation": 0
+         },
+         "id": "wide",
+         "kind": "instance",
+         "layout": "none",
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "name": "wide",
+         "overrides": {},
+         "paint": "none",
+         "parent_id": "frame",
+         "semantic_role": null,
+         "size_mode": [
+          "fixed",
+          "fixed"
+         ],
+         "visible": true
+        }
+       ],
+       "ordered_root_ids": [
+        "frame"
+       ]
+      }
+     ]
+    },
+    "components": [
+     {
+      "id": "bd",
+      "name": "bd",
+      "root_node_id": "bd-root",
+      "overrides_whitelist": [],
+      "properties": [
+       {
+        "default": "Button",
+        "id": "caption",
+        "name": "Caption",
+        "targets": [
+         "bd-label.text.characters"
+        ],
+        "type": "text"
+       }
+      ],
+      "nodes": [
+       {
+        "asset_ref": null,
+        "children": [
+         "bd-label"
+        ],
+        "component_ref": null,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 200,
+         "height": 48,
+         "rotation": 0
+        },
+        "id": "bd-root",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "Root",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": null,
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       },
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": null,
+        "geometry": {
+         "x": 4,
+         "y": 4,
+         "width": 180,
+         "height": 20,
+         "rotation": 0
+        },
+        "id": "bd-label",
+        "kind": "text",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "Label",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": "bd-root",
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true,
+        "text": {
+         "characters": "Button",
+         "font_id": "inter-regular-4.0",
+         "font_size": 14
+        }
+       }
+      ]
+     },
+     {
+      "id": "bp",
+      "name": "bp",
+      "root_node_id": "bp-root",
+      "overrides_whitelist": [],
+      "properties": [
+       {
+        "default": "Button",
+        "id": "caption",
+        "name": "Caption",
+        "targets": [
+         "bp-label.text.characters"
+        ],
+        "type": "text"
+       }
+      ],
+      "nodes": [
+       {
+        "asset_ref": null,
+        "children": [
+         "bp-label"
+        ],
+        "component_ref": null,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 100,
+         "height": 32,
+         "rotation": 0
+        },
+        "id": "bp-root",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "Root",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": null,
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       },
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": null,
+        "geometry": {
+         "x": 4,
+         "y": 4,
+         "width": 80,
+         "height": 20,
+         "rotation": 0
+        },
+        "id": "bp-label",
+        "kind": "text",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "Label",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": "bp-root",
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true,
+        "text": {
+         "characters": "Button",
+         "font_id": "inter-regular-4.0",
+         "font_size": 14
+        }
+       }
+      ]
+     },
+     {
+      "id": "card",
+      "name": "Card",
+      "root_node_id": "card-root",
+      "overrides_whitelist": [],
+      "nodes": [
+       {
+        "asset_ref": null,
+        "children": [
+         "card-btn"
+        ],
+        "component_ref": null,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 240,
+         "height": 60,
+         "rotation": 0
+        },
+        "id": "card-root",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "card-root",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": null,
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       },
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": "bd",
+        "geometry": {
+         "x": 8,
+         "y": 6,
+         "width": 200,
+         "height": 48,
+         "rotation": 0
+        },
+        "id": "card-btn",
+        "kind": "instance",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "card-btn",
+        "overrides": {},
+        "paint": "none",
+        "parent_id": "card-root",
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       }
+      ]
+     },
+     {
+      "id": "holder",
+      "name": "Holder",
+      "root_node_id": "holder-root",
+      "overrides_whitelist": [],
+      "slots": [
+       {
+        "name": "content",
+        "node_id": "holder-slot",
+        "allowed_kinds": [
+         "instance"
+        ]
+       }
+      ],
+      "nodes": [
+       {
+        "asset_ref": null,
+        "children": [
+         "holder-slot"
+        ],
+        "component_ref": null,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 260,
+         "height": 80,
+         "rotation": 0
+        },
+        "id": "holder-root",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "holder-root",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": null,
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       },
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": null,
+        "geometry": {
+         "x": 10,
+         "y": 10,
+         "width": 240,
+         "height": 60,
+         "rotation": 0
+        },
+        "id": "holder-slot",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "holder-slot",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": "holder-root",
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       }
+      ]
+     }
+    ],
+    "component_sets": [
+     {
+      "id": "buttons",
+      "name": "Button",
+      "width_axis": "Size",
+      "axes": [
+       {
+        "name": "Size",
+        "values": [
+         "Desktop",
+         "Phone"
+        ]
+       }
+      ],
+      "members": [
+       {
+        "component_id": "bd",
+        "values": [
+         "Desktop"
+        ]
+       },
+       {
+        "component_id": "bp",
+        "values": [
+         "Phone"
+        ]
+       }
+      ]
+     }
+    ],
+    "tokens": []
+   },
+   "layers": {
+    "plain": [
+     200,
+     48
+    ],
+    "plain__bd-label": [
+     180,
+     20
+    ],
+    "hand": [
+     100,
+     32
+    ],
+    "hand__bp-label": [
+     80,
+     20
+    ],
+    "nested__card-btn": [
+     200,
+     48
+    ],
+    "nested__card-btn__bd-label": [
+     180,
+     20
+    ],
+    "inside": [
+     200,
+     48
+    ],
+    "inside__bd-label": [
+     180,
+     20
+    ],
+    "wide": [
+     300,
+     48
+    ],
+    "wide__bd-label": [
+     180,
+     20
+    ]
+   }
+  },
+  {
+   "name": "a narrower frame has no range",
+   "document": {
+    "manifest": {
+     "format_version": 1,
+     "document_id": "doc-width",
+     "project_id": "proj-width",
+     "title": "Widths",
+     "created_at": "2026-12-28T00:00:00.000Z",
+     "updated_at": "2026-12-28T00:00:00.000Z",
+     "active_branch": null,
+     "revision": 1,
+     "breakpoints": [
+      {
+       "id": "phone",
+       "name": "Phone",
+       "min_width": 150,
+       "max_width": 600
+      }
+     ],
+     "required_features": [
+      "components.properties.2",
+      "components.sets.1",
+      "components.width-variant.1",
+      "layout.width-overrides.1"
+     ],
+     "pages": [
+      {
+       "id": "page",
+       "name": "Page 1",
+       "nodes": [
+        {
+         "asset_ref": null,
+         "children": [
+          "plain",
+          "hand",
+          "nested",
+          "held",
+          "wide"
+         ],
+         "component_ref": null,
+         "geometry": {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 400,
+          "rotation": 0
+         },
+         "id": "frame",
+         "kind": "frame",
+         "layout": "none",
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "name": "frame",
+         "overrides": {},
+         "paint": {
+          "solid": {
+           "r": 74,
+           "g": 91,
+           "b": 214,
+           "a": 255
+          }
+         },
+         "parent_id": null,
+         "semantic_role": null,
+         "size_mode": [
+          "fixed",
+          "fixed"
+         ],
+         "visible": true
+        },
+        {
+         "asset_ref": null,
+         "children": [],
+         "component_ref": "bd",
+         "geometry": {
+          "x": 0,
+          "y": 0,
+          "width": 200,
+          "height": 48,
+          "rotation": 0
+         },
+         "id": "plain",
+         "kind": "instance",
+         "layout": "none",
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "name": "plain",
+         "overrides": {
+          "caption": "Buy"
+         },
+         "paint": "none",
+         "parent_id": "frame",
+         "semantic_role": null,
+         "size_mode": [
+          "fixed",
+          "fixed"
+         ],
+         "visible": true
+        },
+        {
+         "asset_ref": null,
+         "children": [],
+         "component_ref": "bp",
+         "geometry": {
+          "x": 0,
+          "y": 60,
+          "width": 100,
+          "height": 32,
+          "rotation": 0
+         },
+         "id": "hand",
+         "kind": "instance",
+         "layout": "none",
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "name": "hand",
+         "overrides": {},
+         "paint": "none",
+         "parent_id": "frame",
+         "semantic_role": null,
+         "size_mode": [
+          "fixed",
+          "fixed"
+         ],
+         "visible": true
+        },
+        {
+         "asset_ref": null,
+         "children": [],
+         "component_ref": "card",
+         "geometry": {
+          "x": 0,
+          "y": 100,
+          "width": 240,
+          "height": 60,
+          "rotation": 0
+         },
+         "id": "nested",
+         "kind": "instance",
+         "layout": "none",
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "name": "nested",
+         "overrides": {},
+         "paint": "none",
+         "parent_id": "frame",
+         "semantic_role": null,
+         "size_mode": [
+          "fixed",
+          "fixed"
+         ],
+         "visible": true
+        },
+        {
+         "asset_ref": null,
+         "children": [
+          "inside"
+         ],
+         "component_ref": "holder",
+         "geometry": {
+          "x": 0,
+          "y": 170,
+          "width": 260,
+          "height": 80,
+          "rotation": 0
+         },
+         "id": "held",
+         "kind": "instance",
+         "layout": "none",
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "name": "held",
+         "overrides": {},
+         "paint": "none",
+         "parent_id": "frame",
+         "semantic_role": null,
+         "size_mode": [
+          "fixed",
+          "fixed"
+         ],
+         "visible": true
+        },
+        {
+         "asset_ref": null,
+         "children": [],
+         "component_ref": "bd",
+         "geometry": {
+          "x": 0,
+          "y": 0,
+          "width": 200,
+          "height": 48,
+          "rotation": 0
+         },
+         "id": "inside",
+         "kind": "instance",
+         "layout": "none",
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "name": "inside",
+         "overrides": {},
+         "paint": "none",
+         "parent_id": "held",
+         "semantic_role": null,
+         "size_mode": [
+          "fixed",
+          "fixed"
+         ],
+         "visible": true,
+         "slot": "content"
+        },
+        {
+         "asset_ref": null,
+         "children": [],
+         "component_ref": "bd",
+         "geometry": {
+          "x": 0,
+          "y": 260,
+          "width": 300,
+          "height": 48,
+          "rotation": 0
+         },
+         "id": "wide",
+         "kind": "instance",
+         "layout": "none",
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "name": "wide",
+         "overrides": {},
+         "paint": "none",
+         "parent_id": "frame",
+         "semantic_role": null,
+         "size_mode": [
+          "fixed",
+          "fixed"
+         ],
+         "visible": true
+        }
+       ],
+       "ordered_root_ids": [
+        "frame"
+       ]
+      }
+     ]
+    },
+    "components": [
+     {
+      "id": "bd",
+      "name": "bd",
+      "root_node_id": "bd-root",
+      "overrides_whitelist": [],
+      "properties": [
+       {
+        "default": "Button",
+        "id": "caption",
+        "name": "Caption",
+        "targets": [
+         "bd-label.text.characters"
+        ],
+        "type": "text"
+       }
+      ],
+      "nodes": [
+       {
+        "asset_ref": null,
+        "children": [
+         "bd-label"
+        ],
+        "component_ref": null,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 200,
+         "height": 48,
+         "rotation": 0
+        },
+        "id": "bd-root",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "Root",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": null,
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       },
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": null,
+        "geometry": {
+         "x": 4,
+         "y": 4,
+         "width": 180,
+         "height": 20,
+         "rotation": 0
+        },
+        "id": "bd-label",
+        "kind": "text",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "Label",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": "bd-root",
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true,
+        "text": {
+         "characters": "Button",
+         "font_id": "inter-regular-4.0",
+         "font_size": 14
+        }
+       }
+      ]
+     },
+     {
+      "id": "bp",
+      "name": "bp",
+      "root_node_id": "bp-root",
+      "overrides_whitelist": [],
+      "properties": [
+       {
+        "default": "Button",
+        "id": "caption",
+        "name": "Caption",
+        "targets": [
+         "bp-label.text.characters"
+        ],
+        "type": "text"
+       }
+      ],
+      "nodes": [
+       {
+        "asset_ref": null,
+        "children": [
+         "bp-label"
+        ],
+        "component_ref": null,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 100,
+         "height": 32,
+         "rotation": 0
+        },
+        "id": "bp-root",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "Root",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": null,
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       },
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": null,
+        "geometry": {
+         "x": 4,
+         "y": 4,
+         "width": 80,
+         "height": 20,
+         "rotation": 0
+        },
+        "id": "bp-label",
+        "kind": "text",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "Label",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": "bp-root",
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true,
+        "text": {
+         "characters": "Button",
+         "font_id": "inter-regular-4.0",
+         "font_size": 14
+        }
+       }
+      ]
+     },
+     {
+      "id": "card",
+      "name": "Card",
+      "root_node_id": "card-root",
+      "overrides_whitelist": [],
+      "nodes": [
+       {
+        "asset_ref": null,
+        "children": [
+         "card-btn"
+        ],
+        "component_ref": null,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 240,
+         "height": 60,
+         "rotation": 0
+        },
+        "id": "card-root",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "card-root",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": null,
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       },
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": "bd",
+        "geometry": {
+         "x": 8,
+         "y": 6,
+         "width": 200,
+         "height": 48,
+         "rotation": 0
+        },
+        "id": "card-btn",
+        "kind": "instance",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "card-btn",
+        "overrides": {},
+        "paint": "none",
+        "parent_id": "card-root",
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       }
+      ]
+     },
+     {
+      "id": "holder",
+      "name": "Holder",
+      "root_node_id": "holder-root",
+      "overrides_whitelist": [],
+      "slots": [
+       {
+        "name": "content",
+        "node_id": "holder-slot",
+        "allowed_kinds": [
+         "instance"
+        ]
+       }
+      ],
+      "nodes": [
+       {
+        "asset_ref": null,
+        "children": [
+         "holder-slot"
+        ],
+        "component_ref": null,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 260,
+         "height": 80,
+         "rotation": 0
+        },
+        "id": "holder-root",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "holder-root",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": null,
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       },
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": null,
+        "geometry": {
+         "x": 10,
+         "y": 10,
+         "width": 240,
+         "height": 60,
+         "rotation": 0
+        },
+        "id": "holder-slot",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "holder-slot",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": "holder-root",
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       }
+      ]
+     }
+    ],
+    "component_sets": [
+     {
+      "id": "buttons",
+      "name": "Button",
+      "width_axis": "Size",
+      "axes": [
+       {
+        "name": "Size",
+        "values": [
+         "Desktop",
+         "Phone"
+        ]
+       }
+      ],
+      "members": [
+       {
+        "component_id": "bd",
+        "values": [
+         "Desktop"
+        ]
+       },
+       {
+        "component_id": "bp",
+        "values": [
+         "Phone"
+        ]
+       }
+      ]
+     }
+    ],
+    "tokens": []
+   },
+   "layers": {
+    "plain": [
+     200,
+     48
+    ],
+    "plain__bd-label": [
+     180,
+     20
+    ],
+    "hand": [
+     100,
+     32
+    ],
+    "hand__bp-label": [
+     80,
+     20
+    ],
+    "nested__card-btn": [
+     200,
+     48
+    ],
+    "nested__card-btn__bd-label": [
+     180,
+     20
+    ],
+    "inside": [
+     200,
+     48
+    ],
+    "inside__bd-label": [
+     180,
+     20
+    ],
+    "wide": [
+     300,
+     48
+    ],
+    "wide__bd-label": [
+     180,
+     20
+    ]
+   }
+  },
+  {
+   "name": "a hug frame keeps the range of its usual variants",
+   "document": {
+    "manifest": {
+     "format_version": 1,
+     "document_id": "doc-width",
+     "project_id": "proj-width",
+     "title": "Widths",
+     "created_at": "2026-12-28T00:00:00.000Z",
+     "updated_at": "2026-12-28T00:00:00.000Z",
+     "active_branch": null,
+     "revision": 1,
+     "breakpoints": [
+      {
+       "id": "phone",
+       "name": "Phone",
+       "min_width": 150,
+       "max_width": 600
+      }
+     ],
+     "required_features": [
+      "components.properties.2",
+      "components.sets.1",
+      "components.width-variant.1",
+      "layout.width-overrides.1"
+     ],
+     "pages": [
+      {
+       "id": "page",
+       "name": "Page 1",
+       "nodes": [
+        {
+         "asset_ref": null,
+         "children": [
+          "plain",
+          "note"
+         ],
+         "component_ref": null,
+         "geometry": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0,
+          "rotation": 0
+         },
+         "id": "frame",
+         "kind": "frame",
+         "layout": {
+          "row": {
+           "gap": 0,
+           "padding": {
+            "top": 0,
+            "right": 0,
+            "bottom": 0,
+            "left": 0
+           },
+           "align": "start"
+          }
+         },
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "name": "frame",
+         "overrides": {},
+         "paint": {
+          "solid": {
+           "r": 74,
+           "g": 91,
+           "b": 214,
+           "a": 255
+          }
+         },
+         "parent_id": null,
+         "semantic_role": null,
+         "size_mode": [
+          "hug",
+          "hug"
+         ],
+         "visible": true
+        },
+        {
+         "asset_ref": null,
+         "children": [],
+         "component_ref": "bd",
+         "geometry": {
+          "x": 0,
+          "y": 0,
+          "width": 200,
+          "height": 48,
+          "rotation": 0
+         },
+         "id": "plain",
+         "kind": "instance",
+         "layout": "none",
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "name": "plain",
+         "overrides": {},
+         "paint": "none",
+         "parent_id": "frame",
+         "semantic_role": null,
+         "size_mode": [
+          "fixed",
+          "fixed"
+         ],
+         "visible": true
+        },
+        {
+         "asset_ref": null,
+         "children": [],
+         "component_ref": null,
+         "geometry": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 10,
+          "rotation": 0
+         },
+         "id": "note",
+         "kind": "rect",
+         "layout": "none",
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "name": "note",
+         "overrides": {},
+         "paint": {
+          "solid": {
+           "r": 74,
+           "g": 91,
+           "b": 214,
+           "a": 255
+          }
+         },
+         "parent_id": "frame",
+         "semantic_role": null,
+         "size_mode": [
+          "fixed",
+          "fixed"
+         ],
+         "visible": true,
+         "width_overrides": [
+          {
+           "range_ids": [
+            "phone"
+           ],
+           "set": {
+            "size": {
+             "width": 7
+            }
+           }
+          }
+         ]
+        }
+       ],
+       "ordered_root_ids": [
+        "frame"
+       ]
+      }
+     ]
+    },
+    "components": [
+     {
+      "id": "bd",
+      "name": "bd",
+      "root_node_id": "bd-root",
+      "overrides_whitelist": [],
+      "properties": [
+       {
+        "default": "Button",
+        "id": "caption",
+        "name": "Caption",
+        "targets": [
+         "bd-label.text.characters"
+        ],
+        "type": "text"
+       }
+      ],
+      "nodes": [
+       {
+        "asset_ref": null,
+        "children": [
+         "bd-label"
+        ],
+        "component_ref": null,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 200,
+         "height": 48,
+         "rotation": 0
+        },
+        "id": "bd-root",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "Root",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": null,
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       },
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": null,
+        "geometry": {
+         "x": 4,
+         "y": 4,
+         "width": 180,
+         "height": 20,
+         "rotation": 0
+        },
+        "id": "bd-label",
+        "kind": "text",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "Label",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": "bd-root",
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true,
+        "text": {
+         "characters": "Button",
+         "font_id": "inter-regular-4.0",
+         "font_size": 14
+        }
+       }
+      ]
+     },
+     {
+      "id": "bp",
+      "name": "bp",
+      "root_node_id": "bp-root",
+      "overrides_whitelist": [],
+      "properties": [
+       {
+        "default": "Button",
+        "id": "caption",
+        "name": "Caption",
+        "targets": [
+         "bp-label.text.characters"
+        ],
+        "type": "text"
+       }
+      ],
+      "nodes": [
+       {
+        "asset_ref": null,
+        "children": [
+         "bp-label"
+        ],
+        "component_ref": null,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 100,
+         "height": 32,
+         "rotation": 0
+        },
+        "id": "bp-root",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "Root",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": null,
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       },
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": null,
+        "geometry": {
+         "x": 4,
+         "y": 4,
+         "width": 80,
+         "height": 20,
+         "rotation": 0
+        },
+        "id": "bp-label",
+        "kind": "text",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "Label",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": "bp-root",
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true,
+        "text": {
+         "characters": "Button",
+         "font_id": "inter-regular-4.0",
+         "font_size": 14
+        }
+       }
+      ]
+     },
+     {
+      "id": "card",
+      "name": "Card",
+      "root_node_id": "card-root",
+      "overrides_whitelist": [],
+      "nodes": [
+       {
+        "asset_ref": null,
+        "children": [
+         "card-btn"
+        ],
+        "component_ref": null,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 240,
+         "height": 60,
+         "rotation": 0
+        },
+        "id": "card-root",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "card-root",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": null,
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       },
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": "bd",
+        "geometry": {
+         "x": 8,
+         "y": 6,
+         "width": 200,
+         "height": 48,
+         "rotation": 0
+        },
+        "id": "card-btn",
+        "kind": "instance",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "card-btn",
+        "overrides": {},
+        "paint": "none",
+        "parent_id": "card-root",
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       }
+      ]
+     },
+     {
+      "id": "holder",
+      "name": "Holder",
+      "root_node_id": "holder-root",
+      "overrides_whitelist": [],
+      "slots": [
+       {
+        "name": "content",
+        "node_id": "holder-slot",
+        "allowed_kinds": [
+         "instance"
+        ]
+       }
+      ],
+      "nodes": [
+       {
+        "asset_ref": null,
+        "children": [
+         "holder-slot"
+        ],
+        "component_ref": null,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 260,
+         "height": 80,
+         "rotation": 0
+        },
+        "id": "holder-root",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "holder-root",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": null,
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       },
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": null,
+        "geometry": {
+         "x": 10,
+         "y": 10,
+         "width": 240,
+         "height": 60,
+         "rotation": 0
+        },
+        "id": "holder-slot",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "holder-slot",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": "holder-root",
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       }
+      ]
+     }
+    ],
+    "component_sets": [
+     {
+      "id": "buttons",
+      "name": "Button",
+      "width_axis": "Size",
+      "axes": [
+       {
+        "name": "Size",
+        "values": [
+         "Desktop",
+         "Phone"
+        ]
+       }
+      ],
+      "members": [
+       {
+        "component_id": "bd",
+        "values": [
+         "Desktop"
+        ]
+       },
+       {
+        "component_id": "bp",
+        "values": [
+         "Phone"
+        ]
+       }
+      ]
+     }
+    ],
+    "tokens": []
+   },
+   "layers": {
+    "frame": [
+     107,
+     32
+    ],
+    "plain": [
+     100,
+     32
+    ],
+    "plain__bp-label": [
+     80,
+     20
+    ],
+    "note": [
+     7,
+     10
+    ]
+   },
+   "range": "phone"
+  },
+  {
+   "name": "an instance that is the frame",
+   "document": {
+    "manifest": {
+     "format_version": 1,
+     "document_id": "doc-width",
+     "project_id": "proj-width",
+     "title": "Widths",
+     "created_at": "2026-12-28T00:00:00.000Z",
+     "updated_at": "2026-12-28T00:00:00.000Z",
+     "active_branch": null,
+     "revision": 1,
+     "breakpoints": [
+      {
+       "id": "phone",
+       "name": "Phone",
+       "min_width": 150,
+       "max_width": 600
+      }
+     ],
+     "required_features": [
+      "components.properties.2",
+      "components.sets.1",
+      "components.width-variant.1",
+      "layout.width-overrides.1"
+     ],
+     "pages": [
+      {
+       "id": "page",
+       "name": "Page 1",
+       "nodes": [
+        {
+         "asset_ref": null,
+         "children": [],
+         "component_ref": "bd",
+         "geometry": {
+          "x": 0,
+          "y": 0,
+          "width": 200,
+          "height": 48,
+          "rotation": 0
+         },
+         "id": "alone",
+         "kind": "instance",
+         "layout": "none",
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "name": "alone",
+         "overrides": {},
+         "paint": "none",
+         "parent_id": null,
+         "semantic_role": null,
+         "size_mode": [
+          "fixed",
+          "fixed"
+         ],
+         "visible": true
+        }
+       ],
+       "ordered_root_ids": [
+        "alone"
+       ]
+      }
+     ]
+    },
+    "components": [
+     {
+      "id": "bd",
+      "name": "bd",
+      "root_node_id": "bd-root",
+      "overrides_whitelist": [],
+      "properties": [
+       {
+        "default": "Button",
+        "id": "caption",
+        "name": "Caption",
+        "targets": [
+         "bd-label.text.characters"
+        ],
+        "type": "text"
+       }
+      ],
+      "nodes": [
+       {
+        "asset_ref": null,
+        "children": [
+         "bd-label"
+        ],
+        "component_ref": null,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 200,
+         "height": 48,
+         "rotation": 0
+        },
+        "id": "bd-root",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "Root",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": null,
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       },
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": null,
+        "geometry": {
+         "x": 4,
+         "y": 4,
+         "width": 180,
+         "height": 20,
+         "rotation": 0
+        },
+        "id": "bd-label",
+        "kind": "text",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "Label",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": "bd-root",
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true,
+        "text": {
+         "characters": "Button",
+         "font_id": "inter-regular-4.0",
+         "font_size": 14
+        }
+       }
+      ]
+     },
+     {
+      "id": "bp",
+      "name": "bp",
+      "root_node_id": "bp-root",
+      "overrides_whitelist": [],
+      "properties": [
+       {
+        "default": "Button",
+        "id": "caption",
+        "name": "Caption",
+        "targets": [
+         "bp-label.text.characters"
+        ],
+        "type": "text"
+       }
+      ],
+      "nodes": [
+       {
+        "asset_ref": null,
+        "children": [
+         "bp-label"
+        ],
+        "component_ref": null,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 100,
+         "height": 32,
+         "rotation": 0
+        },
+        "id": "bp-root",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "Root",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": null,
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       },
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": null,
+        "geometry": {
+         "x": 4,
+         "y": 4,
+         "width": 80,
+         "height": 20,
+         "rotation": 0
+        },
+        "id": "bp-label",
+        "kind": "text",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "Label",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": "bp-root",
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true,
+        "text": {
+         "characters": "Button",
+         "font_id": "inter-regular-4.0",
+         "font_size": 14
+        }
+       }
+      ]
+     },
+     {
+      "id": "card",
+      "name": "Card",
+      "root_node_id": "card-root",
+      "overrides_whitelist": [],
+      "nodes": [
+       {
+        "asset_ref": null,
+        "children": [
+         "card-btn"
+        ],
+        "component_ref": null,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 240,
+         "height": 60,
+         "rotation": 0
+        },
+        "id": "card-root",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "card-root",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": null,
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       },
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": "bd",
+        "geometry": {
+         "x": 8,
+         "y": 6,
+         "width": 200,
+         "height": 48,
+         "rotation": 0
+        },
+        "id": "card-btn",
+        "kind": "instance",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "card-btn",
+        "overrides": {},
+        "paint": "none",
+        "parent_id": "card-root",
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       }
+      ]
+     },
+     {
+      "id": "holder",
+      "name": "Holder",
+      "root_node_id": "holder-root",
+      "overrides_whitelist": [],
+      "slots": [
+       {
+        "name": "content",
+        "node_id": "holder-slot",
+        "allowed_kinds": [
+         "instance"
+        ]
+       }
+      ],
+      "nodes": [
+       {
+        "asset_ref": null,
+        "children": [
+         "holder-slot"
+        ],
+        "component_ref": null,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 260,
+         "height": 80,
+         "rotation": 0
+        },
+        "id": "holder-root",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "holder-root",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": null,
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       },
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": null,
+        "geometry": {
+         "x": 10,
+         "y": 10,
+         "width": 240,
+         "height": 60,
+         "rotation": 0
+        },
+        "id": "holder-slot",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "holder-slot",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": "holder-root",
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       }
+      ]
+     }
+    ],
+    "component_sets": [
+     {
+      "id": "buttons",
+      "name": "Button",
+      "width_axis": "Size",
+      "axes": [
+       {
+        "name": "Size",
+        "values": [
+         "Desktop",
+         "Phone"
+        ]
+       }
+      ],
+      "members": [
+       {
+        "component_id": "bd",
+        "values": [
+         "Desktop"
+        ]
+       },
+       {
+        "component_id": "bp",
+        "values": [
+         "Phone"
+        ]
+       }
+      ]
+     }
+    ],
+    "tokens": []
+   },
+   "layers": {
+    "alone": [
+     100,
+     32
+    ],
+    "alone__bp-label": [
+     80,
+     20
+    ]
+   }
+  },
+  {
+   "name": "the content of a slot follows its holder to the other variant",
+   "document": {
+    "manifest": {
+     "format_version": 1,
+     "document_id": "doc-width",
+     "project_id": "proj-width",
+     "title": "Widths",
+     "created_at": "2026-12-28T00:00:00.000Z",
+     "updated_at": "2026-12-28T00:00:00.000Z",
+     "active_branch": null,
+     "revision": 1,
+     "breakpoints": [
+      {
+       "id": "phone",
+       "name": "Phone",
+       "min_width": 150,
+       "max_width": 600
+      }
+     ],
+     "required_features": [
+      "components.properties.2",
+      "components.sets.1",
+      "components.width-variant.1",
+      "layout.width-overrides.1"
+     ],
+     "pages": [
+      {
+       "id": "page",
+       "name": "Page 1",
+       "nodes": [
+        {
+         "asset_ref": null,
+         "children": [
+          "held"
+         ],
+         "component_ref": null,
+         "geometry": {
+          "x": 0,
+          "y": 0,
+          "width": 400,
+          "height": 400,
+          "rotation": 0
+         },
+         "id": "frame",
+         "kind": "frame",
+         "layout": "none",
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "name": "frame",
+         "overrides": {},
+         "paint": {
+          "solid": {
+           "r": 74,
+           "g": 91,
+           "b": 214,
+           "a": 255
+          }
+         },
+         "parent_id": null,
+         "semantic_role": null,
+         "size_mode": [
+          "fixed",
+          "fixed"
+         ],
+         "visible": true
+        },
+        {
+         "asset_ref": null,
+         "children": [
+          "inside"
+         ],
+         "component_ref": "holder",
+         "geometry": {
+          "x": 0,
+          "y": 0,
+          "width": 260,
+          "height": 80,
+          "rotation": 0
+         },
+         "id": "held",
+         "kind": "instance",
+         "layout": "none",
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "name": "held",
+         "overrides": {},
+         "paint": "none",
+         "parent_id": "frame",
+         "semantic_role": null,
+         "size_mode": [
+          "fixed",
+          "fixed"
+         ],
+         "visible": true
+        },
+        {
+         "asset_ref": null,
+         "children": [],
+         "component_ref": "bd",
+         "geometry": {
+          "x": 0,
+          "y": 0,
+          "width": 200,
+          "height": 48,
+          "rotation": 0
+         },
+         "id": "inside",
+         "kind": "instance",
+         "layout": "none",
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "name": "inside",
+         "overrides": {},
+         "paint": "none",
+         "parent_id": "held",
+         "semantic_role": null,
+         "size_mode": [
+          "fixed",
+          "fixed"
+         ],
+         "visible": true,
+         "slot": "content"
+        }
+       ],
+       "ordered_root_ids": [
+        "frame"
+       ]
+      }
+     ]
+    },
+    "components": [
+     {
+      "id": "bd",
+      "name": "bd",
+      "root_node_id": "bd-root",
+      "overrides_whitelist": [],
+      "properties": [
+       {
+        "default": "Button",
+        "id": "caption",
+        "name": "Caption",
+        "targets": [
+         "bd-label.text.characters"
+        ],
+        "type": "text"
+       }
+      ],
+      "nodes": [
+       {
+        "asset_ref": null,
+        "children": [
+         "bd-label"
+        ],
+        "component_ref": null,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 200,
+         "height": 48,
+         "rotation": 0
+        },
+        "id": "bd-root",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "Root",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": null,
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       },
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": null,
+        "geometry": {
+         "x": 4,
+         "y": 4,
+         "width": 180,
+         "height": 20,
+         "rotation": 0
+        },
+        "id": "bd-label",
+        "kind": "text",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "Label",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": "bd-root",
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true,
+        "text": {
+         "characters": "Button",
+         "font_id": "inter-regular-4.0",
+         "font_size": 14
+        }
+       }
+      ]
+     },
+     {
+      "id": "bp",
+      "name": "bp",
+      "root_node_id": "bp-root",
+      "overrides_whitelist": [],
+      "properties": [
+       {
+        "default": "Button",
+        "id": "caption",
+        "name": "Caption",
+        "targets": [
+         "bp-label.text.characters"
+        ],
+        "type": "text"
+       }
+      ],
+      "nodes": [
+       {
+        "asset_ref": null,
+        "children": [
+         "bp-label"
+        ],
+        "component_ref": null,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 100,
+         "height": 32,
+         "rotation": 0
+        },
+        "id": "bp-root",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "Root",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": null,
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       },
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": null,
+        "geometry": {
+         "x": 4,
+         "y": 4,
+         "width": 80,
+         "height": 20,
+         "rotation": 0
+        },
+        "id": "bp-label",
+        "kind": "text",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "Label",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": "bp-root",
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true,
+        "text": {
+         "characters": "Button",
+         "font_id": "inter-regular-4.0",
+         "font_size": 14
+        }
+       }
+      ]
+     },
+     {
+      "id": "holder",
+      "name": "holder",
+      "root_node_id": "holder-root",
+      "overrides_whitelist": [],
+      "slots": [
+       {
+        "name": "content",
+        "node_id": "holder-slot",
+        "allowed_kinds": [
+         "instance"
+        ]
+       }
+      ],
+      "nodes": [
+       {
+        "asset_ref": null,
+        "children": [
+         "holder-slot"
+        ],
+        "component_ref": null,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 260,
+         "height": 80,
+         "rotation": 0
+        },
+        "id": "holder-root",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "holder-root",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": null,
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       },
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": null,
+        "geometry": {
+         "x": 10,
+         "y": 10,
+         "width": 240,
+         "height": 60,
+         "rotation": 0
+        },
+        "id": "holder-slot",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "holder-slot",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": "holder-root",
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       }
+      ]
+     },
+     {
+      "id": "holderp",
+      "name": "holderp",
+      "root_node_id": "holderp-root",
+      "overrides_whitelist": [],
+      "slots": [
+       {
+        "name": "content",
+        "node_id": "holderp-slot",
+        "allowed_kinds": [
+         "instance"
+        ]
+       }
+      ],
+      "nodes": [
+       {
+        "asset_ref": null,
+        "children": [
+         "holderp-slot"
+        ],
+        "component_ref": null,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 200,
+         "height": 70,
+         "rotation": 0
+        },
+        "id": "holderp-root",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "holderp-root",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": null,
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       },
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": null,
+        "geometry": {
+         "x": 10,
+         "y": 10,
+         "width": 180,
+         "height": 50,
+         "rotation": 0
+        },
+        "id": "holderp-slot",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "holderp-slot",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": "holderp-root",
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       }
+      ]
+     }
+    ],
+    "component_sets": [
+     {
+      "id": "buttons",
+      "name": "Button",
+      "width_axis": "Size",
+      "axes": [
+       {
+        "name": "Size",
+        "values": [
+         "Desktop",
+         "Phone"
+        ]
+       }
+      ],
+      "members": [
+       {
+        "component_id": "bd",
+        "values": [
+         "Desktop"
+        ]
+       },
+       {
+        "component_id": "bp",
+        "values": [
+         "Phone"
+        ]
+       }
+      ]
+     },
+     {
+      "id": "boxes",
+      "name": "Box",
+      "width_axis": "Size",
+      "axes": [
+       {
+        "name": "Size",
+        "values": [
+         "Desktop",
+         "Phone"
+        ]
+       }
+      ],
+      "members": [
+       {
+        "component_id": "holder",
+        "values": [
+         "Desktop"
+        ]
+       },
+       {
+        "component_id": "holderp",
+        "values": [
+         "Phone"
+        ]
+       }
+      ]
+     }
+    ],
+    "tokens": []
+   },
+   "layers": {
+    "held": [
+     200,
+     70
+    ],
+    "held__holderp-slot": [
+     180,
+     50
+    ],
+    "inside": [
+     100,
+     32
+    ],
+    "inside__bp-label": [
+     80,
+     20
+    ]
+   }
+  },
+  {
+   "name": "a variant chosen by hand inside a component stays there",
+   "document": {
+    "manifest": {
+     "format_version": 1,
+     "document_id": "doc-width",
+     "project_id": "proj-width",
+     "title": "Widths",
+     "created_at": "2026-12-28T00:00:00.000Z",
+     "updated_at": "2026-12-28T00:00:00.000Z",
+     "active_branch": null,
+     "revision": 1,
+     "breakpoints": [
+      {
+       "id": "phone",
+       "name": "Phone",
+       "min_width": 150,
+       "max_width": 600
+      }
+     ],
+     "required_features": [
+      "components.properties.2",
+      "components.sets.1",
+      "components.width-variant.1",
+      "layout.width-overrides.1"
+     ],
+     "pages": [
+      {
+       "id": "page",
+       "name": "Page 1",
+       "nodes": [
+        {
+         "asset_ref": null,
+         "children": [
+          "card"
+         ],
+         "component_ref": null,
+         "geometry": {
+          "x": 0,
+          "y": 0,
+          "width": 900,
+          "height": 400,
+          "rotation": 0
+         },
+         "id": "frame",
+         "kind": "frame",
+         "layout": "none",
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "name": "frame",
+         "overrides": {},
+         "paint": {
+          "solid": {
+           "r": 74,
+           "g": 91,
+           "b": 214,
+           "a": 255
+          }
+         },
+         "parent_id": null,
+         "semantic_role": null,
+         "size_mode": [
+          "fixed",
+          "fixed"
+         ],
+         "visible": true
+        },
+        {
+         "asset_ref": null,
+         "children": [],
+         "component_ref": "pinned",
+         "geometry": {
+          "x": 0,
+          "y": 0,
+          "width": 240,
+          "height": 60,
+          "rotation": 0
+         },
+         "id": "card",
+         "kind": "instance",
+         "layout": "none",
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "name": "card",
+         "overrides": {},
+         "paint": "none",
+         "parent_id": "frame",
+         "semantic_role": null,
+         "size_mode": [
+          "fixed",
+          "fixed"
+         ],
+         "visible": true
+        }
+       ],
+       "ordered_root_ids": [
+        "frame"
+       ]
+      }
+     ]
+    },
+    "components": [
+     {
+      "id": "bd",
+      "name": "bd",
+      "root_node_id": "bd-root",
+      "overrides_whitelist": [],
+      "properties": [
+       {
+        "default": "Button",
+        "id": "caption",
+        "name": "Caption",
+        "targets": [
+         "bd-label.text.characters"
+        ],
+        "type": "text"
+       }
+      ],
+      "nodes": [
+       {
+        "asset_ref": null,
+        "children": [
+         "bd-label"
+        ],
+        "component_ref": null,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 200,
+         "height": 48,
+         "rotation": 0
+        },
+        "id": "bd-root",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "Root",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": null,
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       },
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": null,
+        "geometry": {
+         "x": 4,
+         "y": 4,
+         "width": 180,
+         "height": 20,
+         "rotation": 0
+        },
+        "id": "bd-label",
+        "kind": "text",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "Label",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": "bd-root",
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true,
+        "text": {
+         "characters": "Button",
+         "font_id": "inter-regular-4.0",
+         "font_size": 14
+        }
+       }
+      ]
+     },
+     {
+      "id": "bp",
+      "name": "bp",
+      "root_node_id": "bp-root",
+      "overrides_whitelist": [],
+      "properties": [
+       {
+        "default": "Button",
+        "id": "caption",
+        "name": "Caption",
+        "targets": [
+         "bp-label.text.characters"
+        ],
+        "type": "text"
+       }
+      ],
+      "nodes": [
+       {
+        "asset_ref": null,
+        "children": [
+         "bp-label"
+        ],
+        "component_ref": null,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 100,
+         "height": 32,
+         "rotation": 0
+        },
+        "id": "bp-root",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "Root",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": null,
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       },
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": null,
+        "geometry": {
+         "x": 4,
+         "y": 4,
+         "width": 80,
+         "height": 20,
+         "rotation": 0
+        },
+        "id": "bp-label",
+        "kind": "text",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "Label",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": "bp-root",
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true,
+        "text": {
+         "characters": "Button",
+         "font_id": "inter-regular-4.0",
+         "font_size": 14
+        }
+       }
+      ]
+     },
+     {
+      "id": "pinned",
+      "name": "Pinned",
+      "root_node_id": "pinned-root",
+      "overrides_whitelist": [],
+      "nodes": [
+       {
+        "asset_ref": null,
+        "children": [
+         "pinned-btn"
+        ],
+        "component_ref": null,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 240,
+         "height": 60,
+         "rotation": 0
+        },
+        "id": "pinned-root",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "pinned-root",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 74,
+          "g": 91,
+          "b": 214,
+          "a": 255
+         }
+        },
+        "parent_id": null,
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       },
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": "bp",
+        "geometry": {
+         "x": 8,
+         "y": 6,
+         "width": 100,
+         "height": 32,
+         "rotation": 0
+        },
+        "id": "pinned-btn",
+        "kind": "instance",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "pinned-btn",
+        "overrides": {},
+        "paint": "none",
+        "parent_id": "pinned-root",
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       }
+      ]
+     }
+    ],
+    "component_sets": [
+     {
+      "id": "buttons",
+      "name": "Button",
+      "width_axis": "Size",
+      "axes": [
+       {
+        "name": "Size",
+        "values": [
+         "Desktop",
+         "Phone"
+        ]
+       }
+      ],
+      "members": [
+       {
+        "component_id": "bd",
+        "values": [
+         "Desktop"
+        ]
+       },
+       {
+        "component_id": "bp",
+        "values": [
+         "Phone"
+        ]
+       }
+      ]
+     }
+    ],
+    "tokens": []
+   },
+   "layers": {
+    "card__pinned-btn": [
+     100,
+     32
+    ],
+    "card__pinned-btn__bp-label": [
+     80,
+     20
+    ]
+   }
+  },
+  {
+   "name": "a pinned library draws its release, not the set as it is now",
+   "document": {
+    "component_sets": [
+     {
+      "axes": [
+       {
+        "name": "Size",
+        "values": [
+         "Desktop",
+         "Phone"
+        ]
+       }
+      ],
+      "id": "buttons",
+      "members": [
+       {
+        "component_id": "bd",
+        "values": [
+         "Desktop"
+        ]
+       },
+       {
+        "component_id": "bp",
+        "values": [
+         "Phone"
+        ]
+       }
+      ],
+      "name": "Button"
+     }
+    ],
+    "components": [
+     {
+      "id": "bd",
+      "name": "bd",
+      "nodes": [
+       {
+        "asset_ref": null,
+        "children": [
+         "bd-label"
+        ],
+        "component_ref": null,
+        "geometry": {
+         "height": 48,
+         "rotation": 0,
+         "width": 200,
+         "x": 0,
+         "y": 0
+        },
+        "id": "bd-root",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "Root",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "a": 255,
+          "b": 214,
+          "g": 91,
+          "r": 74
+         }
+        },
+        "parent_id": null,
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       },
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": null,
+        "geometry": {
+         "height": 20,
+         "rotation": 0,
+         "width": 180,
+         "x": 4,
+         "y": 4
+        },
+        "id": "bd-label",
+        "kind": "text",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "Label",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "a": 255,
+          "b": 214,
+          "g": 91,
+          "r": 74
+         }
+        },
+        "parent_id": "bd-root",
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "text": {
+         "characters": "Button",
+         "font_id": "inter-regular-4.0",
+         "font_size": 14
+        },
+        "visible": true
+       }
+      ],
+      "overrides_whitelist": [],
+      "properties": [
+       {
+        "default": "Button",
+        "id": "caption",
+        "name": "Caption",
+        "targets": [
+         "bd-label.text.characters"
+        ],
+        "type": "text"
+       }
+      ],
+      "root_node_id": "bd-root"
+     },
+     {
+      "id": "bp",
+      "name": "bp",
+      "nodes": [
+       {
+        "asset_ref": null,
+        "children": [
+         "bp-label"
+        ],
+        "component_ref": null,
+        "geometry": {
+         "height": 32,
+         "rotation": 0,
+         "width": 100,
+         "x": 0,
+         "y": 0
+        },
+        "id": "bp-root",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "Root",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "a": 255,
+          "b": 214,
+          "g": 91,
+          "r": 74
+         }
+        },
+        "parent_id": null,
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       },
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": null,
+        "geometry": {
+         "height": 20,
+         "rotation": 0,
+         "width": 80,
+         "x": 4,
+         "y": 4
+        },
+        "id": "bp-label",
+        "kind": "text",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "Label",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "a": 255,
+          "b": 214,
+          "g": 91,
+          "r": 74
+         }
+        },
+        "parent_id": "bp-root",
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "text": {
+         "characters": "Button",
+         "font_id": "inter-regular-4.0",
+         "font_size": 14
+        },
+        "visible": true
+       }
+      ],
+      "overrides_whitelist": [],
+      "properties": [
+       {
+        "default": "Button",
+        "id": "caption",
+        "name": "Caption",
+        "targets": [
+         "bp-label.text.characters"
+        ],
+        "type": "text"
+       }
+      ],
+      "root_node_id": "bp-root"
+     },
+     {
+      "id": "card",
+      "name": "Card",
+      "nodes": [
+       {
+        "asset_ref": null,
+        "children": [
+         "card-btn"
+        ],
+        "component_ref": null,
+        "geometry": {
+         "height": 60,
+         "rotation": 0,
+         "width": 240,
+         "x": 0,
+         "y": 0
+        },
+        "id": "card-root",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "card-root",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "a": 255,
+          "b": 214,
+          "g": 91,
+          "r": 74
+         }
+        },
+        "parent_id": null,
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       },
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": "bd",
+        "geometry": {
+         "height": 48,
+         "rotation": 0,
+         "width": 200,
+         "x": 8,
+         "y": 6
+        },
+        "id": "card-btn",
+        "kind": "instance",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "card-btn",
+        "overrides": {},
+        "paint": "none",
+        "parent_id": "card-root",
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       }
+      ],
+      "overrides_whitelist": [],
+      "root_node_id": "card-root"
+     },
+     {
+      "id": "holder",
+      "name": "Holder",
+      "nodes": [
+       {
+        "asset_ref": null,
+        "children": [
+         "holder-slot"
+        ],
+        "component_ref": null,
+        "geometry": {
+         "height": 80,
+         "rotation": 0,
+         "width": 260,
+         "x": 0,
+         "y": 0
+        },
+        "id": "holder-root",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "holder-root",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "a": 255,
+          "b": 214,
+          "g": 91,
+          "r": 74
+         }
+        },
+        "parent_id": null,
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       },
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": null,
+        "geometry": {
+         "height": 60,
+         "rotation": 0,
+         "width": 240,
+         "x": 10,
+         "y": 10
+        },
+        "id": "holder-slot",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "holder-slot",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "a": 255,
+          "b": 214,
+          "g": 91,
+          "r": 74
+         }
+        },
+        "parent_id": "holder-root",
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       }
+      ],
+      "overrides_whitelist": [],
+      "root_node_id": "holder-root",
+      "slots": [
+       {
+        "allowed_kinds": [
+         "instance"
+        ],
+        "name": "content",
+        "node_id": "holder-slot"
+       }
+      ]
+     }
+    ],
+    "library": {
+     "pin": "1.0.0",
+     "releases": [
+      {
+       "component_sets": [
+        {
+         "axes": [
+          {
+           "name": "Size",
+           "values": [
+            "Desktop",
+            "Phone"
+           ]
+          }
+         ],
+         "id": "buttons",
+         "members": [
+          {
+           "component_id": "bd",
+           "values": [
+            "Desktop"
+           ]
+          },
+          {
+           "component_id": "bp",
+           "values": [
+            "Phone"
+           ]
+          }
+         ],
+         "name": "Button",
+         "width_axis": "Size"
+        }
+       ],
+       "components": [
+        {
+         "id": "bd",
+         "name": "bd",
+         "nodes": [
+          {
+           "asset_ref": null,
+           "children": [
+            "bd-label"
+           ],
+           "component_ref": null,
+           "geometry": {
+            "height": 48,
+            "rotation": 0,
+            "width": 200,
+            "x": 0,
+            "y": 0
+           },
+           "id": "bd-root",
+           "kind": "frame",
+           "layout": "none",
+           "locked": false,
+           "max": [
+            10000,
+            10000
+           ],
+           "min": [
+            0,
+            0
+           ],
+           "name": "Root",
+           "overrides": {},
+           "paint": {
+            "solid": {
+             "a": 255,
+             "b": 214,
+             "g": 91,
+             "r": 74
+            }
+           },
+           "parent_id": null,
+           "semantic_role": null,
+           "size_mode": [
+            "fixed",
+            "fixed"
+           ],
+           "visible": true
+          },
+          {
+           "asset_ref": null,
+           "children": [],
+           "component_ref": null,
+           "geometry": {
+            "height": 20,
+            "rotation": 0,
+            "width": 180,
+            "x": 4,
+            "y": 4
+           },
+           "id": "bd-label",
+           "kind": "text",
+           "layout": "none",
+           "locked": false,
+           "max": [
+            10000,
+            10000
+           ],
+           "min": [
+            0,
+            0
+           ],
+           "name": "Label",
+           "overrides": {},
+           "paint": {
+            "solid": {
+             "a": 255,
+             "b": 214,
+             "g": 91,
+             "r": 74
+            }
+           },
+           "parent_id": "bd-root",
+           "semantic_role": null,
+           "size_mode": [
+            "fixed",
+            "fixed"
+           ],
+           "text": {
+            "characters": "Button",
+            "font_id": "inter-regular-4.0",
+            "font_size": 14
+           },
+           "visible": true
+          }
+         ],
+         "overrides_whitelist": [],
+         "properties": [
+          {
+           "default": "Button",
+           "id": "caption",
+           "name": "Caption",
+           "targets": [
+            "bd-label.text.characters"
+           ],
+           "type": "text"
+          }
+         ],
+         "root_node_id": "bd-root"
+        },
+        {
+         "id": "bp",
+         "name": "bp",
+         "nodes": [
+          {
+           "asset_ref": null,
+           "children": [
+            "bp-label"
+           ],
+           "component_ref": null,
+           "geometry": {
+            "height": 32,
+            "rotation": 0,
+            "width": 100,
+            "x": 0,
+            "y": 0
+           },
+           "id": "bp-root",
+           "kind": "frame",
+           "layout": "none",
+           "locked": false,
+           "max": [
+            10000,
+            10000
+           ],
+           "min": [
+            0,
+            0
+           ],
+           "name": "Root",
+           "overrides": {},
+           "paint": {
+            "solid": {
+             "a": 255,
+             "b": 214,
+             "g": 91,
+             "r": 74
+            }
+           },
+           "parent_id": null,
+           "semantic_role": null,
+           "size_mode": [
+            "fixed",
+            "fixed"
+           ],
+           "visible": true
+          },
+          {
+           "asset_ref": null,
+           "children": [],
+           "component_ref": null,
+           "geometry": {
+            "height": 20,
+            "rotation": 0,
+            "width": 80,
+            "x": 4,
+            "y": 4
+           },
+           "id": "bp-label",
+           "kind": "text",
+           "layout": "none",
+           "locked": false,
+           "max": [
+            10000,
+            10000
+           ],
+           "min": [
+            0,
+            0
+           ],
+           "name": "Label",
+           "overrides": {},
+           "paint": {
+            "solid": {
+             "a": 255,
+             "b": 214,
+             "g": 91,
+             "r": 74
+            }
+           },
+           "parent_id": "bp-root",
+           "semantic_role": null,
+           "size_mode": [
+            "fixed",
+            "fixed"
+           ],
+           "text": {
+            "characters": "Button",
+            "font_id": "inter-regular-4.0",
+            "font_size": 14
+           },
+           "visible": true
+          }
+         ],
+         "overrides_whitelist": [],
+         "properties": [
+          {
+           "default": "Button",
+           "id": "caption",
+           "name": "Caption",
+           "targets": [
+            "bp-label.text.characters"
+           ],
+           "type": "text"
+          }
+         ],
+         "root_node_id": "bp-root"
+        },
+        {
+         "id": "card",
+         "name": "Card",
+         "nodes": [
+          {
+           "asset_ref": null,
+           "children": [
+            "card-btn"
+           ],
+           "component_ref": null,
+           "geometry": {
+            "height": 60,
+            "rotation": 0,
+            "width": 240,
+            "x": 0,
+            "y": 0
+           },
+           "id": "card-root",
+           "kind": "frame",
+           "layout": "none",
+           "locked": false,
+           "max": [
+            10000,
+            10000
+           ],
+           "min": [
+            0,
+            0
+           ],
+           "name": "card-root",
+           "overrides": {},
+           "paint": {
+            "solid": {
+             "a": 255,
+             "b": 214,
+             "g": 91,
+             "r": 74
+            }
+           },
+           "parent_id": null,
+           "semantic_role": null,
+           "size_mode": [
+            "fixed",
+            "fixed"
+           ],
+           "visible": true
+          },
+          {
+           "asset_ref": null,
+           "children": [],
+           "component_ref": "bd",
+           "geometry": {
+            "height": 48,
+            "rotation": 0,
+            "width": 200,
+            "x": 8,
+            "y": 6
+           },
+           "id": "card-btn",
+           "kind": "instance",
+           "layout": "none",
+           "locked": false,
+           "max": [
+            10000,
+            10000
+           ],
+           "min": [
+            0,
+            0
+           ],
+           "name": "card-btn",
+           "overrides": {},
+           "paint": "none",
+           "parent_id": "card-root",
+           "semantic_role": null,
+           "size_mode": [
+            "fixed",
+            "fixed"
+           ],
+           "visible": true
+          }
+         ],
+         "overrides_whitelist": [],
+         "root_node_id": "card-root"
+        },
+        {
+         "id": "holder",
+         "name": "Holder",
+         "nodes": [
+          {
+           "asset_ref": null,
+           "children": [
+            "holder-slot"
+           ],
+           "component_ref": null,
+           "geometry": {
+            "height": 80,
+            "rotation": 0,
+            "width": 260,
+            "x": 0,
+            "y": 0
+           },
+           "id": "holder-root",
+           "kind": "frame",
+           "layout": "none",
+           "locked": false,
+           "max": [
+            10000,
+            10000
+           ],
+           "min": [
+            0,
+            0
+           ],
+           "name": "holder-root",
+           "overrides": {},
+           "paint": {
+            "solid": {
+             "a": 255,
+             "b": 214,
+             "g": 91,
+             "r": 74
+            }
+           },
+           "parent_id": null,
+           "semantic_role": null,
+           "size_mode": [
+            "fixed",
+            "fixed"
+           ],
+           "visible": true
+          },
+          {
+           "asset_ref": null,
+           "children": [],
+           "component_ref": null,
+           "geometry": {
+            "height": 60,
+            "rotation": 0,
+            "width": 240,
+            "x": 10,
+            "y": 10
+           },
+           "id": "holder-slot",
+           "kind": "frame",
+           "layout": "none",
+           "locked": false,
+           "max": [
+            10000,
+            10000
+           ],
+           "min": [
+            0,
+            0
+           ],
+           "name": "holder-slot",
+           "overrides": {},
+           "paint": {
+            "solid": {
+             "a": 255,
+             "b": 214,
+             "g": 91,
+             "r": 74
+            }
+           },
+           "parent_id": "holder-root",
+           "semantic_role": null,
+           "size_mode": [
+            "fixed",
+            "fixed"
+           ],
+           "visible": true
+          }
+         ],
+         "overrides_whitelist": [],
+         "root_node_id": "holder-root",
+         "slots": [
+          {
+           "allowed_kinds": [
+            "instance"
+           ],
+           "name": "content",
+           "node_id": "holder-slot"
+          }
+         ]
+        }
+       ],
+       "content_hash": "04caddafab0a3151934c8d9608ab057c69f15cc482378ce27ce168a810630af1",
+       "manifest": {
+        "components": [
+         {
+          "content_hash": "0c1c1ffe6d67622fec1502dd63ecdded71ac7b0a02f0eb1233c87965d94142ed",
+          "contract_hash": "518450aacaf6e63ab2827061098c80f24e3b0d3945c001f5420ad3cb0fcbbb4e",
+          "id": "bd",
+          "name": "bd"
+         },
+         {
+          "content_hash": "b36c81b06e8e654c656276fb4f7238ffded47a8bed460b9f85d29bc15c9e0556",
+          "contract_hash": "bd39a6e3ff269e3a9231f7df246045ee6a9251fa3bcae5039d4e82e46e776291",
+          "id": "bp",
+          "name": "bp"
+         },
+         {
+          "content_hash": "be19b3bada2a211c5c52bea2f984f25a006907d17b99b003c38599b9ddcfac97",
+          "contract_hash": "c5ac30c5a4e2fae8653120c9ba3f1ea93dce94797345ae16fe143671ea07e1a1",
+          "id": "card",
+          "name": "Card"
+         },
+         {
+          "content_hash": "5821c2a491299a37a1abdf2e0509fea98e0384dc90ce34bf5db262813992adfa",
+          "contract_hash": "523d139c80c1bbc28d8bfc1f229a48fcb2c2eff9e64aaaf9bcb1188b5e0e3331",
+          "id": "holder",
+          "name": "Holder"
+         }
+        ],
+        "content_hash": "04caddafab0a3151934c8d9608ab057c69f15cc482378ce27ce168a810630af1",
+        "contract_changes": [],
+        "version": "1.0.0"
+       },
+       "version": "1.0.0"
+      }
+     ]
+    },
+    "manifest": {
+     "active_branch": null,
+     "breakpoints": [
+      {
+       "id": "phone",
+       "max_width": 600,
+       "min_width": 150,
+       "name": "Phone"
+      }
+     ],
+     "created_at": "2026-12-28T00:00:00.000Z",
+     "document_id": "doc-width",
+     "format_version": 1,
+     "pages": [
+      {
+       "id": "page",
+       "name": "Page 1",
+       "nodes": [
+        {
+         "asset_ref": null,
+         "children": [
+          "plain",
+          "hand",
+          "nested",
+          "held",
+          "wide"
+         ],
+         "component_ref": null,
+         "geometry": {
+          "height": 400,
+          "rotation": 0,
+          "width": 400,
+          "x": 0,
+          "y": 0
+         },
+         "id": "frame",
+         "kind": "frame",
+         "layout": "none",
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "name": "frame",
+         "overrides": {},
+         "paint": {
+          "solid": {
+           "a": 255,
+           "b": 214,
+           "g": 91,
+           "r": 74
+          }
+         },
+         "parent_id": null,
+         "semantic_role": null,
+         "size_mode": [
+          "fixed",
+          "fixed"
+         ],
+         "visible": true
+        },
+        {
+         "asset_ref": null,
+         "children": [],
+         "component_ref": "bd",
+         "geometry": {
+          "height": 48,
+          "rotation": 0,
+          "width": 200,
+          "x": 0,
+          "y": 0
+         },
+         "id": "plain",
+         "kind": "instance",
+         "layout": "none",
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "name": "plain",
+         "overrides": {
+          "caption": "Buy"
+         },
+         "paint": "none",
+         "parent_id": "frame",
+         "semantic_role": null,
+         "size_mode": [
+          "fixed",
+          "fixed"
+         ],
+         "visible": true
+        },
+        {
+         "asset_ref": null,
+         "children": [],
+         "component_ref": "bp",
+         "geometry": {
+          "height": 32,
+          "rotation": 0,
+          "width": 100,
+          "x": 0,
+          "y": 60
+         },
+         "id": "hand",
+         "kind": "instance",
+         "layout": "none",
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "name": "hand",
+         "overrides": {},
+         "paint": "none",
+         "parent_id": "frame",
+         "semantic_role": null,
+         "size_mode": [
+          "fixed",
+          "fixed"
+         ],
+         "visible": true
+        },
+        {
+         "asset_ref": null,
+         "children": [],
+         "component_ref": "card",
+         "geometry": {
+          "height": 60,
+          "rotation": 0,
+          "width": 240,
+          "x": 0,
+          "y": 100
+         },
+         "id": "nested",
+         "kind": "instance",
+         "layout": "none",
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "name": "nested",
+         "overrides": {},
+         "paint": "none",
+         "parent_id": "frame",
+         "semantic_role": null,
+         "size_mode": [
+          "fixed",
+          "fixed"
+         ],
+         "visible": true
+        },
+        {
+         "asset_ref": null,
+         "children": [
+          "inside"
+         ],
+         "component_ref": "holder",
+         "geometry": {
+          "height": 80,
+          "rotation": 0,
+          "width": 260,
+          "x": 0,
+          "y": 170
+         },
+         "id": "held",
+         "kind": "instance",
+         "layout": "none",
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "name": "held",
+         "overrides": {},
+         "paint": "none",
+         "parent_id": "frame",
+         "semantic_role": null,
+         "size_mode": [
+          "fixed",
+          "fixed"
+         ],
+         "visible": true
+        },
+        {
+         "asset_ref": null,
+         "children": [],
+         "component_ref": "bd",
+         "geometry": {
+          "height": 48,
+          "rotation": 0,
+          "width": 200,
+          "x": 0,
+          "y": 0
+         },
+         "id": "inside",
+         "kind": "instance",
+         "layout": "none",
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "name": "inside",
+         "overrides": {},
+         "paint": "none",
+         "parent_id": "held",
+         "semantic_role": null,
+         "size_mode": [
+          "fixed",
+          "fixed"
+         ],
+         "slot": "content",
+         "visible": true
+        },
+        {
+         "asset_ref": null,
+         "children": [],
+         "component_ref": "bd",
+         "geometry": {
+          "height": 48,
+          "rotation": 0,
+          "width": 300,
+          "x": 0,
+          "y": 260
+         },
+         "id": "wide",
+         "kind": "instance",
+         "layout": "none",
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "name": "wide",
+         "overrides": {},
+         "paint": "none",
+         "parent_id": "frame",
+         "semantic_role": null,
+         "size_mode": [
+          "fixed",
+          "fixed"
+         ],
+         "visible": true
+        }
+       ],
+       "ordered_root_ids": [
+        "frame"
+       ]
+      }
+     ],
+     "project_id": "proj-width",
+     "required_features": [
+      "components.properties.2",
+      "components.sets.1",
+      "components.slots.2",
+      "components.width-variant.1",
+      "layout.width-overrides.1"
+     ],
+     "revision": 1,
+     "title": "Widths",
+     "updated_at": "2026-12-28T00:00:00.000Z"
+    },
+    "tokens": []
+   },
+   "layers": {
+    "plain": [
+     100,
+     32
+    ],
+    "plain__bp-label": [
+     80,
+     20
+    ],
+    "hand": [
+     100,
+     32
+    ],
+    "hand__bp-label": [
+     80,
+     20
+    ],
+    "nested__card-btn": [
+     100,
+     32
+    ],
+    "nested__card-btn__bp-label": [
+     80,
+     20
+    ],
+    "inside": [
+     100,
+     32
+    ],
+    "inside__bp-label": [
+     80,
+     20
+    ],
+    "wide": [
+     300,
+     32
+    ],
+    "wide__bp-label": [
+     80,
+     20
+    ]
+   }
+  }
+ ]
+}

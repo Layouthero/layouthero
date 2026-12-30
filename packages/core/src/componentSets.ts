@@ -49,10 +49,21 @@ export interface ComponentSet {
   axes: ComponentSetAxis[];
   /** In the order of the author; the first is the default. */
   members: ComponentSetMember[];
+  /** The axis whose value follows the name of the width range an instance is in (`components.width-variant.1`). */
+  width_axis?: string;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
-/** Whether a raw document holds a set, live or recorded in a release of its library. */
+export const WIDTH_VARIANT_FEATURE = "components.width-variant.1";
+
+/** Whether any set of a raw document, live or recorded in a release, follows the width. */
+export function documentUsesWidthVariant(document: Record<string, unknown>): boolean {
+  const has = (value: unknown) => isRecord(value) && Array.isArray(value.component_sets) && value.component_sets.some((set) => isRecord(set) && typeof set.width_axis === "string");
+  const releases = isRecord(document.library) && Array.isArray(document.library.releases) ? document.library.releases : [];
+  return has(document) || releases.some(has);
+}
+
+/** Whether a document holds a set, live or recorded in a release of its library. */
 export function documentUsesComponentSets(document: Record<string, unknown>): boolean {
   const has = (value: unknown) => isRecord(value) && Array.isArray(value.component_sets) && value.component_sets.length > 0;
   const releases = isRecord(document.library) && Array.isArray(document.library.releases) ? document.library.releases : [];
@@ -131,6 +142,11 @@ export function componentSetsIssue(sets: unknown, components: readonly Component
         }
         stateAxes.push({ index: axisIndex, name: axis.name, states: looks });
       }
+    }
+    if (set.width_axis !== undefined) {
+      // Named by the set and the axis, never by an id: a person reads this.
+      if (typeof set.width_axis !== "string" || !names.has(set.width_axis)) return `set '${set.name}': the width axis '${String(set.width_axis)}' is not an axis of the set`;
+      if (stateAxes.some((axis) => axis.name === set.width_axis)) return `set '${set.name}': the axis '${set.width_axis}' has states and cannot follow the width`;
     }
     const members = set.members;
     if (!Array.isArray(members) || members.length === 0) return `${at} needs a variant`;
@@ -518,6 +534,8 @@ export function variantSwitch(
   node: Node,
   set: ComponentSet,
   to: Component,
+  /** What stands in its slots, for an instance that is not a layer of the document. */
+  content?: readonly Node[],
 ): { ok: true; value: VariantSwitch } | { ok: false; error: string; problem?: SlotProblem; code?: string; params?: Record<string, string> } {
   const from = document.components.find((item) => item.id.value === node.component_ref?.value);
   if (!from) return { ok: false, error: `instance ${node.id.value} has no component`, code: "switch_no_source" };
@@ -526,12 +544,12 @@ export function variantSwitch(
   const follow = before && after ? followed(node, before, after) : {};
   let slots: SlotRekey[] = [];
   if (node.children.length > 0) {
-    const page = document.manifest.pages.find((item) => item.nodes.some((other) => other.id.value === node.id.value));
+    const page = content ? undefined : document.manifest.pages.find((item) => item.nodes.some((other) => other.id.value === node.id.value));
     const nodes = page?.nodes ?? document.components.find((item) => item.nodes.some((other) => other.id.value === node.id.value))?.nodes ?? [];
-    const children = node.children.flatMap((child) => nodes.find((item) => item.id.value === child.value) ?? []);
-    const content = carrySlotContent(from, to, children);
-    if (!content.ok) return { ok: false, error: `variant '${to.name}' cannot take the content of the slot: ${content.error}`, problem: content.problem, code: "switch_slot_content", params: { target: to.name } };
-    slots = content.keys;
+    const children = content ? [...content] : node.children.flatMap((child) => nodes.find((item) => item.id.value === child.value) ?? []);
+    const carriedContent = carrySlotContent(from, to, children);
+    if (!carriedContent.ok) return { ok: false, error: `variant '${to.name}' cannot take the content of the slot: ${carriedContent.error}`, problem: carriedContent.problem, code: "switch_slot_content", params: { target: to.name } };
+    slots = carriedContent.keys;
     // A slot with an id keeps what it is given and marks what is over; an older one refuses it.
     if (!hasSlotIds(to)) {
       const moved = { ...node, component_ref: { value: to.id.value }, overrides: carried.overrides };
@@ -734,4 +752,43 @@ export function carryInnerValues(document: Document, sets: readonly ComponentSet
     changed.push(node);
   }
   return changed;
+}
+
+/**
+ * The value of an axis that is named as the width range: spaces around the name aside, and in any
+ * letter case. Lower case, not upper: "ß" stays one letter. The Rust core compares the same way.
+ */
+export function widthValue(values: readonly string[], rangeName: string): string | null {
+  const wanted = rangeName.trim().toLowerCase();
+  return values.find((value) => value.toLowerCase() === wanted) ?? null;
+}
+
+/**
+ * The component an instance of `componentId` is drawn with in a width range of this name, or null when
+ * it stays as it is. An instance whose value on the width axis is not the one of the default variant
+ * was put there by hand and stays: nothing else in the file says who chose it. Else it takes the variant
+ * with the value named as the range and its own values on the other axes, when the set has one.
+ */
+export function memberForWidth(set: ComponentSet, componentId: string, rangeName: string): string | null {
+  const at = set.axes.findIndex((axis) => axis.name === set.width_axis);
+  const current = set.members.find((member) => member.component_id.value === componentId);
+  if (at < 0 || !current || current.values[at] !== set.members[0]!.values[at]) return null;
+  const value = widthValue(set.axes[at]!.values, rangeName);
+  if (value === null || value === current.values[at]) return null;
+  const values = current.values.map((item, index) => (index === at ? value : item));
+  return memberWith(set, values)?.component_id.value ?? null;
+}
+
+/**
+ * The width axis after the axes of a set changed: the axis of the same name, else the one that stands
+ * in its place when the variants have the same values there (it was renamed). Else none.
+ */
+export function carryWidthAxis(set: ComponentSet, axes: readonly ComponentSetAxis[], members: readonly ComponentSetMember[] | undefined): string | undefined {
+  const name = set.width_axis;
+  if (name === undefined || axes.some((axis) => axis.name === name)) return name;
+  const at = set.axes.findIndex((axis) => axis.name === name);
+  const renamed = axes[at];
+  if (!renamed || set.axes.some((axis) => axis.name === renamed.name) || !members) return undefined;
+  const same = set.members.every((member) => members.find((item) => item.component_id.value === member.component_id.value)?.values[at] === member.values[at]);
+  return same ? renamed.name : undefined;
 }

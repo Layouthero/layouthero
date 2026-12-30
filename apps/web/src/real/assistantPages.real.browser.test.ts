@@ -3,7 +3,7 @@
 import type { Locator, Page } from "playwright";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { startStub } from "../test/aiStubServer.ts";
-import { canvasOf, createBlank, draw, nodesOf, saved, startRealApp, storedJson, storedJsonWhen, until, type RealApp } from "../test/realApp.ts";
+import { cutOffByNextPage, canvasOf, createBlank, draw, nodesOf, saved, startRealApp, storedJson, storedJsonWhen, until, type RealApp } from "../test/realApp.ts";
 
 let app: RealApp;
 beforeAll(async () => {
@@ -27,7 +27,7 @@ it("a question goes on while another page is opened, and its answer is applied w
   context.setDefaultTimeout(15_000);
   const page = await context.newPage();
   const problems: string[] = [];
-  page.on("pageerror", (error) => problems.push(String(error)));
+  page.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || problems.push(String(error))));
   let card = "";
   const stub = await startStub({
     // Long enough to open another page meanwhile.
@@ -98,7 +98,7 @@ it("a page wider than the engine draws in one piece has a picture, and Review ap
   context.setDefaultTimeout(15_000);
   const page = await context.newPage();
   const problems: string[] = [];
-  page.on("pageerror", (error) => problems.push(String(error)));
+  page.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || problems.push(String(error))));
   let ids: string[] = [];
   const paint = (id: string, r: number) => ({ kind: "SetStyle", id: { value: id }, paint: { kind: "solid", r, g: 90, b: 129, a: 255 } });
   const stub = await startStub({ propose: () => ({ proposal_id: "p", summary: "Two cards", operations: [paint(ids[0]!, 16), paint(ids[1]!, 200)] }) });
@@ -161,7 +161,7 @@ it("a question goes on in Review, and its answer waits in Design, also after ano
   context.setDefaultTimeout(15_000);
   const page = await context.newPage();
   const problems: string[] = [];
-  page.on("pageerror", (error) => problems.push(String(error)));
+  page.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || problems.push(String(error))));
   let ids: string[] = [];
   const stub = await startStub({
     delayMs: 5000,

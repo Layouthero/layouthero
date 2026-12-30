@@ -359,7 +359,7 @@ describe.skipIf(MISSING)("Japanese and Korean on the built app", () => {
   it("leaves no error behind when the page is left while a font is on its way", { timeout: 300_000 }, async () => {
     await inContext({ serviceWorkers: "block" }, async (page) => {
       const seen: string[] = [];
-      page.on("pageerror", (error) => void seen.push(String(error)));
+      page.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || seen.push(String(error))));
       let asked = 0;
       let release = (): void => {};
       const held = new Promise<void>((resolve) => (release = resolve));

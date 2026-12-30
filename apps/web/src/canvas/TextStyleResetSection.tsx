@@ -6,6 +6,7 @@ import { resetToTextStyle, styleFamilyName, textStyleDeviations, weightStyleName
 import { formatLocaleNumber, type LocaleId } from "../i18n/format.ts";
 import { useI18n, type MessageKey } from "../i18n/index.ts";
 import { insideInstance } from "./insideInstance.ts";
+import { WidthTextContext } from "./widthTextContext.ts";
 
 export interface TextStyleResetSectionProps {
   /** The stored document: deviations are read from what is stored, not from what is drawn. */
@@ -65,11 +66,14 @@ export function deviationValueText(
 export function TextStyleResetSection({ document, node, pageNodes, disabled, apply }: TextStyleResetSectionProps) {
   const { t, tCount, locale } = useI18n();
   const [open, setOpen] = React.useState(false);
-  const deviations = textStyleDeviations(document, node);
+  // While a width range is edited the panel shows the layer as that range draws it; what is stored is read here.
+  const stored = React.useContext(WidthTextContext)?.base(node.id.value) ?? node;
+  const deviations = textStyleDeviations(document, stored);
+  const rangeNames = (ids: readonly string[]) => ids.map((id) => document.manifest.breakpoints?.find((range) => range.id.value === id)?.name ?? "").join(", ");
   if (disabled || node.locked || deviations.length === 0 || insideInstance(pageNodes, node)) return null;
 
   const reset = () => {
-    const built = resetToTextStyle(document, node);
+    const built = resetToTextStyle(document, stored);
     if (built.batch.operations.length === 0) return;
     apply(built.batch, t("reset.done"));
   };
@@ -85,7 +89,7 @@ export function TextStyleResetSection({ document, node, pageNodes, disabled, app
             <li className="lh-text-reset-item" key={`${deviation.field}-${deviation.source}-${deviation.range?.join("-") ?? index}`}>
               <span className="lh-text-reset-field">{t(FIELD_KEYS[deviation.field])}</span>
               <span className="lh-text-reset-detail">
-                {deviation.source === "run" && deviation.range ? <span className="lh-text-reset-part">{t("reset.quoteOpen")}{firstWords([...(node.text?.characters ?? "")].slice(deviation.range[0], deviation.range[1]).join(""))}{t("reset.quoteClose")}</span> : <span>{t("reset.binding")}</span>}
+                {deviation.source === "run" && deviation.range ? <span className="lh-text-reset-part">{t("reset.quoteOpen")}{firstWords([...(stored.text?.characters ?? "")].slice(deviation.range[0], deviation.range[1]).join(""))}{t("reset.quoteClose")}</span> : <span>{deviation.source === "range" ? t("reset.range", { name: rangeNames(deviation.rangeIds!) }) : t("reset.binding")}</span>}
                 {deviation.same ? (
                   <span className="lh-text-reset-same"> — {t("reset.same")}</span>
                 ) : (

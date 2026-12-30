@@ -488,12 +488,29 @@ fn set_states(doc: &lh_core::Document) -> Vec<Value> {
         .collect()
 }
 
+/// The sets that follow the width, as `{"set", "axis"}` entries in document order.
+fn width_axes(doc: &lh_core::Document) -> Vec<Value> {
+    doc.component_sets
+        .iter()
+        .filter_map(|set| {
+            let axis = set.width_axis.as_ref()?;
+            Some(json!({ "set": set.name, "axis": axis }))
+        })
+        .collect()
+}
+
 fn human_inspect(doc: &lh_core::Document, path: &Path) {
     println!("{} (revision {})", path.display(), doc.manifest.revision);
     println!(
         "  document_id={} project_id={} title={}",
         doc.manifest.document_id, doc.manifest.project_id, doc.manifest.title
     );
+    for followed in width_axes(doc) {
+        println!(
+            "  set '{}' follows the width by axis '{}'",
+            followed["set"], followed["axis"]
+        );
+    }
     for state in set_states(doc) {
         println!(
             "  set '{}' axis '{}' states: {}",
@@ -566,6 +583,10 @@ fn cmd_inspect(args: &[String], root: &Option<PathBuf>, json: bool) -> Result<()
         let states = set_states(&doc);
         if !states.is_empty() {
             inspect["states"] = Value::Array(states);
+        }
+        let followed = width_axes(&doc);
+        if !followed.is_empty() {
+            inspect["width_axes"] = Value::Array(followed);
         }
         let out = json!({ "ok": true, "inspect": inspect });
         println!("{}", serde_json::to_string(&out).expect("json"));

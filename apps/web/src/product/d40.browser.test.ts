@@ -162,7 +162,10 @@ describe("D40 Deliver code inspection (browser)", () => {
       expect(await page.locator('[data-testid="code-viewer"] [data-hit="true"]').count()).toBeGreaterThan(0);
       expect(await page.locator('[data-testid="code-viewer"] mark[data-code-hit]').count()).toBeGreaterThan(0);
 
-      // copy == download of the same file, for each code file
+      // copy == download of the same file, for each code file; the view writes a space after the commas of a colour,
+      // and the HEX it shows at first is a choice of the reader, not of the file
+      const plain = (text: string) => text.replace(/rgba?\([^)]*\)/g, (colour) => colour.replace(/, /g, ","));
+      await page.getByTestId("code-color-select").selectOption("rgb");
       await openDeliverPart(page, "export");
       await page.getByTestId("export-files").locator(".lh-export-single > summary").click();
       for (let index = 0; index < 4; index += 1) {
@@ -180,7 +183,7 @@ describe("D40 Deliver code inspection (browser)", () => {
         const stream = await download.createReadStream();
         const chunks: Buffer[] = [];
         for await (const chunk of stream) chunks.push(Buffer.from(chunk));
-        expect(copied).toBe(Buffer.concat(chunks).toString("utf8"));
+        expect(plain(copied)).toBe(plain(Buffer.concat(chunks).toString("utf8")));
         expect(copied.length).toBeGreaterThan(0);
       }
     });

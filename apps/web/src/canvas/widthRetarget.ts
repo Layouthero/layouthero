@@ -1,14 +1,73 @@
 // While a width range is the editing target, layout edits made with the normal inspector controls
-// become `SetWidthOverride` (layout.width-overrides.1). Everything else still edits the base values.
+// become `SetWidthOverride` (layout.width-overrides.1), and so do the size, line height and letter
+// spacing of text (layout.width-text.1). Everything else still edits the base values.
 import {
+  documentForRange,
+  effectiveArtworkTheme,
   nodeForRange,
+  resolveNodeTypography,
   sizeModesForPlacement,
   type Document,
   type Node,
   type Operation,
+  type TextBody,
   type WidthOverrideSet,
+  type WidthTextSet,
 } from "@layouthero/core";
 import type { CanvasBatch } from "./types.ts";
+
+const TEXT_SIZES = ["font_size", "line_height", "letter_spacing"] as const;
+
+/** The size, line height and letter spacing a layer is drawn with: what its text style sets, else its own. */
+function drawnSizes(document: Document, node: Node): WidthTextSet {
+  const style = resolveNodeTypography(document, node, effectiveArtworkTheme(document));
+  return Object.fromEntries(
+    TEXT_SIZES.flatMap((key) => {
+      const value = style?.[key] ?? node.text?.[key];
+      return value == null ? [] : [[key, value]];
+    }),
+  );
+}
+
+/**
+ * The document the inspector shows while `rangeId` is edited. Text carries the sizes it is drawn with,
+ * so that an edit is told from the value a text style keeps hidden under them.
+ */
+export function inspectedDocument(document: Document, rangeId: string | null): Document {
+  if (!rangeId) return document;
+  const shown = documentForRange(document, rangeId);
+  return {
+    ...shown,
+    manifest: {
+      ...shown.manifest,
+      pages: shown.manifest.pages.map((page) => ({
+        ...page,
+        nodes: page.nodes.map((node) => (node.text ? { ...node, text: { ...node.text, ...drawnSizes(shown, node) } as TextBody } : node)),
+      })),
+    },
+  };
+}
+
+/** A text edit of a range: the sizes that changed become values of the range, the base keeps its own. */
+function rangeText(document: Document, base: Node, shown: Node, edited: TextBody): { values: WidthTextSet; text: TextBody } {
+  const seen = drawnSizes(document, shown);
+  const inherited = drawnSizes(document, base);
+  const values: WidthTextSet = {};
+  const text: TextBody = { ...edited };
+  for (const key of TEXT_SIZES) {
+    // A value taken away: nothing of the range's own. Spacing of a text style is taken away by a 0.
+    if (edited[key] !== seen[key]) values[key] = edited[key] ?? (key === "letter_spacing" && inherited[key] ? 0 : null);
+    const kept = base.text?.[key];
+    if (kept === undefined) delete text[key];
+    else Object.assign(text, { [key]: kept });
+  }
+  // Setting the size of a layer takes the sizes of single letters away; in a range they stay.
+  if (values.font_size !== undefined && edited.characters === base.text?.characters) {
+    if (base.text.runs === undefined) delete text.runs;
+    else text.runs = base.text.runs;
+  }
+  return { values, text };
+}
 
 function findNode(document: Document, id: string): Node | undefined {
   for (const page of document.manifest.pages) {
@@ -56,7 +115,7 @@ export function retargetBatch(document: Document, batch: CanvasBatch, rangeId: s
       const modes = sizeModesForPlacement(op.placement, shown.size_mode);
       if (!same(modes, shown.size_mode)) set.size_mode = modes;
     } else {
-      const { visible, size_mode, min, max, layout, geometry, stack_order, ...rest } = op.patch;
+      const { visible, size_mode, min, max, layout, geometry, text, stack_order, ...rest } = op.patch;
       const values: WidthOverrideSet = {
         ...(visible !== undefined ? { visible } : {}),
         ...(size_mode !== undefined ? { size_mode } : {}),
@@ -79,8 +138,16 @@ export function retargetBatch(document: Document, batch: CanvasBatch, rangeId: s
         const set = setFor(op.id.value);
         Object.assign(set, target, target.size ? { size: { ...set.size, ...target.size } } : {});
       }
-      // Position, rotation, name, paint and the rest are not per width.
+      // Position, rotation, name, paint, characters and the rest are not per width.
       const patch = { ...rest } as typeof op.patch;
+      if (text) {
+        const ranged = rangeText(document, base, shown, text);
+        patch.text = ranged.text;
+        if (Object.keys(ranged.values).length > 0) {
+          const set = setFor(op.id.value);
+          set.text = { ...set.text, ...ranged.values };
+        }
+      } else if (text !== undefined) patch.text = text;
       if (geometry) {
         const next = { ...geometry, width: base.geometry.width, height: base.geometry.height };
         if (!same(next, base.geometry)) patch.geometry = next;

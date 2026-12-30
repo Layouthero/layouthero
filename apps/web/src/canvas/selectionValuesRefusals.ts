@@ -15,6 +15,7 @@ const REFUSAL_KEYS: Record<ReplaceRefusalReason, MessageKey> = {
   unknown_token: "selectionValues.refusal.unknown_token",
   token_kind: "selectionValues.refusal.token_kind",
   runs_cannot_bind: "selectionValues.refusal.runs_cannot_bind",
+  range_cannot_bind: "selectionValues.refusal.range_cannot_bind",
   unknown_font: "selectionValues.refusal.unknown_font",
 };
 

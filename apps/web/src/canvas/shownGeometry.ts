@@ -13,6 +13,19 @@ export function isLaidOut(page: Page, node: Node): boolean {
 }
 
 /**
+ * The boxes of the canvas with the sizes of the screen shown at another width, for the layers that are on that screen.
+ * The places stay those of the canvas.
+ */
+export function sizedAs(sceneNodes: readonly SceneBox[] | null | undefined, atWidth: readonly SceneBox[] | null | undefined): readonly SceneBox[] | null | undefined {
+  if (!sceneNodes || !atWidth) return sceneNodes;
+  const there = byId(atWidth);
+  return sceneNodes.map((box) => {
+    const other = there.get(box.id);
+    return other ? { ...box, width: other.width, height: other.height } : box;
+  });
+}
+
+/**
  * The numbers of a layer as the canvas shows them. The document keeps what was typed last, also for a side that hugs or
  * fills and for a layer that an auto layout puts in its place; there the engine has the real ones.
  */

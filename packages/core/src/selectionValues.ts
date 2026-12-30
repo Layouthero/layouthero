@@ -5,6 +5,7 @@
 // style that gives its value. `replaceValue` takes places from such a report and gives one batch
 // (one undo step) that changes them all. No new command, nothing in the native core.
 
+import { rangeTextOf, textValuesOf } from "./widthOverrides";
 import type { Batch, Document, Id, Node, Operation, ProjectFont, TextBody, Token, TokenBindingProperty } from "./index";
 import { MAX_COORDINATE, parseId } from "./index";
 import { boundTokenId, effectiveArtworkTheme, resolveNodeCorners, resolveNodeLayout, resolveNodePaint, resolveNodeTypography, tokenResolver, type TokenResolver, type TypedTokenValue } from "./tokens";
@@ -37,6 +38,8 @@ export interface ValueUse {
   stop?: string;
   /** The range of the text, for places of a part. */
   range?: { start: number; end: number };
+  /** The width ranges that say the value (`layout.width-text.1`): the place is in their overrides, not on the layer. */
+  rangeIds?: string[];
   /**
    * What of the place it is: `color`, `underline_color`, `font_family`, `font_weight`, `italic`,
    * `font_size`, `font` (the whole face of a text), `gap`, `row_gap`, `padding`, `padding_sides`,
@@ -343,6 +346,15 @@ function collect(
     const size = base?.size ?? text.font_size;
     push({ kind: "text_size", key: String(size), value: size, link: base?.sizeSource ? `token:${base.sizeSource.id}` : "", source: base?.sizeSource ?? null,
       use: { layer: node.id.value, property: "text", field: "font_size", ...(base?.sizeBinding ? { binding: base.sizeBinding } : {}) } });
+    // Sizes of width ranges. A document that is shown as one range draws it already in the size above.
+    if (!rangeTextOf(node)) {
+      for (const entry of node.width_overrides ?? []) {
+        const ranged = textValuesOf(entry.set.text)?.font_size;
+        if (ranged === undefined) continue;
+        push({ kind: "text_size", key: String(ranged), value: ranged, link: "", source: null,
+          use: { layer: node.id.value, property: "text", field: "font_size", rangeIds: entry.range_ids.map((id) => id.value) } });
+      }
+    }
     for (const run of runsOf(text)) {
       if (run.font_family !== undefined || run.font_weight !== undefined || run.italic !== undefined) {
         const family = run.font_family ?? base?.family;
@@ -486,6 +498,7 @@ export type ReplaceTarget =
  * - `unknown_token`: no token with that id exists.
  * - `token_kind`: the token is not of a kind the place can take.
  * - `runs_cannot_bind`: a part of a text cannot take a variable.
+ * - `range_cannot_bind`: the size of a width range cannot take a variable.
  * - `unknown_font`: no face has the family and weight asked for.
  */
 export type ReplaceRefusalReason =
@@ -500,6 +513,7 @@ export type ReplaceRefusalReason =
   | "unknown_token"
   | "token_kind"
   | "runs_cannot_bind"
+  | "range_cannot_bind"
   | "unknown_font";
 
 export type ReplaceValueResult =
@@ -705,6 +719,7 @@ export function replaceValue(document: Document, uses: readonly ValueUse[], to: 
     token = context.tokensById.get(to.token_id) ?? null;
     if (!token) return refuse("unknown_token", { id: uses[0]!.layer, name: byPage.get(uses[0]!.layer)!.name });
     for (const use of uses) {
+      if (use.rangeIds) return refuse("range_cannot_bind", { id: use.layer, name: byPage.get(use.layer)!.name });
       const binding = tokenBindingFor(use, kind, token, document, byPage);
       if ("reason" in binding) return refuse(binding.reason, { id: use.layer, name: byPage.get(use.layer)!.name });
     }
@@ -837,6 +852,9 @@ export function replaceValue(document: Document, uses: readonly ValueUse[], to: 
             delete holder.color_opacity;
           }
         }
+      } else if (use.property === "text" && use.rangeIds) {
+        const entry = rangeEntry(original, use.rangeIds)!;
+        operations.push({ kind: "SetWidthOverride", id: original.id, range_ids: entry.range_ids, set: { text: { font_size: (norm as { kind: "text_size"; value: number }).value } } });
       } else if (use.property === "text") {
         if (!work.text) continue;
         if (use.range) {
@@ -939,6 +957,10 @@ export function replaceValue(document: Document, uses: readonly ValueUse[], to: 
   return { ok: true, batch: { expected_revision: document.manifest.revision, operations }, unlinked, detached, layers: operations.length > 0 ? layers : [] };
 }
 
+/** The override entry of a layer that gives its text a size in exactly these ranges. */
+const rangeEntry = (node: Node, rangeIds: readonly string[]) =>
+  node.width_overrides?.find((entry) => textValuesOf(entry.set.text)?.font_size !== undefined && entry.range_ids.map((id) => id.value).join(" ") === rangeIds.join(" "));
+
 /** Whether a place is there on the layer as it is seen. */
 function placeExists(context: WalkContext, node: Node, use: ValueUse): boolean {
   const styled = styledNode(context.document, node);
@@ -992,6 +1014,10 @@ function placeExists(context: WalkContext, node: Node, use: ValueUse): boolean {
     }
     case "text": {
       if (!styled.text) return false;
+      if (use.rangeIds) {
+        if (use.field !== "font_size" || use.range || use.binding !== undefined) return false;
+        return rangeEntry(node, use.rangeIds) !== undefined;
+      }
       if (use.range) {
         if (!Number.isInteger(use.range.start) || !Number.isInteger(use.range.end)) return false;
         const length = charLength(styled.text.characters);

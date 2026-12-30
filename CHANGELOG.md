@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.2, pre-alpha, 2026-12-30
+
+- **Arrange screens for a width**: get a proposal for how a screen should look in a new width range, with smaller padding and headings, rows that wrap and fewer columns. See it now and after, switch off any change you do not want, and apply the rest in one undo step. The other widths stay as they were.
+- **Text per width**: give a text its own size, line height and letter spacing in each width range, so one heading is large on a desktop and small on a phone.
+- **Variants that follow the width**: name a variant like a width range, and instances in a frame of that range are drawn with it. A variant chosen by hand stays.
+- **Edit the code**: change the HTML and CSS of a frame and see it on the canvas as you type. Apply makes it one undo step, after a list of layers that would go and tokens that would come off.
+- **Your units and colors**: read sizes in px, rem, pt or dp and colors as HEX, RGB, HSL, OKLCH, SwiftUI, Android or Flutter, for a design drawn at 1x, 2x or 3x.
+- **Older versions**: a project that uses text per width or variants that follow the width needs 0.5.2 or later; an older version says so and leaves the file as it was.
+- **Fixed on the canvas**: "Canvas warnings" no longer cover the first tools when a panel leaves the canvas little room.
+- **Fixed on a tablet**: where the tools stand in two rows, the notes of the canvas, the bar of the chosen layer and the messages stand above both. They covered the upper row. Beside the assistant every tool can be reached on a smaller tablet too.
+
 ## 0.5.1, pre-alpha, 2026-12-30
 
 - **Its own place in a layout**: give one layer its own alignment, margins on each side, and let it keep its space while it is hidden.

@@ -94,4 +94,38 @@ describe("width views on the canvas", () => {
     expect(toJson(store.getDocument())).toBe(before);
     expect(store.getHistorySnapshot().past).toHaveLength(0);
   });
+
+  it("shows in W and H what the range view draws, and stores none of it", async () => {
+    // A layer that fills the frame and is as tall as its content: 40 px in a wide frame, 90 in a narrow one.
+    const laid = (doc: Document, width: number, height: number): RendererScene => {
+      const scene = sceneFor(doc, width, height);
+      const root = doc.manifest.pages[0]!.nodes[0]!.geometry.width;
+      return { ...scene, nodes: scene.nodes.map((box) => (box.id === "head" ? { ...box, width: root, height: root > 768 ? 40 : 90 } : box)) };
+    };
+    const document = boxDocument([
+      boxNode("root", null, ["head"], { geometry: { x: 0, y: 0, width: 1440, height: 200, rotation: 0 } }),
+      boxNode("head", "root", [], { geometry: { x: 0, y: 0, width: 300, height: 40, rotation: 0 }, size_mode: ["fill", "hug"] }),
+    ]);
+    document.manifest.breakpoints = [{ id: parseId("phone"), name: "Phone", min_width: 0, max_width: 768 }];
+    const store = new DocumentStore({ document });
+    const before = toJson(store.getDocument());
+    const user = userEvent.setup();
+    render(
+      <Design
+        document={store.getDocument()}
+        pageId={document.manifest.pages[0]!.id.value}
+        initialSelection={["head"]}
+        onCommand={(batch) => applyCanvasCommand(store, batch)}
+        loadRenderer={async () => ({ ...(await fake()), project: laid, projectShapes: laid })}
+      />,
+    );
+    const size = () => ["width", "height"].map((field) => window.document.querySelector<HTMLInputElement>(`[data-geometry-field="${field}"]`)?.value);
+    await waitFor(() => expect(size()).toEqual(["1440", "40"]));
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Editing" }), "phone");
+    await waitFor(() => expect(size()).toEqual(["390", "90"]));
+    await user.click(screen.getByTestId("width-views-close"));
+    await waitFor(() => expect(size()).toEqual(["1440", "40"]));
+    expect(toJson(store.getDocument())).toBe(before);
+  });
 });

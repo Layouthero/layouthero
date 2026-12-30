@@ -1,5 +1,5 @@
 import * as React from "react";
-import { documentInUse, ownsKey, propertyKey, setComponents, type Component, type ComponentSet, type Document, type Node } from "@layouthero/core";
+import { documentInUse, instanceForWidth, memberForWidth, ownsKey, propertyKey, setComponents, widthRanges, widthSets, widthSwitchRanges, widthValue, type Component, type ComponentSet, type Document, type Node } from "@layouthero/core";
 import { useI18n } from "../i18n/index.ts";
 import { overrideKeyLabel } from "./componentCommand.ts";
 import { instanceSetState } from "./variantSetEdits.ts";
@@ -31,6 +31,25 @@ export const InstanceSetControls: React.FC<{
   if (!state) return null;
   const { set, component, axes, resting } = state;
   const standIn = (values: readonly string[]) => values.join(" / ");
+  /** What the width of the frame does with this instance, for a set that follows the width. */
+  const width = (() => {
+    const at = set.axes.findIndex((axis) => axis.name === set.width_axis);
+    const member = set.members.find((item) => item.component_id.value === component.id.value);
+    const ranges = document.manifest.breakpoints ?? [];
+    if (at < 0 || !member || ranges.length === 0) return null;
+    const axis = set.axes[at]!;
+    if (member.values[at] !== set.members[0]!.values[at]) return t("sets.width.hand", { axis: axis.name });
+    const used = documentInUse(document);
+    const range = widthRanges(used).get(node.id.value);
+    if (range && memberForWidth(set, component.id.value, range.name) !== null) {
+      const inside = new Set(node.children.map((child) => child.value));
+      const content = used.manifest.pages.flatMap((page) => page.nodes).filter((item) => inside.has(item.id.value));
+      const drawn = instanceForWidth(used, widthSets(used), node, range.name, content) !== null;
+      return t(drawn ? "sets.width.now" : "sets.width.content", { range: range.name, value: widthValue(axis.values, range.name)! });
+    }
+    const names = widthSwitchRanges(set, ranges).map((item) => item.name);
+    return names.length > 0 ? t("sets.width.other", { axis: axis.name, names: names.join(", ") }) : null;
+  })();
 
   return (
     <div className="lh-inspector-rows" data-testid="instance-set-controls" role="group" aria-label={t("sets.title", { name: set.name })}>
@@ -80,6 +99,11 @@ export const InstanceSetControls: React.FC<{
           </React.Fragment>
         );
       })}
+      {width ? (
+        <p className="lh-inspector-hint" data-testid="instance-width">
+          {width}
+        </p>
+      ) : null}
       {resting.length > 0 ? (
         <p className="lh-inspector-hint" data-testid="instance-resting">
           {t("sets.resting", { count: resting.length, names: restingNames(document, set, component, resting) })}
