@@ -62,6 +62,11 @@ fn make_node(
         placement: None,
         grid_span: None,
         grid_cell: None,
+        stack_order: None,
+        align_self: None,
+        margin: None,
+        keeps_space: None,
+        size_rel: None,
         width_overrides: Vec::new(),
         opacity: None,
         clip_content: None,
@@ -85,6 +90,10 @@ fn build_oracle_document() -> Document {
         1440.0,
         900.0,
         Layout::Column {
+            reverse: None,
+            stacking: None,
+            baseline: false,
+            strokes_take_space: false,
             gap: 16.0,
             padding: Padding::default(),
             align: Alignment::Start,
@@ -102,6 +111,10 @@ fn build_oracle_document() -> Document {
         300.0,
         56.0,
         Layout::Row {
+            reverse: None,
+            stacking: None,
+            baseline: false,
+            strokes_take_space: false,
             gap: 12.0,
             padding: Padding {
                 top: 8.0,
@@ -136,6 +149,10 @@ fn build_oracle_document() -> Document {
         120.0,
         32.0,
         Layout::Row {
+            reverse: None,
+            stacking: None,
+            baseline: false,
+            strokes_take_space: false,
             gap: 8.0,
             padding: Padding::default(),
             align: Alignment::End,
@@ -169,6 +186,10 @@ fn build_oracle_document() -> Document {
         400.0,
         240.0,
         Layout::Row {
+            reverse: None,
+            stacking: None,
+            baseline: false,
+            strokes_take_space: false,
             gap: 16.0,
             padding: Padding {
                 top: 8.0,
@@ -191,6 +212,10 @@ fn build_oracle_document() -> Document {
         120.0,
         120.0,
         Layout::Column {
+            reverse: None,
+            stacking: None,
+            baseline: false,
+            strokes_take_space: false,
             gap: 8.0,
             padding: Padding {
                 top: 8.0,
@@ -236,6 +261,10 @@ fn build_oracle_document() -> Document {
         200.0,
         120.0,
         Layout::Column {
+            reverse: None,
+            stacking: None,
+            baseline: false,
+            strokes_take_space: false,
             gap: 8.0,
             padding: Padding::default(),
             align: Alignment::Start,
@@ -279,6 +308,10 @@ fn build_oracle_document() -> Document {
         320.0,
         80.0,
         Layout::Wrap {
+            reverse: None,
+            stacking: None,
+            baseline: false,
+            strokes_take_space: false,
             gap: 12.0,
             row_gap: 10.0,
             padding: Padding {
@@ -289,6 +322,7 @@ fn build_oracle_document() -> Document {
             },
             align: Alignment::Start,
             distribute: None,
+            align_content: None,
         },
         (SizeMode::Fill, SizeMode::Hug),
     );
@@ -361,6 +395,9 @@ fn build_oracle_document() -> Document {
         320.0,
         120.0,
         Layout::Grid {
+            stacking: None,
+            baseline: false,
+            strokes_take_space: false,
             columns: 2,
             gap: 16.0,
             row_gap: 12.0,
@@ -386,6 +423,10 @@ fn build_oracle_document() -> Document {
         140.0,
         60.0,
         Layout::Column {
+            reverse: None,
+            stacking: None,
+            baseline: false,
+            strokes_take_space: false,
             gap: 6.0,
             padding: Padding {
                 top: 8.0,
@@ -408,6 +449,10 @@ fn build_oracle_document() -> Document {
         120.0,
         30.0,
         Layout::Wrap {
+            reverse: None,
+            stacking: None,
+            baseline: false,
+            strokes_take_space: false,
             gap: 8.0,
             row_gap: 6.0,
             padding: Padding {
@@ -418,6 +463,7 @@ fn build_oracle_document() -> Document {
             },
             align: Alignment::Start,
             distribute: None,
+            align_content: None,
         },
         (SizeMode::Fill, SizeMode::Hug),
     );

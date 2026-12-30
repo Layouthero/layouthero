@@ -157,6 +157,11 @@ describe("grid track edits", () => {
     expect(movedLayers(cells(4), 3, 2)).toBe(2);
     expect(movedLayers([node("c0", "grid", [], { grid_span: { columns: 3 } })], 3, 2)).toBe(1);
     expect(movedLayers([...cells(3), node("h", "grid", [], { visible: false })], 3, 3)).toBe(0);
+    // Two hidden layers that keep their space fill the first row, so the third layer changes its place.
+    const kept = ["h1", "h2"].map((id) => node(id, "grid", [], { visible: false, keeps_space: true }));
+    expect(movedLayers([...kept, node("c", "grid", [])], 3, 2)).toBe(1);
+    expect(trackMovedLayers([...kept, node("c", "grid", [])], "column", 0, 3)).toBe(1);
+    expect(setTrackCount(grid(), "row", [...kept, ...cells(2)], 1)).toBeNull();
   });
 
   describe("placed layers follow the tracks", () => {

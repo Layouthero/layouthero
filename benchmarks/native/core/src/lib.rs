@@ -29,6 +29,9 @@ pub mod grid_span;
 pub mod grid_tracks;
 pub mod icons;
 pub mod instance_values;
+pub mod layout_item;
+pub mod layout_order;
+pub mod layout_space;
 pub mod library;
 pub mod modes;
 pub mod opacity;
@@ -82,6 +85,10 @@ pub use dtcg::{
 };
 pub use instance_values::{
     InstanceValueUses, instance_value_uses, look_value_uses, override_property, value_uses,
+};
+pub use layout_order::{LAYOUT_ORDER_FEATURE, uses_order};
+pub use layout_space::{
+    AlignContent, LAYOUT_SPACE_FEATURE, Sides, StrokeRoom, stroke_room, uses_space,
 };
 pub use opacity::{
     PAINT_OPACITY_FEATURE, combined_opacity, is_opacity, parse_opacity, unusable_opacity,
@@ -262,6 +269,27 @@ pub enum Layout {
         /// Main axis (`layout.distribute.1`). Omitted: `align` places both axes.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         distribute: Option<Distribution>,
+        /// Items start at the far end, as `row-reverse` (`layout.order.1`). Omitted: not reversed.
+        #[serde(
+            default,
+            deserialize_with = "layout_order::deserialize_reverse",
+            skip_serializing_if = "Option::is_none"
+        )]
+        reverse: Option<bool>,
+        /// Siblings draw first on top instead of last (`layout.order.1`). Omitted: last on top.
+        #[serde(
+            default,
+            deserialize_with = "layout_order::deserialize_stacking",
+            skip_serializing_if = "Option::is_none"
+        )]
+        stacking: Option<layout_order::Stacking>,
+        /// Items stand on a common first baseline (`layout.item.1`). Omitted: `false`.
+        #[serde(default, skip_serializing_if = "is_false")]
+        baseline: bool,
+        /// The frame's own stroke adds to its padding and the stroke of an item is kept free around it
+        /// (`layout.space.1`). Omitted: `false`.
+        #[serde(default, skip_serializing_if = "is_false")]
+        strokes_take_space: bool,
     },
     Column {
         gap: f32,
@@ -270,6 +298,27 @@ pub enum Layout {
         /// Main axis (`layout.distribute.1`). Omitted: `align` places both axes.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         distribute: Option<Distribution>,
+        /// Items start at the far end, as `column-reverse` (`layout.order.1`). Omitted: not reversed.
+        #[serde(
+            default,
+            deserialize_with = "layout_order::deserialize_reverse",
+            skip_serializing_if = "Option::is_none"
+        )]
+        reverse: Option<bool>,
+        /// Siblings draw first on top instead of last (`layout.order.1`). Omitted: last on top.
+        #[serde(
+            default,
+            deserialize_with = "layout_order::deserialize_stacking",
+            skip_serializing_if = "Option::is_none"
+        )]
+        stacking: Option<layout_order::Stacking>,
+        /// Kept when the layout was a row or a wrap, without effect here (`layout.item.1`).
+        #[serde(default, skip_serializing_if = "is_false")]
+        baseline: bool,
+        /// The frame's own stroke adds to its padding and the stroke of an item is kept free around it
+        /// (`layout.space.1`). Omitted: `false`.
+        #[serde(default, skip_serializing_if = "is_false")]
+        strokes_take_space: bool,
     },
     Wrap {
         gap: f32,
@@ -279,6 +328,34 @@ pub enum Layout {
         /// Main axis of every line (`layout.distribute.1`). Omitted: `align` places both axes.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         distribute: Option<Distribution>,
+        /// The lines along the height (`layout.space.1`), when it is not hug. Omitted: `start`.
+        #[serde(
+            default,
+            deserialize_with = "layout_space::deserialize_align_content",
+            skip_serializing_if = "Option::is_none"
+        )]
+        align_content: Option<AlignContent>,
+        /// Items start at the far end, as `row-reverse` (`layout.order.1`). Omitted: not reversed.
+        #[serde(
+            default,
+            deserialize_with = "layout_order::deserialize_reverse",
+            skip_serializing_if = "Option::is_none"
+        )]
+        reverse: Option<bool>,
+        /// Siblings draw first on top instead of last (`layout.order.1`). Omitted: last on top.
+        #[serde(
+            default,
+            deserialize_with = "layout_order::deserialize_stacking",
+            skip_serializing_if = "Option::is_none"
+        )]
+        stacking: Option<layout_order::Stacking>,
+        /// Each line stands on a common first baseline (`layout.item.1`). Omitted: `false`.
+        #[serde(default, skip_serializing_if = "is_false")]
+        baseline: bool,
+        /// The frame's own stroke adds to its padding and the stroke of an item is kept free around it
+        /// (`layout.space.1`). Omitted: `false`.
+        #[serde(default, skip_serializing_if = "is_false")]
+        strokes_take_space: bool,
     },
     Grid {
         columns: u32,
@@ -292,6 +369,20 @@ pub enum Layout {
         /// Own sizes of the first rows (`layout.grid-tracks.1`); rows past them follow the content.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         row_tracks: Option<Vec<grid_tracks::GridTrack>>,
+        /// Siblings draw first on top instead of last (`layout.order.1`). Omitted: last on top.
+        #[serde(
+            default,
+            deserialize_with = "layout_order::deserialize_stacking",
+            skip_serializing_if = "Option::is_none"
+        )]
+        stacking: Option<layout_order::Stacking>,
+        /// Kept when the layout was a row or a wrap, without effect here (`layout.item.1`).
+        #[serde(default, skip_serializing_if = "is_false")]
+        baseline: bool,
+        /// The frame's own stroke adds to its padding and the stroke of an item is kept free around it
+        /// (`layout.space.1`). Omitted: `false`.
+        #[serde(default, skip_serializing_if = "is_false")]
+        strokes_take_space: bool,
     },
 }
 
@@ -394,6 +485,20 @@ pub struct Node {
     /// A row span, a cell of its own and an alignment in it (`layout.grid-place.1`). Omitted when unused.
     #[serde(default, skip_serializing_if = "grid_place::is_unused")]
     pub grid_cell: Option<grid_place::GridCell>,
+    /// Drawing order among the siblings of an auto layout (`layout.order.1`): -99 to 99,
+    /// `0` is a missing key. Kept as written when out of range, as `opacity` is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stack_order: Option<i64>,
+    /// Where the layer stands on the cross axis of its auto layout (`layout.item.1`). Omitted: the container's `align`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub align_self: Option<layout_item::AlignSelf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub margin: Option<layout_item::Margin>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keeps_space: Option<bool>,
+    /// A size as a percent of the parent or of the main frame (`layout.item.1`). Omitted: the stored geometry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size_rel: Option<layout_item::SizeRel>,
     /// Layout values per breakpoint range (`layout.width-overrides.1`). Omitted when unused.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub width_overrides: Vec<width_overrides::WidthOverride>,
@@ -1367,7 +1472,19 @@ fn validate_node_fields(
     editor_fields::validate_node_grids(node)?;
     export_settings::validate_node_rows(node)?;
     placement::validate_placement(node)?;
+    if let Some(order) = node.stack_order
+        && !(-99..=99).contains(&order)
+    {
+        return Err(ValidationError::InvalidDimension(
+            node.id.clone(),
+            format!("stack_order {order} is out of range -99..=99"),
+        ));
+    }
     grid_span::validate_grid_span(node)?;
+    layout_item::validate_align_self(node)?;
+    layout_item::validate_margin(node)?;
+    layout_item::validate_keeps_space(node)?;
+    layout_item::validate_size_rel(node)?;
     own_size::validate_own_size(node)?;
     grid_place::validate_grid_cell(node)?;
     width_overrides::validate_width_override_shape(node)?;
@@ -1534,9 +1651,28 @@ fn check_flow_scalars(
     padding: &Padding,
     columns: Option<u32>,
 ) -> Result<()> {
-    check_scalar_bound(node_id, "layout.gap", gap, true)?;
+    // Gaps go to -1000 (`layout.space.1`); a grid refuses a negative one.
+    let check_gap = |label: &str, v: f32| -> Result<()> {
+        if !v.is_finite() {
+            return Err(ValidationError::NonFiniteGeometry(node_id.clone()));
+        }
+        if columns.is_some() && v < 0.0 {
+            return Err(ValidationError::InvalidDimension(
+                node_id.clone(),
+                format!("{label} cannot be negative in a grid"),
+            ));
+        }
+        if v < -1000.0 || v.abs() > MAX_COORDINATE {
+            return Err(ValidationError::InvalidDimension(
+                node_id.clone(),
+                format!("{label} is out of range"),
+            ));
+        }
+        Ok(())
+    };
+    check_gap("layout.gap", gap)?;
     if let Some(row_gap) = row_gap {
-        check_scalar_bound(node_id, "layout.row_gap", row_gap, true)?;
+        check_gap("layout.row_gap", row_gap)?;
     }
     check_scalar_bound(node_id, "layout.padding.top", padding.top, true)?;
     check_scalar_bound(node_id, "layout.padding.right", padding.right, true)?;
@@ -1666,6 +1802,15 @@ fn gated_features(document: &Document) -> Vec<&'static str> {
     let mut features = Vec::new();
     if distribution::uses_distribution(document) {
         features.push(LAYOUT_DISTRIBUTE_FEATURE);
+    }
+    if nodes().any(|node| layout_item::node_uses_layout_item(node)) {
+        features.push(layout_item::LAYOUT_ITEM_FEATURE);
+    }
+    if layout_space::uses_space(document) {
+        features.push(LAYOUT_SPACE_FEATURE);
+    }
+    if layout_order::uses_order(document) {
+        features.push(LAYOUT_ORDER_FEATURE);
     }
     if nodes().any(|node| !grid_span::is_single_column(&node.grid_span))
         || sets().any(|set| {
@@ -1873,6 +2018,9 @@ pub const SUPPORTED_FORMAT_FEATURES: &[&str] = &[
     "layout.out-of-flow.1",
     "layout.grid-span.1",
     "layout.distribute.1",
+    "layout.item.1",
+    "layout.space.1",
+    "layout.order.1",
     "layout.width-overrides.1",
     "text.paragraph.1",
     "text.weight.1",
@@ -2732,6 +2880,11 @@ mod tests {
             placement: None,
             grid_span: None,
             grid_cell: None,
+            stack_order: None,
+            align_self: None,
+            margin: None,
+            keeps_space: None,
+            size_rel: None,
             width_overrides: Vec::new(),
             opacity: None,
             clip_content: None,
@@ -3408,10 +3561,14 @@ mod tests {
         // Negative layout gap
         let mut doc = basic_document();
         doc.manifest.pages[0].nodes[0].layout = Layout::Row {
-            gap: -2.0,
+            reverse: None,
+            stacking: None,
+            gap: -1001.0,
             padding: Padding::default(),
             align: Alignment::Start,
             distribute: None,
+            baseline: false,
+            strokes_take_space: false,
         };
         assert!(matches!(
             validate(&doc),
@@ -3428,6 +3585,10 @@ mod tests {
             },
             align: Alignment::Start,
             distribute: None,
+            reverse: None,
+            stacking: None,
+            baseline: false,
+            strokes_take_space: false,
         };
         assert!(matches!(
             validate(&doc2),
@@ -3504,7 +3665,8 @@ mod tests {
             r#"{"row":{"align":"start","gap":4.0,"padding":{"bottom":0.0,"left":0.0,"right":0.0,"top":0.0}}}"#,
         )
         .unwrap();
-        assert!(matches!(legacy, Layout::Row { gap, .. } if (gap - 4.0).abs() < f32::EPSILON));
+        assert!(matches!(legacy, Layout::Row { gap, ..
+} if (gap - 4.0).abs() < f32::EPSILON));
 
         let fixture =
             include_str!("../../../../docs/acceptance/evidence/C2-01/layout-oracle-fixture.json");
@@ -3512,6 +3674,8 @@ mod tests {
         assert!(validate(&doc).is_ok());
 
         let wrap = Layout::Wrap {
+            reverse: None,
+            stacking: None,
             gap: 8.0,
             row_gap: 4.0,
             padding: Padding {
@@ -3522,12 +3686,16 @@ mod tests {
             },
             align: Alignment::Center,
             distribute: None,
+            align_content: None,
+            baseline: false,
+            strokes_take_space: false,
         };
         let wrap_back: Layout =
             serde_json::from_str(&serde_json::to_string(&wrap).unwrap()).unwrap();
         assert_eq!(wrap, wrap_back);
 
         let grid = Layout::Grid {
+            stacking: None,
             columns: 3,
             gap: 8.0,
             row_gap: 6.0,
@@ -3535,6 +3703,8 @@ mod tests {
             align: Alignment::Justify,
             column_tracks: None,
             row_tracks: None,
+            baseline: false,
+            strokes_take_space: false,
         };
         let grid_back: Layout =
             serde_json::from_str(&serde_json::to_string(&grid).unwrap()).unwrap();
@@ -3542,6 +3712,7 @@ mod tests {
 
         let mut bad = basic_document();
         bad.manifest.pages[0].nodes[0].layout = Layout::Grid {
+            stacking: None,
             columns: 0,
             gap: 0.0,
             row_gap: 0.0,
@@ -3549,12 +3720,15 @@ mod tests {
             align: Alignment::Start,
             column_tracks: None,
             row_tracks: None,
+            baseline: false,
+            strokes_take_space: false,
         };
         assert!(matches!(
             validate(&bad),
             Err(ValidationError::InvalidDimension(_, _))
         ));
         bad.manifest.pages[0].nodes[0].layout = Layout::Grid {
+            stacking: None,
             columns: 13,
             gap: 0.0,
             row_gap: -1.0,
@@ -3562,6 +3736,8 @@ mod tests {
             align: Alignment::Start,
             column_tracks: None,
             row_tracks: None,
+            baseline: false,
+            strokes_take_space: false,
         };
         assert!(validate(&bad).is_err());
     }

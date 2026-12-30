@@ -32,7 +32,7 @@ export function retargetBatch(document: Document, batch: CanvasBatch, rangeId: s
   };
 
   for (const op of batch.operations) {
-    if (op.kind !== "UpdateNode" && op.kind !== "SetLayout" && op.kind !== "SetPlacement" && op.kind !== "SetGridSpan" && op.kind !== "SetGridCell") {
+    if (op.kind !== "UpdateNode" && op.kind !== "SetLayout" && op.kind !== "SetPlacement" && op.kind !== "SetGridSpan" && op.kind !== "SetGridCell" && op.kind !== "SetLayoutItem") {
       operations.push(op);
       continue;
     }
@@ -44,6 +44,8 @@ export function retargetBatch(document: Document, batch: CanvasBatch, rangeId: s
     const shown = nodeForRange(base, rangeId);
     if (op.kind === "SetLayout") {
       setFor(op.id.value).layout = op.layout;
+    } else if (op.kind === "SetLayoutItem") {
+      Object.assign(setFor(op.id.value), op.set);
     } else if (op.kind === "SetGridSpan") {
       setFor(op.id.value).grid_span = op.grid_span;
     } else if (op.kind === "SetGridCell") {
@@ -54,13 +56,14 @@ export function retargetBatch(document: Document, batch: CanvasBatch, rangeId: s
       const modes = sizeModesForPlacement(op.placement, shown.size_mode);
       if (!same(modes, shown.size_mode)) set.size_mode = modes;
     } else {
-      const { visible, size_mode, min, max, layout, geometry, ...rest } = op.patch;
+      const { visible, size_mode, min, max, layout, geometry, stack_order, ...rest } = op.patch;
       const values: WidthOverrideSet = {
         ...(visible !== undefined ? { visible } : {}),
         ...(size_mode !== undefined ? { size_mode } : {}),
         ...(min !== undefined ? { min } : {}),
         ...(max !== undefined ? { max } : {}),
         ...(layout !== undefined ? { layout } : {}),
+        ...(stack_order !== undefined ? { stack_order } : {}),
       };
       // Only what the control changed; if nothing differs, keep what it sent.
       const changed = Object.fromEntries(

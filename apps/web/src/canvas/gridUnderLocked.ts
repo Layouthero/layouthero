@@ -1,22 +1,26 @@
 // V5-W02: locked layers stay where they are when a step moves the others, so the step may put one of them under a
 // locked layer. The picture does not say that by itself, so the message of the step does.
-import { placeAsk, placeItems, type LayoutGrid, type Node, type Operation, type PlacedArea } from "@layouthero/core";
+import { placeAsk, placeItems, siblingDrawOrder, takesPlaceInFlow, type LayoutGrid, type Node, type Operation, type PlacedArea } from "@layouthero/core";
 import { translateCount, type Locale } from "../i18n/index.ts";
 
 /** What this reads of the layers of a grid, in layer order. */
-export type UnderChild = Pick<Node, "id" | "name" | "visible" | "locked" | "placement" | "grid_span" | "grid_cell">;
+export type UnderChild = Pick<Node, "id" | "name" | "visible" | "locked" | "placement" | "grid_span" | "grid_cell" | "stack_order"> & Partial<Pick<Node, "keeps_space" | "semantic_role">>;
 
 const overlap = (a: PlacedArea, b: PlacedArea) =>
   a.column < b.column + b.columns && b.column < a.column + a.columns && a.row < b.row + b.rows && b.row < a.row + a.rows;
 
-/** "layer under locked layer" pairs, by the cells the layers take. The later layer is painted over the earlier one. */
-function covered(children: readonly UnderChild[], columns: number): Map<string, string> {
-  const shown = children.filter((child) => child.visible && child.placement == null);
-  const areas = placeItems(shown.map(placeAsk), columns);
+/** "layer under locked layer" pairs, by the cells the layers take and the order the grid paints them in. */
+function covered(children: readonly UnderChild[], columns: number, stacking: LayoutGrid["stacking"]): Map<string, string> {
+  const placed = children.filter(takesPlaceInFlow);
+  const all = placeItems(placed.map(placeAsk), columns);
+  const areas = all.filter((_, index) => placed[index]!.visible);
+  const shown = placed.filter((child) => child.visible);
+  const painted = siblingDrawOrder(shown, stacking, true);
   const pairs = new Map<string, string>();
-  shown.forEach((under, index) => {
+  painted.forEach((index, at) => {
+    const under = shown[index]!;
     if (under.locked) return;
-    for (let over = index + 1; over < shown.length; over += 1) {
+    for (const over of painted.slice(at + 1)) {
       if (shown[over]!.locked && overlap(areas[index]!, areas[over]!)) pairs.set(`${under.id.value} ${shown[over]!.id.value}`, under.name);
     }
   });
@@ -40,9 +44,9 @@ export function newlyUnderLocked(grid: { id: Node["id"]; layout: LayoutGrid }, c
       if (op.set.grid_span !== undefined) write(op.id.value, { grid_span: op.set.grid_span ?? undefined });
     }
   }
-  const before = covered(children, grid.layout.columns);
+  const before = covered(children, grid.layout.columns, grid.layout.stacking);
   const names = new Map<string, string>();
-  for (const [pair, name] of covered([...after.values()], columns)) if (!before.has(pair)) names.set(pair.split(" ")[0]!, name);
+  for (const [pair, name] of covered([...after.values()], columns, grid.layout.stacking)) if (!before.has(pair)) names.set(pair.split(" ")[0]!, name);
   return [...names.values()];
 }
 

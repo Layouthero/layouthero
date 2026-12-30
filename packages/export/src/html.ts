@@ -31,6 +31,8 @@ import {
   textVerticalAlignOf,
   listItemsOf,
   boundTokenId,
+  percentOfHugSentence,
+  percentsOfHug,
   type TextTrimBox,
   type Document,
   type Node,
@@ -62,7 +64,10 @@ import {
   isAnchoredChild,
   isExportableLayout,
   isFlowChild,
+  keepsSpace,
+  asksMainFrame,
 } from "./layoutCss";
+import { withStrokeRoom } from "./strokeRoomCss";
 import { editorDifferences } from "./editorDifferences";
 import { fontFaceCss } from "./fontFaces";
 import { blockClasses, blockSpacing, breakPieces, listTree, prettyNode, followsText, RIGHT_TO_LEFT, splitParagraphs, textReach, textWrappers, webkitRagged, type ItemBlock, type ListBlock, type ParagraphBlock } from "./textBlocks";
@@ -115,21 +120,6 @@ function paintToCss(paint: Paint): string | null {
  */
 /** Answers of `widthCanChange` by document and layer id, so a page of limited texts walks its layers once. */
 const widthCanChangeCache = new WeakMap<Document, Map<string, boolean>>();
-
-const nodeIndexes = new WeakMap<Document, Map<string, Node>>();
-
-/**
- * Every layer of the document by its id, made once for one document. The exporters hand on
- * documents of their own and do not change one after its layers were written.
- */
-function nodesById(document: Document): ReadonlyMap<string, Node> {
-  let found = nodeIndexes.get(document);
-  if (!found) {
-    found = new Map(document.manifest.pages.flatMap((page) => page.nodes).map((node) => [node.id.value, node]));
-    nodeIndexes.set(document, found);
-  }
-  return found;
-}
 
 function widthCanChange(document: Document, node: Node): boolean {
   let cache = widthCanChangeCache.get(document);
@@ -412,6 +402,56 @@ function extraRuleText(node: Node, rule: ExtraRule): string {
   return rule.media ? [`@media ${rule.media} {`, text, "}"].join("\n") : text;
 }
 
+const nodeIndexes = new WeakMap<Document, Map<string, Node>>();
+
+/**
+ * Every layer of the document by its id, made once for one document. The exporters hand on
+ * documents of their own and do not change one after its layers were written.
+ */
+function nodesById(document: Document): ReadonlyMap<string, Node> {
+  let found = nodeIndexes.get(document);
+  if (!found) {
+    found = new Map(document.manifest.pages.flatMap((page) => page.nodes).map((node) => [node.id.value, node]));
+    nodeIndexes.set(document, found);
+  }
+  return found;
+}
+
+/** The main frame a layer stands in; the layer itself when it has no parent. */
+function mainFrameOf(document: Document, node: Node): Node {
+  let frame = node;
+  for (let left = nodesById(document).size; frame.parent_id && left > 0; left -= 1) {
+    const parent = nodesById(document).get(frame.parent_id.value);
+    if (!parent) break;
+    frame = parent;
+  }
+  return frame;
+}
+
+const containerFacts = new WeakMap<Document, { roots: ReadonlySet<string>; used: boolean }>();
+
+/** The main frames of a document and whether any layer is a percent of one, read once. */
+function mainFrames(document: Document): { roots: ReadonlySet<string>; used: boolean } {
+  let found = containerFacts.get(document);
+  if (!found) {
+    const pages = document.manifest.pages;
+    found = {
+      roots: new Set(pages.flatMap((page) => page.ordered_root_ids.map((id) => id.value))),
+      // A width range can be the only one that asks for such a percent.
+      used: pages.some((page) => page.nodes.some((node) => asksMainFrame(node) || (node.width_overrides ?? []).some((entry) => asksMainFrame(entry.set)))),
+    };
+    containerFacts.set(document, found);
+  }
+  return found;
+}
+
+/** The main frame is the query container for `cqw`/`cqh` sizes, when anything uses them. */
+function mainFrameContainerType(document: Document, node: Node): "size" | "inline-size" | undefined {
+  const { roots, used } = mainFrames(document);
+  if (!used || !roots.has(node.id.value) || node.size_mode[0] === "hug") return undefined;
+  return node.size_mode[1] === "hug" ? "inline-size" : "size";
+}
+
 /**
  * Every CSS declaration of one node, in order (camelCase keys; HTML kebab-cases them, React keeps
  * them). A child of an auto-layout frame flows in its parent (display/size from the engine's rules);
@@ -419,7 +459,7 @@ function extraRuleText(node: Node, rule: ExtraRule): string {
  * absolutely positioned from its parent's box in any parent layout (left/right/top/bottom). Hidden nodes
  * take no space.
  */
-function nodeStyle(
+function nodeStyleWithoutRoom(
   authored: Node,
   parent: Node | null,
   document: Document,
@@ -437,6 +477,8 @@ function nodeStyle(
   /** Whether the engine cut each limited text; see `isClamped`. */
   cutTexts?: ExportOptions["cutTexts"],
   animated?: ReadonlySet<string>,
+  /** The main frame as the view being written draws it, where that is not as `document` holds it. */
+  drawnFrame?: Node,
 ): Array<[string, string]> {
   // Token bindings and local overrides are resolved as the engine resolves them.
   const theme = effectiveArtworkTheme(document);
@@ -459,10 +501,17 @@ function nodeStyle(
       message: `The layer spans ${span} columns; its grid has ${parent.layout.columns}, so it is exported with ${parent.layout.columns}.`,
     });
   }
+  const children = authored.children.map((child) => nodesById(document).get(child.value)).filter((child): child is Node => child !== undefined);
+  // What a percent of the main frame is taken of, with its padding as the engine resolves it.
+  const main = node.size_rel ? (drawnFrame ?? mainFrameOf(document, authored)) : undefined;
+  const frame = main && { ...main, layout: resolveNodeLayout(document, main, theme) };
+  for (const found of percentsOfHug(node, parent, main)) {
+    diags.push({ ruleId: "PERCENT_OF_HUG", severity: "warning", nodeId: node.id, message: percentOfHugSentence(found) });
+  }
   Object.assign(
     style,
-    anchored ? anchoredItemCss(node, parent!) : flow ? flowItemCss(node, parent!, document) : absoluteItemCss(node),
-    containerCss(node, hasGridCells(document, node)),
+    anchored ? anchoredItemCss(node, parent!) : flow ? flowItemCss(node, parent!, document, frame) : absoluteItemCss(node, parent, frame),
+    containerCss(node, hasGridCells(document, node), children, mainFrameContainerType(document, node)),
   );
 
   const color = paintToCss(node.paint);
@@ -502,7 +551,11 @@ function nodeStyle(
   const opacity = layerOpacity(node);
   if (opacity < 1) style.opacity = `${Number(opacity.toFixed(4))}`;
   // A hidden layer is not drawn and takes no auto-layout space (the engine skips it in flow).
-  if (!node.visible) style.display = "none";
+  // One that keeps its space (`keepsSpace`) stays in the flow, so it is only made invisible: the box remains.
+  if (!node.visible) {
+    if (keepsSpace(node)) style.visibility = "hidden";
+    else style.display = "none";
+  }
   dropLimitsWithoutEffect(node, style);
   // A smallest size of zero is left out, unless a variable says it: the variable may change.
   if (boundTokenId(authored, "min_width")) style.minWidth = `${node.min[0]}${CSS_UNIT}`;
@@ -521,6 +574,13 @@ function nodeStyle(
     delete style.backdropFilter;
   }
   return Object.entries(style);
+}
+
+/** `nodeStyleWithoutRoom` with the room of the strokes in its padding and margin. */
+function nodeStyle(...args: Parameters<typeof nodeStyleWithoutRoom>): Array<[string, string]> {
+  const [authored, parent] = args;
+  const lines = nodeStyleWithoutRoom(...args).map(([property, value]) => ({ property, value }));
+  return withStrokeRoom(lines, authored, parent).map((line): [string, string] => [line.property, line.value]);
 }
 
 /**
@@ -621,7 +681,8 @@ export function resolveTokenValue(document: Document, tokenId: Id, choice: ModeC
 function nodeToHtmlClass(node: Node, shownByRange = false): string {
   const parts: string[] = ["lh-node", `lh-kind-${escapeCssIdent(node.kind)}`, `lh-id-${escapeCssIdent(node.id.value)}`];
   if (node.locked) parts.push("lh-locked");
-  if (!node.visible && !shownByRange) parts.push("lh-hidden");
+  // A layer that keeps its space is hidden by its own rule, not by the class that removes the box.
+  if (!node.visible && !shownByRange && !keepsSpace(node)) parts.push("lh-hidden");
   return parts.join(" ");
 }
 
@@ -1112,11 +1173,12 @@ function nodeCssLines(
   beside?: ExtraRule[],
   filters?: string[],
   glass?: Glass,
+  drawnFrame?: Node,
 ): NodeCssLine[] {
   const lines: NodeCssLine[] = [];
   // Only the HTML export has the variables beside its rules; the other writers take values.
   const variables = context.options.format === "html";
-  for (const [k, v] of nodeStyle(node, parent, document, diags, context.options.rasterFills, context.options.fontMetrics, beside, filters, glass, variables, context.options.cutTexts, context.options.animatedPictures)) {
+  for (const [k, v] of nodeStyleWithoutRoom(node, parent, document, diags, context.options.rasterFills, context.options.fontMetrics, beside, filters, glass, variables, context.options.cutTexts, context.options.animatedPictures, drawnFrame)) {
     lines.push({ property: toCssProperty(k), value: v, source: "layer" });
   }
   if (context.cutAtEdge?.has(node.id.value)) lines.push({ property: "clip-path", value: "inset(0)", source: "layer" });
@@ -1167,7 +1229,9 @@ function nodeCssLines(
       });
     }
   }
-  return withVariables(lines, node, document, (id) => context.tokenMap.set(id, tokenVariableName(id)));
+  const written = withVariables(lines, node, document, (id) => context.tokenMap.set(id, tokenVariableName(id)));
+  // A width that is a variable stays one in the room of the stroke.
+  return withStrokeRoom(written, variables ? withAppearanceVariables(node, document, modesAt(document, node)) : node, parent);
 }
 
 /** A path drawn on a grid to fit its box, which is what an icon is. */
@@ -1437,8 +1501,8 @@ function collectAllRootNodes(document: Document): Node[] {
 function htmlResponsiveCss(document: Document, context: ExportContext): ResponsiveCss {
   return responsiveCss(
     document,
-    (node, parent, diags) =>
-      new Map(nodeCssLines(node, parent, document, context, diags).map((line) => [line.property, line.value])),
+    (node, parent, diags, frame) =>
+      new Map(nodeCssLines(node, parent, document, context, diags, undefined, undefined, undefined, frame).map((line) => [line.property, line.value])),
     (node) => `.${cssClassName(node)}`,
     false,
   );
@@ -1448,9 +1512,9 @@ function htmlResponsiveCss(document: Document, context: ExportContext): Responsi
 function reactResponsiveCss(document: Document, context: ExportContext): ResponsiveCss {
   return responsiveCss(
     document,
-    (node, parent, diags) =>
+    (node, parent, diags, frame) =>
       new Map(
-        nodeStyle(node, parent, document, diags, context.options.rasterFills, context.options.fontMetrics, undefined, undefined, undefined, false, context.options.cutTexts, context.options.animatedPictures).map(([key, value]) => [toCssProperty(key), value]),
+        nodeStyle(node, parent, document, diags, context.options.rasterFills, context.options.fontMetrics, undefined, undefined, undefined, false, context.options.cutTexts, context.options.animatedPictures, frame).map(([key, value]) => [toCssProperty(key), value]),
       ),
     (node) => `.lh-id-${escapeCssIdent(node.id.value)}`,
     true,

@@ -52,6 +52,8 @@ import { gridCellError, normalizedGridCell, type GridCell } from "./gridPlace";
 import { duplicatePage, moveToPage, type OperationDuplicatePage, type OperationMoveNodeToPage } from "./pageEdits";
 import { gridSpanError, normalizedGridSpan, type GridSpan } from "./gridSpan";
 import { gridRowsUsed, gridTracksError, sameRowTracks, storedGridLayout } from "./gridTracks";
+import { normalizedStackOrder, stackOrderError } from "./layoutOrder";
+import { layoutItemSetError, normalizedAlignSelf, normalizedKeepsSpace, normalizedMargin, normalizedSizeRel, type AlignSelf, type Margin, type SizeRel } from "./layoutItem";
 import { opacityOperationIssue } from "./opacity";
 import { canvasColorError, normalizedPaintFields } from "./paintFields";
 import { cleanGuide, guidesError, type Guide, type GuideAxis } from "./guides";
@@ -319,6 +321,8 @@ export interface NodePatch {
   own_size?: OwnSize | null;
   /** All rows of the layer (`export.settings.1`); `null` and `[]` remove them. */
   export_settings?: ExportRow[] | null;
+  /** Drawing order among the siblings of an auto layout (`layout.order.1`); `null` and `0` remove it. */
+  stack_order?: number | null;
 }
 
 /** Give an icon layer another drawing and keep its place, size, color, label and line width (`icons.1`). */
@@ -914,6 +918,18 @@ export interface OperationSetGridCell {
   grid_cell: GridCell | null;
 }
 
+/**
+ * The layout item settings of a layer inside a row, a column, a wrapping row or a grid
+ * (`layout.item.1`). Each key of `set` sets or clears one field; `null` clears and a key left out
+ * leaves the field as it is. One revision. Instances inherit the fields from their component and
+ * may not override them; width ranges may override them.
+ */
+export interface OperationSetLayoutItem {
+  kind: "SetLayoutItem";
+  id: Id;
+  set: { align_self?: AlignSelf | null; margin?: Margin | null; keeps_space?: boolean | null; size_rel?: SizeRel | null };
+}
+
 /** Add a width range (`layout.width-overrides.1`). Ranges are half-open and must not overlap. */
 export interface OperationDefineBreakpoint {
   kind: "DefineBreakpoint";
@@ -1001,6 +1017,7 @@ export type Operation =
   | OperationSetPlacement
   | OperationSetGridSpan
   | OperationSetGridCell
+  | OperationSetLayoutItem
   | OperationDefineBreakpoint
   | OperationUpdateBreakpoint
   | OperationDeleteBreakpoint
@@ -3163,6 +3180,29 @@ export class DocumentStore {
     }
   }
 
+  /** A layout as stored: `align_content: "start"` is the meaning of a missing key, so it is dropped;
+   * a grid takes no negative gap, so switching to one sets a negative gap or row_gap to 0, and a grid
+   * takes no `reverse`, so switching to one drops it in the same step. */
+  static storedLayout(layout: Layout): Layout {
+    if (layout.kind !== "none" && (layout as { strokes_take_space?: unknown }).strokes_take_space === false) {
+      const { strokes_take_space: _false, ...rest } = layout as Layout & { strokes_take_space?: unknown };
+      return DocumentStore.storedLayout(rest as Layout);
+    }
+    if (layout.kind === "wrap" && layout.align_content === "start") {
+      const { align_content: _start, ...rest } = layout;
+      return DocumentStore.storedLayout(rest);
+    }
+    if ((layout.kind === "row" || layout.kind === "column" || layout.kind === "wrap") && (layout as Layout & { reverse?: unknown }).reverse === false) {
+      const { reverse: _false, ...rest } = layout;
+      return DocumentStore.storedLayout(rest);
+    }
+    if (layout.kind === "grid") {
+      const { reverse: _reverse, ...rest } = layout as Extract<Layout, { kind: "grid" }> & { reverse?: unknown };
+      return { ...rest, gap: Math.max(0, layout.gap), row_gap: Math.max(0, layout.row_gap) };
+    }
+    return layout;
+  }
+
   private applyOperation(
     doc: Document,
     op: Operation,
@@ -4004,6 +4044,8 @@ export class DocumentStore {
         const surface = node.surface;
         const sizeErr = ownSizeError({ own_size: op.patch.own_size, kind: node.kind }, `node ${op.id.value}`);
         if (sizeErr) return commandError("VALIDATION", sizeErr, { id: op.id.value });
+        const stackErr = stackOrderError(op.patch.stack_order, `node ${op.id.value}`);
+        if (stackErr) return commandError("VALIDATION", stackErr, { id: op.id.value });
         const owned = node.own_size;
         const layoutBefore = node.layout;
         applyNodePatchFields(node, op.patch);
@@ -4246,7 +4288,12 @@ export class DocumentStore {
         const lockErr = ensureUnlocked(doc, loc, op.id);
         if (lockErr) return lockErr;
         const node = findNodeInContainer(doc, loc, op.id)!;
-        node.layout = storedLayoutOf(getContainerNodes(doc, loc), node, deepClone(op.layout), [node.layout]);
+        // `baseline` and `strokes_take_space` are kept when the layout kind changes; without effect,
+        // `baseline` in a column or a grid.
+        const next = deepClone(op.layout);
+        if (next.kind !== "none" && next.kind !== node.layout.kind && node.layout.kind !== "none" && node.layout.strokes_take_space === true) next.strokes_take_space = true;
+        if (next.kind !== "none" && next.baseline === undefined && node.layout.kind !== "none" && node.layout.baseline === true) next.baseline = true;
+        node.layout = DocumentStore.storedLayout(storedLayoutOf(getContainerNodes(doc, loc), node, next, [node.layout]));
         changedIds.push(deepClone(op.id));
         return null;
       }
@@ -4305,6 +4352,76 @@ export class DocumentStore {
           node.grid_cell = cell;
         } else {
           delete node.grid_cell;
+        }
+        changedIds.push(deepClone(op.id));
+        return null;
+      }
+      case "SetLayoutItem": {
+        const loc = findNodeContainer(doc, op.id);
+        if (!loc) {
+          return commandError("NODE_NOT_FOUND", `Node ${op.id.value} not found`, { id: op.id.value });
+        }
+        const lockErr = ensureUnlocked(doc, loc, op.id);
+        if (lockErr) return lockErr;
+        const setErr = layoutItemSetError(op.set, `node ${op.id.value}.set`);
+        if (setErr) return commandError("VALIDATION", setErr, { id: op.id.value });
+        const node = findNodeInContainer(doc, loc, op.id)!;
+        const sizeRelOnly = op.set.size_rel !== undefined && op.set.align_self === undefined && op.set.margin === undefined && op.set.keeps_space === undefined;
+        if (node.kind === "instance" && !sizeRelOnly) {
+          return commandError(
+            "VALIDATION",
+            `Layer ${op.id.value} is an instance, so its layout item settings come from its component; change the component layer instead.`,
+            { id: op.id.value, layoutItem: "instance" },
+          );
+        }
+        const parent = node.parent_id ? findNodeInContainer(doc, loc, node.parent_id) : undefined;
+        if (sizeRelOnly && op.set.size_rel === null) {
+          // Taking a percent away is always possible, also where a layer was moved to a place that gives none.
+        } else if (sizeRelOnly) {
+          if (!parent) {
+            return commandError("VALIDATION", `Layer ${op.id.value} has no parent, so size_rel has nothing to take a percent of.`, { id: op.id.value, layoutItem: "no-parent" });
+          }
+          if (node.placement != null) {
+            return commandError("VALIDATION", `Layer ${op.id.value} is anchored, so size_rel does not apply to it.`, { id: op.id.value, layoutItem: "anchored" });
+          }
+          const inFlow = parent.layout.kind === "row" || parent.layout.kind === "column" || parent.layout.kind === "wrap" || parent.layout.kind === "grid";
+          if (!inFlow) {
+            const hugAxes = (["width", "height"] as const).filter((axis) =>
+              op.set.size_rel?.[axis] !== undefined && parent.size_mode[axis === "width" ? 0 : 1] === "hug",
+            );
+            if (hugAxes.length > 0) {
+              return commandError("VALIDATION", `Layer ${op.id.value} sits outside auto layout and its parent hugs ${hugAxes.join(" and ")}, so size_rel has no definite size to take a percent of.`, { id: op.id.value, layoutItem: "hugging-parent" });
+            }
+          }
+        } else if (
+          !parent ||
+          (parent.layout.kind !== "row" && parent.layout.kind !== "column" && parent.layout.kind !== "wrap" && parent.layout.kind !== "grid") ||
+          node.placement != null
+        ) {
+          return commandError(
+            "VALIDATION",
+            `Layer ${op.id.value} is not an item of a row, column, wrapping or grid auto layout, so its layout item settings do not apply.`,
+            { id: op.id.value, layoutItem: "not-an-item" },
+          );
+        }
+        if (op.set.align_self !== undefined) {
+          const alignSelf = normalizedAlignSelf(op.set.align_self);
+          if (alignSelf) node.align_self = alignSelf;
+          else delete node.align_self;
+        }
+        if (op.set.margin !== undefined) {
+          const margin = normalizedMargin(op.set.margin);
+          if (margin) node.margin = margin;
+          else delete node.margin;
+        }
+        if (op.set.keeps_space !== undefined) {
+          if (normalizedKeepsSpace(op.set.keeps_space)) node.keeps_space = true;
+          else delete node.keeps_space;
+        }
+        if (op.set.size_rel !== undefined) {
+          const sizeRel = normalizedSizeRel(op.set.size_rel);
+          if (sizeRel) node.size_rel = sizeRel;
+          else delete node.size_rel;
         }
         changedIds.push(deepClone(op.id));
         return null;
@@ -6113,7 +6230,7 @@ function applyNodePatchFields(node: Node, patch: NodePatch): void {
   if (cloned.visible !== undefined) node.visible = cloned.visible;
   if (cloned.locked !== undefined) node.locked = cloned.locked;
   if (cloned.geometry !== undefined) node.geometry = cloned.geometry;
-  if (cloned.layout !== undefined) node.layout = cloned.layout;
+  if (cloned.layout !== undefined) node.layout = DocumentStore.storedLayout(cloned.layout);
   if (cloned.size_mode !== undefined) node.size_mode = cloned.size_mode;
   if (cloned.own_size !== undefined) {
     const sides = normalizedOwnSize(cloned.own_size);
@@ -6203,6 +6320,12 @@ function applyNodePatchFields(node: Node, patch: NodePatch): void {
     } else {
       node.surface = normalizedPaintFields(cloned.surface);
     }
+  }
+  if (cloned.stack_order !== undefined) {
+    // 0 is what a layer without the field has.
+    const order = normalizedStackOrder(cloned.stack_order);
+    if (order === undefined) delete node.stack_order;
+    else node.stack_order = order;
   }
   if (cloned.icon !== undefined) {
     if (cloned.icon === null) delete node.icon;
@@ -6414,6 +6537,14 @@ export function setLayoutBatch(
     expected_revision: document.manifest.revision,
     ...(idempotencyKey !== undefined ? { idempotency_key: idempotencyKey } : {}),
     operations: [{ kind: "SetLayout", id: deepClone(id), layout: deepClone(layout) }],
+  };
+}
+
+/** Build an atomic SetLayoutItem batch for a node at the document's current revision. */
+export function setLayoutItemBatch(document: Document, id: Id, set: OperationSetLayoutItem["set"]): Batch {
+  return {
+    expected_revision: document.manifest.revision,
+    operations: [{ kind: "SetLayoutItem", id: deepClone(id), set: deepClone(set) }],
   };
 }
 

@@ -82,6 +82,8 @@ async function open(document: Document, tool: CanvasTool): Promise<HTMLElement> 
   view.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, right: 2000, bottom: 1500, width: 2000, height: 1500, toJSON: () => ({}) }) as DOMRect;
   fireEvent.click(screen.getByRole("button", { name: "Rulers" }));
   await waitFor(() => expect(window.document.querySelector("[data-frame-name]")).not.toBeNull());
+  // The names of the frames stand there before the canvas takes a press.
+  await waitFor(() => expect(screen.queryByTestId("canvas-loading")).toBeNull());
   return view;
 }
 

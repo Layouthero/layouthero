@@ -36,6 +36,15 @@ const layer = (document: Document, id: string) => document.manifest.pages[0]!.no
 const seen = (document: Document, id: string) => boundNode(document, layer(document, id), "light");
 
 describe("a scaled copy of a document", () => {
+  it("keeps reverse, stacking and stack_order, which are not lengths", () => {
+    const doc = given();
+    doc.manifest.pages[0]!.nodes[0]!.layout = { kind: "column", gap: 1, padding: { top: 1, right: 1, bottom: 1, left: 1 }, align: "start", reverse: true, stacking: "first_on_top" };
+    doc.manifest.pages[0]!.nodes[0]!.stack_order = -4;
+    const twice = scaledDocument(doc, 2);
+    expect(layer(twice, "plain").layout).toMatchObject({ reverse: true, stacking: "first_on_top" });
+    expect(layer(twice, "plain").stack_order).toBe(-4);
+    expect(layer(twice, "plain").layout).toMatchObject({ gap: 2 });
+  });
   it("scales what variables, their modes and saved styles give", () => {
     const read = validate(given());
     expect(read.ok ? "" : read.error.message).toBe("");
@@ -53,6 +62,43 @@ describe("a scaled copy of a document", () => {
     scaledDocument(document, 2);
     expect(document).toEqual(given());
     expect(scaledDocument(document, 1)).toBe(document);
+  });
+});
+
+describe("a scaled copy with a negative gap", () => {
+  // The -1000 floor is for what a person types; a scaled copy is derived, never
+  // saved, and the engine takes the scaled value. So -600 scales to -1200 at 2x
+  // and -1800 at 3x, in the layout, in an override and in a width range alike.
+  const withGap = (extra: Partial<Node> = {}): Document => ({
+    manifest: { format_version: FORMAT_VERSION, document_id: parseId("doc"), project_id: parseId("proj"), title: "t", created_at: "0", updated_at: "0", required_features: ["layout.space.1"], pages: [{ id: parseId("page"), name: "Page 1", nodes: [node("frame", { layout: { kind: "row", gap: -600, padding: { top: 0, right: 0, bottom: 0, left: 0 }, align: "start" }, ...extra })], ordered_root_ids: [parseId("frame")] }], active_branch: null, revision: 1 },
+    tokens: [], components: [],
+  } as unknown as Document);
+
+  it.each([2, 3])("scales a gap of -600 to %sx without the -1000 floor", (factor) => {
+    const scaled = scaledDocument(withGap(), factor);
+    expect(layer(scaled, "frame").layout).toMatchObject({ gap: -600 * factor });
+    // The authored floor stays in document validation; only the derived copy,
+    // which the engine projects without re-validating, carries the scaled gap.
+    expect(validate(withGap()).ok).toBe(true);
+  });
+
+  it("scales the boxes with the gap, so a 2x picture is twice a 1x one", () => {
+    const document = withGap();
+    document.manifest.pages[0]!.nodes.push(node("child", { parent_id: parseId("frame"), geometry: { x: 10, y: 5, width: 40, height: 20, rotation: 0 } }));
+    const twice = scaledDocument(document, 2);
+    expect(layer(twice, "child").geometry).toMatchObject({ x: 20, y: 10, width: 80, height: 40 });
+    expect(layer(twice, "frame").layout).toMatchObject({ gap: -1200 });
+  });
+
+  it("scales a negative gap given by an override and by a width range", () => {
+    const layout = { kind: "row", gap: -600, padding: { top: 0, right: 0, bottom: 0, left: 0 }, align: "start" };
+    const document = withGap({
+      overrides: { "frame.layout": layout },
+      width_overrides: [{ range_ids: [parseId("range")], set: { layout } }],
+    } as Partial<Node>);
+    const scaled = scaledDocument(document, 2);
+    expect(layer(scaled, "frame").overrides).toMatchObject({ "frame.layout": { gap: -1200 } });
+    expect(layer(scaled, "frame").width_overrides?.[0]?.set.layout).toMatchObject({ gap: -1200 });
   });
 });
 

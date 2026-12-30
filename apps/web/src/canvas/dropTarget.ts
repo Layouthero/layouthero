@@ -4,6 +4,7 @@
  * One answer for everything that puts a layer on the canvas: drawing, dragging, copying, pasting and inserting.
  */
 import type { Node, Page } from "@layouthero/core";
+import { paddingWithStrokeRoom, takesPlaceInFlow } from "@layouthero/core";
 import { paintOrder, selectionBlockIn } from "./selection.ts";
 import { boxShowsAt, centreOf, turnPoint, uprightPoint, type TurnedBox } from "./turnedBox.ts";
 import type { Rect, SceneBox } from "./types.ts";
@@ -102,19 +103,22 @@ export function dropFinder(
     const flow = others.flatMap((id) => {
       const node = byId.get(id);
       const box = boxes.get(id);
-      return node?.visible && node.placement == null && box ? [{ id, box: upright(box) }] : [];
+      return node && takesPlaceInFlow(node) && box ? [{ id, box: upright(box) }] : [];
     });
     const down = layout.kind === "column";
     const lines = layout.kind === "wrap" || layout.kind === "grid";
+    // Reversed, the flow runs from the far end: the layer that comes next in flow order
+    // is the one on the visual left (or above), so the comparison turns round.
+    const reversed = (layout.kind === "row" || layout.kind === "column" || layout.kind === "wrap") && layout.reverse === true;
     const comesAfter = ({ box }: { box: Rect }): boolean => {
-      if (down) return point.y < box.y + box.height / 2;
-      if (!lines) return point.x < box.x + box.width / 2;
-      return point.y < box.y || (point.y < box.y + box.height && point.x < box.x + box.width / 2);
+      if (down) return reversed ? point.y > box.y + box.height / 2 : point.y < box.y + box.height / 2;
+      if (!lines) return reversed ? point.x > box.x + box.width / 2 : point.x < box.x + box.width / 2;
+      return point.y < box.y || (point.y < box.y + box.height && (reversed ? point.x > box.x + box.width / 2 : point.x < box.x + box.width / 2));
     };
     const at = flow.findIndex(comesAfter);
     const next = at < 0 ? null : flow[at]!;
     const previous = flow[(at < 0 ? flow.length : at) - 1] ?? null;
-    const { padding } = layout;
+    const padding = paddingWithStrokeRoom(layout, parent);
     const inner: Rect = {
       x: frame.x + padding.left,
       y: frame.y + padding.top,

@@ -62,6 +62,38 @@ describe("export: width overrides", () => {
     expect(out.diagnostics.map((d) => d.ruleId)).toContain("BREAKPOINT_RANGE_GAP");
   });
 
+  it("hides a layer that keeps space with visibility, also in a width range", () => {
+    const document = fromJson(
+      toJson({
+        manifest: {
+          format_version: 1, document_id: id("doc"), project_id: id("prj"), title: "T",
+          created_at: "2026-12-21T00:00:00Z", updated_at: "2026-12-21T00:00:00Z", active_branch: null, revision: 1,
+          breakpoints: [{ id: id("phone"), name: "Phone", min_width: 0, max_width: 768 }],
+          pages: [
+            {
+              id: id("pg"), name: "P", ordered_root_ids: [id("root")],
+              nodes: [
+                node("root", null, ["a", "b"], {
+                  size_mode: ["fill", "hug"],
+                  layout: { kind: "row", gap: 8, padding, align: "start" },
+                } as Partial<Node>),
+                node("a", "root", [], { keeps_space: true, width_overrides: [{ range_ids: [id("phone")], set: { visible: false } }] } as Partial<Node>),
+                node("b", "root", []),
+              ],
+            },
+          ],
+        },
+        tokens: [], components: [],
+      } as unknown as Document),
+    );
+    const out = html(document);
+    const css = out.files[1]!.content;
+    const media = css.slice(css.indexOf("@media (0px"));
+    expect(media).toContain("visibility: hidden");
+    expect(media).not.toContain("display: none");
+    expect(out.files[0]!.content).toMatch(/lh-a"/);
+  });
+
   it("warns and keeps the base values when the root does not fill the width", () => {
     const out = html(doc("fixed"));
     expect(out.files[1]!.content).not.toContain("(0px <= width");

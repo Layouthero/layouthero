@@ -6,6 +6,7 @@
 // setting tracks and taking them away gives back the bytes of before. `format_version` stays 1.
 // Mirrors `grid_tracks.rs`.
 import { MAX_GRID_ROWS, placeAsk, placeItems } from "./gridPlace";
+import { takesPlaceInFlow } from "./layoutItem";
 import { MAX_COORDINATE, MAX_GRID_COLUMNS, type Layout, type LayoutGrid, type Node } from "./index";
 
 export const GRID_TRACKS_FEATURE = "layout.grid-tracks.1";
@@ -94,12 +95,12 @@ export function rowTracksOf(layout: LayoutGrid, rows: number): GridTrack[] {
   return Array.from({ length }, (_, index) => layout.row_tracks?.[index] ?? { kind: "hug" });
 }
 
-/** The rows the layers of a grid fill: those that are shown and placed by the grid, in their order. */
+/** The rows the layers of a grid fill: those the grid gives a place, in their order. */
 export function gridRowsUsed(
-  children: readonly Pick<Node, "visible" | "placement" | "grid_span" | "grid_cell">[],
+  children: readonly (Pick<Node, "visible" | "placement" | "grid_span" | "grid_cell"> & Partial<Pick<Node, "keeps_space" | "semantic_role">>)[],
   columns: number,
 ): number {
-  const asks = children.filter((child) => child.visible && child.placement == null).map(placeAsk);
+  const asks = children.filter(takesPlaceInFlow).map(placeAsk);
   return placeItems(asks, columns).reduce((rows, area) => Math.max(rows, area.row + area.rows), 0);
 }
 

@@ -703,6 +703,11 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
           ...(node.own_size ? { own_size: node.own_size } : {}),
           // A picture that moves: frames and time when its bytes are at hand, else that it moves.
           ...movement(doc, node, options.assets),
+          // An item's own cross-axis alignment, room and space-keeping (`layout.item.1`).
+          ...(node.align_self ? { align_self: node.align_self } : {}),
+          ...(node.margin ? { margin: node.margin } : {}),
+          ...(node.keeps_space === true ? { keeps_space: true } : {}),
+          ...(node.size_rel ? { size_rel: node.size_rel } : {}),
           // The items of the appearance by name, so that a token can be bound to one with BindItemToken.
           ...(itemPlaces(node.surface).length > 0 ? { items: itemPlaces(node.surface).slice(0, cap) } : {}),
           ...slotsOf(node),

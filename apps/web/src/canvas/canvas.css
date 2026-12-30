@@ -2696,6 +2696,22 @@
   stroke-linecap: round;
 }
 
+/* The margin of the chosen item: a pale band around its box, no handles. */
+.lh-canvas-margin-band {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.lh-canvas-margin-band-rect {
+  fill: color-mix(in srgb, var(--accent, #5849d5) 12%, transparent);
+  stroke: var(--accent, #5849d5);
+  stroke-width: 1.5px;
+  stroke-dasharray: 5 4;
+}
+
 /* The cell a drop would place the layer in: the drop line's colour, outlined and lightly filled. */
 .lh-canvas-drop-cell {
   fill: color-mix(in srgb, var(--accent, #5849d5) 15%, transparent);

@@ -7,6 +7,7 @@ What we are working on, what follows, and what comes later. The order can change
 An exported page is a real web page. One small version after another, in this order.
 
 - [x] CSS grid (0.5.0)
+- [x] A place of its own in a layout (0.5.1)
 - [ ] **Page structure.** Heading levels, roles and labels that you choose, kept in the exported HTML.
 - [ ] **Pages and links.** Several linked pages, with a title and description for search engines.
 - [ ] **Shapes and crop.** More shapes, a pencil, and cropping and flipping on the canvas.

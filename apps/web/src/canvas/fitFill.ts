@@ -1,6 +1,7 @@
 // V5-F08, 0.4.7: a double click on a side, and the commands "Fit content" and "Fill parent".
 // Text and auto layouts hug their content, a free frame or group takes the bounds of its layers, and a layer that holds
 // nothing fills its parent.
+import { percentGives, releasePercent } from "./percentByHand.ts";
 import { isAnchored, type Document, type Node, type Operation, type SizeMode } from "@layouthero/core";
 import { translateNow } from "../i18n/index.ts";
 import { withFittedGroups } from "./groupFit.ts";
@@ -72,9 +73,12 @@ export function fitOrFill(input: {
     return same ? null : { kind: "UpdateNode", id: of.id, patch };
   };
 
+  // A size that fits or fills is no percent any more, also where the mode below the percent is that one already.
+  const release = releasePercent(node, (["width", "height"] as const).filter((side, axis) => axes[axis] && percentGives(node, side)));
+
   if (fit) {
     if (!holds) return fail("fitFill.noContent");
-    if (hugs) return done([update(node, { size_mode: sizeMode(node, "hug") })], translateNow("fitFill.fitted"));
+    if (hugs) return done([release, update(node, { size_mode: sizeMode(node, "hug") })], translateNow("fitFill.fitted"));
     const shown = children.filter((child) => child.visible);
     if (shown.length === 0) return fail("fitFill.noContent");
     // A pinned layer keeps its distance to the sides, so it would move with them.
@@ -93,12 +97,12 @@ export function fitOrFill(input: {
     // A layer inside keeps its place on the page, but its numbers change with the corner of the frame.
     const locked = children.find((child, index) => child.locked && moved[index]);
     if (locked) return fail("fitFill.lockedInside", { name: locked.name });
-    return done([update(node, { geometry, size_mode: sizeMode(node, "fixed") }), ...moved], translateNow("fitFill.fitted"));
+    return done([release, update(node, { geometry, size_mode: sizeMode(node, "fixed") }), ...moved], translateNow("fitFill.fitted"));
   }
 
   const parent = node.parent_id ? byId.get(node.parent_id.value) : undefined;
   if (!parent) return fail("fitFill.noParent");
-  if (isLaidOut(page, node)) return done([update(node, { size_mode: sizeMode(node, "fill") })], translateNow("fitFill.filled"));
+  if (isLaidOut(page, node)) return done([release, update(node, { size_mode: sizeMode(node, "fill") })], translateNow("fitFill.filled"));
   if (isAnchored(node)) return fail("fitFill.pinned");
   const room = input.sceneNodes?.find((box) => box.id === parent.id.value) ?? parent.geometry;
   const geometry = {
@@ -106,5 +110,5 @@ export function fitOrFill(input: {
     ...(axes[0] ? { x: 0, width: within(node, 0, room.width) } : {}),
     ...(axes[1] ? { y: 0, height: within(node, 1, room.height) } : {}),
   };
-  return done([update(node, { geometry, size_mode: sizeMode(node, "fixed") })], translateNow("fitFill.filled"));
+  return done([release, update(node, { geometry, size_mode: sizeMode(node, "fixed") })], translateNow("fitFill.filled"));
 }

@@ -570,3 +570,29 @@ it.each([
   expect(scene.button().style.zIndex).toBe("1");
   scene.spy.mockRestore();
 });
+
+it("holds a control above a hotspot that is drawn later, as long as the pointer is on it", () => {
+  const spy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 100, height: 50, right: 100, bottom: 50, x: 0, y: 0, toJSON: () => ({}) } as DOMRect);
+  const hotspot = { nodeId: "over", linkId: "link-over", rect: { x: 30, y: 0, width: 60, height: 50 }, trigger: "click", action: "navigate", blocked: false, label: "Over", name: "Over", targetName: "Two" } as unknown as PlayHotspot;
+  const paint: Record<string, number> = { "inst-1": 4, over: 9 };
+  const view = (grown: boolean) => (
+    <HotspotOverlay
+      frameId="f"
+      hotspots={[hotspot]}
+      frameWidth={100}
+      frameHeight={50}
+      grown={grown}
+      onActivate={vi.fn()}
+      controls={[grown ? { ...entry(), restRect: { x: 0, y: 0, width: 50, height: 50 } } : entry()]}
+      paintOrderOf={(nodeId) => paint[nodeId]!}
+    />
+  );
+  const { rerender, container } = render(view(false));
+  const button = screen.getByTestId("play-control-inst-1/");
+  const over = [...container.querySelectorAll<HTMLElement>(".lh-play-hotspot")].find((element) => element !== button)!;
+  expect([button.style.zIndex, over.style.zIndex]).toEqual(["4", "9"]);
+  fireEvent(button, pointerEvent("pointerover", "mouse"));
+  rerender(view(true));
+  expect(Number(screen.getByTestId("play-control-inst-1/").style.zIndex)).toBeGreaterThan(9);
+  spy.mockRestore();
+});

@@ -527,89 +527,137 @@ pub fn build_display_list(
 ) -> Vec<DisplayItem> {
     let mut items: Vec<DisplayItem> = Vec::new();
     for page in &doc.manifest.pages {
+        let by_id: std::collections::HashMap<&str, &lh_core::Node> = page
+            .nodes
+            .iter()
+            .map(|node| (node.id.as_str(), node))
+            .collect();
+        let mut seen = std::collections::HashSet::new();
+        // Paint order: parent, then children by `stack_order` and layer order (`first_on_top`
+        // turns the layer order round), through the one ordering function of `lh_core`.
+        for root in &page.ordered_root_ids {
+            if let Some(root) = by_id.get(root.as_str()) {
+                visit_node(root, &by_id, &mut seen, result, &mut items);
+            }
+        }
+        // Anything the roots did not reach keeps its place in the page list.
         for node in &page.nodes {
-            let resolved = match result.nodes.get(&node.id) {
-                Some(r) => r,
-                None => continue,
-            };
-            let b = resolved.box_;
-            let t = Transform::translate(b.x, b.y);
-            match node.kind {
-                NodeKind::Text => {
-                    // Record the box for hit testing and read canonical font_size
-                    // when a text body is present. Outlines arrive as GlyphInk.
-                    let font_size = node
-                        .text
-                        .as_ref()
-                        .map_or_else(|| b.height.max(12.0), |body| body.font_size);
-                    items.push(DisplayItem::Text {
-                        id: node.id.clone(),
-                        rect: Geometry {
-                            x: b.x,
-                            y: b.y,
-                            width: b.width,
-                            height: b.height,
-                            rotation: 0.0,
-                        },
-                        runs: Vec::new(),
-                        font_size,
-                        transform: t,
-                        clip: None,
-                    });
-                }
-                _ if node.surface.is_some() && !matches!(node.kind, NodeKind::Text) => {
-                    items.push(DisplayItem::Surface {
-                        id: node.id.clone(),
-                        rect: Geometry {
-                            x: b.x,
-                            y: b.y,
-                            width: b.width,
-                            height: b.height,
-                            rotation: 0.0,
-                        },
-                        paint: node.paint.clone(),
-                        kind: node.kind,
-                        surface: node.surface.clone().unwrap_or_default(),
-                        transform: t,
-                        clip: None,
-                        image: None,
-                        fx: None,
-                    });
-                }
-                NodeKind::Ellipse => {
-                    items.push(DisplayItem::Ellipse {
-                        id: node.id.clone(),
-                        rect: Geometry {
-                            x: b.x,
-                            y: b.y,
-                            width: b.width,
-                            height: b.height,
-                            rotation: 0.0,
-                        },
-                        paint: node.paint.clone(),
-                        transform: t,
-                        clip: None,
-                    });
-                }
-                _ => {
-                    items.push(DisplayItem::Rect {
-                        id: node.id.clone(),
-                        rect: Geometry {
-                            x: b.x,
-                            y: b.y,
-                            width: b.width,
-                            height: b.height,
-                            rotation: 0.0,
-                        },
-                        paint: node.paint.clone(),
-                        transform: t,
-                        clip: None,
-                    });
-                }
+            if !seen.contains(node.id.as_str()) {
+                push_display_item(node, result, &mut items);
             }
         }
     }
     items
+}
+
+fn visit_node(
+    node: &lh_core::Node,
+    by_id: &std::collections::HashMap<&str, &lh_core::Node>,
+    seen: &mut std::collections::HashSet<String>,
+    result: &lh_layout::LayoutResult,
+    items: &mut Vec<DisplayItem>,
+) {
+    if !seen.insert(node.id.as_str().to_string()) {
+        return;
+    }
+    push_display_item(node, result, items);
+    let children: Vec<&lh_core::Node> = node
+        .children
+        .iter()
+        .filter_map(|child| by_id.get(child.as_str()).copied())
+        .collect();
+    let owned: Vec<lh_core::Node> = children.iter().map(|child| (*child).clone()).collect();
+    for index in lh_core::layout_order::ordered_child_indices(&owned, &node.layout) {
+        visit_node(children[index], by_id, seen, result, items);
+    }
+}
+
+fn push_display_item(
+    node: &lh_core::Node,
+    result: &lh_layout::LayoutResult,
+    items: &mut Vec<DisplayItem>,
+) {
+    {
+        let resolved = match result.nodes.get(&node.id) {
+            Some(r) => r,
+            None => return,
+        };
+        let b = resolved.box_;
+        let t = Transform::translate(b.x, b.y);
+        match node.kind {
+            NodeKind::Text => {
+                // Record the box for hit testing and read canonical font_size
+                // when a text body is present. Outlines arrive as GlyphInk.
+                let font_size = node
+                    .text
+                    .as_ref()
+                    .map_or_else(|| b.height.max(12.0), |body| body.font_size);
+                items.push(DisplayItem::Text {
+                    id: node.id.clone(),
+                    rect: Geometry {
+                        x: b.x,
+                        y: b.y,
+                        width: b.width,
+                        height: b.height,
+                        rotation: 0.0,
+                    },
+                    runs: Vec::new(),
+                    font_size,
+                    transform: t,
+                    clip: None,
+                });
+            }
+            _ if node.surface.is_some() && !matches!(node.kind, NodeKind::Text) => {
+                items.push(DisplayItem::Surface {
+                    id: node.id.clone(),
+                    rect: Geometry {
+                        x: b.x,
+                        y: b.y,
+                        width: b.width,
+                        height: b.height,
+                        rotation: 0.0,
+                    },
+                    paint: node.paint.clone(),
+                    kind: node.kind,
+                    surface: node.surface.clone().unwrap_or_default(),
+                    transform: t,
+                    clip: None,
+                    image: None,
+                    fx: None,
+                });
+            }
+            NodeKind::Ellipse => {
+                items.push(DisplayItem::Ellipse {
+                    id: node.id.clone(),
+                    rect: Geometry {
+                        x: b.x,
+                        y: b.y,
+                        width: b.width,
+                        height: b.height,
+                        rotation: 0.0,
+                    },
+                    paint: node.paint.clone(),
+                    transform: t,
+                    clip: None,
+                });
+            }
+            _ => {
+                items.push(DisplayItem::Rect {
+                    id: node.id.clone(),
+                    rect: Geometry {
+                        x: b.x,
+                        y: b.y,
+                        width: b.width,
+                        height: b.height,
+                        rotation: 0.0,
+                    },
+                    paint: node.paint.clone(),
+                    transform: t,
+                    clip: None,
+                });
+            }
+        }
+    }
 }
 
 /// Rasterize a display list to an RGBA buffer.
@@ -1201,6 +1249,112 @@ mod tests {
         assert_eq!(hit_test(&items, 25.0, 25.0), Some(Id::parse("a").unwrap()));
         assert_eq!(hit_test(&items, 75.0, 75.0), Some(Id::parse("b").unwrap()));
         assert_eq!(hit_test(&items, 200.0, 200.0), None);
+    }
+
+    #[test]
+    fn display_list_draws_by_stack_order_then_layer_order() {
+        use lh_layout::{Box2d, LayoutResult, Overflow, ResolvedNode};
+        use std::collections::BTreeMap;
+        let node_json = |id: &str,
+                         parent: Option<&str>,
+                         children: Vec<&str>,
+                         layout: serde_json::Value,
+                         stack_order: Option<i64>| {
+            let mut node = serde_json::json!({
+                "id": id, "kind": "rect", "name": id, "parent_id": parent,
+                "children": children, "visible": true, "locked": false,
+                "geometry": {"x": 0.0, "y": 0.0, "width": 100.0, "height": 100.0, "rotation": 0.0},
+                "layout": layout, "size_mode": ["fixed", "fixed"],
+                "min": [0.0, 0.0], "max": [10000.0, 10000.0],
+                "paint": {"solid": {"r": 255, "g": 0, "b": 0, "a": 255}},
+                "asset_ref": null, "component_ref": null, "overrides": {}, "semantic_role": null
+            });
+            if let Some(order) = stack_order {
+                node["stack_order"] = serde_json::json!(order);
+            }
+            node
+        };
+        let make = |stacking: Option<&str>, a_order: Option<i64>, b_order: Option<i64>| {
+            let mut row = serde_json::json!({
+                "gap": 0.0,
+                "padding": {"top": 0.0, "right": 0.0, "bottom": 0.0, "left": 0.0},
+                "align": "start"
+            });
+            if let Some(stacking) = stacking {
+                row["stacking"] = serde_json::json!(stacking);
+            }
+            let layout = serde_json::json!({ "row": row });
+            let _ = layout;
+            let doc: lh_core::Document = serde_json::from_value(serde_json::json!({
+                "manifest": {
+                    "format_version": 1, "document_id": "d", "project_id": "p", "title": "T",
+                    "created_at": "0", "updated_at": "0", "active_branch": null, "revision": 1,
+                    "pages": [{
+                        "id": "p1", "name": "Page", "ordered_root_ids": ["frame"],
+                        "nodes": [
+                            node_json("frame", None, vec!["a", "b"], layout.clone(), None),
+                            node_json("a", Some("frame"), vec![], serde_json::json!("none"), a_order),
+                            node_json("b", Some("frame"), vec![], serde_json::json!("none"), b_order),
+                        ]
+                    }]
+                },
+                "tokens": [], "components": []
+            }))
+            .unwrap();
+            let mut nodes = BTreeMap::new();
+            for (id, x) in [("frame", 0.0), ("a", 0.0), ("b", 0.0)] {
+                nodes.insert(
+                    Id::parse(id).unwrap(),
+                    ResolvedNode {
+                        id: Id::parse(id).unwrap(),
+                        box_: Box2d {
+                            x,
+                            y: 0.0,
+                            width: 100.0,
+                            height: 100.0,
+                        },
+                        overflow: Overflow::None,
+                    },
+                );
+            }
+            let result = LayoutResult {
+                nodes,
+                content_hash: 0,
+                affected_count: 0,
+                incremental: false,
+                uncertain_full_count: 0,
+                diagnostics: Vec::new(),
+            };
+            build_display_list(&doc, &result)
+        };
+        fn item_id(item: &DisplayItem) -> String {
+            match item {
+                DisplayItem::Rect { id, .. }
+                | DisplayItem::Ellipse { id, .. }
+                | DisplayItem::Surface { id, .. }
+                | DisplayItem::Text { id, .. }
+                | DisplayItem::Path { id, .. }
+                | DisplayItem::GlyphInk { id, .. }
+                | DisplayItem::GlyphPaint { id, .. } => id.as_str().to_string(),
+                DisplayItem::Clipped { item, .. } => item_id(item),
+                DisplayItem::Faded { items, .. } => items.last().map_or_default(item_id),
+                DisplayItem::Clip { .. } | DisplayItem::TransformItem { .. } => String::new(),
+            }
+        }
+        let ids = |items: &[DisplayItem]| -> Vec<String> { items.iter().map(item_id).collect() };
+        // Layer order: a below b, so a click in the overlap takes b.
+        let plain = make(None, None, None);
+        assert_eq!(ids(&plain), vec!["frame", "a", "b"]);
+        assert_eq!(hit_test(&plain, 75.0, 50.0), Some(Id::parse("b").unwrap()));
+        // first_on_top turns the layer order round: a is on top.
+        let first = make(Some("first_on_top"), None, None);
+        assert_eq!(ids(&first), vec!["frame", "b", "a"]);
+        assert_eq!(hit_test(&first, 75.0, 50.0), Some(Id::parse("a").unwrap()));
+        // stack_order beats layer order, and first_on_top only turns the layer order.
+        let stacked = make(None, None, Some(5));
+        assert_eq!(ids(&stacked), vec!["frame", "a", "b"]);
+        let stacked_first = make(Some("first_on_top"), Some(-2), None);
+        assert_eq!(ids(&stacked_first), vec!["frame", "a", "b"]);
     }
 
     #[test]

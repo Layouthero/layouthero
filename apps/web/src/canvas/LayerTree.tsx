@@ -141,6 +141,8 @@ export interface Row {
   /** Whether the layer can be changed as on the canvas: neither locked nor hidden, itself or around it. */
   editable: boolean;
   reason: SelectBlockReason | null;
+  /** The layer's own order number (`layout.order.1`), or null when it has none. */
+  stackOrder: number | null;
   /** 1-based position among the row's visible siblings. */
   siblingPos: number;
   siblingCount: number;
@@ -203,6 +205,7 @@ function sameRow(a: Row, b: Row): boolean {
     a.hidden === b.hidden &&
     a.hiddenBy === b.hiddenBy &&
     a.modes === b.modes &&
+    a.stackOrder === b.stackOrder &&
     a.context === b.context &&
     a.selectable === b.selectable &&
     a.editable === b.editable &&
@@ -422,6 +425,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
         hidden: !node.visible,
         hiddenBy: node.visible ? null : (document.tokens.find((token) => token.id.value === boundTokenId(node, "visible")?.value)?.name ?? null),
         modes: modeNames(document.token_collections, node.modes),
+        stackOrder: node.stack_order ?? null,
         context: Boolean(matched && !matched.has(id)),
         // A hidden layer is selected, named and shown from its row; only a lock closes the row.
         selectable: block.ok || selectionBlockIn(byId, id, true).ok,

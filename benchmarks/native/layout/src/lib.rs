@@ -12,6 +12,8 @@ mod responsive;
 mod tracked_grid;
 mod tracks;
 
+use flow::{FlowSlot, grid_columns};
+
 use lh_core::grid_place::GridCell;
 use lh_core::placement::Placement;
 use lh_core::{Alignment, Geometry, Id, Layout, Node, NodeKind, SizeMode, TextBody};
@@ -55,6 +57,19 @@ pub struct LayoutResult {
     /// One call contributes 0 or 1. The engine total is [`LayoutEngine::uncertain_full_total`].
     #[serde(default)]
     pub uncertain_full_count: u64,
+    /// Problems found while laying out, such as a relative size whose basis hugs.
+    #[serde(default)]
+    pub diagnostics: Vec<LayoutDiagnostic>,
+}
+
+/// One problem found while laying out, reported instead of failing the layout.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LayoutDiagnostic {
+    /// `size_rel_cycle`: a relative size whose parent or main frame hugs that axis.
+    pub code: String,
+    pub node_id: Id,
+    /// `width` or `height`.
+    pub axis: String,
 }
 
 /// Constraint on a single axis.
@@ -144,6 +159,21 @@ pub struct LayoutNode {
     pub grid_span: Option<u32>,
     /// A row span, a cell of its own and an alignment in it (`layout.grid-place.1`).
     pub grid_cell: Option<GridCell>,
+    /// The item's own cross-axis alignment (`layout.item.1`), over the container's.
+    pub align_self: Option<lh_core::layout_item::AlignSelf>,
+    /// The item's room in its auto layout (`layout.item.1`); a missing side is 0.
+    pub margin: lh_core::layout_item::Margin,
+    /// A hidden layer that stays in the flow (`layout.item.1`); a private layer never keeps space.
+    pub keeps_space: bool,
+    /// A size as a percent of the parent or of the main frame (`layout.item.1`).
+    pub size_rel: Option<lh_core::layout_item::SizeRel>,
+    /// The room the layer's own strokes ask for, used only where a frame says so.
+    stroke: lh_core::StrokeRoom,
+    /// What `strokes_take_space` adds to the padding of this frame and to the margin of this item
+    /// (`layout.space.1`); written by [`LayoutEngine::apply_stroke_room`] before measuring.
+    stroke_padding: lh_core::Sides,
+    stroke_margin: lh_core::Sides,
+    pub private: bool,
     /// Per-width values and the base they replace (`layout.width-overrides.1`).
     responsive: Option<Box<responsive::Responsive>>,
     pub text: Option<TextBody>,
@@ -227,6 +257,11 @@ pub struct LayoutEngine {
     grid_lines: HashMap<Id, GridLines>,
     /// Line heights and letter spacings of bound typography tokens, by node; the node itself carries none.
     token_texts: HashMap<Id, (f32, Option<f32>)>,
+    /// The first baseline of each text at each width it was asked at, for one `run_layout` call: the
+    /// measure and the placement of a line both ask, and building the key of a paragraph is not free.
+    text_baselines: HashMap<(Id, u32), Option<f32>>,
+    /// The first baseline of each frame at each size it was asked at, for one `run_layout` call.
+    frame_baselines: HashMap<(Id, u32, u32), f32>,
     /// Parts with a style of their own (`text.runs.1`), by node, as the caller resolved them, with the letters
     /// to measure where the case of a part changes them.
     text_spans: HashMap<Id, (Vec<lh_text::TextSpan>, Option<String>)>,
@@ -237,10 +272,28 @@ pub struct LayoutEngine {
     /// Structural edit whose sibling dependencies are not locally provable.
     uncertain_pending: bool,
     uncertain_full_total: u64,
+    /// Problems of the current `run_layout` call, deduplicated.
+    diagnostics: Vec<LayoutDiagnostic>,
+    diagnostic_seen: HashSet<(Id, String)>,
     /// Set for the duration of one `run_layout` call. `None` means a full walk.
     visit_scope: Option<HashSet<Id>>,
     visit_ancestors: HashSet<Id>,
+    /// Some layer still holds the room of strokes from the last run (`layout.space.1`).
+    has_stroke_room: bool,
     visit_dirty: HashSet<Id>,
+    /// The frames being measured now, for the percents of their layers.
+    measuring: HashMap<Id, Measuring>,
+}
+
+/// What is known of a frame while it is measured. Its box still has the size of the last run then, or none.
+#[derive(Clone, Copy)]
+struct Measuring {
+    /// The width between its paddings, where it is known.
+    inner: Option<f32>,
+    /// The height between its paddings, once its box stands.
+    height: Option<f32>,
+    /// Its height is asked of its content, although the frame fills its room: a percent of it has no answer yet.
+    open: bool,
 }
 
 impl LayoutEngine {
@@ -255,14 +308,20 @@ impl LayoutEngine {
             text_cache: lh_text::TextCache::default(),
             grid_lines: HashMap::new(),
             token_texts: HashMap::new(),
+            text_baselines: HashMap::new(),
+            frame_baselines: HashMap::new(),
             text_spans: HashMap::new(),
             emoji: false,
             cjk: None,
             uncertain_pending: false,
             uncertain_full_total: 0,
+            diagnostics: Vec::new(),
+            diagnostic_seen: HashSet::new(),
             visit_scope: None,
             visit_ancestors: HashSet::new(),
+            has_stroke_room: false,
             visit_dirty: HashSet::new(),
+            measuring: HashMap::new(),
         }
     }
 
@@ -432,6 +491,17 @@ impl LayoutEngine {
                 placement: node.placement,
                 grid_span: node.grid_span.map(|span| span.columns),
                 grid_cell: node.grid_cell.and_then(GridCell::normalized),
+                align_self: node.align_self,
+                margin: node.margin.unwrap_or_default(),
+                keeps_space: node.keeps_space == Some(true),
+                size_rel: node.size_rel,
+                stroke: lh_core::stroke_room(node),
+                stroke_padding: lh_core::Sides::default(),
+                stroke_margin: lh_core::Sides::default(),
+                private: matches!(
+                    node.semantic_role.as_deref(),
+                    Some("private") | Some("confidential")
+                ),
                 responsive: responsive::responsive_of(node),
                 text: node.text.clone(),
                 text_style,
@@ -471,6 +541,11 @@ impl LayoutEngine {
                     || prev.placement != node.placement
                     || prev.grid_span != node.grid_span.map(|span| span.columns)
                     || prev.grid_cell != node.grid_cell.and_then(GridCell::normalized)
+                    || prev.align_self != node.align_self
+                    || prev.margin != node.margin.unwrap_or_default()
+                    || prev.keeps_space != (node.keeps_space == Some(true))
+                    || prev.size_rel != node.size_rel
+                    || self.stroke_room_changed(prev, node, parent_id.as_ref())
                     || prev.responsive.is_some()
                     || !node.width_overrides.is_empty()
             }
@@ -504,6 +579,17 @@ impl LayoutEngine {
                 placement: node.placement,
                 grid_span: node.grid_span.map(|span| span.columns),
                 grid_cell: node.grid_cell.and_then(GridCell::normalized),
+                align_self: node.align_self,
+                margin: node.margin.unwrap_or_default(),
+                keeps_space: node.keeps_space == Some(true),
+                size_rel: node.size_rel,
+                stroke: lh_core::stroke_room(node),
+                stroke_padding: lh_core::Sides::default(),
+                stroke_margin: lh_core::Sides::default(),
+                private: matches!(
+                    node.semantic_role.as_deref(),
+                    Some("private") | Some("confidential")
+                ),
                 responsive: responsive::responsive_of(node),
                 text: node.text.clone(),
                 text_style,
@@ -529,11 +615,118 @@ impl LayoutEngine {
         }
     }
 
+    /// Whether an edit of the strokes of a layer moves anything: its own padding where it takes
+    /// its strokes, or its margin where its parent does. A new color alone moves nothing.
+    fn stroke_room_changed(&self, previous: &LayoutNode, node: &Node, parent: Option<&Id>) -> bool {
+        let next = lh_core::stroke_room(node);
+        let parent_takes = parent
+            .and_then(|parent| self.nodes.get(parent))
+            .is_some_and(|parent| parent.layout.strokes_take_space());
+        (node.layout.strokes_take_space() && previous.stroke.inner != next.inner)
+            || (parent_takes && previous.stroke.outer != next.outer)
+    }
+
+    /// Writes the room of the strokes into the frames that take it (`layout.space.1`). Run after
+    /// the width overrides, which may switch it on or off, and before anything is measured.
+    fn apply_stroke_room(&mut self) {
+        // Most documents have no such frame: they pay one look over the layers and no copies.
+        let takes = self
+            .nodes
+            .values()
+            .any(|node| node.layout.strokes_take_space());
+        if !takes && !self.has_stroke_room {
+            return;
+        }
+        self.has_stroke_room = takes;
+        let margins: Vec<(Id, lh_core::Sides)> = self
+            .nodes
+            .values()
+            .map(|node| {
+                let takes = self
+                    .parent_of
+                    .get(&node.id)
+                    .and_then(|parent| self.nodes.get(parent))
+                    .is_some_and(|parent| parent.layout.strokes_take_space());
+                let margin = if takes {
+                    node.stroke.outer
+                } else {
+                    lh_core::Sides::default()
+                };
+                (node.id.clone(), margin)
+            })
+            .collect();
+        for (id, margin) in margins {
+            if let Some(node) = self.nodes.get_mut(&id) {
+                node.stroke_margin = margin;
+                node.stroke_padding = if node.layout.strokes_take_space() {
+                    node.stroke.inner
+                } else {
+                    lh_core::Sides::default()
+                };
+            }
+        }
+    }
+
     fn is_fixed_box(node: &LayoutNode) -> bool {
         node.size_mode.0 == SizeMode::Fixed && node.size_mode.1 == SizeMode::Fixed
     }
 
+    /// Whether nothing inside a layer can move anything around it: it is a fixed box, and neither it nor a frame
+    /// around it stands by its first baseline, which a frame takes from its layers.
+    fn holds_still(&self, id: &Id) -> bool {
+        if !self.nodes.get(id).is_some_and(Self::is_fixed_box) {
+            return false;
+        }
+        let mut current = id;
+        while let Some(parent) = self.parent_of.get(current) {
+            let own = self.nodes.get(current).and_then(|node| node.align_self);
+            let stands_by_it = self.nodes.get(parent).is_some_and(|around| {
+                matches!(around.layout, Layout::Row { .. } | Layout::Wrap { .. })
+                    && own.map_or(around.layout.baseline(), |own| {
+                        own == lh_core::layout_item::AlignSelf::Baseline
+                    })
+            });
+            if stands_by_it {
+                return false;
+            }
+            current = parent;
+        }
+        true
+    }
+
     /// Clear intrinsic measures from `edited` up to, but not past, a stable fixed box.
+    /// A main frame that changed gives another size to every layer that is a percent of it, and so to what holds them.
+    fn invalidate_percents_of(&mut self, dirty: &HashSet<Id>) {
+        let frames: HashSet<&Id> = dirty
+            .iter()
+            .filter(|id| !self.parent_of.contains_key(*id))
+            .collect();
+        if frames.is_empty() {
+            return;
+        }
+        for id in &frames {
+            if let Some(frame) = self.nodes.get_mut(*id) {
+                frame.resolved = None;
+            }
+        }
+        let percents: Vec<Id> = self
+            .nodes
+            .values()
+            .filter(|node| {
+                node.size_rel.is_some_and(|rel| {
+                    [rel.width, rel.height]
+                        .into_iter()
+                        .flatten()
+                        .any(|axis| axis.of == lh_core::layout_item::SizeRelOf::MainFrame)
+                })
+            })
+            .map(|node| node.id.clone())
+            .collect();
+        for id in percents {
+            self.invalidate_measures_from(&id);
+        }
+    }
+
     fn invalidate_measures_from(&mut self, edited: &Id) {
         let mut current = edited.clone();
         let mut changes_box = true;
@@ -547,13 +740,13 @@ impl LayoutEngine {
             let Some(parent_id) = self.parent_of.get(&current).cloned() else {
                 break;
             };
-            let child_fixed = self.nodes.get(&current).is_some_and(Self::is_fixed_box);
+            let child_fixed = self.holds_still(&current);
             let child_is_edited = &current == edited;
             if child_is_edited && child_fixed {
                 if let Some(n) = self.nodes.get_mut(&parent_id) {
                     n.measure = None;
                 }
-                let parent_fixed = self.nodes.get(&parent_id).is_some_and(Self::is_fixed_box);
+                let parent_fixed = self.holds_still(&parent_id);
                 if parent_fixed {
                     break;
                 }
@@ -614,7 +807,7 @@ impl LayoutEngine {
             self.add_dependent_siblings(&parent, id, scope);
         }
         scope.insert(parent_id.clone());
-        if Self::is_fixed_box(&parent) {
+        if self.holds_still(&parent_id) {
             return;
         }
         self.expand_dependents(&parent_id, scope, visiting);
@@ -622,9 +815,10 @@ impl LayoutEngine {
 
     /// Children that take part in the node's auto-layout flow. Hidden children and visible
     /// out-of-flow (anchored) children are excluded from Row/Column/Wrap/Grid; they take no
-    /// space and add no gap. `Layout::None` positions every child absolutely, so a hidden
-    /// one there cannot shift anything and stays listed (anchored ones are placed by their
-    /// anchors, see [`Self::is_anchored`]).
+    /// space and add no gap. A hidden child with `keeps_space` stays in the flow (and takes its
+    /// room), except a private layer, which never keeps space. `Layout::None` positions every
+    /// child absolutely, so a hidden one there cannot shift anything and stays listed (anchored
+    /// ones are placed by their anchors, see [`Self::is_anchored`]).
     fn flow_children(&self, node: &LayoutNode) -> Vec<Id> {
         if matches!(node.layout, Layout::None) {
             return node.children.clone();
@@ -632,9 +826,9 @@ impl LayoutEngine {
         node.children
             .iter()
             .filter(|cid| {
-                self.nodes
-                    .get(*cid)
-                    .is_none_or(|c| c.visible && c.placement.is_none())
+                self.nodes.get(*cid).is_none_or(|c| {
+                    (c.visible || (c.keeps_space && !c.private)) && c.placement.is_none()
+                })
             })
             .cloned()
             .collect()
@@ -669,14 +863,189 @@ impl LayoutEngine {
     }
 
     fn main_axis_fixed(&self, parent: &LayoutNode, child: &LayoutNode) -> bool {
+        let relative = |width: bool| child.size_rel.is_some_and(|rel| rel.axis(width).is_some());
         match parent.layout {
-            Layout::Row { .. } => child.size_mode.0 == SizeMode::Fixed,
-            Layout::Column { .. } => child.size_mode.1 == SizeMode::Fixed,
+            Layout::Row { .. } => child.size_mode.0 == SizeMode::Fixed || relative(true),
+            Layout::Column { .. } => child.size_mode.1 == SizeMode::Fixed || relative(false),
             Layout::None => true,
-            Layout::Wrap { .. } | Layout::Grid { .. } => {
-                child.size_mode.0 == SizeMode::Fixed && child.size_mode.1 == SizeMode::Fixed
+            Layout::Wrap { .. } => {
+                (child.size_mode.0 == SizeMode::Fixed || relative(true))
+                    && (child.size_mode.1 == SizeMode::Fixed || relative(false))
+            }
+            // A percent of a cell changes with the tracks, so the grid is solved again.
+            Layout::Grid { .. } => {
+                let of_cell = child.size_rel.is_some_and(|rel| {
+                    [true, false].into_iter().any(|width| {
+                        rel.axis(width)
+                            .is_some_and(|axis| axis.of == lh_core::layout_item::SizeRelOf::Parent)
+                    })
+                });
+                !of_cell
+                    && (child.size_mode.0 == SizeMode::Fixed || relative(true))
+                    && (child.size_mode.1 == SizeMode::Fixed || relative(false))
             }
         }
+    }
+
+    /// The pixels a `size_rel` axis gives, clamped by `min`/`max`, or `None` when the axis is
+    /// absent, the node has no parent, or the basis is not definite yet (a fill whose box is
+    /// not resolved). A basis that hugs reports `size_rel_cycle` and falls back to the stored
+    /// size: a percent of a size that depends on the child itself has no answer.
+    fn size_rel_pixels(&mut self, id: &Id, width: bool) -> Option<f32> {
+        self.nodes.get(id)?.size_rel?;
+        let node = self.nodes.get(id)?.clone();
+        // A pinned layer takes its size from its offsets and its stored size, as the export does.
+        if node.placement.is_some() {
+            return None;
+        }
+        let axis = node.size_rel?.axis(width)?;
+        let target_id = match axis.of {
+            lh_core::layout_item::SizeRelOf::Parent => self.parent_of.get(id).cloned()?,
+            lh_core::layout_item::SizeRelOf::MainFrame => {
+                let mut cursor = id.clone();
+                loop {
+                    match self.parent_of.get(&cursor) {
+                        Some(parent) => cursor = parent.clone(),
+                        None => break,
+                    }
+                }
+                if &cursor == id {
+                    return None;
+                }
+                cursor
+            }
+        };
+        let target = self.nodes.get(&target_id)?.clone();
+        let target_axis = if width {
+            target.size_mode.0
+        } else {
+            target.size_mode.1
+        };
+        if target_axis == SizeMode::Hug {
+            let axis_name = if width { "width" } else { "height" };
+            if self
+                .diagnostic_seen
+                .insert((id.clone(), axis_name.to_string()))
+            {
+                self.diagnostics.push(LayoutDiagnostic {
+                    code: "size_rel_cycle".to_string(),
+                    node_id: id.clone(),
+                    axis: axis_name.to_string(),
+                });
+            }
+            return None;
+        }
+        // In a grid the basis is the cell, which only the grid solver knows.
+        if axis.of == lh_core::layout_item::SizeRelOf::Parent
+            && matches!(target.layout, Layout::Grid { .. })
+        {
+            return None;
+        }
+        let (pt, pr, pb, pl) = padding_of(&target);
+        let measuring = self.measuring.get(&target_id).copied();
+        if !width && measuring.is_some_and(|now| now.open) {
+            return None;
+        }
+        let known = if width {
+            measuring.map(|now| now.inner)
+        } else {
+            measuring.and_then(|now| now.height).map(Some)
+        };
+        let inner = if let Some(known) = known {
+            known?
+        } else if let Some(resolved) = target.resolved.filter(|_| measuring.is_none()) {
+            let dim = if width {
+                resolved.width
+            } else {
+                resolved.height
+            };
+            let pad = if width { pl + pr } else { pt + pb };
+            (dim - pad).max(0.0)
+        } else if let Some(outer) = measuring.and_then(|_| self.size_rel_pixels(&target_id, width))
+        {
+            let pad = if width { pl + pr } else { pt + pb };
+            (outer - pad).max(0.0)
+        } else if target_axis == SizeMode::Fixed {
+            let (min, max) = if width {
+                (target.min.0, target.max.0.max(target.min.0))
+            } else {
+                (target.min.1, target.max.1.max(target.min.1))
+            };
+            let dim = if width {
+                target.geometry.width
+            } else {
+                target.geometry.height
+            };
+            let pad = if width { pl + pr } else { pt + pb };
+            (clamp_f32(dim, min, max) - pad).max(0.0)
+        } else {
+            return None;
+        };
+        let (min, max) = if width {
+            (node.min.0, node.max.0.max(node.min.0))
+        } else {
+            (node.min.1, node.max.1.max(node.min.1))
+        };
+        Some(clamp_f32(inner * axis.percent / 100.0, min, max))
+    }
+
+    /// The width between the paddings of `node`, where it does not follow the content. `available_outer` is the width
+    /// its parent gives it.
+    fn definite_inner(&mut self, node: &LayoutNode, available_outer: Option<f32>) -> Option<f32> {
+        let given = if node.size_rel.is_some_and(|rel| rel.width.is_some()) {
+            available_outer.or_else(|| self.size_rel_pixels(&node.id, true))
+        } else {
+            None
+        };
+        let Some(outer) = given else {
+            return flow::definite_inner_width(node, available_outer);
+        };
+        let (_pt, pr, _pb, pl) = padding_of(node);
+        Some((outer - pl - pr).max(0.0))
+    }
+
+    /// Marks `id` as being measured at the width `inner`; `open` when its height is asked of its content. Give what
+    /// comes back to `measured`.
+    fn measure_begins(
+        &mut self,
+        id: &Id,
+        inner: Option<f32>,
+        height: Option<f32>,
+        open: bool,
+    ) -> Option<Measuring> {
+        let open = open || self.measuring.get(id).is_some_and(|now| now.open);
+        self.measuring.insert(
+            id.clone(),
+            Measuring {
+                inner,
+                height,
+                open,
+            },
+        )
+    }
+
+    fn measured(&mut self, id: &Id, before: Option<Measuring>) {
+        match before {
+            Some(before) => self.measuring.insert(id.clone(), before),
+            None => self.measuring.remove(id),
+        };
+    }
+
+    /// Whether the height of a layer is a percent of a frame whose height is asked of its content just now. The layer is
+    /// as high as its own content then, as in the browsers.
+    fn is_percent_of_open(&self, layer: &LayoutNode) -> bool {
+        layer.placement.is_none()
+            && layer
+                .size_rel
+                .and_then(|rel| rel.height)
+                .is_some_and(|axis| axis.of == lh_core::layout_item::SizeRelOf::Parent)
+            && self.parent_of.get(&layer.id).is_some_and(|parent| {
+                self.measuring.get(parent).is_some_and(|now| now.open)
+                    && self
+                        .nodes
+                        .get(parent)
+                        .is_some_and(|parent| parent.size_mode.1 != SizeMode::Hug)
+            })
     }
 
     fn add_dependent_siblings(&self, parent: &LayoutNode, child_id: &Id, scope: &mut HashSet<Id>) {
@@ -772,9 +1141,11 @@ impl LayoutEngine {
                     if self.visit_dirty.contains(cid) {
                         return false;
                     }
-                    self.nodes.get(cid).is_some_and(|child| {
-                        Self::is_fixed_box(child) && !child.border_input_changed
-                    })
+                    self.holds_still(cid)
+                        && self
+                            .nodes
+                            .get(cid)
+                            .is_some_and(|child| !child.border_input_changed)
                 })
             }
             Layout::Wrap { .. } | Layout::Grid { .. } => false,
@@ -790,9 +1161,13 @@ impl LayoutEngine {
     /// Constrained measures are not cached, so a later indefinite pass cannot
     /// reuse a width-specific wrap or grid height.
     fn measure_with(&mut self, id: &Id, available_outer: Option<f32>) -> Measure {
-        if available_outer.is_none()
-            && let Some(m) = self.nodes.get(id).and_then(|n| n.measure)
-        {
+        // A percent is taken of what its frame is at the moment.
+        let keeps = available_outer.is_none()
+            && self
+                .nodes
+                .get(id)
+                .is_none_or(|node| node.size_rel.is_none());
+        if keeps && let Some(m) = self.nodes.get(id).and_then(|n| n.measure) {
             return m;
         }
         let node = match self.nodes.get(id).cloned() {
@@ -811,7 +1186,7 @@ impl LayoutEngine {
         };
 
         let m = self.measure_value(&node, available_outer);
-        if available_outer.is_none() {
+        if keeps {
             self.set_measure(&node.id, m);
         }
         m
@@ -820,18 +1195,12 @@ impl LayoutEngine {
     /// The size of `node`, its flow children listed. Nothing is cached for the node itself, so a
     /// copy with another size mode can be measured.
     fn measure_value(&mut self, node: &LayoutNode, available_outer: Option<f32>) -> Measure {
+        let definite_inner = self.definite_inner(node, available_outer);
+        let open = node.size_mode.1 == SizeMode::Fill
+            && node.size_rel.is_none_or(|rel| rel.height.is_none());
+        let before = self.measure_begins(&node.id, definite_inner, None, open);
         let (child_width, child_height) = match &node.layout {
             Layout::Row { gap, .. } => {
-                let (_pt, pr, _pb, pl) = padding_of(&node.layout);
-                let max_w = node.max.0.max(node.min.0);
-                let definite_inner = match node.size_mode.0 {
-                    SizeMode::Fixed => {
-                        Some((clamp_f32(node.geometry.width, node.min.0, max_w) - pl - pr).max(0.0))
-                    }
-                    SizeMode::Fill => available_outer
-                        .map(|outer| (clamp_f32(outer, node.min.0, max_w) - pl - pr).max(0.0)),
-                    SizeMode::Hug => None,
-                };
                 let count = node.children.len();
                 let mut child_widths = vec![0.0f32; count];
                 let mut is_fill_w = vec![false; count];
@@ -844,24 +1213,32 @@ impl LayoutEngine {
                     }
                     let child = self.nodes.get(child_id).cloned().unwrap();
                     let c_max_w = child.max.0.max(child.min.0);
-                    match child.size_mode.0 {
-                        SizeMode::Fixed => {
-                            let w = clamp_f32(child.geometry.width, child.min.0, c_max_w);
-                            child_widths[i] = w;
-                            non_fill_sum += w;
-                            cw += w;
-                        }
-                        SizeMode::Hug => {
-                            let m = self.measure_node(child_id);
-                            let w = clamp_f32(m.width, child.min.0, c_max_w);
-                            child_widths[i] = w;
-                            non_fill_sum += w;
-                            cw += m.width;
-                        }
-                        SizeMode::Fill => {
-                            is_fill_w[i] = true;
-                            fill_bounds[i] = (child.min.0, c_max_w);
-                            cw += clamp_f32(child.min.0, child.min.0, c_max_w);
+                    let (_mt, mr, _mb, ml) = margin_of(&child);
+                    if let Some(w) = self.size_rel_pixels(child_id, true) {
+                        child_widths[i] = w;
+                        non_fill_sum += w + ml + mr;
+                        cw += w + ml + mr;
+                    } else {
+                        match child.size_mode.0 {
+                            SizeMode::Fixed => {
+                                let w = clamp_f32(child.geometry.width, child.min.0, c_max_w);
+                                child_widths[i] = w;
+                                non_fill_sum += w + ml + mr;
+                                cw += w + ml + mr;
+                            }
+                            SizeMode::Hug => {
+                                let m = self.measure_node(child_id);
+                                let w = clamp_f32(m.width, child.min.0, c_max_w);
+                                child_widths[i] = w;
+                                non_fill_sum += w + ml + mr;
+                                cw += m.width + ml + mr;
+                            }
+                            SizeMode::Fill => {
+                                is_fill_w[i] = true;
+                                fill_bounds[i] = (child.min.0, c_max_w);
+                                non_fill_sum += ml + mr;
+                                cw += clamp_f32(child.min.0, child.min.0, c_max_w) + ml + mr;
+                            }
                         }
                     }
                 }
@@ -875,29 +1252,32 @@ impl LayoutEngine {
                     );
                 }
                 let mut ch = 0.0;
+                let mut measured_heights = Vec::with_capacity(count);
                 for (i, child_id) in node.children.iter().enumerate() {
                     let child = self.nodes.get(child_id).cloned().unwrap();
                     let child_avail = match child.size_mode.0 {
                         SizeMode::Fill if definite_inner.is_some() => Some(child_widths[i]),
                         SizeMode::Fixed => Some(child_widths[i]),
-                        _ => None,
+                        _ => self.size_rel_pixels(child_id, true),
                     };
                     let m = self.measure_with(child_id, child_avail);
-                    ch = f32::max(ch, m.height);
+                    measured_heights.push(m.height);
+                    let (mt, _mr, mb, _ml) = margin_of(&child);
+                    ch = f32::max(ch, m.height + mt + mb);
                 }
+                // A hugging line grows to hold the baseline group above and below its baseline.
+                let baseline_items: Vec<(Id, f32, f32)> = node
+                    .children
+                    .iter()
+                    .enumerate()
+                    .map(|(i, child_id)| (child_id.clone(), child_widths[i], measured_heights[i]))
+                    .collect();
+                let (_common, _offsets, grown) =
+                    self.baseline_offsets(&baseline_items, node.layout.baseline());
+                ch = f32::max(ch, grown);
                 (cw, ch)
             }
             Layout::Column { gap, .. } => {
-                let (_pt, pr, _pb, pl) = padding_of(&node.layout);
-                let max_w = node.max.0.max(node.min.0);
-                let definite_inner = match node.size_mode.0 {
-                    SizeMode::Fixed => {
-                        Some((clamp_f32(node.geometry.width, node.min.0, max_w) - pl - pr).max(0.0))
-                    }
-                    SizeMode::Fill => available_outer
-                        .map(|outer| (clamp_f32(outer, node.min.0, max_w) - pl - pr).max(0.0)),
-                    SizeMode::Hug => None,
-                };
                 let mut cw = 0.0;
                 let mut ch = 0.0;
                 for (i, child_id) in node.children.iter().enumerate() {
@@ -905,28 +1285,35 @@ impl LayoutEngine {
                         ch += gap;
                     }
                     let child = self.nodes.get(child_id).cloned().unwrap();
-                    let child_avail = match child.size_mode.0 {
-                        SizeMode::Fill => definite_inner,
-                        SizeMode::Fixed => {
-                            let c_max = child.max.0.max(child.min.0);
-                            Some(clamp_f32(child.geometry.width, child.min.0, c_max))
-                        }
-                        SizeMode::Hug => None,
+                    let (mt, mr, mb, ml) = margin_of(&child);
+                    let child_avail = match self.size_rel_pixels(child_id, true) {
+                        Some(rel_w) => Some(rel_w),
+                        None => match child.size_mode.0 {
+                            SizeMode::Fill => {
+                                definite_inner.map(|inner| (inner - ml - mr).max(0.0))
+                            }
+                            SizeMode::Fixed => {
+                                let c_max = child.max.0.max(child.min.0);
+                                Some(clamp_f32(child.geometry.width, child.min.0, c_max))
+                            }
+                            SizeMode::Hug => None,
+                        },
                     };
                     let m = self.measure_with(child_id, child_avail);
-                    cw = f32::max(cw, m.width);
-                    ch += m.height;
+                    cw = f32::max(cw, m.width + ml + mr);
+                    ch += m.height + mt + mb;
                 }
                 (cw, ch)
             }
             Layout::Wrap { gap, .. } => self.wrap_measure_content(node, *gap, available_outer),
             Layout::Grid { .. } => self.grid_measure_content(node, available_outer),
             Layout::None if node.kind == NodeKind::Text => {
-                match self.measure_text_node_cached(node, available_outer) {
+                let text_avail = available_outer.or_else(|| self.size_rel_pixels(&node.id, true));
+                match self.measure_text_node_cached(node, text_avail) {
                     Some(metrics) => {
                         // A text that follows its letters breaks at its maximum, and is as high as its lines then.
                         let max_w = node.max.0.max(node.min.0);
-                        let broken = (available_outer.is_none()
+                        let broken = (text_avail.is_none()
                             && node.size_mode.0 == SizeMode::Hug
                             && metrics.width > max_w)
                             .then(|| self.measure_text_node_cached(node, Some(max_w)))
@@ -941,22 +1328,32 @@ impl LayoutEngine {
             }
             Layout::None => (0.0, 0.0),
         };
+        self.measured(&node.id, before);
 
-        let (pt, pr, pb, pl) = padding_of(&node.layout);
+        let (pt, pr, pb, pl) = padding_of(&node);
         let max_w = node.max.0.max(node.min.0);
         let max_h = node.max.1.max(node.min.1);
 
         // Inside a Hug parent, a Fill child contributes its minimum bound (not infinity).
-        let w = match node.size_mode.0 {
+        let mut w = match node.size_mode.0 {
             SizeMode::Fixed => clamp_f32(node.geometry.width, node.min.0, max_w),
             SizeMode::Hug => clamp_f32(child_width + pl + pr, node.min.0, max_w),
             SizeMode::Fill => clamp_f32(node.min.0, node.min.0, max_w),
         };
-        let h = match node.size_mode.1 {
+        let mut h = match node.size_mode.1 {
             SizeMode::Fixed => clamp_f32(node.geometry.height, node.min.1, max_h),
             SizeMode::Hug => clamp_f32(child_height + pt + pb, node.min.1, max_h),
             SizeMode::Fill => clamp_f32(node.min.1, node.min.1, max_h),
         };
+        // A relative size overrides the size mode on its axis, in measure as in resolve.
+        if let Some(rel_w) = self.size_rel_pixels(&node.id, true) {
+            w = rel_w;
+        }
+        if let Some(rel_h) = self.size_rel_pixels(&node.id, false) {
+            h = rel_h;
+        } else if self.is_percent_of_open(node) {
+            h = clamp_f32(child_height + pt + pb, node.min.1, max_h);
+        }
 
         Measure {
             width: w,
@@ -1046,40 +1443,52 @@ impl LayoutEngine {
         let max_w = node.max.0.max(min_w);
         let max_h = node.max.1.max(min_h);
 
-        let (pt, pr, pb, pl) = padding_of(&node.layout);
+        let (pt, pr, pb, pl) = padding_of(&node);
         // Exact/Stretch carry the outer (border-box) allocation. Own padding is
         // subtracted only when deriving inner_w/inner_h below, never when sizing
         // a Fill box itself.
         let allocated_w = constraint.width_value();
         let allocated_h = constraint.height_value();
 
-        let resolved_w = match constraint.width {
-            AxisConstraint::Stretch(v) => clamp_f32(v, min_w, max_w),
-            _ => match node.size_mode.0 {
-                SizeMode::Fixed => clamp_f32(node.geometry.width, min_w, max_w),
-                SizeMode::Hug => {
-                    let m = self.measure_node(id);
-                    clamp_f32(m.width, min_w, max_w)
-                }
-                SizeMode::Fill => clamp_f32(allocated_w, min_w, max_w),
+        // A relative size overrides the size mode on its axis; the parent is already resolved,
+        // so its basis is definite here (a hug basis reports and falls back below). A percent
+        // of a grid cell arrives as the constraint, from the grid solver.
+        let resolved_w = match self.size_rel_pixels(id, true) {
+            Some(w) => w,
+            None => match constraint.width {
+                AxisConstraint::Stretch(v) => clamp_f32(v, min_w, max_w),
+                _ => match node.size_mode.0 {
+                    SizeMode::Fixed => clamp_f32(node.geometry.width, min_w, max_w),
+                    SizeMode::Hug => {
+                        let m = self.measure_node(id);
+                        clamp_f32(m.width, min_w, max_w)
+                    }
+                    SizeMode::Fill => clamp_f32(allocated_w, min_w, max_w),
+                },
             },
         };
 
-        let mut resolved_h = match constraint.height {
-            AxisConstraint::Stretch(v) => clamp_f32(v, min_h, max_h),
-            _ => match node.size_mode.1 {
-                SizeMode::Fixed => clamp_f32(node.geometry.height, min_h, max_h),
-                SizeMode::Hug => {
-                    let m = self.measure_with(id, Some(resolved_w));
-                    clamp_f32(m.height, min_h, max_h)
-                }
-                SizeMode::Fill => clamp_f32(allocated_h, min_h, max_h),
+        let mut resolved_h = match self.size_rel_pixels(id, false) {
+            Some(h) => h,
+            None => match constraint.height {
+                AxisConstraint::Stretch(v) => clamp_f32(v, min_h, max_h),
+                _ => match node.size_mode.1 {
+                    SizeMode::Fixed => clamp_f32(node.geometry.height, min_h, max_h),
+                    SizeMode::Hug => {
+                        let m = self.measure_with(id, Some(resolved_w));
+                        clamp_f32(m.height, min_h, max_h)
+                    }
+                    SizeMode::Fill => clamp_f32(allocated_h, min_h, max_h),
+                },
             },
         };
-        if node.size_mode.1 == SizeMode::Hug {
+        // A percent, two pinned edges or a cell that stretches the layer say more than its content.
+        let height_given = matches!(constraint.height, AxisConstraint::Stretch(_))
+            || self.size_rel_pixels(id, false).is_some();
+        if node.size_mode.1 == SizeMode::Hug && !height_given {
             let inner_for_stack = (resolved_w - pl - pr).max(0.0);
             let stacked = match &node.layout {
-                Layout::Wrap { .. } => Some(self.wrap_flow(&node, inner_for_stack).content_h),
+                Layout::Wrap { .. } => Some(self.wrap_flow(&node, inner_for_stack, None).content_h),
                 Layout::Grid { .. } => Some(self.grid_flow(&node, inner_for_stack, None).content_h),
                 _ => None,
             };
@@ -1104,240 +1513,18 @@ impl LayoutEngine {
         let inner_h = (resolved_h - pt - pb).max(0.0);
 
         match &node.layout {
-            Layout::Row { gap, align, .. } => {
-                let main_align = node.layout.main_align();
-                let count = node.children.len();
-                let gap_total = gap * (count.saturating_sub(1) as f32);
-
-                let mut child_widths = vec![0.0f32; count];
-                let mut child_heights = vec![0.0f32; count];
-                let mut is_fill_w = vec![false; count];
-                let mut fill_bounds: Vec<(f32, f32)> = vec![(0.0, 0.0); count];
-                let mut non_fill_sum = 0.0f32;
-
-                for (i, child_id) in node.children.iter().enumerate() {
-                    let child = self.nodes.get(child_id).cloned().unwrap();
-                    let c_max_w = child.max.0.max(child.min.0);
-                    let c_max_h = child.max.1.max(child.min.1);
-
-                    match child.size_mode.0 {
-                        SizeMode::Fixed => {
-                            let w = clamp_f32(child.geometry.width, child.min.0, c_max_w);
-                            child_widths[i] = w;
-                            non_fill_sum += w;
-                        }
-                        SizeMode::Hug => {
-                            let mw = self.measure_node(child_id).width;
-                            let w = clamp_f32(mw, child.min.0, c_max_w);
-                            child_widths[i] = w;
-                            non_fill_sum += w;
-                        }
-                        SizeMode::Fill => {
-                            is_fill_w[i] = true;
-                            fill_bounds[i] = (child.min.0, c_max_w);
-                        }
-                    }
-
-                    child_heights[i] = match child.size_mode.1 {
-                        SizeMode::Fixed => clamp_f32(child.geometry.height, child.min.1, c_max_h),
-                        SizeMode::Hug => {
-                            let mh = self.measure_node(child_id).height;
-                            clamp_f32(mh, child.min.1, c_max_h)
-                        }
-                        SizeMode::Fill => clamp_f32(inner_h, child.min.1, c_max_h),
-                    };
-                }
-
-                // Distribute remaining horizontal space across Fill children with min/max water-filling.
-                distribute_fill(
-                    (inner_w - non_fill_sum - gap_total).max(0.0),
-                    &is_fill_w,
-                    &fill_bounds,
-                    &mut child_widths,
-                );
-                for (i, child_id) in node.children.iter().enumerate() {
-                    let child = self.nodes.get(child_id).cloned().unwrap();
-                    if child.size_mode.1 == SizeMode::Hug {
-                        let c_max_h = child.max.1.max(child.min.1);
-                        if matches!(child.layout, Layout::Wrap { .. } | Layout::Grid { .. }) {
-                            let (ct, cr, cb, cl) = padding_of(&child.layout);
-                            let inner = (child_widths[i] - cl - cr).max(0.0);
-                            let content = match &child.layout {
-                                Layout::Wrap { .. } => {
-                                    self.wrap_flow(&self.flow_view(&child), inner).content_h
-                                }
-                                Layout::Grid { .. } => {
-                                    self.grid_flow(&self.flow_view(&child), inner, None)
-                                        .content_h
-                                }
-                                _ => 0.0,
-                            };
-                            child_heights[i] = clamp_f32(content + ct + cb, child.min.1, c_max_h);
-                        } else if child.size_mode.0 == SizeMode::Fill {
-                            let mh = self.measure_with(child_id, Some(child_widths[i])).height;
-                            child_heights[i] = clamp_f32(mh, child.min.1, c_max_h);
-                        }
-                    }
-                }
-
-                let total_child_width = child_widths.iter().sum::<f32>() + gap_total;
-                let leftover = (inner_w - total_child_width).max(0.0);
-                let space_per_gap = if matches!(main_align, Alignment::Justify) && count > 1 {
-                    leftover / (count - 1) as f32
-                } else {
-                    0.0
-                };
-                let initial_offset = match main_align {
-                    Alignment::Center => leftover / 2.0,
-                    Alignment::End => leftover,
-                    _ => 0.0,
-                };
-                let mut cursor_x = pl + initial_offset;
-
-                for (i, child_id) in node.children.iter().enumerate() {
-                    let child = self.nodes.get(child_id).cloned().unwrap();
-                    let cw = child_widths[i];
-                    let ch = child_heights[i];
-                    let child_y_offset = match child.size_mode.1 {
-                        SizeMode::Fill if (ch - inner_h).abs() < 0.001 => 0.0,
-                        _ => match align {
-                            Alignment::Center => (inner_h - ch).max(0.0) / 2.0,
-                            Alignment::End => (inner_h - ch).max(0.0),
-                            _ => 0.0,
-                        },
-                    };
-
-                    let cx = box_.x + cursor_x;
-                    let cy = box_.y + pt + child_y_offset;
-                    cursor_x += cw + gap + space_per_gap;
-
-                    self.resolve(
-                        child_id,
-                        (cx, cy),
-                        Constraint {
-                            width: child_axis_constraint(child.size_mode.0, cw, false),
-                            height: child_axis_constraint(child.size_mode.1, ch, false),
-                        },
-                        must_visit,
-                        affected,
-                    );
-                }
+            Layout::Row { .. } => {
+                let slots = self.row_slots(&node, inner_w, inner_h);
+                self.place_flow(&node, box_.x, box_.y, pt, pl, &slots, must_visit, affected);
             }
-            Layout::Column { gap, align, .. } => {
-                let main_align = node.layout.main_align();
-                let count = node.children.len();
-                let gap_total = gap * (count.saturating_sub(1) as f32);
-
-                let mut child_widths = vec![0.0f32; count];
-                let mut child_heights = vec![0.0f32; count];
-                let mut is_fill_h = vec![false; count];
-                let mut fill_bounds: Vec<(f32, f32)> = vec![(0.0, 0.0); count];
-                let mut non_fill_sum = 0.0f32;
-
-                for (i, child_id) in node.children.iter().enumerate() {
-                    let child = self.nodes.get(child_id).cloned().unwrap();
-                    let c_max_w = child.max.0.max(child.min.0);
-                    let c_max_h = child.max.1.max(child.min.1);
-
-                    child_widths[i] = match child.size_mode.0 {
-                        SizeMode::Fixed => clamp_f32(child.geometry.width, child.min.0, c_max_w),
-                        SizeMode::Hug => {
-                            let mw = self.measure_node(child_id).width;
-                            clamp_f32(mw, child.min.0, c_max_w)
-                        }
-                        SizeMode::Fill => clamp_f32(inner_w, child.min.0, c_max_w),
-                    };
-
-                    match child.size_mode.1 {
-                        SizeMode::Fixed => {
-                            let h = clamp_f32(child.geometry.height, child.min.1, c_max_h);
-                            child_heights[i] = h;
-                            non_fill_sum += h;
-                        }
-                        SizeMode::Hug => {
-                            let h = if matches!(
-                                child.layout,
-                                Layout::Wrap { .. } | Layout::Grid { .. }
-                            ) {
-                                let (ct, cr, cb, cl) = padding_of(&child.layout);
-                                let inner = (child_widths[i] - cl - cr).max(0.0);
-                                let content = match &child.layout {
-                                    Layout::Wrap { .. } => {
-                                        self.wrap_flow(&self.flow_view(&child), inner).content_h
-                                    }
-                                    Layout::Grid { .. } => {
-                                        self.grid_flow(&self.flow_view(&child), inner, None)
-                                            .content_h
-                                    }
-                                    _ => 0.0,
-                                };
-                                clamp_f32(content + ct + cb, child.min.1, c_max_h)
-                            } else {
-                                let mh = self.measure_with(child_id, Some(child_widths[i])).height;
-                                clamp_f32(mh, child.min.1, c_max_h)
-                            };
-                            child_heights[i] = h;
-                            non_fill_sum += h;
-                        }
-                        SizeMode::Fill => {
-                            is_fill_h[i] = true;
-                            fill_bounds[i] = (child.min.1, c_max_h);
-                        }
-                    }
-                }
-
-                distribute_fill(
-                    (inner_h - non_fill_sum - gap_total).max(0.0),
-                    &is_fill_h,
-                    &fill_bounds,
-                    &mut child_heights,
-                );
-
-                let total_child_height = child_heights.iter().sum::<f32>() + gap_total;
-                let leftover = (inner_h - total_child_height).max(0.0);
-                let space_per_gap = if matches!(main_align, Alignment::Justify) && count > 1 {
-                    leftover / (count - 1) as f32
-                } else {
-                    0.0
-                };
-                let initial_offset = match main_align {
-                    Alignment::Center => leftover / 2.0,
-                    Alignment::End => leftover,
-                    _ => 0.0,
-                };
-                let mut cursor_y = pt + initial_offset;
-
-                for (i, child_id) in node.children.iter().enumerate() {
-                    let child = self.nodes.get(child_id).cloned().unwrap();
-                    let cw = child_widths[i];
-                    let ch = child_heights[i];
-                    let child_x_offset = match child.size_mode.0 {
-                        SizeMode::Fill if (cw - inner_w).abs() < 0.001 => 0.0,
-                        _ => match align {
-                            Alignment::Center => (inner_w - cw).max(0.0) / 2.0,
-                            Alignment::End => (inner_w - cw).max(0.0),
-                            _ => 0.0,
-                        },
-                    };
-
-                    let cx = box_.x + pl + child_x_offset;
-                    let cy = box_.y + cursor_y;
-                    cursor_y += ch + gap + space_per_gap;
-
-                    self.resolve(
-                        child_id,
-                        (cx, cy),
-                        Constraint {
-                            width: child_axis_constraint(child.size_mode.0, cw, false),
-                            height: child_axis_constraint(child.size_mode.1, ch, false),
-                        },
-                        must_visit,
-                        affected,
-                    );
-                }
+            Layout::Column { .. } => {
+                let slots = self.column_slots(&node, inner_w, inner_h);
+                self.place_flow(&node, box_.x, box_.y, pt, pl, &slots, must_visit, affected);
             }
             Layout::Wrap { .. } => {
-                let plan = self.wrap_flow(&node, inner_w);
+                // `align_content` distributes the lines in the height of the box: a minimum or a maximum may make it
+                // another one than that of the lines, also where the frame follows them.
+                let plan = self.wrap_flow(&node, inner_w, Some(inner_h));
                 self.place_flow(
                     &node,
                     box_.x,
@@ -1351,9 +1538,7 @@ impl LayoutEngine {
             }
             Layout::Grid { .. } => {
                 // A hug grid is as high as its rows ask, unless a limit says otherwise.
-                let height = (node.size_mode.1 != SizeMode::Hug
-                    || matches!(constraint.height, AxisConstraint::Stretch(_)))
-                .then_some(inner_h);
+                let height = (node.size_mode.1 != SizeMode::Hug || height_given).then_some(inner_h);
                 let plan = self.grid_flow(&node, inner_w, height);
                 let from = |lines: &[(f32, f32)], padding: f32| {
                     lines
@@ -1387,8 +1572,12 @@ impl LayoutEngine {
                     let child = self.nodes.get(child_id).cloned().unwrap();
                     let c_max_w = child.max.0.max(child.min.0);
                     let c_max_h = child.max.1.max(child.min.1);
-                    let cw = clamp_f32(child.geometry.width, child.min.0, c_max_w);
-                    let ch = clamp_f32(child.geometry.height, child.min.1, c_max_h);
+                    let cw = self
+                        .size_rel_pixels(child_id, true)
+                        .unwrap_or_else(|| clamp_f32(child.geometry.width, child.min.0, c_max_w));
+                    let ch = self
+                        .size_rel_pixels(child_id, false)
+                        .unwrap_or_else(|| clamp_f32(child.geometry.height, child.min.1, c_max_h));
                     self.resolve(
                         child_id,
                         (box_.x + child.geometry.x, box_.y + child.geometry.y),
@@ -1513,6 +1702,46 @@ impl LayoutEngine {
     }
 }
 
+/// `(initial offset, extra space added to each gap)` for a main-axis distribution.
+/// `leftover` may be negative: every value clamps at the start on overflow, as the
+/// browsers do for `space-around` and `space-evenly` (the older centring fallback is
+/// not what Chromium, Firefox or WebKit draw any more).
+fn main_offset(
+    dist: lh_core::Distribution,
+    count: usize,
+    leftover: f32,
+    reversed: bool,
+) -> (f32, f32) {
+    if count == 0 {
+        return (0.0, 0.0);
+    }
+    match dist {
+        lh_core::Distribution::Start => (0.0, 0.0),
+        // What overflows starts at the left or the top, also where the order is reversed.
+        lh_core::Distribution::Center
+        | lh_core::Distribution::End
+        | lh_core::Distribution::Around
+        | lh_core::Distribution::Evenly
+            if reversed && leftover < 0.0 =>
+        {
+            (leftover, 0.0)
+        }
+        lh_core::Distribution::Center => (leftover.max(0.0) / 2.0, 0.0),
+        lh_core::Distribution::End => (leftover.max(0.0), 0.0),
+        lh_core::Distribution::Between if count > 1 => {
+            (0.0, leftover.max(0.0) / (count - 1) as f32)
+        }
+        lh_core::Distribution::Between => (0.0, 0.0),
+        lh_core::Distribution::Around | lh_core::Distribution::Evenly if leftover < 0.0 => {
+            (0.0, 0.0)
+        }
+        lh_core::Distribution::Around => (leftover / (2.0 * count as f32), leftover / count as f32),
+        lh_core::Distribution::Evenly => {
+            (leftover / (count + 1) as f32, leftover / (count + 1) as f32)
+        }
+    }
+}
+
 /// Water-filling distribution across Fill children respecting `[min, max]` bounds.
 fn distribute_fill(available: f32, is_fill: &[bool], bounds: &[(f32, f32)], out: &mut [f32]) {
     let mut active: Vec<usize> = is_fill
@@ -1556,6 +1785,488 @@ fn distribute_fill(available: f32, is_fill: &[bool], bounds: &[(f32, f32)], out:
 }
 
 impl LayoutEngine {
+    /// Where the layers of a row stand in its inner box, in the order of the list.
+    fn row_slots(&mut self, node: &LayoutNode, inner_w: f32, inner_h: f32) -> Vec<FlowSlot> {
+        let Layout::Row {
+            gap,
+            align,
+            reverse,
+            ..
+        } = &node.layout
+        else {
+            return Vec::new();
+        };
+        let count = node.children.len();
+        let gap_total = gap * (count.saturating_sub(1) as f32);
+
+        let mut child_widths = vec![0.0f32; count];
+        let mut child_heights = vec![0.0f32; count];
+        let mut is_fill_w = vec![false; count];
+        let mut fill_bounds: Vec<(f32, f32)> = vec![(0.0, 0.0); count];
+        let mut non_fill_sum = 0.0f32;
+
+        for (i, child_id) in node.children.iter().enumerate() {
+            let child = self.nodes.get(child_id).cloned().unwrap();
+            let c_max_w = child.max.0.max(child.min.0);
+            let c_max_h = child.max.1.max(child.min.1);
+            let (mt, mr, mb, ml) = margin_of(&child);
+
+            if let Some(w) = self.size_rel_pixels(child_id, true) {
+                child_widths[i] = w;
+                non_fill_sum += w + ml + mr;
+            } else {
+                match child.size_mode.0 {
+                    SizeMode::Fixed => {
+                        let w = clamp_f32(child.geometry.width, child.min.0, c_max_w);
+                        child_widths[i] = w;
+                        non_fill_sum += w + ml + mr;
+                    }
+                    SizeMode::Hug => {
+                        let mw = self.measure_node(child_id).width;
+                        let w = clamp_f32(mw, child.min.0, c_max_w);
+                        child_widths[i] = w;
+                        non_fill_sum += w + ml + mr;
+                    }
+                    SizeMode::Fill => {
+                        is_fill_w[i] = true;
+                        fill_bounds[i] = (child.min.0, c_max_w);
+                        non_fill_sum += ml + mr;
+                    }
+                }
+            }
+
+            child_heights[i] = if let Some(rel_h) = self.size_rel_pixels(child_id, false) {
+                rel_h
+            } else {
+                match child.size_mode.1 {
+                    SizeMode::Fixed => clamp_f32(child.geometry.height, child.min.1, c_max_h),
+                    SizeMode::Hug => {
+                        let mh = self.measure_node(child_id).height;
+                        clamp_f32(mh, child.min.1, c_max_h)
+                    }
+                    SizeMode::Fill => clamp_f32((inner_h - mt - mb).max(0.0), child.min.1, c_max_h),
+                }
+            };
+        }
+
+        // Distribute remaining horizontal space across Fill children with min/max water-filling.
+        distribute_fill(
+            (inner_w - non_fill_sum - gap_total).max(0.0),
+            &is_fill_w,
+            &fill_bounds,
+            &mut child_widths,
+        );
+        for (i, child_id) in node.children.iter().enumerate() {
+            let child = self.nodes.get(child_id).cloned().unwrap();
+            if child.size_mode.1 == SizeMode::Hug && self.size_rel_pixels(child_id, false).is_none()
+            {
+                let c_max_h = child.max.1.max(child.min.1);
+                if matches!(child.layout, Layout::Wrap { .. } | Layout::Grid { .. }) {
+                    let (ct, cr, cb, cl) = padding_of(&child);
+                    let inner = (child_widths[i] - cl - cr).max(0.0);
+                    let content = match &child.layout {
+                        Layout::Wrap { .. } => {
+                            self.wrap_flow(&self.flow_view(&child), inner, None)
+                                .content_h
+                        }
+                        Layout::Grid { .. } => {
+                            self.grid_flow(&self.flow_view(&child), inner, None)
+                                .content_h
+                        }
+                        _ => 0.0,
+                    };
+                    child_heights[i] = clamp_f32(content + ct + cb, child.min.1, c_max_h);
+                } else if child.size_mode.0 == SizeMode::Fill
+                    || child.size_rel.is_some_and(|rel| rel.width.is_some())
+                {
+                    let mh = self.measure_with(child_id, Some(child_widths[i])).height;
+                    child_heights[i] = clamp_f32(mh, child.min.1, c_max_h);
+                }
+            }
+        }
+
+        let baseline_items: Vec<(Id, f32, f32)> = node
+            .children
+            .iter()
+            .enumerate()
+            .map(|(index, child_id)| (child_id.clone(), child_widths[index], child_heights[index]))
+            .collect();
+        let (_baseline_common, baseline_offsets, _grown) =
+            self.baseline_offsets(&baseline_items, node.layout.baseline());
+
+        let total_child_width: f32 = node
+            .children
+            .iter()
+            .enumerate()
+            .map(|(index, child_id)| {
+                let child = &self.nodes[child_id];
+                let (_mt, mr, _mb, ml) = margin_of(child);
+                child_widths[index] + ml + mr
+            })
+            .sum::<f32>()
+            + gap_total;
+        // Margins count in the content; `main_offset` falls back to the start on overflow.
+        let (initial_offset, space_per_gap) = main_offset(
+            node.layout.main_distribution(),
+            count,
+            inner_w - total_child_width,
+            *reverse == Some(true),
+        );
+        let mut cursor_x = initial_offset;
+        let mut placed: Vec<(usize, f32, f32)> = Vec::with_capacity(count);
+        for (i, child_id) in node.children.iter().enumerate() {
+            let child = self.nodes.get(child_id).cloned().unwrap();
+            let cw = child_widths[i];
+            let ch = child_heights[i];
+            let (mt, mr, mb, ml) = margin_of(&child);
+            let child_y_offset = match child.size_mode.1 {
+                SizeMode::Fill if (ch - (inner_h - mt - mb)).abs() < 0.001 => 0.0,
+                _ => match cross_align(&child, *align) {
+                    Alignment::Center => (inner_h - mt - mb - ch).max(0.0) / 2.0,
+                    Alignment::End => (inner_h - mt - mb - ch).max(0.0),
+                    _ => 0.0,
+                },
+            };
+            placed.push((i, cursor_x, child_y_offset));
+            cursor_x += cw + ml + mr + gap + space_per_gap;
+        }
+        // Reversed: each item with its margins is mirrored in the inner box, so start and
+        // end swap sides, the gaps keep their width and a margin stays on its side, as
+        // `row-reverse` does.
+        if *reverse == Some(true) {
+            for (i, x, _y) in placed.iter_mut() {
+                let (_mt, mr, _mb, ml) = margin_of(&self.nodes[&node.children[*i]]);
+                *x = inner_w - *x - (child_widths[*i] + ml + mr);
+            }
+        }
+        placed
+            .into_iter()
+            .map(|(i, x, child_y_offset)| {
+                let (mt, _mr, _mb, ml) = margin_of(&self.nodes[&node.children[i]]);
+                FlowSlot {
+                    index: i,
+                    x: x + ml,
+                    // A baseline item's offset is from the inner top, not from its margin.
+                    y: baseline_offsets[i].unwrap_or(mt + child_y_offset),
+                    width: child_widths[i],
+                    height: child_heights[i],
+                }
+            })
+            .collect()
+    }
+
+    /// Where the layers of a column stand in its inner box, in the order of the list.
+    fn column_slots(&mut self, node: &LayoutNode, inner_w: f32, inner_h: f32) -> Vec<FlowSlot> {
+        let Layout::Column {
+            gap,
+            align,
+            reverse,
+            ..
+        } = &node.layout
+        else {
+            return Vec::new();
+        };
+        let count = node.children.len();
+        let gap_total = gap * (count.saturating_sub(1) as f32);
+
+        let mut child_widths = vec![0.0f32; count];
+        let mut child_heights = vec![0.0f32; count];
+        let mut is_fill_h = vec![false; count];
+        let mut fill_bounds: Vec<(f32, f32)> = vec![(0.0, 0.0); count];
+        let mut non_fill_sum = 0.0f32;
+
+        for (i, child_id) in node.children.iter().enumerate() {
+            let child = self.nodes.get(child_id).cloned().unwrap();
+            let c_max_w = child.max.0.max(child.min.0);
+            let c_max_h = child.max.1.max(child.min.1);
+            let (mt, mr, mb, ml) = margin_of(&child);
+
+            child_widths[i] = if let Some(rel_w) = self.size_rel_pixels(child_id, true) {
+                rel_w
+            } else {
+                match child.size_mode.0 {
+                    SizeMode::Fixed => clamp_f32(child.geometry.width, child.min.0, c_max_w),
+                    SizeMode::Hug => {
+                        let mw = self.measure_node(child_id).width;
+                        clamp_f32(mw, child.min.0, c_max_w)
+                    }
+                    SizeMode::Fill => clamp_f32((inner_w - ml - mr).max(0.0), child.min.0, c_max_w),
+                }
+            };
+
+            if let Some(rel_h) = self.size_rel_pixels(child_id, false) {
+                child_heights[i] = rel_h;
+                non_fill_sum += rel_h + mt + mb;
+            } else {
+                match child.size_mode.1 {
+                    SizeMode::Fixed => {
+                        let h = clamp_f32(child.geometry.height, child.min.1, c_max_h);
+                        child_heights[i] = h;
+                        non_fill_sum += h + mt + mb;
+                    }
+                    SizeMode::Hug => {
+                        let h = if matches!(child.layout, Layout::Wrap { .. } | Layout::Grid { .. })
+                        {
+                            let (ct, cr, cb, cl) = padding_of(&child);
+                            let inner = (child_widths[i] - cl - cr).max(0.0);
+                            let content = match &child.layout {
+                                Layout::Wrap { .. } => {
+                                    self.wrap_flow(&self.flow_view(&child), inner, None)
+                                        .content_h
+                                }
+                                Layout::Grid { .. } => {
+                                    self.grid_flow(&self.flow_view(&child), inner, None)
+                                        .content_h
+                                }
+                                _ => 0.0,
+                            };
+                            clamp_f32(content + ct + cb, child.min.1, c_max_h)
+                        } else {
+                            let mh = self.measure_with(child_id, Some(child_widths[i])).height;
+                            clamp_f32(mh, child.min.1, c_max_h)
+                        };
+                        child_heights[i] = h;
+                        non_fill_sum += h + mt + mb;
+                    }
+                    SizeMode::Fill => {
+                        is_fill_h[i] = true;
+                        fill_bounds[i] = (child.min.1, c_max_h);
+                        non_fill_sum += mt + mb;
+                    }
+                }
+            }
+        }
+
+        distribute_fill(
+            (inner_h - non_fill_sum - gap_total).max(0.0),
+            &is_fill_h,
+            &fill_bounds,
+            &mut child_heights,
+        );
+
+        let total_child_height: f32 = node
+            .children
+            .iter()
+            .enumerate()
+            .map(|(index, child_id)| {
+                let child = &self.nodes[child_id];
+                let (mt, _mr, mb, _ml) = margin_of(child);
+                child_heights[index] + mt + mb
+            })
+            .sum::<f32>()
+            + gap_total;
+        let (initial_offset, space_per_gap) = main_offset(
+            node.layout.main_distribution(),
+            count,
+            inner_h - total_child_height,
+            *reverse == Some(true),
+        );
+        let mut cursor_y = initial_offset;
+        let mut placed: Vec<(usize, f32, f32)> = Vec::with_capacity(count);
+        for (i, child_id) in node.children.iter().enumerate() {
+            let child = self.nodes.get(child_id).cloned().unwrap();
+            let cw = child_widths[i];
+            let ch = child_heights[i];
+            let (mt, mr, mb, ml) = margin_of(&child);
+            let child_x_offset = match child.size_mode.0 {
+                SizeMode::Fill if (cw - (inner_w - ml - mr)).abs() < 0.001 => 0.0,
+                _ => match cross_align(&child, *align) {
+                    Alignment::Center => (inner_w - ml - mr - cw).max(0.0) / 2.0,
+                    Alignment::End => (inner_w - ml - mr - cw).max(0.0),
+                    _ => 0.0,
+                },
+            };
+            placed.push((i, cursor_y, child_x_offset));
+            cursor_y += ch + mt + mb + gap + space_per_gap;
+        }
+        // Reversed: each item with its margins is mirrored, as `column-reverse` does.
+        if *reverse == Some(true) {
+            for (i, y, _x) in placed.iter_mut() {
+                let (mt, _mr, mb, _ml) = margin_of(&self.nodes[&node.children[*i]]);
+                *y = inner_h - *y - (child_heights[*i] + mt + mb);
+            }
+        }
+        placed
+            .into_iter()
+            .map(|(i, y, child_x_offset)| {
+                let (mt, _mr, _mb, ml) = margin_of(&self.nodes[&node.children[i]]);
+                FlowSlot {
+                    index: i,
+                    x: ml + child_x_offset,
+                    y: y + mt,
+                    width: child_widths[i],
+                    height: child_heights[i],
+                }
+            })
+            .collect()
+    }
+
+    /// The first baseline of a child, measured from the top of its border box, as it is drawn: a text gives the
+    /// first line of the paragraph measure the engine draws with (never `0.8 × size`); a frame in an auto layout
+    /// gives that of the layer the browsers take it from; anything else gives its bottom edge, also a frame without
+    /// an auto layout, where what stands absolutely gives none. `None` for a text without a line.
+    fn baseline_of(&mut self, child_id: &Id, allocated_w: f32, allocated_h: f32) -> Option<f32> {
+        let layer = self.nodes.get(child_id)?;
+        if layer.kind == NodeKind::Text && layer.text.is_some() {
+            let asked = (child_id.clone(), allocated_w.to_bits());
+            if let Some(known) = self.text_baselines.get(&asked) {
+                return *known;
+            }
+            let text = layer.clone();
+            let found = self
+                .measure_text_node_cached(&text, Some(allocated_w))
+                .and_then(|metrics| metrics.lines.first().map(|line| line.baseline_y));
+            self.text_baselines.insert(asked, found);
+            return found;
+        }
+        if matches!(layer.layout, Layout::None) {
+            return Some(allocated_h);
+        }
+        let asked = (
+            child_id.clone(),
+            allocated_w.to_bits(),
+            allocated_h.to_bits(),
+        );
+        if let Some(known) = self.frame_baselines.get(&asked) {
+            return Some(*known);
+        }
+        let frame = layer.clone();
+        let found = self
+            .flow_baseline(&frame, allocated_w, allocated_h)
+            .unwrap_or(allocated_h);
+        self.frame_baselines.insert(asked, found);
+        Some(found)
+    }
+
+    /// The first baseline of a frame in an auto layout, from the top of its border box, as the browsers find it:
+    /// of the first line, a layer that stands by a baseline, else the startmost layer, at the place where it
+    /// really stands; a grid is read row by row. `None` when no layer of the frame is in its flow.
+    fn flow_baseline(&mut self, frame: &LayoutNode, width: f32, height: f32) -> Option<f32> {
+        let view = self.flow_view(frame);
+        if view.children.is_empty() {
+            return None;
+        }
+        let (pt, pr, pb, pl) = padding_of(&view);
+        let inner_w = (width - pl - pr).max(0.0);
+        let inner_h = (height - pt - pb).max(0.0);
+        let before = self.measure_begins(&view.id, Some(inner_w), Some(inner_h), false);
+        let slot = match &view.layout {
+            Layout::Row { reverse, .. } => {
+                let line = self.row_slots(&view, inner_w, inner_h);
+                self.baseline_slot(&view, &line, *reverse == Some(true))
+            }
+            Layout::Wrap { reverse, .. } => {
+                let plan = self.wrap_flow(&view, inner_w, Some(inner_h));
+                let line = &plan.slots[..plan.first_line];
+                self.baseline_slot(&view, line, *reverse == Some(true))
+            }
+            // A column keeps the baseline flag without effect: the topmost layer gives the line.
+            Layout::Column { reverse, .. } => {
+                let slots = self.column_slots(&view, inner_w, inner_h);
+                if *reverse == Some(true) {
+                    slots.last().copied()
+                } else {
+                    slots.first().copied()
+                }
+            }
+            Layout::Grid { .. } => {
+                let follows = view.size_mode.1 == SizeMode::Hug
+                    && self.size_rel_pixels(&view.id, false).is_none();
+                let plan = self.grid_flow(&view, inner_w, (!follows).then_some(inner_h));
+                let cells = self.grid_cells(&view, grid_columns(&view.layout));
+                let first =
+                    (0..cells.len()).min_by_key(|&index| (cells[index].row, cells[index].col));
+                plan.slots
+                    .iter()
+                    .find(|slot| Some(slot.index) == first)
+                    .copied()
+            }
+            Layout::None => None,
+        };
+        self.measured(&view.id, before);
+        let slot = slot?;
+        let from = self
+            .baseline_of(&view.children[slot.index], slot.width, slot.height)
+            .unwrap_or(slot.height);
+        Some(pt + slot.y + from)
+    }
+
+    /// The layer of a line of a row or a wrap that gives the line its baseline.
+    fn baseline_slot(
+        &mut self,
+        node: &LayoutNode,
+        line: &[FlowSlot],
+        reversed: bool,
+    ) -> Option<FlowSlot> {
+        let stands_by_it = line
+            .iter()
+            .find(|slot| self.joins_baseline(&node.children[slot.index], node.layout.baseline()));
+        let startmost = if reversed { line.last() } else { line.first() };
+        stands_by_it.or(startmost).copied()
+    }
+
+    /// Whether a layer of a row or a wrap stands by its baseline. An alignment of its own stands over the
+    /// container's baseline, as on the page; a fill on the cross axis stays filled, unless a percent replaced it.
+    fn joins_baseline(&mut self, id: &Id, container_baseline: bool) -> bool {
+        let asked = self.nodes.get(id).and_then(|child| {
+            match child.align_self {
+                Some(own) => own == lh_core::layout_item::AlignSelf::Baseline,
+                None => container_baseline,
+            }
+            .then_some(child.size_mode.1)
+        });
+        asked.is_some_and(|height| {
+            height != SizeMode::Fill || self.size_rel_pixels(id, false).is_some()
+        })
+    }
+
+    /// Border-box top offsets (from the line's inner top) that stand the baseline group of one
+    /// line on a common first baseline, plus the line height a hugging line grows to. The group
+    /// is every non-fill item without an alignment of its own when the container says `baseline`,
+    /// and the items whose own `align_self` is `baseline`; a fill on the cross axis stays filled
+    /// and never joins, unless a percent replaced it.
+    /// Returns `(common baseline, offset per item, grown line height)`; `None` offsets and a
+    /// grown height of 0 mean no baseline placement applies.
+    fn baseline_offsets(
+        &mut self,
+        items: &[(Id, f32, f32)],
+        container_baseline: bool,
+    ) -> (Option<f32>, Vec<Option<f32>>, f32) {
+        let mut offsets: Vec<Option<f32>> = Vec::with_capacity(items.len());
+        let mut baselines: Vec<Option<f32>> = Vec::with_capacity(items.len());
+        for (id, w, h) in items {
+            baselines.push(if self.joins_baseline(id, container_baseline) {
+                self.baseline_of(id, *w, *h)
+            } else {
+                None
+            });
+            offsets.push(None);
+        }
+        let mut common: Option<f32> = None;
+        let mut under = 0.0_f32;
+        for (index, (id, _w, h)) in items.iter().enumerate() {
+            if let Some(baseline) = baselines[index] {
+                // With the room of the item's stroke, which the page writes as margin.
+                let (mt, _mr, mb, _ml) =
+                    self.nodes.get(id).map_or_else(Default::default, margin_of);
+                let above = mt + baseline;
+                let below = (h + mt + mb) - above;
+                common = Some(common.map_or(above, |current| current.max(above)));
+                under = under.max(below);
+            }
+        }
+        let Some(common) = common else {
+            return (None, offsets, 0.0);
+        };
+        for (index, baseline) in baselines.iter().enumerate() {
+            if let Some(baseline) = baseline {
+                offsets[index] = Some((common - baseline).max(0.0));
+            }
+        }
+        // The most above the baseline and the most below it, which two different items may ask for.
+        (Some(common), offsets, common + under)
+    }
+
     fn measure_text_node_cached(
         &mut self,
         node: &LayoutNode,
@@ -1610,7 +2321,41 @@ fn child_axis_constraint(mode: SizeMode, value: f32, force_stretch: bool) -> Axi
     }
 }
 
-fn padding_of(layout: &Layout) -> (f32, f32, f32, f32) {
+/// The four sides of a child's margin, top, right, bottom, left, with the room of its stroke.
+fn margin_of(child: &LayoutNode) -> (f32, f32, f32, f32) {
+    let stroke = child.stroke_margin;
+    (
+        child.margin.top + stroke.top,
+        child.margin.right + stroke.right,
+        child.margin.bottom + stroke.bottom,
+        child.margin.left + stroke.left,
+    )
+}
+
+/// The cross-axis alignment of an item: its own (`layout.item.1`), over the container's.
+fn cross_align(child: &LayoutNode, container: Alignment) -> Alignment {
+    match child.align_self {
+        Some(lh_core::layout_item::AlignSelf::Start) => Alignment::Start,
+        Some(lh_core::layout_item::AlignSelf::Center) => Alignment::Center,
+        Some(lh_core::layout_item::AlignSelf::End) => Alignment::End,
+        // Baseline placement is handled by the row and wrap solvers; anywhere else it is start.
+        Some(lh_core::layout_item::AlignSelf::Baseline) | None => container,
+    }
+}
+
+/// The padding of a frame, top, right, bottom, left, with the room of its own stroke.
+fn padding_of(node: &LayoutNode) -> (f32, f32, f32, f32) {
+    let (top, right, bottom, left) = authored_padding(&node.layout);
+    let stroke = node.stroke_padding;
+    (
+        top + stroke.top,
+        right + stroke.right,
+        bottom + stroke.bottom,
+        left + stroke.left,
+    )
+}
+
+fn authored_padding(layout: &Layout) -> (f32, f32, f32, f32) {
     match layout {
         Layout::Row { padding, .. }
         | Layout::Column { padding, .. }
@@ -1648,7 +2393,10 @@ pub fn run_layout(
     engine.visit_scope = None;
     engine.visit_ancestors.clear();
     engine.visit_dirty.clear();
+    engine.text_baselines.clear();
+    engine.frame_baselines.clear();
     engine.apply_width_overrides(roots);
+    engine.apply_stroke_room();
 
     if let Some(dirty_ids) = dirty {
         let unknown = dirty_ids.iter().any(|id| !engine.nodes.contains_key(id));
@@ -1669,6 +2417,7 @@ pub fn run_layout(
             for id in dirty_ids {
                 engine.invalidate_measures_from(id);
             }
+            engine.invalidate_percents_of(dirty_ids);
             let (scope, ancestors) = engine.invalidation_scope(dirty_ids);
             engine.visit_ancestors = ancestors;
             engine.visit_scope = Some(scope);
@@ -1677,6 +2426,8 @@ pub fn run_layout(
         engine.uncertain_pending = false;
     }
 
+    engine.diagnostics.clear();
+    engine.diagnostic_seen.clear();
     let mut affected = HashSet::new();
 
     if engine
@@ -1730,12 +2481,14 @@ pub fn run_layout(
         .collect();
 
     let content_hash = hash_nodes(&nodes);
+    let diagnostics = std::mem::take(&mut engine.diagnostics);
     LayoutResult {
         nodes,
         content_hash,
         affected_count: affected.len(),
         incremental,
         uncertain_full_count,
+        diagnostics,
     }
 }
 
@@ -1745,7 +2498,7 @@ fn compute_overflow(node: &LayoutNode, box_: Box2d, nodes: &HashMap<Id, LayoutNo
 
     match &node.layout {
         Layout::Row { gap, .. } => {
-            let (pt, pr, pb, pl) = padding_of(&node.layout);
+            let (pt, pr, pb, pl) = padding_of(&node);
             if pl + pr > box_.width + 0.001 {
                 horizontal = true;
             }
@@ -1789,7 +2542,7 @@ fn compute_overflow(node: &LayoutNode, box_: Box2d, nodes: &HashMap<Id, LayoutNo
             }
         }
         Layout::Column { gap, .. } => {
-            let (pt, pr, pb, pl) = padding_of(&node.layout);
+            let (pt, pr, pb, pl) = padding_of(&node);
             if pl + pr > box_.width + 0.001 {
                 horizontal = true;
             }
@@ -1833,7 +2586,7 @@ fn compute_overflow(node: &LayoutNode, box_: Box2d, nodes: &HashMap<Id, LayoutNo
             }
         }
         Layout::Wrap { .. } | Layout::Grid { .. } => {
-            let (pt, pr, pb, pl) = padding_of(&node.layout);
+            let (pt, pr, pb, pl) = padding_of(&node);
             if pl + pr > box_.width + 0.001 {
                 horizontal = true;
             }
@@ -1958,6 +2711,11 @@ mod tests {
             placement: None,
             grid_span: None,
             grid_cell: None,
+            stack_order: None,
+            align_self: None,
+            margin: None,
+            keeps_space: None,
+            size_rel: None,
             width_overrides: Vec::new(),
             opacity: None,
             clip_content: None,
@@ -1975,10 +2733,14 @@ mod tests {
         let mut node = rect(id, x, y, w, h);
         node.kind = NodeKind::Frame;
         node.layout = Layout::Row {
+            reverse: None,
+            stacking: None,
             gap,
             padding: Padding::default(),
             align: Alignment::Start,
             distribute: None,
+            baseline: false,
+            strokes_take_space: false,
         };
         node.size_mode = (SizeMode::Fill, SizeMode::Hug);
         node
@@ -1988,10 +2750,14 @@ mod tests {
         let mut node = rect(id, x, y, w, h);
         node.kind = NodeKind::Frame;
         node.layout = Layout::Column {
+            reverse: None,
+            stacking: None,
             gap,
             padding: Padding::default(),
             align: Alignment::Start,
             distribute: None,
+            baseline: false,
+            strokes_take_space: false,
         };
         node.size_mode = (SizeMode::Fill, SizeMode::Hug);
         node
@@ -2212,10 +2978,14 @@ mod tests {
             let mut frame = frame_row("frame", 0.0, 0.0, 300.0, 50.0, 10.0);
             frame.size_mode = (SizeMode::Fixed, SizeMode::Hug);
             frame.layout = Layout::Row {
+                reverse: None,
+                stacking: None,
                 gap: 10.0,
                 padding: Padding::default(),
                 align,
                 distribute: None,
+                baseline: false,
+                strokes_take_space: false,
             };
             let fid = frame.id.clone();
             engine.add_node(&frame, None);
@@ -2250,10 +3020,14 @@ mod tests {
             let mut frame = frame_col("frame", 0.0, 0.0, 100.0, 300.0, 10.0);
             frame.size_mode = (SizeMode::Hug, SizeMode::Fixed);
             frame.layout = Layout::Column {
+                reverse: None,
+                stacking: None,
                 gap: 10.0,
                 padding: Padding::default(),
                 align,
                 distribute: None,
+                baseline: false,
+                strokes_take_space: false,
             };
             let fid = frame.id.clone();
             engine.add_node(&frame, None);
@@ -2284,23 +3058,36 @@ mod tests {
         frame.kind = NodeKind::Frame;
         frame.layout = match kind {
             "row" => Layout::Row {
+                reverse: None,
+                stacking: None,
                 gap,
                 padding,
                 align,
                 distribute,
+                baseline: false,
+                strokes_take_space: false,
             },
             "column" => Layout::Column {
+                reverse: None,
+                stacking: None,
                 gap,
                 padding,
                 align,
                 distribute,
+                baseline: false,
+                strokes_take_space: false,
             },
             _ => Layout::Wrap {
+                reverse: None,
+                stacking: None,
                 gap,
                 row_gap: 0.0,
                 padding,
                 align,
                 distribute,
+                align_content: None,
+                baseline: false,
+                strokes_take_space: false,
             },
         };
         let mut engine = LayoutEngine::new(300.0, 200.0);
@@ -2343,6 +3130,16 @@ mod tests {
                 [0.0, 130.0, 260.0],
                 [0.0, 90.0, 180.0],
             ),
+            (
+                Distribution::Around,
+                [26.6667, 130.0, 233.3333],
+                [20.0, 90.0, 160.0],
+            ),
+            (
+                Distribution::Evenly,
+                [40.0, 130.0, 220.0],
+                [30.0, 90.0, 150.0],
+            ),
         ] {
             for (align, row_y, column_x) in [
                 (Alignment::Start, 0.0, 0.0),
@@ -2354,22 +3151,23 @@ mod tests {
                     let mut engine = distributed(kind, Some(distribute), align);
                     origins(&run_layout(&mut engine, &root, None))
                 };
-                assert_eq!(
-                    place("row"),
-                    row_x.map(|x| (x, row_y)),
-                    "{distribute:?} {align:?}"
-                );
-                assert_eq!(
+                let close = |got: Vec<(f32, f32)>, want: Vec<(f32, f32)>, what: &str| {
+                    assert_eq!(got.len(), want.len(), "{distribute:?} {align:?} {what}");
+                    for (g, w) in got.iter().zip(want.iter()) {
+                        assert!(
+                            (g.0 - w.0).abs() < 0.001 && (g.1 - w.1).abs() < 0.001,
+                            "{distribute:?} {align:?} {what}: got {g:?}, want {w:?}"
+                        );
+                    }
+                };
+                close(place("row"), row_x.map(|x| (x, row_y)).to_vec(), "row");
+                close(
                     place("column"),
-                    column_y.map(|y| (column_x, y)),
-                    "{distribute:?} {align:?}"
+                    column_y.map(|y| (column_x, y)).to_vec(),
+                    "column",
                 );
                 // One line as high as its children: nothing is left across.
-                assert_eq!(
-                    place("wrap"),
-                    row_x.map(|x| (x, 0.0)),
-                    "{distribute:?} {align:?}"
-                );
+                close(place("wrap"), row_x.map(|x| (x, 0.0)).to_vec(), "wrap");
             }
         }
     }
@@ -2396,6 +3194,361 @@ mod tests {
     }
 
     #[test]
+    fn around_and_evenly_start_on_overflow_like_the_browsers() {
+        for dist in [Distribution::Around, Distribution::Evenly] {
+            assert_eq!(main_offset(dist, 3, -40.0, false), (0.0, 0.0), "{dist:?}");
+            assert_eq!(
+                main_offset(dist, 1, -10.0, false),
+                (0.0, 0.0),
+                "{dist:?} one child"
+            );
+        }
+        // With room to spare they still spread the leftover.
+        assert_eq!(
+            main_offset(Distribution::Around, 3, 80.0, false),
+            (80.0 / 6.0, 80.0 / 3.0)
+        );
+        assert_eq!(
+            main_offset(Distribution::Evenly, 3, 80.0, false),
+            (20.0, 20.0)
+        );
+    }
+
+    /// The shared cases of release 0.5.1 "Space" (`layout-space-cases.json`), read by both cores.
+    #[test]
+    fn layout_space_cases_place_children_as_the_shared_cases_say() {
+        let raw = std::fs::read_to_string(
+            "../../../packages/core/src/__fixtures__/layout-space-cases.json",
+        )
+        .expect("layout-space-cases.json");
+        let cases: Vec<serde_json::Value> = serde_json::from_str(&raw).unwrap();
+        assert!(!cases.is_empty());
+        let num = |value: &serde_json::Value| value.as_f64().unwrap() as f32;
+        // Cases with a document of their own are solved in `tests/layout_stroke_cases.rs`.
+        for case in cases.iter().filter(|case| case.get("document").is_none()) {
+            let name = case["name"].as_str().unwrap();
+            let kind = case["kind"].as_str().unwrap();
+            let width = num(&case["width"]);
+            let height = num(&case["height"]);
+            let gap = num(&case["gap"]);
+            let row_gap = case.get("row_gap").map_or(0.0, num);
+            let pad = &case["padding"];
+            let padding = Padding {
+                top: num(&pad["top"]),
+                right: num(&pad["right"]),
+                bottom: num(&pad["bottom"]),
+                left: num(&pad["left"]),
+            };
+            let align = match case["align"].as_str().unwrap() {
+                "start" => Alignment::Start,
+                "center" => Alignment::Center,
+                "end" => Alignment::End,
+                _ => Alignment::Justify,
+            };
+            let distribute = case
+                .get("distribute")
+                .and_then(serde_json::Value::as_str)
+                .map(|raw| match raw {
+                    "start" => Distribution::Start,
+                    "center" => Distribution::Center,
+                    "end" => Distribution::End,
+                    "between" => Distribution::Between,
+                    "around" => Distribution::Around,
+                    "evenly" => Distribution::Evenly,
+                    other => panic!("{name}: unknown distribute {other}"),
+                });
+            let mut frame = rect("frame", 0.0, 0.0, width, height);
+            frame.kind = NodeKind::Frame;
+            frame.layout = match kind {
+                "row" => Layout::Row {
+                    baseline: false,
+                    strokes_take_space: false,
+                    reverse: None,
+                    stacking: None,
+                    gap,
+                    padding,
+                    align,
+                    distribute,
+                },
+                "column" => Layout::Column {
+                    baseline: false,
+                    strokes_take_space: false,
+                    reverse: None,
+                    stacking: None,
+                    gap,
+                    padding,
+                    align,
+                    distribute,
+                },
+                "wrap" => Layout::Wrap {
+                    baseline: false,
+                    strokes_take_space: false,
+                    reverse: None,
+                    stacking: None,
+                    gap,
+                    row_gap,
+                    padding,
+                    align,
+                    distribute,
+                    align_content: case
+                        .get("align_content")
+                        .and_then(serde_json::Value::as_str)
+                        .map(|raw| match raw {
+                            "start" => lh_core::AlignContent::Start,
+                            "center" => lh_core::AlignContent::Center,
+                            "end" => lh_core::AlignContent::End,
+                            "between" => lh_core::AlignContent::Between,
+                            "around" => lh_core::AlignContent::Around,
+                            "evenly" => lh_core::AlignContent::Evenly,
+                            other => panic!("{name}: unknown align_content {other}"),
+                        }),
+                },
+                other => panic!("{name}: unknown kind {other}"),
+            };
+            let size_mode = |raw: &serde_json::Value| match raw.as_str().unwrap() {
+                "fixed" => SizeMode::Fixed,
+                "hug" => SizeMode::Hug,
+                "fill" => SizeMode::Fill,
+                other => panic!("{name}: unknown size_mode {other}"),
+            };
+            let modes = case["size_mode"].as_array().unwrap();
+            frame.size_mode = (size_mode(&modes[0]), size_mode(&modes[1]));
+            let mut engine = LayoutEngine::new(width, height);
+            engine.add_node(&frame, None);
+            let children = case["children"].as_array().unwrap();
+            // Optional per-child fields, parallel to `children`: `child_modes`,
+            // `child_min`, `child_max`, `child_visible` and `child_anchored`.
+            let parallel = |key: &str| {
+                case.get(key)
+                    .and_then(serde_json::Value::as_array)
+                    .map_or(vec![], Clone::clone)
+            };
+            let child_modes = parallel("child_modes");
+            let child_min = parallel("child_min");
+            let child_max = parallel("child_max");
+            let child_visible = parallel("child_visible");
+            let child_anchored = parallel("child_anchored");
+            let anchor = |raw: &serde_json::Value| match raw["kind"].as_str().unwrap() {
+                "start" => lh_core::placement::AxisAnchor::Start {
+                    offset: num(&raw["offset"]),
+                },
+                "end" => lh_core::placement::AxisAnchor::End {
+                    offset: num(&raw["offset"]),
+                },
+                "center" => lh_core::placement::AxisAnchor::Center {
+                    offset: num(&raw["offset"]),
+                },
+                "stretch" => lh_core::placement::AxisAnchor::Stretch {
+                    start: num(&raw["start"]),
+                    end: num(&raw["end"]),
+                },
+                other => panic!("{name}: unknown anchor kind {other}"),
+            };
+            let mut ids = Vec::new();
+            for (index, child) in children.iter().enumerate() {
+                let mut kid = rect(
+                    &format!("c{index}"),
+                    0.0,
+                    0.0,
+                    num(&child[0]),
+                    num(&child[1]),
+                );
+                if let Some(modes) = child_modes.get(index) {
+                    kid.size_mode = (size_mode(&modes[0]), size_mode(&modes[1]));
+                }
+                if let Some(min) = child_min.get(index) {
+                    kid.min = (num(&min[0]), num(&min[1]));
+                }
+                if let Some(max) = child_max.get(index) {
+                    kid.max = (num(&max[0]), num(&max[1]));
+                }
+                if let Some(visible) = child_visible
+                    .get(index)
+                    .and_then(serde_json::Value::as_bool)
+                {
+                    kid.visible = visible;
+                }
+                if let Some(placement) = child_anchored.get(index).filter(|raw| raw.is_object()) {
+                    kid.placement = Some(lh_core::placement::Placement {
+                        x: anchor(&placement["x"]),
+                        y: anchor(&placement["y"]),
+                    });
+                }
+                ids.push(kid.id.clone());
+                engine.add_node(&kid, Some(frame.id.clone()));
+            }
+            engine.nodes.get_mut(&frame.id).unwrap().children = ids.clone();
+            let root = [frame.id.clone()];
+            let result = run_layout(&mut engine, &root, None);
+            let positions = case["positions"].as_array().unwrap();
+            assert_eq!(positions.len(), ids.len(), "{name}: position count");
+            for (index, (id, expected)) in ids.iter().zip(positions).enumerate() {
+                let got = result.nodes[id].box_;
+                assert!(
+                    (got.x - num(&expected[0])).abs() < 0.01
+                        && (got.y - num(&expected[1])).abs() < 0.01,
+                    "{name} child {index}: got ({}, {}), expected ({}, {})",
+                    got.x,
+                    got.y,
+                    num(&expected[0]),
+                    num(&expected[1])
+                );
+            }
+        }
+    }
+
+    /// The shared cases of release 0.5.1 "Order and overlap" (`layout-order-cases.json`), read by
+    /// both cores. A case may carry `reverse: true` and object children with their own size mode
+    /// and min/max.
+    #[test]
+    fn layout_order_cases_place_children_as_the_shared_cases_say() {
+        let raw = std::fs::read_to_string(
+            "../../../packages/core/src/__fixtures__/layout-order-cases.json",
+        )
+        .expect("layout-order-cases.json");
+        let cases: Vec<serde_json::Value> = serde_json::from_str(&raw).unwrap();
+        assert!(!cases.is_empty());
+        let num = |value: &serde_json::Value| value.as_f64().unwrap() as f32;
+        for case in &cases {
+            let name = case["name"].as_str().unwrap();
+            let kind = case["kind"].as_str().unwrap();
+            let width = num(&case["width"]);
+            let height = num(&case["height"]);
+            let gap = num(&case["gap"]);
+            let row_gap = case.get("row_gap").map_or(0.0, num);
+            let pad = &case["padding"];
+            let padding = Padding {
+                top: num(&pad["top"]),
+                right: num(&pad["right"]),
+                bottom: num(&pad["bottom"]),
+                left: num(&pad["left"]),
+            };
+            let align = match case["align"].as_str().unwrap() {
+                "start" => Alignment::Start,
+                "center" => Alignment::Center,
+                "end" => Alignment::End,
+                _ => Alignment::Justify,
+            };
+            let distribute = case
+                .get("distribute")
+                .and_then(serde_json::Value::as_str)
+                .map(|raw| match raw {
+                    "start" => Distribution::Start,
+                    "center" => Distribution::Center,
+                    "end" => Distribution::End,
+                    "between" => Distribution::Between,
+                    "around" => Distribution::Around,
+                    "evenly" => Distribution::Evenly,
+                    other => panic!("{name}: unknown distribute {other}"),
+                });
+            let reverse = case
+                .get("reverse")
+                .is_some_and(|v| v.as_bool().unwrap_or(false));
+            let mut frame = rect("frame", 0.0, 0.0, width, height);
+            frame.kind = NodeKind::Frame;
+            frame.layout = match kind {
+                "row" => Layout::Row {
+                    baseline: false,
+                    strokes_take_space: false,
+                    gap,
+                    padding,
+                    align,
+                    distribute,
+                    reverse: reverse.then_some(true),
+                    stacking: None,
+                },
+                "column" => Layout::Column {
+                    baseline: false,
+                    strokes_take_space: false,
+                    gap,
+                    padding,
+                    align,
+                    distribute,
+                    reverse: reverse.then_some(true),
+                    stacking: None,
+                },
+                "wrap" => Layout::Wrap {
+                    baseline: false,
+                    strokes_take_space: false,
+                    gap,
+                    row_gap,
+                    padding,
+                    align,
+                    distribute,
+                    align_content: None,
+                    reverse: reverse.then_some(true),
+                    stacking: None,
+                },
+                other => panic!("{name}: unknown kind {other}"),
+            };
+            let size_mode = |raw: &serde_json::Value| match raw.as_str().unwrap() {
+                "fixed" => SizeMode::Fixed,
+                "hug" => SizeMode::Hug,
+                "fill" => SizeMode::Fill,
+                other => panic!("{name}: unknown size_mode {other}"),
+            };
+            let modes = case["size_mode"].as_array().unwrap();
+            frame.size_mode = (size_mode(&modes[0]), size_mode(&modes[1]));
+            let mut engine = LayoutEngine::new(width, height);
+            engine.add_node(&frame, None);
+            let children = case["children"].as_array().unwrap();
+            let mut ids = Vec::new();
+            for (index, child) in children.iter().enumerate() {
+                let (w, h, mode, min, max) = if child.is_object() {
+                    let modes = child["size_mode"].as_array().map_or_else(
+                        || vec![serde_json::json!("fixed"), serde_json::json!("fixed")],
+                        |m| m.clone(),
+                    );
+                    let min_pair = child
+                        .get("min")
+                        .map_or((0.0, 0.0), |pair| (num(&pair[0]), num(&pair[1])));
+                    let max_pair = child
+                        .get("max")
+                        .map_or((1000.0, 1000.0), |pair| (num(&pair[0]), num(&pair[1])));
+                    (
+                        num(&child["width"]),
+                        num(&child["height"]),
+                        (size_mode(&modes[0]), size_mode(&modes[1])),
+                        min_pair,
+                        max_pair,
+                    )
+                } else {
+                    (
+                        num(&child[0]),
+                        num(&child[1]),
+                        (SizeMode::Fixed, SizeMode::Fixed),
+                        (0.0, 0.0),
+                        (1000.0, 1000.0),
+                    )
+                };
+                let mut kid = rect(&format!("c{index}"), 0.0, 0.0, w, h);
+                kid.size_mode = mode;
+                kid.min = min;
+                kid.max = max;
+                ids.push(kid.id.clone());
+                engine.add_node(&kid, Some(frame.id.clone()));
+            }
+            engine.nodes.get_mut(&frame.id).unwrap().children = ids.clone();
+            let root = [frame.id.clone()];
+            let result = run_layout(&mut engine, &root, None);
+            let positions = case["positions"].as_array().unwrap();
+            assert_eq!(positions.len(), ids.len(), "{name}: position count");
+            for (index, (id, expected)) in ids.iter().zip(positions).enumerate() {
+                let got = result.nodes[id].box_;
+                assert!(
+                    (got.x - num(&expected[0])).abs() < 0.01
+                        && (got.y - num(&expected[1])).abs() < 0.01,
+                    "{name} child {index}: got ({}, {}), expected ({}, {})",
+                    got.x,
+                    got.y,
+                    num(&expected[0]),
+                    num(&expected[1])
+                );
+            }
+        }
+    }
+
+    #[test]
     fn a_resized_child_moves_its_distributed_siblings_in_an_incremental_run() {
         let root = [Id::parse("frame").unwrap()];
         for kind in ["row", "column", "wrap"] {
@@ -2404,6 +3557,8 @@ mod tests {
                 Distribution::Center,
                 Distribution::End,
                 Distribution::Between,
+                Distribution::Around,
+                Distribution::Evenly,
             ] {
                 let resize = |engine: &mut LayoutEngine| {
                     let changed = rect("c3", 0.0, 0.0, 70.0, 50.0);
@@ -2484,6 +3639,8 @@ mod tests {
             let mut engine = LayoutEngine::new(width, 600.0);
             let mut frame = frame_row("frame", 0.0, 0.0, width, 100.0, 16.0);
             frame.layout = Layout::Row {
+                reverse: None,
+                stacking: None,
                 gap: 16.0,
                 padding: Padding {
                     top: 8.0,
@@ -2493,6 +3650,8 @@ mod tests {
                 },
                 align: Alignment::Start,
                 distribute: None,
+                baseline: false,
+                strokes_take_space: false,
             };
             frame.size_mode = (SizeMode::Fill, SizeMode::Hug);
             let fid = frame.id.clone();
@@ -2527,6 +3686,7 @@ mod tests {
         let mut grid = rect("grid", 0.0, 0.0, 320.0, 10.0);
         grid.kind = NodeKind::Frame;
         grid.layout = Layout::Grid {
+            stacking: None,
             columns,
             gap: 10.0,
             row_gap: 4.0,
@@ -2534,6 +3694,8 @@ mod tests {
             align: Alignment::Start,
             column_tracks: None,
             row_tracks: None,
+            baseline: false,
+            strokes_take_space: false,
         };
         grid.size_mode = (SizeMode::Fixed, SizeMode::Hug);
         let kids: Vec<Node> = spans
@@ -2632,21 +3794,30 @@ mod tests {
         let mut col = rect("col", 0.0, 0.0, 200.0, 10.0);
         col.kind = NodeKind::Frame;
         col.layout = Layout::Column {
+            reverse: None,
+            stacking: None,
             gap: 0.0,
             padding: zero_pad(),
             align: Alignment::Start,
             distribute: None,
+            baseline: false,
+            strokes_take_space: false,
         };
         col.size_mode = (SizeMode::Fixed, SizeMode::Hug);
         col.max = (10_000.0, 10_000.0);
         let mut wrap = rect("wrap", 0.0, 0.0, 200.0, 10.0);
         wrap.kind = NodeKind::Frame;
         wrap.layout = Layout::Wrap {
+            reverse: None,
+            stacking: None,
             gap: 16.0,
             row_gap: 10.0,
             padding: zero_pad(),
             align: Alignment::Start,
             distribute: None,
+            align_content: None,
+            baseline: false,
+            strokes_take_space: false,
         };
         wrap.size_mode = (SizeMode::Fill, SizeMode::Hug);
         wrap.max = (10_000.0, 10_000.0);
@@ -2695,16 +3866,21 @@ mod tests {
         let mut row = rect("row", 0.0, 0.0, 300.0, 10.0);
         row.kind = NodeKind::Frame;
         row.layout = Layout::Row {
+            reverse: None,
+            stacking: None,
             gap: 0.0,
             padding: zero_pad(),
             align: Alignment::Start,
             distribute: None,
+            baseline: false,
+            strokes_take_space: false,
         };
         row.size_mode = (SizeMode::Fixed, SizeMode::Hug);
         row.max = (10_000.0, 10_000.0);
         let mut grid = rect("grid", 0.0, 0.0, 300.0, 10.0);
         grid.kind = NodeKind::Frame;
         grid.layout = Layout::Grid {
+            stacking: None,
             columns: 2,
             gap: 10.0,
             row_gap: 4.0,
@@ -2712,6 +3888,8 @@ mod tests {
             align: Alignment::Start,
             column_tracks: None,
             row_tracks: None,
+            baseline: false,
+            strokes_take_space: false,
         };
         grid.size_mode = (SizeMode::Fill, SizeMode::Hug);
         grid.max = (10_000.0, 10_000.0);
@@ -2744,11 +3922,16 @@ mod tests {
             let mut root = rect("root", 0.0, 0.0, width, 10.0);
             root.kind = NodeKind::Frame;
             root.layout = Layout::Wrap {
+                reverse: None,
+                stacking: None,
                 gap: 20.0,
                 row_gap: 10.0,
                 padding: zero_pad(),
                 align: Alignment::Start,
                 distribute: None,
+                align_content: None,
+                baseline: false,
+                strokes_take_space: false,
             };
             root.size_mode = (SizeMode::Fill, SizeMode::Hug);
             root.max = (10_000.0, 10_000.0);
@@ -2823,10 +4006,14 @@ mod tests {
             let mut col = rect("col", 0.0, 0.0, width, 10.0);
             col.kind = NodeKind::Frame;
             col.layout = Layout::Column {
+                reverse: None,
+                stacking: None,
                 gap: 0.0,
                 padding: zero_pad(),
                 align: Alignment::Start,
                 distribute: None,
+                baseline: false,
+                strokes_take_space: false,
             };
             col.size_mode = (SizeMode::Fill, SizeMode::Hug);
             col.max = (10_000.0, 10_000.0);
@@ -2834,11 +4021,16 @@ mod tests {
             let mut wrap = rect("wrap", 0.0, 0.0, 100.0, 10.0);
             wrap.kind = NodeKind::Frame;
             wrap.layout = Layout::Wrap {
+                reverse: None,
+                stacking: None,
                 gap: 20.0,
                 row_gap: 10.0,
                 padding: zero_pad(),
                 align: Alignment::Start,
                 distribute: None,
+                align_content: None,
+                baseline: false,
+                strokes_take_space: false,
             };
             wrap.size_mode = (SizeMode::Fill, SizeMode::Hug);
             wrap.max = (10_000.0, 10_000.0);
@@ -2875,11 +4067,16 @@ mod tests {
         let mut wrap = rect("w", 0.0, 0.0, 300.0, 10.0);
         wrap.kind = NodeKind::Frame;
         wrap.layout = Layout::Wrap {
+            reverse: None,
+            stacking: None,
             gap: 8.0,
             row_gap: 8.0,
             padding: zero_pad(),
             align: Alignment::Start,
             distribute: None,
+            align_content: None,
+            baseline: false,
+            strokes_take_space: false,
         };
         wrap.size_mode = (SizeMode::Fixed, SizeMode::Hug);
         wrap.max = (10_000.0, 10_000.0);
@@ -2909,6 +4106,7 @@ mod tests {
         let mut grid = rect("grid", 0.0, 0.0, 220.0, 60.0);
         grid.kind = NodeKind::Frame;
         grid.layout = Layout::Grid {
+            stacking: None,
             columns: 2,
             gap: 20.0,
             row_gap: 10.0,
@@ -2916,27 +4114,38 @@ mod tests {
             align: Alignment::Justify,
             column_tracks: None,
             row_tracks: None,
+            baseline: false,
+            strokes_take_space: false,
         };
         grid.size_mode = (SizeMode::Fixed, SizeMode::Fixed);
         // Track width = (220 - 20) / 2 = 100
         let mut card = rect("card", 0.0, 0.0, 100.0, 20.0);
         card.kind = NodeKind::Frame;
         card.layout = Layout::Column {
+            reverse: None,
+            stacking: None,
             gap: 0.0,
             padding: zero_pad(),
             align: Alignment::Start,
             distribute: None,
+            baseline: false,
+            strokes_take_space: false,
         };
         card.size_mode = (SizeMode::Fill, SizeMode::Hug);
         card.max = (10_000.0, 10_000.0);
         let mut tags = rect("tags", 0.0, 0.0, 100.0, 20.0);
         tags.kind = NodeKind::Frame;
         tags.layout = Layout::Wrap {
+            reverse: None,
+            stacking: None,
             gap: 10.0,
             row_gap: 6.0,
             padding: zero_pad(),
             align: Alignment::Start,
             distribute: None,
+            align_content: None,
+            baseline: false,
+            strokes_take_space: false,
         };
         tags.size_mode = (SizeMode::Fill, SizeMode::Hug);
         tags.max = (10_000.0, 10_000.0);
@@ -2961,6 +4170,7 @@ mod tests {
 
         // With Alignment::Start, fixed 140px child in col 1 (x=120..260 > 220) triggers Overflow::Both
         grid.layout = Layout::Grid {
+            stacking: None,
             columns: 2,
             gap: 20.0,
             row_gap: 10.0,
@@ -2968,6 +4178,8 @@ mod tests {
             align: Alignment::Start,
             column_tracks: None,
             row_tracks: None,
+            baseline: false,
+            strokes_take_space: false,
         };
         g_engine.update_node(&grid, None);
         let wide_tall = rect("tall", 0.0, 0.0, 140.0, 80.0);
@@ -2988,6 +4200,8 @@ mod tests {
             let mut root = frame_col("pf01_root", 0.0, 0.0, viewport_width, 100.0, 0.0);
             root.size_mode = (SizeMode::Fill, SizeMode::Hug);
             root.layout = Layout::Column {
+                reverse: None,
+                stacking: None,
                 gap: 0.0,
                 padding: Padding {
                     top: 0.0,
@@ -2997,10 +4211,14 @@ mod tests {
                 },
                 align: Alignment::Start,
                 distribute: None,
+                baseline: false,
+                strokes_take_space: false,
             };
 
             let mut middle = frame_col("pf01_middle", 0.0, 0.0, 100.0, 40.0, 0.0);
             middle.layout = Layout::Column {
+                reverse: None,
+                stacking: None,
                 gap: 0.0,
                 padding: Padding {
                     top: 0.0,
@@ -3010,6 +4228,8 @@ mod tests {
                 },
                 align: Alignment::Start,
                 distribute: None,
+                baseline: false,
+                strokes_take_space: false,
             };
             middle.size_mode = (SizeMode::Fill, SizeMode::Hug);
 
@@ -3035,6 +4255,10 @@ mod tests {
                 },
                 align: Alignment::Start,
                 distribute: None,
+                reverse: None,
+                stacking: None,
+                baseline: false,
+                strokes_take_space: false,
             };
             engine.update_node(&changed_axis, Some(root.id.clone()));
             let changed = run_layout(&mut engine, &[root.id.clone()], None);
@@ -3058,25 +4282,39 @@ mod tests {
         };
         match kind {
             0 => Layout::Row {
+                reverse: None,
+                stacking: None,
                 gap: 0.0,
                 padding: pad,
                 align: Alignment::Start,
                 distribute: None,
+                baseline: false,
+                strokes_take_space: false,
             },
             1 => Layout::Column {
+                reverse: None,
+                stacking: None,
                 gap: 0.0,
                 padding: pad,
                 align: Alignment::Start,
                 distribute: None,
+                baseline: false,
+                strokes_take_space: false,
             },
             2 => Layout::Wrap {
+                reverse: None,
+                stacking: None,
                 gap: 0.0,
                 row_gap: 0.0,
                 padding: pad,
                 align: Alignment::Start,
                 distribute: None,
+                align_content: None,
+                baseline: false,
+                strokes_take_space: false,
             },
             _ => Layout::Grid {
+                stacking: None,
                 columns: 1,
                 gap: 0.0,
                 row_gap: 0.0,
@@ -3084,6 +4322,8 @@ mod tests {
                 align: Alignment::Start,
                 column_tracks: None,
                 row_tracks: None,
+                baseline: false,
+                strokes_take_space: false,
             },
         }
     }
@@ -3252,6 +4492,8 @@ mod tests {
         let mut justify_root = rect("justify-root", 0.0, 0.0, 320.0, 0.0);
         justify_root.kind = NodeKind::Frame;
         justify_root.layout = Layout::Row {
+            reverse: None,
+            stacking: None,
             gap: 0.0,
             padding: Padding {
                 top: 16.0,
@@ -3261,6 +4503,8 @@ mod tests {
             },
             align: Alignment::Justify,
             distribute: None,
+            baseline: false,
+            strokes_take_space: false,
         };
         justify_root.size_mode = (SizeMode::Fill, SizeMode::Hug);
         let left = rect("left", 0.0, 0.0, 40.0, 20.0);
@@ -3287,6 +4531,8 @@ mod tests {
         let mut wrap = rect("wrap", 0.0, 0.0, 100.0, 10.0);
         wrap.kind = NodeKind::Frame;
         wrap.layout = Layout::Wrap {
+            reverse: None,
+            stacking: None,
             gap: 16.0,
             row_gap: 8.0,
             padding: Padding {
@@ -3297,6 +4543,9 @@ mod tests {
             },
             align: Alignment::Start,
             distribute: None,
+            align_content: None,
+            baseline: false,
+            strokes_take_space: false,
         };
         wrap.size_mode = (SizeMode::Fill, SizeMode::Hug);
         let w_a = rect("wa", 0.0, 0.0, 140.0, 20.0);
@@ -3334,6 +4583,8 @@ mod tests {
         let mut row = frame_row("row", 0.0, 0.0, 360.0, 120.0, 20.0);
         row.size_mode = (SizeMode::Fixed, SizeMode::Fixed);
         row.layout = Layout::Row {
+            reverse: None,
+            stacking: None,
             gap: 20.0,
             padding: Padding {
                 top: 10.0,
@@ -3343,11 +4594,14 @@ mod tests {
             },
             align: Alignment::Start,
             distribute: None,
+            baseline: false,
+            strokes_take_space: false,
         };
         let fixed_sib = rect("sib", 0.0, 0.0, 80.0, 40.0);
         let mut grid = rect("grid", 0.0, 0.0, 100.0, 40.0);
         grid.kind = NodeKind::Frame;
         grid.layout = Layout::Grid {
+            stacking: None,
             columns: 2,
             gap: 8.0,
             row_gap: 6.0,
@@ -3360,12 +4614,16 @@ mod tests {
             align: Alignment::Justify,
             column_tracks: None,
             row_tracks: None,
+            baseline: false,
+            strokes_take_space: false,
         };
         grid.size_mode = (SizeMode::Fill, SizeMode::Fill);
         let mut g_fill = rect("g_fill", 0.0, 0.0, 20.0, 20.0);
         g_fill.size_mode = (SizeMode::Fill, SizeMode::Fixed);
         let mut g_col = frame_col("g_col", 0.0, 0.0, 20.0, 20.0, 4.0);
         g_col.layout = Layout::Column {
+            reverse: None,
+            stacking: None,
             gap: 4.0,
             padding: Padding {
                 top: 6.0,
@@ -3375,6 +4633,8 @@ mod tests {
             },
             align: Alignment::Start,
             distribute: None,
+            baseline: false,
+            strokes_take_space: false,
         };
         g_col.size_mode = (SizeMode::Fill, SizeMode::Hug);
         let mut g_col_inner = rect("g_col_inner", 0.0, 0.0, 10.0, 14.0);
@@ -3410,6 +4670,8 @@ mod tests {
         outer_col.size_mode = (SizeMode::Fixed, SizeMode::Hug);
         let mut inner_row = frame_row("inner_row", 0.0, 0.0, 100.0, 10.0, 0.0);
         inner_row.layout = Layout::Row {
+            reverse: None,
+            stacking: None,
             gap: 0.0,
             padding: Padding {
                 top: 4.0,
@@ -3419,11 +4681,15 @@ mod tests {
             },
             align: Alignment::Start,
             distribute: None,
+            baseline: false,
+            strokes_take_space: false,
         };
         inner_row.size_mode = (SizeMode::Fill, SizeMode::Hug);
         let mut nested_wrap = rect("nested_wrap", 0.0, 0.0, 100.0, 10.0);
         nested_wrap.kind = NodeKind::Frame;
         nested_wrap.layout = Layout::Wrap {
+            reverse: None,
+            stacking: None,
             gap: 12.0,
             row_gap: 6.0,
             padding: Padding {
@@ -3434,6 +4700,9 @@ mod tests {
             },
             align: Alignment::Start,
             distribute: None,
+            align_content: None,
+            baseline: false,
+            strokes_take_space: false,
         };
         nested_wrap.size_mode = (SizeMode::Fill, SizeMode::Hug);
         let nw1 = rect("nw1", 0.0, 0.0, 130.0, 20.0);
@@ -3512,6 +4781,11 @@ mod tests {
             placement: None,
             grid_span: None,
             grid_cell: None,
+            stack_order: None,
+            align_self: None,
+            margin: None,
+            keeps_space: None,
+            size_rel: None,
             width_overrides: Vec::new(),
             opacity: None,
             clip_content: None,
@@ -3727,10 +5001,14 @@ mod tests {
         let mut root = rect("pf03-root", 0.0, 0.0, 1440.0, 900.0);
         root.kind = NodeKind::Frame;
         root.layout = Layout::Column {
+            reverse: None,
+            stacking: None,
             gap: 0.0,
             padding: Padding::default(),
             align: Alignment::Start,
             distribute: None,
+            baseline: false,
+            strokes_take_space: false,
         };
         root.size_mode = (SizeMode::Fixed, SizeMode::Fixed);
         let mut children = Vec::with_capacity(2499);
@@ -3985,6 +5263,9 @@ mod tests {
             p.kind = NodeKind::Frame;
             p.layout = if grid {
                 Layout::Grid {
+                    stacking: None,
+                    baseline: false,
+                    strokes_take_space: false,
                     columns: 2,
                     gap: 10.0,
                     row_gap: 4.0,
@@ -3995,11 +5276,16 @@ mod tests {
                 }
             } else {
                 Layout::Wrap {
+                    reverse: None,
+                    stacking: None,
+                    baseline: false,
+                    strokes_take_space: false,
                     gap: 10.0,
                     row_gap: 4.0,
                     padding: zero_pad(),
                     align: Alignment::Start,
                     distribute: None,
+                    align_content: None,
                 }
             };
             p.size_mode = (SizeMode::Fixed, SizeMode::Hug);
@@ -4079,10 +5365,14 @@ mod tests {
         parent.kind = NodeKind::Frame;
         if hidden {
             parent.layout = Layout::Row {
+                reverse: None,
+                stacking: None,
                 gap: 4.0,
                 padding: Padding::default(),
                 align: Alignment::Start,
                 distribute: None,
+                baseline: false,
+                strokes_take_space: false,
             };
         }
         let mut a = rect("k07-a", 10.0, 10.0, 40.0, 20.0);
@@ -4191,19 +5481,31 @@ mod tests {
         let pad = zero_pad();
         let layouts = [
             Layout::Row {
+                reverse: None,
+                stacking: None,
+                baseline: false,
+                strokes_take_space: false,
                 gap: 8.0,
                 padding: pad,
                 align: Alignment::Start,
                 distribute: None,
             },
             Layout::Wrap {
+                reverse: None,
+                stacking: None,
+                baseline: false,
+                strokes_take_space: false,
                 gap: 8.0,
                 row_gap: 8.0,
                 padding: pad,
                 align: Alignment::Start,
                 distribute: None,
+                align_content: None,
             },
             Layout::Grid {
+                stacking: None,
+                baseline: false,
+                strokes_take_space: false,
                 columns: 2,
                 gap: 8.0,
                 row_gap: 8.0,
@@ -4354,11 +5656,16 @@ mod tests {
         outer.size_mode = (SizeMode::Fixed, SizeMode::Fixed);
         let mut wrap = frame_col("wrap", 0.0, 0.0, 200.0, 10.0, 0.0);
         wrap.layout = Layout::Wrap {
+            reverse: None,
+            stacking: None,
             gap: 4.0,
             row_gap: 4.0,
             padding: pad,
             align: Alignment::Start,
             distribute: None,
+            align_content: None,
+            baseline: false,
+            strokes_take_space: false,
         };
         wrap.size_mode = (SizeMode::Fill, SizeMode::Hug);
         wrap.children = vec![Id::parse("w1").unwrap(), Id::parse("badge").unwrap()];
@@ -4516,6 +5823,33 @@ mod tests {
             // phone: column, hidden b takes no space; base: row
             let expected = if phone { (0.0, 24.0) } else { (96.0, 0.0) };
             assert_eq!((c.x, c.y), expected, "{width}");
+        }
+    }
+
+    #[test]
+    fn width_override_replaces_the_item_values_of_a_layer_and_gives_them_back() {
+        let mut nodes = responsive_nodes(SizeMode::Fill);
+        nodes[0].size_mode = (SizeMode::Fill, SizeMode::Fixed);
+        nodes[0].width_overrides = Vec::new();
+        nodes[1].width_overrides = overrides(serde_json::json!({"margin": {"left": 10.0}}));
+        nodes[2].width_overrides =
+            overrides(serde_json::json!({"visible": false, "keeps_space": true}));
+        nodes[3].width_overrides = overrides(serde_json::json!({"align_self": "end"}));
+        let mut engine = responsive_engine(1440.0, &nodes);
+        let root = [Id::parse("root").unwrap()];
+        for (width, a, c) in [
+            (1440.0f32, (0.0, 0.0), (96.0, 0.0)),
+            (400.0, (10.0, 0.0), (106.0, 80.0)),
+            (1440.0, (0.0, 0.0), (96.0, 0.0)),
+        ] {
+            engine.width = width;
+            for node in &nodes {
+                engine.update_node(node, node.parent_id.clone());
+            }
+            let r = run_layout(&mut engine, &root, None);
+            let (first, last) = (box_of(&r, "a"), box_of(&r, "c"));
+            assert_eq!((first.x, first.y), a, "a at {width}");
+            assert_eq!((last.x, last.y), c, "c at {width}");
         }
     }
 

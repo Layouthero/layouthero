@@ -229,12 +229,14 @@ export function flowAlign(style: Record<string, string>, kind: string): { fields
   const cross = place(style["align-items"]);
   if (kind === "grid") return { fields: { align: cross ?? "justify" }, stretch: cross === null };
   const justify = (style["justify-content"] ?? "").trim().toLowerCase();
-  const spaced = /^space-(between|around|evenly)$/.test(justify);
+  const spaced = /^space-(between|around|evenly)$/.exec(justify);
+  const main: Distribution = spaced
+    ? spaced[1] === "between" ? "between" : spaced[1] === "around" ? "around" : "evenly"
+    : place(justify) ?? "start";
   return {
-    fields: axesFields(spaced ? "between" : place(justify) ?? "start", cross ?? "start"),
+    fields: axesFields(main, cross ?? "start"),
     // In a row the cross axis is the height, which hugs; children are as wide as their content.
     stretch: kind === "column" && cross === null,
-    ...(spaced && justify !== "space-between" ? { lost: `justify-content: ${justify} is shown as space-between, the nearest distribution of the import.` } : {}),
   };
 }
 

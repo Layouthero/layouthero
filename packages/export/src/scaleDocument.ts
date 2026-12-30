@@ -33,6 +33,13 @@ function scaleTracks(tracks: GridTrack[], factor: number): GridTrack[] {
   return tracks.map((track) => (track.kind === "px" && track.value !== undefined ? { ...track, value: scaleBound(track.value, factor) } : track));
 }
 
+/** A gap scales like every other length, with no -1000 floor: that floor is for
+ * what a person types (`layout.space.1`), and a scaled copy is derived, never
+ * saved. The engine takes the scaled value, so -600 becomes -1200 at 2x. */
+function scaleGap(value: number, factor: number): number {
+  return scaleBound(value, factor);
+}
+
 function scaleLayout(layout: Layout, factor: number): Layout {
   if (layout.kind === "none") return layout;
   const padding = {
@@ -44,16 +51,16 @@ function scaleLayout(layout: Layout, factor: number): Layout {
   if (layout.kind === "wrap") {
     return {
       ...layout,
-      gap: scaleBound(layout.gap, factor),
-      row_gap: scaleBound(layout.row_gap, factor),
+      gap: scaleGap(layout.gap, factor),
+      row_gap: scaleGap(layout.row_gap, factor),
       padding,
     };
   }
   if (layout.kind === "grid") {
     return {
       ...layout,
-      gap: scaleBound(layout.gap, factor),
-      row_gap: scaleBound(layout.row_gap, factor),
+      gap: scaleGap(layout.gap, factor),
+      row_gap: scaleGap(layout.row_gap, factor),
       padding,
       ...(layout.column_tracks ? { column_tracks: scaleTracks(layout.column_tracks, factor) } : {}),
       ...(layout.row_tracks ? { row_tracks: scaleTracks(layout.row_tracks, factor) } : {}),
@@ -61,7 +68,7 @@ function scaleLayout(layout: Layout, factor: number): Layout {
   }
   return {
     ...layout,
-    gap: scaleBound(layout.gap, factor),
+    gap: scaleGap(layout.gap, factor),
     padding,
   };
 }
@@ -217,6 +224,7 @@ function scaleFields(value: Record<string, unknown>, keys: readonly string[], fa
 /** A layout as an override writes it: `"none"`, `{kind, …}` or `{row: {…}}`. */
 function scaleLayoutSetting(value: Record<string, unknown>, factor: number): Record<string, unknown> {
   const body = (from: Record<string, unknown>): Record<string, unknown> => {
+    // Like `scaleGap`: no -1000 floor on a derived copy.
     const next = scaleFields(from, ["gap", "row_gap"], factor);
     if (typeof next.padding === "object" && next.padding !== null && !Array.isArray(next.padding)) {
       next.padding = scaleFields(next.padding as Record<string, unknown>, ["top", "right", "bottom", "left"], factor);
@@ -263,6 +271,13 @@ function scaleNode(node: Node, factor: number): Node {
       height: scaleBound(node.geometry.height, factor),
     },
     layout: scaleLayout(node.layout, factor),
+    ...(node.margin
+      ? {
+          margin: Object.fromEntries(
+            Object.entries(node.margin).map(([side, value]) => [side, scaleBound(value, factor)]),
+          ) as Node["margin"],
+        }
+      : {}),
     min: [scaleBound(node.min[0], factor), scaleBound(node.min[1], factor)],
     max: [scaleBound(node.max[0], factor), scaleBound(node.max[1], factor)],
     overrides,
@@ -295,6 +310,13 @@ function scaleTheRest(document: Document, scale: number): Document {
     ...(set.max ? { max: pair(set.max) } : {}),
     ...(set.layout ? { layout: scaleLayout(set.layout, scale) } : {}),
     ...(set.placement ? { placement: pinned(set.placement) } : {}),
+    ...(set.margin
+      ? {
+          margin: Object.fromEntries(
+            Object.entries(set.margin).map(([side, value]) => [side, by(value)]),
+          ) as WidthOverrideSet["margin"],
+        }
+      : {}),
   });
   // A fill or a stroke that repeats a picture.
   const repeated = <T extends { paint?: FillLayer["paint"] }>(item: T): T =>

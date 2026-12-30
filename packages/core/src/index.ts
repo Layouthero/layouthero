@@ -15,7 +15,18 @@ import {
 import { normalizedPlacement, placementError, type Placement } from "./placement";
 import { distributionError, distributionField, type Distribution } from "./distribution";
 import { gridCellError, normalizedGridCell, type GridCell } from "./gridPlace";
+import { alignContentError, alignContentField } from "./layoutSpace";
+import { strokesTakeSpaceError, strokesTakeSpaceField } from "./strokeRoom";
+import {
+  normalizedStackOrder,
+  reverseError,
+  reverseField,
+  stackOrderError,
+  stackingError,
+  stackingField,
+} from "./layoutOrder";
 import { gridSpanError, normalizedGridSpan, type GridSpan } from "./gridSpan";
+import { layoutItemError, normalizedAlignSelf, normalizedKeepsSpace, normalizedMargin, normalizedSizeRel, type AlignSelf, type Margin, type SizeRel } from "./layoutItem";
 import { normalizedOwnSize, ownSizeError, type OwnSize } from "./ownSize";
 import { gridTrackFields, gridTracksError, type GridTrack } from "./gridTracks";
 import type { TextAlign } from "./textParagraph";
@@ -161,6 +172,14 @@ export interface LayoutRow {
   align: Alignment;
   /** Main axis on its own (`layout.distribute.1`); without it `align` places both axes. */
   distribute?: Distribution;
+  /** Items start at the far end, as `row-reverse` (`layout.order.1`); `false` is a missing key. */
+  reverse?: true;
+  /** Siblings draw first on top instead of last (`layout.order.1`); the default is a missing key. */
+  stacking?: "first_on_top";
+  /** Items stand on a common first baseline (`layout.item.1`). Only `true` is stored; a column and a grid keep it without effect. */
+  baseline?: true;
+  /** The frame's own stroke adds to its padding and the stroke of an item is kept free around it (`layout.space.1`). Only `true` is stored. */
+  strokes_take_space?: true;
 }
 
 export interface LayoutColumn {
@@ -170,7 +189,17 @@ export interface LayoutColumn {
   align: Alignment;
   /** Main axis on its own (`layout.distribute.1`); without it `align` places both axes. */
   distribute?: Distribution;
+  /** Items start at the far end, as `column-reverse` (`layout.order.1`); `false` is a missing key. */
+  reverse?: true;
+  /** Siblings draw first on top instead of last (`layout.order.1`); the default is a missing key. */
+  stacking?: "first_on_top";
+  /** Kept when the layout was a row or a wrap, without effect here (`layout.item.1`). Only `true` is stored. */
+  baseline?: true;
+  /** The frame's own stroke adds to its padding and the stroke of an item is kept free around it (`layout.space.1`). Only `true` is stored. */
+  strokes_take_space?: true;
 }
+
+export type AlignContent = "start" | "center" | "end" | "between" | "around" | "evenly";
 
 export interface LayoutWrap {
   kind: "wrap";
@@ -180,6 +209,16 @@ export interface LayoutWrap {
   align: Alignment;
   /** Main axis on its own (`layout.distribute.1`); without it `align` places both axes. */
   distribute?: Distribution;
+  /** The lines along the height (`layout.space.1`), when it is not hug. `start` is a missing key: never stored. */
+  align_content?: AlignContent;
+  /** Items start at the far end, as `row-reverse` (`layout.order.1`); `false` is a missing key. */
+  reverse?: true;
+  /** Siblings draw first on top instead of last (`layout.order.1`); the default is a missing key. */
+  stacking?: "first_on_top";
+  /** Each line stands on a common first baseline (`layout.item.1`). Only `true` is stored. */
+  baseline?: true;
+  /** The frame's own stroke adds to its padding and the stroke of an item is kept free around it (`layout.space.1`). Only `true` is stored. */
+  strokes_take_space?: true;
 }
 
 export interface LayoutGrid {
@@ -193,6 +232,12 @@ export interface LayoutGrid {
   column_tracks?: GridTrack[];
   /** Own sizes of the first rows (`layout.grid-tracks.1`); rows past them are as high as their content. */
   row_tracks?: GridTrack[];
+  /** Siblings draw first on top instead of last (`layout.order.1`); the default is a missing key. */
+  stacking?: "first_on_top";
+  /** Kept when the layout was a row or a wrap, without effect here (`layout.item.1`). Only `true` is stored. */
+  baseline?: true;
+  /** The frame's own stroke adds to its padding and the stroke of an item is kept free around it (`layout.space.1`). Only `true` is stored. */
+  strokes_take_space?: true;
 }
 
 export interface LayoutNone {
@@ -336,6 +381,16 @@ export interface Node {
   placement?: Placement | null;
   /** Columns taken in a parent grid (`layout.grid-span.1`). Omitted for one column. */
   grid_span?: GridSpan | null;
+  /** Drawing order among the siblings of an auto layout (`layout.order.1`): -99 to 99, `0` is a missing key. */
+  stack_order?: number;
+  /** Where the layer stands on the cross axis of its auto layout (`layout.item.1`). Omitted: the container's `align`. */
+  align_self?: AlignSelf | null;
+  /** The layer's room in its auto layout (`layout.item.1`): non-zero sides only, a missing side is 0. Omitted: no margin. */
+  margin?: Margin | null;
+  /** A hidden layer stays in its auto layout's flow (`layout.item.1`). Only `true` is stored; a private layer never keeps space. */
+  keeps_space?: boolean | null;
+  /** A size as a percent of the parent or of the main frame (`layout.item.1`). Omitted: the stored geometry. */
+  size_rel?: SizeRel | null;
   /** Only on an instance: the sides whose size it says itself (`components.sizing.1`). Omitted: both follow. */
   own_size?: OwnSize | null;
   /** A row span, a cell of its own and an alignment in it (`layout.grid-place.1`). Omitted when unused. */
@@ -796,8 +851,19 @@ function validateNodeStructure(raw: unknown, context: string): ValidationError |
     if (typeof raw.layout.align !== "string" || !VALID_ALIGNMENTS.has(raw.layout.align)) {
       return fail("INVALID_TYPE", `Invalid alignment at ${context}.layout.align`, { context });
     }
+    if (raw.layout.baseline !== undefined && typeof raw.layout.baseline !== "boolean") {
+      return fail("INVALID_TYPE", `Invalid baseline at ${context}.layout.baseline`, { context });
+    }
+    const strokesSpaceErr = strokesTakeSpaceError(raw.layout, `${context}.layout`);
+    if (strokesSpaceErr) return fail("INVALID_TYPE", strokesSpaceErr, { context });
     const distributionErr = distributionError(raw.layout, `${context}.layout`);
     if (distributionErr) return fail("INVALID_TYPE", distributionErr, { context });
+    const alignContentErr = alignContentError(raw.layout, `${context}.layout`);
+    if (alignContentErr) return fail("INVALID_TYPE", alignContentErr, { context });
+    const reverseErr = reverseError(raw.layout, `${context}.layout`);
+    if (reverseErr) return fail("INVALID_TYPE", reverseErr, { context });
+    const stackingErr = stackingError(raw.layout, `${context}.layout`);
+    if (stackingErr) return fail("INVALID_TYPE", stackingErr, { context });
     if (!isPlainObject(raw.layout.padding)) {
       return fail("INVALID_TYPE", `Expected padding object at ${context}.layout.padding`, {
         context,
@@ -1781,6 +1847,31 @@ function validateGeometry(node: Node): ValidationError | null {
       ["layout.padding.left", node.layout.padding.left],
     ];
     for (const [label, v] of layoutFields) {
+      const isGap = label === "layout.gap" || label === "layout.row_gap";
+      if (isGap) {
+        // Gaps go to -1000 (`layout.space.1`); a grid refuses a negative one.
+        if (!Number.isFinite(v)) {
+          return fail("NONFINITE_GEOMETRY", `Non-finite ${label} for node ${node.id.value}`, {
+            nodeId: node.id.value,
+            field: label,
+          });
+        }
+        if (node.layout.kind === "grid" && v < 0) {
+          return fail("INVALID_DIMENSION", `${label} cannot be negative in a grid for node ${node.id.value}`, {
+            nodeId: node.id.value,
+            field: label,
+            value: v,
+          });
+        }
+        if (v < -1000 || v > MAX_COORDINATE) {
+          return fail("INVALID_DIMENSION", `${label} is out of range for node ${node.id.value}`, {
+            nodeId: node.id.value,
+            field: label,
+            value: v,
+          });
+        }
+        continue;
+      }
       const err = checkScalarBound(node.id.value, label, v, true);
       if (err) return err;
     }
@@ -1841,6 +1932,10 @@ function validateGeometry(node: Node): ValidationError | null {
   const spanErr = gridSpanError(node, `node ${node.id.value}`) ?? gridCellError(node, `node ${node.id.value}`);
   if (spanErr) {
     return fail("INVALID_FORMAT", spanErr, { nodeId: node.id.value });
+  }
+  const itemErr = layoutItemError(node, `node ${node.id.value}`);
+  if (itemErr) {
+    return fail("INVALID_FORMAT", itemErr, { nodeId: node.id.value });
   }
   const sizeErr = ownSizeError(node, `node ${node.id.value}`);
   if (sizeErr) {
@@ -2451,6 +2546,15 @@ export function nodeToRustWire(node: DeepReadonly<Node>): Record<string, unknown
   if (placement) wire.placement = placement;
   const gridSpan = normalizedGridSpan(node.grid_span);
   if (gridSpan) wire.grid_span = gridSpan;
+  const stackOrder = normalizedStackOrder(node.stack_order);
+  if (stackOrder !== undefined) wire.stack_order = stackOrder;
+  const alignSelf = normalizedAlignSelf(node.align_self);
+  if (alignSelf) wire.align_self = alignSelf;
+  const margin = normalizedMargin(node.margin);
+  if (margin) wire.margin = margin;
+  if (normalizedKeepsSpace(node.keeps_space)) wire.keeps_space = true;
+  const sizeRel = normalizedSizeRel(node.size_rel);
+  if (sizeRel) wire.size_rel = sizeRel;
   const ownSize = normalizedOwnSize(node.own_size);
   if (ownSize) wire.own_size = ownSize;
   const gridCell = normalizedGridCell(node.grid_cell);
@@ -2845,6 +2949,11 @@ function layoutToRustWire(layout: DeepReadonly<Layout>): unknown {
         padding: layout.padding,
         align: layout.align,
         ...distributionField(layout),
+        ...alignContentField(layout),
+        ...reverseField(layout),
+        ...stackingField(layout),
+        ...(layout.baseline === true ? { baseline: true } : {}),
+        ...strokesTakeSpaceField(layout),
       },
     };
   }
@@ -2857,11 +2966,23 @@ function layoutToRustWire(layout: DeepReadonly<Layout>): unknown {
         padding: layout.padding,
         align: layout.align,
         ...gridTrackFields(layout),
+        ...stackingField(layout),
+        ...(layout.baseline === true ? { baseline: true } : {}),
+        ...strokesTakeSpaceField(layout),
       },
     };
   }
   return {
-    [layout.kind]: { gap: layout.gap, padding: layout.padding, align: layout.align, ...distributionField(layout) },
+    [layout.kind]: {
+      gap: layout.gap,
+      padding: layout.padding,
+      align: layout.align,
+      ...distributionField(layout),
+      ...reverseField(layout),
+      ...stackingField(layout),
+      ...(layout.baseline === true ? { baseline: true } : {}),
+      ...strokesTakeSpaceField(layout),
+    },
   };
 }
 
@@ -2984,6 +3105,20 @@ function readRustLayout(raw: unknown, context: string): ValidationResult<Layout>
   const align = body.align as Alignment;
   const distributionErr = distributionError({ kind, distribute: body.distribute }, context);
   if (distributionErr) return err(fail("INVALID_TYPE", distributionErr, { context }));
+  const alignContentErr = alignContentError({ kind, align_content: body.align_content }, context);
+  if (alignContentErr) return err(fail("INVALID_TYPE", alignContentErr, { context }));
+  const reverseErr = reverseError({ kind, reverse: body.reverse }, context);
+  if (reverseErr) return err(fail("INVALID_TYPE", reverseErr, { context }));
+  const stackingErr = stackingError({ kind, stacking: body.stacking }, context);
+  if (stackingErr) return err(fail("INVALID_TYPE", stackingErr, { context }));
+  const strokesErr = strokesTakeSpaceError(body, context);
+  if (strokesErr) return err(fail("INVALID_TYPE", strokesErr, { context }));
+  // Only `true` is stored; a stored `false` (never written) reads back as absent.
+  const space = strokesTakeSpaceField(body);
+  const baseline = body.baseline === true ? { baseline: true as const } : {};
+  if (body.baseline !== undefined && body.baseline !== true && body.baseline !== false) {
+    return err(fail("INVALID_TYPE", `Expected boolean at ${context}.baseline`, { context }));
+  }
   if (kind === "wrap") {
     return ok({
       kind: "wrap",
@@ -2992,6 +3127,11 @@ function readRustLayout(raw: unknown, context: string): ValidationResult<Layout>
       align,
       padding,
       ...distributionField(body),
+      ...alignContentField(body),
+      ...reverseField(body),
+      ...stackingField(body),
+      ...baseline,
+      ...space,
     });
   }
   if (kind === "grid") {
@@ -3005,6 +3145,9 @@ function readRustLayout(raw: unknown, context: string): ValidationResult<Layout>
       align,
       padding,
       ...gridTrackFields(body),
+      ...stackingField(body),
+      ...baseline,
+      ...space,
     });
   }
   return ok({
@@ -3013,6 +3156,10 @@ function readRustLayout(raw: unknown, context: string): ValidationResult<Layout>
     align,
     padding,
     ...distributionField(body),
+    ...reverseField(body),
+    ...stackingField(body),
+    ...baseline,
+      ...space,
   });
 }
 
@@ -3149,6 +3296,15 @@ function readRustNode(raw: unknown, context: string): ValidationResult<Node> {
   const placement = normalizedPlacement(raw.placement as Placement | null | undefined);
   const spanErr = gridSpanError(raw, context);
   if (spanErr) return err(fail("INVALID_FORMAT", spanErr, { context }));
+  const stackOrderErr = stackOrderError(raw.stack_order, context);
+  if (stackOrderErr) return err(fail("INVALID_FORMAT", stackOrderErr, { context }));
+  const stackOrder = normalizedStackOrder(raw.stack_order);
+  const itemErr = layoutItemError(raw, context);
+  if (itemErr) return err(fail("INVALID_FORMAT", itemErr, { context }));
+  const alignSelf = normalizedAlignSelf(raw.align_self as AlignSelf | null | undefined);
+  const margin = normalizedMargin(raw.margin as Margin | null | undefined);
+  const keepsSpace = normalizedKeepsSpace(raw.keeps_space as boolean | null | undefined);
+  const sizeRel = normalizedSizeRel(raw.size_rel as SizeRel | null | undefined);
   const gridSpan = normalizedGridSpan(raw.grid_span as GridSpan | null | undefined);
   const sizeErr = ownSizeError(raw, context);
   if (sizeErr) return err(fail("INVALID_FORMAT", sizeErr, { context }));
@@ -3195,6 +3351,11 @@ function readRustNode(raw: unknown, context: string): ValidationResult<Node> {
     ...(surface !== undefined ? { surface } : {}),
     ...(placement !== undefined ? { placement } : {}),
     ...(gridSpan !== undefined ? { grid_span: gridSpan } : {}),
+    ...(stackOrder !== undefined ? { stack_order: stackOrder } : {}),
+    ...(alignSelf !== undefined ? { align_self: alignSelf } : {}),
+    ...(margin !== undefined ? { margin } : {}),
+    ...(keepsSpace !== undefined ? { keeps_space: keepsSpace } : {}),
+    ...(sizeRel !== undefined ? { size_rel: sizeRel } : {}),
     ...(ownSize !== undefined ? { own_size: ownSize } : {}),
     ...(gridCell !== undefined ? { grid_cell: gridCell } : {}),
     ...(widthOverrides.value !== undefined ? { width_overrides: widthOverrides.value } : {}),
@@ -4612,9 +4773,14 @@ export * from "./exportSettings";
 export * from "./exportPlan";
 export * from "./surface";
 export * from "./placement";
+export * from "./percentOfHug";
 export * from "./distribution";
 export * from "./gridPlace";
+export * from "./layoutSpace";
+export * from "./strokeRoom";
+export * from "./layoutOrder";
 export * from "./gridSpan";
+export * from "./layoutItem";
 export * from "./ownSize";
 export * from "./withheld";
 export * from "./withoutPrivateLayers";

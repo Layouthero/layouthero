@@ -8,6 +8,7 @@ import { formatLocaleNumber } from "../i18n/format.ts";
 import { translateNow, type Locale, type MessageKey } from "../i18n/index.ts";
 import { leftOutText } from "./changeable.ts";
 import type { KeyMoveResult } from "./nudge.ts";
+import { releasePercent } from "./percentByHand.ts";
 import { sizeOperation } from "./scaleLayers.ts";
 import { describeSelectionBlock, selectionBlock, topmostIds } from "./selection.ts";
 import { isLaidOut } from "./shownGeometry.ts";
@@ -71,7 +72,7 @@ function modeOf(node: Node, source: Node | undefined, axis: 0 | 1) {
 /**
  * How large the layer is now. A side set by hand is what the document says, also before its new picture is there:
  * else a second press would start from the old size. A side between two pins is what they leave of the frame. Only
- * a side that hugs or fills is read from the picture.
+ * a side that hugs, fills or is a percent is read from the picture.
  */
 function sizeNow(document: Document, page: Page, node: Node, scene: ReadonlyMap<string, Box>): Shown {
   const source = sourceOf(document, node);
@@ -87,7 +88,8 @@ function sizeNow(document: Document, page: Page, node: Node, scene: ReadonlyMap<
       pins[axis] = left;
       return within(left);
     }
-    if (modeOf(node, source, axis) === "fixed" && node.geometry[name] > 0) return within(node.geometry[name]);
+    const percent = node.size_rel?.[name] && parent && !node.placement;
+    if (!percent && modeOf(node, source, axis) === "fixed" && node.geometry[name] > 0) return within(node.geometry[name]);
     return (scene.get(node.id.value) ?? node.geometry)[name];
   };
   return { width: side(0), height: side(1), pins };
@@ -135,6 +137,8 @@ function sized(document: Document, page: Page, node: Node, shown: Shown, delta: 
     height: after[1],
   });
   const operations: Operation[] = [];
+  const release = node.parent_id && !node.placement ? releasePercent(node, SIDE.filter((_, axis) => after[axis as 0 | 1] !== before[axis as 0 | 1])) : null;
+  if (release) operations.push(release);
   if (edit?.kind === "UpdateNode" && node.placement) {
     // A stretched side is still as large as its anchors say: it must keep filling.
     const mode = edit.patch.size_mode;

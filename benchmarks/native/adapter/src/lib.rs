@@ -413,10 +413,14 @@ mod tests {
 
         let mut root_node = page.nodes[0].clone();
         root_node.layout = Layout::Row {
+            reverse: None,
+            stacking: None,
             gap: 0.0,
             padding: Padding::default(),
             align: Alignment::Start,
             distribute: None,
+            baseline: false,
+            strokes_take_space: false,
         };
         root_node.size_mode = (SizeMode::Fixed, SizeMode::Fixed);
         root_node.geometry.width = 100.0;
@@ -462,6 +466,11 @@ mod tests {
                 placement: None,
                 grid_span: None,
                 grid_cell: None,
+                stack_order: None,
+                align_self: None,
+                margin: None,
+                keeps_space: None,
+                size_rel: None,
                 width_overrides: Vec::new(),
                 opacity: None,
                 clip_content: None,
@@ -546,10 +555,14 @@ mod tests {
         let page = &mut doc.manifest.pages[0];
         let mut root = page.nodes[0].clone();
         root.layout = Layout::Column {
+            reverse: None,
+            stacking: None,
             gap: 12.0,
             padding: Padding::default(),
             align: Alignment::Start,
             distribute: None,
+            baseline: false,
+            strokes_take_space: false,
         };
         root.size_mode = (SizeMode::Fill, SizeMode::Hug);
         root.children = vec![Id::parse("wrap-1").unwrap(), Id::parse("grid-1").unwrap()];
@@ -598,6 +611,11 @@ mod tests {
                     placement: None,
                     grid_span: None,
                     grid_cell: None,
+                    stack_order: None,
+                    align_self: None,
+                    margin: None,
+                    keeps_space: None,
+                    size_rel: None,
                     width_overrides: Vec::new(),
                     opacity: None,
                     clip_content: None,
@@ -617,11 +635,16 @@ mod tests {
             300.0,
             40.0,
             Layout::Wrap {
+                reverse: None,
+                stacking: None,
+                baseline: false,
+                strokes_take_space: false,
                 gap: 20.0,
                 row_gap: 10.0,
                 padding: Padding::default(),
                 align: Alignment::Start,
                 distribute: None,
+                align_content: None,
             },
             (SizeMode::Fill, SizeMode::Hug),
         );
@@ -661,6 +684,9 @@ mod tests {
             300.0,
             40.0,
             Layout::Grid {
+                stacking: None,
+                baseline: false,
+                strokes_take_space: false,
                 columns: 2,
                 gap: 16.0,
                 row_gap: 8.0,
@@ -951,6 +977,106 @@ mod pf06_patch_tests {
         .unwrap();
         assert_eq!(patched_rgba, full.rgba().unwrap());
         assert_eq!(patched_hash, full.scene().unwrap().layout_content_hash);
+    }
+
+    fn order_doc_json() -> String {
+        let node = |id: &str, parent: Option<&str>, children: Vec<&str>, layout: Value| {
+            json!({
+                "id": id, "kind": "rect", "name": id, "parent_id": parent,
+                "children": children, "visible": true, "locked": false,
+                "geometry": {"x": 0.0, "y": 0.0, "width": 100.0, "height": 100.0, "rotation": 0.0},
+                "layout": layout, "size_mode": ["fixed", "fixed"],
+                "min": [0.0, 0.0], "max": [10000.0, 10000.0],
+                "paint": {"solid": {"r": 255, "g": 0, "b": 0, "a": 255}},
+                "asset_ref": null, "component_ref": null, "overrides": {}, "semantic_role": null
+            })
+        };
+        let row = json!({
+            "row": {
+                "gap": -50.0,
+                "padding": {"top": 0.0, "right": 0.0, "bottom": 0.0, "left": 0.0},
+                "align": "start"
+            }
+        });
+        json!({
+            "manifest": {
+                "format_version": 1,
+                "document_id": "order-doc",
+                "project_id": "order-proj",
+                "title": "Order",
+                "created_at": "0",
+                "updated_at": "0",
+                "active_branch": null,
+                "revision": 1,
+                "pages": [{
+                    "id": "p1",
+                    "name": "Page",
+                    "ordered_root_ids": ["frame"],
+                    "nodes": [
+                        node("frame", None, vec!["a", "b"], row),
+                        node("a", Some("frame"), vec![], json!("none")),
+                        node("b", Some("frame"), vec![], json!("none")),
+                    ]
+                }]
+            },
+            "tokens": [],
+            "components": []
+        })
+        .to_string()
+    }
+
+    #[test]
+    fn pf06_patch_changing_only_stack_order_reorders_the_hit_test() {
+        let mut session = ProjectionSession::open_frame(
+            &order_doc_json(),
+            200.0,
+            200.0,
+            ProjectionProfile::Rectangles,
+            true,
+        )
+        .unwrap();
+        // The row's negative gap puts `b` over `a`'s right half; layer order draws `b` on top.
+        assert_eq!(
+            session.hit_test(75.0, 50.0).unwrap(),
+            Some(Id::parse("b").unwrap()),
+            "layer order draws b on top"
+        );
+        // The same document opened with `stack_order` stored draws `a` on top from the start.
+        let mut stored: Value = serde_json::from_str(&order_doc_json()).unwrap();
+        stored["manifest"]["pages"][0]["nodes"][1]["stack_order"] = json!(5);
+        let opened = ProjectionSession::open_frame(
+            &stored.to_string(),
+            200.0,
+            200.0,
+            ProjectionProfile::Rectangles,
+            true,
+        )
+        .unwrap();
+        assert_eq!(
+            opened.hit_test(75.0, 50.0).unwrap(),
+            Some(Id::parse("a").unwrap()),
+            "stored stack_order draws a on top"
+        );
+        let mut fields = Map::new();
+        fields.insert("stack_order".to_string(), json!(5));
+        session
+            .patch(
+                1,
+                2,
+                200.0,
+                200.0,
+                ProjectionProfile::Rectangles,
+                &[NodeChange {
+                    id: "a".to_string(),
+                    fields,
+                }],
+            )
+            .unwrap();
+        assert_eq!(
+            session.hit_test(75.0, 50.0).unwrap(),
+            Some(Id::parse("a").unwrap()),
+            "stack_order puts a on top"
+        );
     }
 
     #[test]

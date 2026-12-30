@@ -44,6 +44,12 @@ const FORMS: Record<string, Form[]> = {
     form(String.raw`The first frame of the image file \S+ of layer (?<layer>\S+) cannot be drawn, so the packages`, "exportDiag.stillMissingUnchosen"),
   ],
   GRID_SPAN_CLAMPED: [form(String.raw`The layer spans (?<span>\d+) columns; its grid has (?<columns>\d+)`, "exportDiag.gridSpan")],
+  PERCENT_OF_HUG: [
+    form(String.raw`The parent takes its (?<side>width|height) from its content, so (?<percent>[\d.]+)% of it has no size\. Its last size, (?<size>[\d.]+) px`, "layoutDiag.percentHug"),
+    form(String.raw`The parent takes its (?<side>width|height) from its content, so (?<percent>[\d.]+)% of it has no size\. The layer`, "layoutDiag.percentHugMode"),
+    form(String.raw`The main frame takes its (?<side>width|height) from its content, so (?<percent>[\d.]+)% of it has no size\. Its last size, (?<size>[\d.]+) px`, "layoutDiag.percentHugMain"),
+    form(String.raw`The main frame takes its (?<side>width|height) from its content, so (?<percent>[\d.]+)% of it has no size\. The layer`, "layoutDiag.percentHugMainMode"),
+  ],
   UNRESOLVED_TOKEN: [form(String.raw`Token binding (?<property>\S+) references unresolved token (?<token>\S+)\.$`, "exportDiag.tokenUnresolved")],
   TOKEN_NOT_WRITTEN: [form(String.raw`Left out of tokens\.css and tokens\.ts: (?<names>.*)\. tokens\.json`, "exportDiag.tokensLeftOut")],
   TOKEN_MODE_COMBINATIONS: [form(String.raw`Not every combination of modes is written: .* more than (?<count>\d+) combinations`, "exportDiag.modeCombinations")],
@@ -185,11 +191,12 @@ export function exportDiagnosticText(diagnostic: ExportMessage, locale: Locale, 
       params[name] =
         name === "layer" || name === "other" ? names.layer(idOf(value))
         : name === "change" ? restored(names.readable(value))
+        : name === "side" ? t(`layoutDiag.side.${value}` as MessageKey)
         : name === "scaleMode" ? t(`surface.fill.scaleMode.${value}` as MessageKey)
         : name === "term" ? term(value)
         : name === "terms" ? value.split(", ").map(term).join(", ")
         : name === "ranges" ? rangesText(value, t)
-        : ["degrees", "scale", "opacity", "smoothing", "blur", "css", "box"].includes(name) ? decimal(value).replace(/x/g, "×")
+        : ["degrees", "scale", "opacity", "smoothing", "blur", "css", "box", "percent", "size"].includes(name) ? decimal(value).replace(/x/g, "×")
         : value;
     }
     return t(key, params);

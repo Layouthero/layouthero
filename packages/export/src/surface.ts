@@ -2,6 +2,7 @@
 // cannot express exactly gets an explicit diagnostic so a loss is never silent.
 import { blendDiagnostic, blurDraws, compositeFills, fileNamePart, isKnownBlend, resolveCornerRadii, sampleGradient, type FillImage, type FillLayer, type Document, type Gradient, type GradientStop, type Node, type Rgba, type StrokeLayer, grownRadius, type BlurEffect, type ShadowEffect, parseId } from "@layouthero/core";
 import { statePlan } from "./controlStates";
+import { boxFollows } from "./boxFollows";
 import { expandInstances } from "./expandInstances";
 import { blendsUnlikeCss, imageLayerAsset, isNetworkNode, surfaceWithoutNetwork } from "./networkSvg";
 import { needsOwnBox, ownStrokeBoxes, type ExtraRule } from "./strokeBox";
@@ -82,7 +83,7 @@ export function imageFillUrl(assetRef: string): string {
 }
 
 function fixedSize(node: Node): { w: number; h: number } | null {
-  if (node.size_mode[0] !== "fixed" || node.size_mode[1] !== "fixed") return null;
+  if (boxFollows(node)) return null;
   const { width, height } = node.geometry;
   return width > 0 && height > 0 ? { w: width, h: height } : null;
 }
@@ -132,7 +133,7 @@ export function angularGradientExport(node: Node): AngularGradientExport {
     return { ...base, writer: "conic-gradient", exact: true, problem: null, maxAngleErrorDegrees: 0, message, conicMessage: message };
   }
   if (!size) {
-    const why = `Object ${node.id.value} uses an angular gradient, and CSS conic-gradient measures angles in pixels. The box proportions are not fixed (Fill/Hug)`;
+    const why = `Object ${node.id.value} uses an angular gradient, and CSS conic-gradient measures angles in pixels. The box proportions are not fixed (Fill, Hug or a percent)`;
     return {
       ...base,
       writer: "image",
@@ -384,7 +385,7 @@ function gradientLayer(
   if (!size) {
     loss(
       "SURFACE_GRADIENT_ANGLE",
-      `Diagonal linear gradient on ${node.id.value} depends on the box proportions, which are not fixed (Fill/Hug). It is written for a square box.`,
+      `Diagonal linear gradient on ${node.id.value} depends on the box proportions, which are not fixed (Fill, Hug or a percent). It is written for a square box.`,
       "Give the object a fixed size.",
     );
   }

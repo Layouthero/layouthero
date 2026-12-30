@@ -134,7 +134,7 @@ function heldGrid(page: Page | null, id: string): string | null {
   // drops it too, not only a change of the layout or the list.
   const held = node.children.map((child) => {
     const held = page.nodes.find((item) => item.id.value === child.value);
-    return held ? [held.id.value, held.grid_cell ?? null, held.grid_span ?? null, held.locked, held.visible, held.placement ?? null] : null;
+    return held ? [held.id.value, held.grid_cell ?? null, held.grid_span ?? null, held.locked, held.visible, held.keeps_space ?? null, held.placement ?? null] : null;
   });
   return JSON.stringify([node.layout, held]);
 }

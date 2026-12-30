@@ -3,7 +3,7 @@ import { useSaid } from "../components/saidAt.ts";
 import { useFocusKept } from "../components/useFocusKept.ts";
 import { useHeldWhilePressed } from "../components/useHeldWhilePressed.ts";
 import { layerKindText } from "../i18n/layerKind.ts";
-import { ALargeSmall, AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalJustifyCenter, AlignHorizontalJustifyEnd, AlignHorizontalJustifyStart, AlignHorizontalSpaceBetween, AlignStartHorizontal, AlignStartVertical, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, AlignVerticalSpaceBetween, ArrowDown, ArrowDownToLine, ArrowRight, ArrowUp, ArrowUpToLine, Columns3, Rows3, Eye, EyeOff, LayoutGrid, Lock, LockOpen, Minus, MoveHorizontal, MoveVertical, SquareDashed, SquareRoundCorner, StretchVertical, Trash2, Unlink, WrapText, Copy } from "lucide-react";
+import { ALargeSmall, AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalJustifyCenter, AlignHorizontalJustifyEnd, AlignHorizontalJustifyStart, AlignHorizontalSpaceAround, AlignHorizontalSpaceBetween, AlignStartHorizontal, AlignStartVertical, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, AlignVerticalSpaceAround, AlignVerticalSpaceBetween, ArrowDown, ArrowDownToLine, ArrowRight, ArrowUp, ArrowUpToLine, Columns3, Rows3, Eye, EyeOff, LayoutGrid, Lock, LockOpen, Minus, MoveHorizontal, MoveVertical, SquareDashed, SquareRoundCorner, StretchVertical, Trash2, Unlink, WrapText, Copy } from "lucide-react";
 import { formatLocaleNumber } from "../i18n/format.ts";
 import { LocaleNumberInput, numberDraft } from "../components/LocaleNumberInput.tsx";
 import {
@@ -30,10 +30,16 @@ import {
   resolveNodeRadius,
   resolveNodeTypography,
   resolveToken,
+  setLayoutItemBatch,
+  paddingWithStrokeRoom,
+  alignContentField,
+  reverseField,
+  stackingField,
   distributionField,
   layoutAxes,
   withLayoutAxes,
   type Alignment,
+  type AlignContent,
   type ApplyResult,
   type BaselineGrid,
   type CommandResult,
@@ -48,6 +54,8 @@ import {
   type Padding,
   type Paint,
   type PreviewResult,
+  type SizeRel,
+  type SizeRelOf,
   type SizeMode,
   type TextBody,
   type TokenBindingProperty,
@@ -101,6 +109,7 @@ import { PlacementInspector } from "./PlacementInspector.tsx";
 import { GridTracksInspector, childrenOf } from "./GridTracksInspector.tsx";
 import { setTrackCount, trackLimit, trackList } from "./gridTrackEdits.ts";
 import { GridCellInspector } from "./GridCellInspector.tsx";
+import { LayoutItemInspector } from "./LayoutItemInspector.tsx";
 import { WidthRangesSection } from "./WidthRangesSection.tsx";
 import { retargetBatch } from "./widthRetarget.ts";
 import type { AssetPixelDecoder } from "./assetPixels.ts";
@@ -131,10 +140,12 @@ import { coreMessageText } from "../i18n/coreMessages.ts";
 import { ColourField } from "../components/ColourField.tsx";
 import { colorOffers } from "./colorMatch.ts";
 import { NumberField } from "../components/NumberField.tsx";
+import { SignToggle } from "../components/SignToggle.tsx";
 import { numberProblem } from "../components/numberProblem.ts";
 import { useStateOf } from "../components/useStateOf.ts";
 import { GeometryNumberField, SpacingNumberField } from "./GeometryNumberField.tsx";
 import { isLaidOut, shownGeometry } from "./shownGeometry.ts";
+import { percentGives, percentThatKeeps } from "./percentByHand.ts";
 import type { Asset } from "../components/AssetPanel.tsx";
 import { GifInspector } from "./GifInspector.tsx";
 
@@ -201,6 +212,15 @@ function isImeComposingEvent(
 
 /** New layers get this as their largest size; from here up it is no limit a person set. */
 const NO_LIMIT = 10_000;
+
+/** The room a percent of the parent takes its share of: the drawn size of the basis minus the padding it really holds, stroke room included. */
+function contentRoom(node: LayerNode, axis: 0 | 1, drawn?: readonly SceneBox[] | null): number {
+  const size = drawn?.find((box) => box.id === node.id.value);
+  const width = size ? size.width : node.geometry.width;
+  const height = size ? size.height : node.geometry.height;
+  const pad = paddingWithStrokeRoom(node.layout, node);
+  return Math.max(0, (axis === 0 ? width : height) - (axis === 0 ? pad.left + pad.right : pad.top + pad.bottom));
+}
 
 /** What the form for a new grid starts with, for each kind. */
 const NEW_GRID: Record<GridKind, { count: string; margin: string; gutter: string; size: string }> = {
@@ -532,15 +552,27 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
   );
 
   const commitGeometry = React.useCallback(
-    (field: keyof Geometry, value: number): boolean =>
-      apply(
-        updateNodeCommand({
-          document,
-          pageId,
-          id: nodeId!,
-          patch: { geometry: { ...node!.geometry, [field]: value }, ...fixedSide(node!, field) },
-        }),
-      ),
+    (field: keyof Geometry, value: number): boolean => {
+      const built = updateNodeCommand({
+        document,
+        pageId,
+        id: nodeId!,
+        patch: { geometry: { ...node!.geometry, [field]: value }, ...fixedSide(node!, field) },
+      });
+      // A typed number is a plain size: the percent on that axis goes with it.
+      const axis = field === "width" ? "width" : field === "height" ? "height" : null;
+      if (built.ok && axis && node!.size_rel?.[axis]) {
+        const rest: SizeRel = {};
+        if (axis !== "width" && node!.size_rel.width) rest.width = node!.size_rel.width;
+        if (axis !== "height" && node!.size_rel.height) rest.height = node!.size_rel.height;
+        built.batch.operations.push({
+          kind: "SetLayoutItem",
+          id: { value: nodeId! },
+          set: { size_rel: Object.keys(rest).length > 0 ? rest : null },
+        });
+      }
+      return apply(built);
+    },
     [apply, document, node, nodeId, pageId],
   );
 
@@ -574,10 +606,22 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
     [document, node],
   );
 
+  // A question about one layer as it is now: gone once another layer is chosen or anything changes, an undo too.
+  const [askedGrid, setAskedGrid] = React.useState<{ layout: Layout; of: string } | null>(null);
+  const gridAskedOf = `${pageId} ${nodeId} ${document.manifest.revision}`;
+  if (askedGrid && askedGrid.of !== gridAskedOf) setAskedGrid(null);
+  const pendingGrid = askedGrid?.of === gridAskedOf ? askedGrid.layout : null;
+  const layoutKindRef = React.useRef<HTMLDivElement>(null);
+  /** Takes the question away and goes back to the button that asked. */
+  const closeGridQuestion = () => {
+    setAskedGrid(null);
+    layoutKindRef.current?.querySelector<HTMLInputElement>('input[value="grid"]')?.focus();
+  };
   const setLayoutKind = React.useCallback(
     (kind: Layout["kind"]) => {
       if (!node) return;
       if (kind === "none") {
+        setAskedGrid(null);
         commitLayout({ kind: "none" });
         return;
       }
@@ -593,6 +637,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
           ? node.layout.row_gap
           : baseGap;
       const baseColumns = node.layout.kind === "grid" ? node.layout.columns : 2;
+      const kept = { ...reverseField(node.layout as { reverse?: unknown }), ...stackingField(node.layout as { stacking?: unknown }), ...((node.layout.kind === "row" || node.layout.kind === "wrap") && node.layout.baseline === true ? { baseline: true as const } : {}) };
 
       if (kind === "wrap") {
         commitLayout({
@@ -602,18 +647,28 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
           padding: basePadding,
           align: baseAlign,
           ...baseDistribution,
+          ...(node.layout.kind === "wrap" ? alignContentField(node.layout) : {}),
+          ...kept,
         });
         return;
       }
       if (kind === "grid") {
-        commitLayout({
+        const clamped: Layout = {
           kind: "grid",
           columns: baseColumns,
-          gap: baseGap,
-          row_gap: baseRowGap,
+          gap: Math.max(0, baseGap),
+          row_gap: Math.max(0, baseRowGap),
           padding: basePadding,
           align: baseAlign,
-        });
+          ...stackingField(node.layout as { stacking?: unknown }),
+          ...((node.layout.kind === "row" || node.layout.kind === "wrap") && node.layout.baseline === true ? { baseline: true as const } : {}),
+        };
+        // A grid refuses a negative gap: say before, and let Undo bring it back.
+        if (node.layout.kind !== "grid" && (baseGap < 0 || baseRowGap < 0)) {
+          setAskedGrid({ layout: clamped, of: gridAskedOf });
+          return;
+        }
+        commitLayout(clamped);
         return;
       }
       commitLayout({
@@ -622,16 +677,19 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
         padding: basePadding,
         align: baseAlign,
         ...baseDistribution,
+        ...kept,
       });
     },
-    [commitLayout, node],
+    [commitLayout, gridAskedOf, node],
   );
 
   const setLayoutGap = React.useCallback(
     (parsed: number): boolean => {
       if (!node || node.layout.kind === "none") return false;
-      if (!Number.isFinite(parsed) || parsed < 0 || parsed > MAX_COORDINATE) {
-        reportError(t("inspector.error.gap"));
+      // A grid refuses a negative gap, and a gap that follows a token stays zero or more.
+      const floor = node.layout.kind === "grid" || node.token_bindings?.gap ? 0 : -1000;
+      if (!Number.isFinite(parsed) || parsed < floor || parsed > MAX_COORDINATE) {
+        reportError(t("inspector.error.gapRange", { min: floor, max: MAX_COORDINATE }));
         return false;
       }
       return commitLayout({ ...node.layout, gap: parsed });
@@ -642,8 +700,9 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
   const setLayoutRowGap = React.useCallback(
     (parsed: number): boolean => {
       if (!node || (node.layout.kind !== "wrap" && node.layout.kind !== "grid")) return false;
-      if (!Number.isFinite(parsed) || parsed < 0 || parsed > MAX_COORDINATE) {
-        reportError(t("inspector.error.rowGap"));
+      const floor = node.layout.kind === "grid" ? 0 : -1000;
+      if (!Number.isFinite(parsed) || parsed < floor || parsed > MAX_COORDINATE) {
+        reportError(t("inspector.error.gapRange", { min: floor, max: MAX_COORDINATE }));
         return false;
       }
       return commitLayout({ ...node.layout, row_gap: parsed });
@@ -718,7 +777,57 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
   const setLayoutAxis = React.useCallback(
     (change: { main?: Distribution; cross?: CrossAlignment }) => {
       if (!node || node.layout.kind === "none" || node.layout.kind === "grid") return;
-      commitLayout(withLayoutAxes(node.layout, change));
+      const next = withLayoutAxes(node.layout, change);
+      if (change.cross !== undefined && "baseline" in next && next.baseline === true) {
+        const { baseline: _baseline, ...withoutBaseline } = next as typeof next & { baseline?: true };
+        commitLayout(withoutBaseline as typeof next);
+        return;
+      }
+      commitLayout(next);
+    },
+    [commitLayout, node],
+  );
+
+  const setLayoutAlignContent = React.useCallback(
+    (value: AlignContent) => {
+      if (!node || node.layout.kind !== "wrap") return;
+      const next = { ...node.layout };
+      if (value === "start") delete next.align_content;
+      else next.align_content = value;
+      commitLayout(next);
+    },
+    [commitLayout, node],
+  );
+
+  const setLayoutReverse = React.useCallback(
+    (on: boolean) => {
+      if (!node || node.layout.kind === "grid" || node.layout.kind === "none") return;
+      const next = { ...node.layout };
+      if (on) next.reverse = true;
+      else delete next.reverse;
+      commitLayout(next);
+    },
+    [commitLayout, node],
+  );
+
+  const setLayoutStacking = React.useCallback(
+    (on: boolean) => {
+      if (!node || node.layout.kind === "none") return;
+      const next = { ...node.layout };
+      if (on) next.stacking = "first_on_top";
+      else delete next.stacking;
+      commitLayout(next);
+    },
+    [commitLayout, node],
+  );
+
+  const setLayoutStrokes = React.useCallback(
+    (on: boolean) => {
+      if (!node || node.layout.kind === "none") return;
+      const next = { ...node.layout };
+      if (on) next.strokes_take_space = true;
+      else delete next.strokes_take_space;
+      commitLayout(next);
     },
     [commitLayout, node],
   );
@@ -728,16 +837,41 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
       if (!node || !nodeId || !editable) return;
       const next: [SizeMode, SizeMode] =
         axis === 0 ? [mode, node.size_mode[1]] : [node.size_mode[0], mode];
-      apply(
-        updateNodeCommand({
-          document,
-          pageId,
-          id: nodeId,
-          patch: { size_mode: next },
-        }),
-      );
+      const key = axis === 0 ? "width" : "height";
+      // Fixed holds the size that the percent gives now, not the one that was stored before it.
+      const held = mode === "fixed" && page && percentGives(node, key) ? { geometry: { ...node.geometry, [key]: shownGeometry(page, node, projectedNodes)[key] } } : {};
+      const built = updateNodeCommand({
+        document,
+        pageId,
+        id: nodeId,
+        patch: { size_mode: next, ...held },
+      });
+      // A plain mode takes the axis back from a percent.
+      if (built.ok && node.size_rel?.[key]) {
+        const rest: SizeRel = {};
+        if (key !== "width" && node.size_rel.width) rest.width = node.size_rel.width;
+        if (key !== "height" && node.size_rel.height) rest.height = node.size_rel.height;
+        built.batch.operations.push({
+          kind: "SetLayoutItem",
+          id: { value: nodeId },
+          set: { size_rel: Object.keys(rest).length > 0 ? rest : null },
+        });
+      }
+      apply(built);
     },
-    [apply, document, editable, node, nodeId, pageId],
+    [apply, document, editable, node, nodeId, page, pageId, projectedNodes],
+  );
+
+  /** A percent of the parent or the main frame, on one axis (`layout.item.1` `size_rel`). */
+  const setSizeRelAxis = React.useCallback(
+    (axis: 0 | 1, of: SizeRelOf, percent: number) => {
+      if (!node || !nodeId || !editable) return;
+      const key = axis === 0 ? "width" : "height";
+      const next: SizeRel = { ...(node.size_rel ?? {}) };
+      next[key] = { percent, of };
+      apply({ ok: true, batch: setLayoutItemBatch(document, { value: nodeId }, { size_rel: next }) });
+    },
+    [apply, document, editable, node, nodeId],
   );
 
   const setBoundValue = React.useCallback(
@@ -914,6 +1048,21 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
             ) : undefined
           }
         />
+        <LayoutItemInspector
+          document={document}
+          nodes={selection.flatMap((id) => page.nodes.find((item) => item.id.value === id) ?? [])}
+          disabled={false}
+          apply={(built) => {
+            if (!built.ok) { reportError(built.message); return false; }
+            if (onPreview) { const preview = onPreview(built.batch); if (!preview.ok) { reportError(preview.error.message); return false; } }
+            const applied = onCommand(built.batch);
+            if (!applied.ok) { reportError(applied.error.message); return false; }
+            setStatus(null);
+            return true;
+          }}
+          onInvalid={reportError}
+          onInfo={reportInfo}
+        />
         {exportFiles ? (
           <ExportSection
             key={selection.join(" ")}
@@ -980,7 +1129,9 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
           ["rotation", "inspector.rotation", "∠"],
         ] as const).filter(([field]) => (field === "rotation") === turned).map(([field, labelKey, short]) => {
           // A size that follows the parent or the content looks like the place that a layout gives; a typed number makes it fixed.
-          const mode = field === "width" ? sizeModeOf(0) : field === "height" ? sizeModeOf(1) : "fixed";
+          // A percent axis follows its basis the same way, and shows the drawn size (dashed, not stored).
+          const relAxis = field === "width" ? node.size_rel?.width : field === "height" ? node.size_rel?.height : undefined;
+          const mode = relAxis ? "percent" : field === "width" ? sizeModeOf(0) : field === "height" ? sizeModeOf(1) : "fixed";
           const follows = mode === "fixed" ? undefined : t("inspector.sizeFollows", { mode: t(`inspector.sizeMode.${mode}`) });
           return (
           <div className="lh-inspector-field" data-short={short} data-unit={field === "rotation" ? "°" : undefined} title={follows} key={field}>
@@ -1101,26 +1252,84 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
         ) : null}
         <BoundNote document={document} node={node} properties={["width", "height"]} />
         {isShapely || node.kind === "image" || node.kind === "instance"
-          ? sizeModes.map(([axis, id, label, Icon]) => (
-              <div className="lh-inspector-field" data-short="" key={id} title={label}>
-                <Icon size={14} aria-hidden="true" />
-                <label htmlFor={`${idPrefix}-${id}`}>{label}</label>
-                <select
-                  id={`${idPrefix}-${id}`}
-                  className="lh-inspector-input"
-                  value={sizeModeOf(axis)}
-                  onChange={(event) => setSizeModeAxis(axis, event.currentTarget.value as SizeMode)}
-                  disabled={disabled}
-                >
-                  {(["fixed", "fill", "hug"] as const).map((mode) => {
-                    const refusal = mode === sizeModeOf(axis) ? null : modeRefusal(axis, mode);
-                    const name = t(`inspector.sizeMode.${mode}`);
-                    return <option key={mode} value={mode} disabled={refusal !== null}>{refusal ? `${name} (${refusal})` : name}</option>;
-                  })}
-                </select>
-              </div>
-            ))
+          ? sizeModes.map(([axis, id, label, Icon]) => {
+              const rel = node.size_rel?.[axis === 0 ? "width" : "height"];
+              const mainFrame = (() => {
+                let current: LayerNode | undefined = parent ?? undefined;
+                while (current?.parent_id) current = page?.nodes.find((item) => item.id.value === current!.parent_id!.value) ?? current;
+                return current;
+              })();
+              const contentSize = (basis: LayerNode | undefined) => (basis ? contentRoom(basis, axis, projectedNodes) : null);
+              const percentField = rel ? (
+                <div className="lh-size-percent">
+                  <div className="lh-inspector-field" data-short="%" title={t("sizeRel.percent")}>
+                  <NumberField
+                    key={`${nodeId}-size-rel-${id}`}
+                    id={`${idPrefix}-size-rel-${id}`}
+                    ariaLabel={t("sizeRel.percent")}
+                    data={{ "data-testid": `size-rel-${id === "size-mode-x" ? "width" : "height"}` }}
+                    className="lh-inspector-input"
+                    value={rel.percent}
+                    min={0}
+                    max={1000}
+                    disabled={disabled}
+                    onCommit={(value) => { setSizeRelAxis(axis, rel.of, value); return true; }}
+                    onInvalid={(reason) => reportError(numberProblem(t, reason, { min: 0, max: 1000 }))}
+                    onRevert={() => setStatus(null)}
+                  />
+                  </div>
+                  <p className="lh-inspector-hint">{t("sizeRel.pixels", { pixels: String(Math.round((rel.percent / 100) * (contentSize(rel.of === "parent" ? parent ?? undefined : mainFrame) ?? 0))) })}</p>
+                </div>
+              ) : null;
+              return (
+                <div key={id}>
+                  <div className="lh-inspector-field" data-short="" title={label}>
+                    <Icon size={14} aria-hidden="true" />
+                    <label htmlFor={`${idPrefix}-${id}`}>{label}</label>
+                    <select
+                      id={`${idPrefix}-${id}`}
+                      className="lh-inspector-input"
+                      value={rel ? rel.of === "parent" ? "percent-parent" : "percent-main" : sizeModeOf(axis)}
+                      onChange={(event) => {
+                        const value = event.currentTarget.value;
+                        if (value.startsWith("percent-")) {
+                          const of: SizeRelOf = value === "percent-parent" ? "parent" : "main_frame";
+                          const side = axis === 0 ? "width" : "height";
+                          const room = contentSize(of === "parent" ? parent ?? undefined : mainFrame);
+                          setSizeRelAxis(axis, of, rel?.of === of ? rel.percent : page ? percentThatKeeps(shownGeometry(page, node, projectedNodes)[side], room) : 50);
+                        } else {
+                          setSizeModeAxis(axis, value as SizeMode);
+                        }
+                      }}
+                      disabled={disabled}
+                    >
+                      {(["fixed", "fill", "hug"] as const).map((mode) => {
+                        const refusal = mode === sizeModeOf(axis) && !rel ? null : modeRefusal(axis, mode);
+                        const name = t(`inspector.sizeMode.${mode}`);
+                        return <option key={mode} value={mode} disabled={refusal !== null}>{refusal ? `${name} (${refusal})` : name}</option>;
+                      })}
+                      <option value="percent-parent" disabled={parent?.size_mode[axis] === "hug"}>
+                        {t("sizeRel.percentParent")}{parent?.size_mode[axis] === "hug" ? ` (${t("sizeRel.hugParent")})` : ""}
+                      </option>
+                      <option value="percent-main" disabled={mainFrame?.size_mode[axis] === "hug"}>
+                        {t("sizeRel.percentMain")}{mainFrame?.size_mode[axis] === "hug" ? ` (${t("sizeRel.hugMain")})` : ""}
+                      </option>
+                    </select>
+                  </div>
+                  {percentField}
+                </div>
+              );
+            })
           : null}
+        {parent?.layout.kind === "row" || parent?.layout.kind === "column" ? (() => {
+          const mainAxis = parent.layout.kind === "column" ? 1 : 0;
+          const siblings = parent.children.flatMap((childId) => page?.nodes.find((item) => item.id.value === childId.value) ?? []);
+          const percents = siblings.flatMap((sibling) => { const rel = sibling.size_rel?.[mainAxis === 0 ? "width" : "height"]; return rel?.of === "parent" ? [rel.percent] : []; });
+          if (percents.length < 2) return null;
+          const room = contentRoom(parent, mainAxis, projectedNodes);
+          const used = (percents.reduce((sum, percent) => sum + percent, 0) / 100) * room + (percents.length - 1) * parent.layout.gap;
+          return used > room ? <p className="lh-inspector-hint" data-testid="size-rel-overflow">{t("sizeRel.overflow")}</p> : null;
+        })() : null}
         {geometryFields(true)}
         {onArrange ? <TurnButtons onArrange={turn} disabled={disabled} /> : null}
       </div>
@@ -1652,6 +1861,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
           {order}
         </>
       )}
+      <LayoutItemInspector document={document} nodes={[node]} disabled={disabled} apply={apply} onInvalid={reportError} onInfo={reportInfo} />
       <SelectionValuesSection document={document} pageId={pageId} selection={selection} onCommand={onCommand} onPreview={onPreview} onStatus={onStatus} onSelectionChange={onSelectionChange} />
       <IconSection document={document} nodes={[node]} disabled={disabled} apply={(batch) => apply({ ok: true, batch })} onError={reportError} onInfo={reportInfo} withColor={false} />
       <InspectorSection id="appearance" title={t("inspector.heading.appearance")} open>
@@ -1664,19 +1874,39 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
           title={t("inspector.autoLayout")}
           open
         >
-          <IconChoice
-            label={t("inspector.layoutKind")}
-            value={node.layout.kind}
-            disabled={disabled}
-            onChange={setLayoutKind}
-            items={[
-              { value: "none", label: t("inspector.layout.none"), icon: SquareDashed },
-              { value: "row", label: t("inspector.layout.row"), icon: ArrowRight },
-              { value: "column", label: t("inspector.layout.column"), icon: ArrowDown },
-              { value: "wrap", label: t("inspector.layout.wrap"), icon: WrapText },
-              { value: "grid", label: t("inspector.layout.grid"), icon: LayoutGrid },
-            ]}
-          />
+          <div
+            ref={layoutKindRef}
+            style={{ display: "contents" }}
+            onKeyDown={(event) => {
+              if (event.key !== "Escape" || !pendingGrid) return;
+              event.preventDefault();
+              event.stopPropagation();
+              closeGridQuestion();
+            }}
+          >
+            <IconChoice
+              label={t("inspector.layoutKind")}
+              value={node.layout.kind}
+              disabled={disabled}
+              onChange={setLayoutKind}
+              items={[
+                { value: "none", label: t("inspector.layout.none"), icon: SquareDashed },
+                { value: "row", label: t("inspector.layout.row"), icon: ArrowRight },
+                { value: "column", label: t("inspector.layout.column"), icon: ArrowDown },
+                { value: "wrap", label: t("inspector.layout.wrap"), icon: WrapText },
+                { value: "grid", label: t("inspector.layout.grid"), icon: LayoutGrid },
+              ]}
+            />
+            {/* Under the kinds, so the button that asked stays under the pointer. */}
+            {pendingGrid ? (
+              <p className="lh-inspector-hint" role="alert" data-testid="layout-kind-grid-warning">
+                {node.layout.kind !== "grid" && node.layout.kind !== "none" && node.layout.gap < 0 ? t("inspector.gridGapWarning", { gap: String(node.layout.gap) }) : ""}
+                {node.layout.kind === "wrap" && node.layout.row_gap < 0 ? t("inspector.gridRowGapWarning", { gap: String(node.layout.row_gap) }) : ""}
+                <button type="button" className="lh-inspector-button" data-testid="layout-kind-grid-confirm" onClick={() => { const next = pendingGrid; closeGridQuestion(); commitLayout(next); }}>{t("inspector.layout.grid")}</button>
+                <button type="button" className="lh-inspector-button" data-testid="layout-kind-grid-cancel" autoFocus onClick={closeGridQuestion}>{t("sections.cancel")}</button>
+              </p>
+            ) : null}
+          </div>
           {node.layout.kind !== "none" && (
             <>
               {node.layout.kind === "grid" ? (
@@ -1699,15 +1929,39 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
                   { value: "center", label: t("inspector.align.center"), icon: upright ? AlignHorizontalJustifyCenter : AlignVerticalJustifyCenter },
                   { value: "end", label: t("inspector.align.end"), icon: upright ? AlignHorizontalJustifyEnd : AlignVerticalJustifyEnd },
                   { value: "between", label: t("inspector.distribute.between"), icon: upright ? AlignHorizontalSpaceBetween : AlignVerticalSpaceBetween },
+                  { value: "around", label: t("inspector.distribute.around"), icon: upright ? AlignHorizontalSpaceAround : AlignVerticalSpaceAround },
+                  { value: "evenly", label: t("inspector.distribute.evenly"), icon: upright ? AlignHorizontalSpaceBetween : AlignVerticalSpaceBetween },
                 ]}
               />
               <IconChoice
                 label={t("inspector.align")}
-                value={layoutAxes(node.layout).cross}
+                value={(node.layout.kind === "row" || node.layout.kind === "wrap") && node.layout.baseline === true ? "baseline" : layoutAxes(node.layout).cross}
                 disabled={disabled}
-                onChange={(cross) => setLayoutAxis({ cross })}
-                items={acrossItems}
+                onChange={(cross) => {
+                  if (cross === "baseline") {
+                    if (node.layout.kind === "row" || node.layout.kind === "wrap") commitLayout({ ...node.layout, baseline: true });
+                    return;
+                  }
+                  setLayoutAxis({ cross: cross as CrossAlignment });
+                }}
+                items={[...acrossItems, ...((node.layout.kind === "row" || node.layout.kind === "wrap") ? [{ value: "baseline", label: t("inspector.baseline"), icon: AlignVerticalJustifyStart }] : [])]}
               />
+              {node.layout.kind === "wrap" ? (
+                <IconChoice
+                  label={t("inspector.rows")}
+                  value={node.layout.align_content ?? "start"}
+                  disabled={disabled || node.size_mode[1] === "hug"}
+                  onChange={setLayoutAlignContent}
+                  items={[
+                    { value: "start", label: t("inspector.align.start"), icon: AlignVerticalJustifyStart },
+                    { value: "center", label: t("inspector.align.center"), icon: AlignVerticalJustifyCenter },
+                    { value: "end", label: t("inspector.align.end"), icon: AlignVerticalJustifyEnd },
+                    { value: "between", label: t("inspector.distribute.between"), icon: AlignVerticalSpaceBetween },
+                    { value: "around", label: t("inspector.distribute.around"), icon: AlignVerticalSpaceAround },
+                    { value: "evenly", label: t("inspector.distribute.evenly"), icon: AlignVerticalSpaceBetween },
+                  ]}
+                />
+              ) : null}
               </>
               )}
               {node.layout.kind === "grid" && (() => {
@@ -1764,6 +2018,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
                 <div className="lh-inspector-grid">
               <div className="lh-inspector-field" data-short="" title={t("inspector.gap")}>
                 {node.layout.kind === "column" ? <MoveVertical size={14} aria-hidden="true" /> : <MoveHorizontal size={14} aria-hidden="true" />}
+                <div className="lh-sign-field">
                 <SpacingNumberField
                   key={`${nodeId}-layout-gap`}
                   pageId={pageId}
@@ -1771,18 +2026,21 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
                   of={(layout) => layout.gap}
                   id={`${idPrefix}-layout-gap`}
                   label={t("inspector.gap")}
-                  min={0}
+                  min={node.layout.kind === "grid" || node.token_bindings?.gap ? 0 : -1000}
                   max={MAX_COORDINATE}
                   value={drawnLayout()!.gap}
                   onCommit={(value) => setLayoutGap(value)}
-                  onInvalid={() => reportError(t("inspector.error.gap"))}
+                  onInvalid={() => reportError(t("inspector.error.gapRange", { min: node.layout.kind === "grid" || node.token_bindings?.gap ? 0 : -1000, max: MAX_COORDINATE }))}
                   onRevert={() => setStatus(null)}
                   disabled={disabled}
                 />
+                {node.layout.kind !== "grid" && !node.token_bindings?.gap ? <SignToggle value={drawnLayout()!.gap} disabled={disabled} ariaLabel={t("inspector.changeSign", { name: t("inspector.gap") })} testId="layout-gap-sign" onToggle={(value) => setLayoutGap(value)} /> : null}
+                </div>
               </div>
               {(node.layout.kind === "wrap" || node.layout.kind === "grid") && (
               <div className="lh-inspector-field" data-short="" title={t("inspector.rowGap")}>
                 <MoveVertical size={14} aria-hidden="true" />
+                <div className="lh-sign-field">
                 <SpacingNumberField
                   key={`${nodeId}-layout-row-gap`}
                   pageId={pageId}
@@ -1790,14 +2048,16 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
                   of={(layout) => ("row_gap" in layout ? layout.row_gap : 0)}
                   id={`${idPrefix}-layout-row-gap`}
                   label={t("inspector.rowGap")}
-                  min={0}
+                  min={node.layout.kind === "grid" ? 0 : -1000}
                   max={MAX_COORDINATE}
                   value={node.layout.row_gap}
                   onCommit={(value) => setLayoutRowGap(value)}
-                  onInvalid={() => reportError(t("inspector.error.rowGap"))}
+                  onInvalid={() => reportError(t("inspector.error.gapRange", { min: node.layout.kind === "grid" ? 0 : -1000, max: MAX_COORDINATE }))}
                   onRevert={() => setStatus(null)}
                   disabled={disabled}
                 />
+                {node.layout.kind !== "grid" ? <SignToggle value={node.layout.row_gap} disabled={disabled} ariaLabel={t("inspector.changeSign", { name: t("inspector.rowGap") })} testId="layout-row-gap-sign" onToggle={(value) => setLayoutRowGap(value)} /> : null}
+                </div>
               </div>
               )}
                 </div>
@@ -1830,6 +2090,26 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
                   </div>
                 ))}
                 </div>
+              </div>
+              {node.layout.kind !== "grid" ? (
+                <div className="lh-inspector-field lh-inspector-toggle">
+                  <label>
+                    <input type="checkbox" data-testid="layout-reverse" checked={node.layout.reverse === true} disabled={disabled} onChange={(event) => setLayoutReverse(event.currentTarget.checked)} />
+                    {t("inspector.reverse")}
+                  </label>
+                </div>
+              ) : null}
+              <div className="lh-inspector-field lh-inspector-toggle">
+                <label>
+                  <input type="checkbox" data-testid="layout-stacking" checked={node.layout.stacking === "first_on_top"} disabled={disabled} onChange={(event) => setLayoutStacking(event.currentTarget.checked)} />
+                  {t("inspector.firstOnTop")}
+                </label>
+              </div>
+              <div className="lh-inspector-field lh-inspector-toggle">
+                <label>
+                  <input type="checkbox" data-testid="layout-strokes" checked={node.layout.strokes_take_space === true} disabled={disabled} onChange={(event) => setLayoutStrokes(event.currentTarget.checked)} />
+                  {t("inspector.strokesTakeSpace")}
+                </label>
               </div>
             </>
           )}

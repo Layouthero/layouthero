@@ -218,6 +218,19 @@ describe("P1-B-05 frames that put their layers in order", () => {
     expect(byId("B").parent_id).toBeNull();
   });
 
+  it("a layer with a percent of its parent leaves with the size it had, also as a copy", () => {
+    const layers = flow();
+    layers[1]!.size_rel = { width: { percent: 50, of: "parent" }, height: { percent: 50, of: "main_frame" } };
+    const { byId, drop, page } = setup(layers);
+    const stays = drop(["A"], [40, 40], [90, 40]);
+    expect(stays.ok && stays.batch.operations.some((operation) => operation.kind === "SetLayoutItem")).toBe(false);
+    drop(["A"], [40, 40], [600, 340], { copy: true });
+    expect(page().nodes.find((node) => node.id.value.startsWith("copy-"))).not.toHaveProperty("size_rel");
+    drop(["A"], [40, 40], [600, 340]);
+    expect(byId("A")).toMatchObject({ parent_id: null, geometry: { width: 60, height: 60 } });
+    expect(byId("A").size_rel).toBeUndefined();
+  });
+
   it("during the drag the layer stays under the pointer, on top of the page", () => {
     const { childrenOf, outcome, store } = setup(flow());
     const result = outcome(["Loose"], [520, 20], [90, 40], { floating: true });

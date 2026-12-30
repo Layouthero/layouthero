@@ -6,6 +6,7 @@ import {
   MAX_GRID_ROWS,
   normalizedGridCell,
   placeAsk,
+  takesPlaceInFlow,
   placeItems,
   resolveNodeLayout,
   setGridCellBatch,
@@ -59,7 +60,7 @@ export const GridCellInspector: React.FC<GridCellInspectorProps> = ({ document, 
   const siblings = parent
     ? parent.children
         .flatMap((childId) => lists.find((item) => item.id.value === childId.value) ?? [])
-        .filter((child) => child.visible && child.placement == null)
+        .filter(takesPlaceInFlow)
     : [];
   const standing = columns !== null
     ? (() => {

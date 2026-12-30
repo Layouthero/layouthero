@@ -82,6 +82,7 @@ function makeDoc(): Document {
   const mark = iconLayer({ drawing: drawingOf("rise"), x: 0, y: 200, size: 24, id: id("mark-1"), parent_id: null });
   const frame = node("frame-1", "frame", null, {
     children: [id("rect-1")], token_bindings: { fill: id("tok-primary") },
+    layout: { kind: "row", gap: 8, padding: { top: 1, right: 1, bottom: 1, left: 1 }, align: "start" },
     width_overrides: [{ range_ids: [id("bp-mobile")], set: { visible: true } }],
   });
   const rect = node("rect-1", "rect", "frame-1", { surface: { strokes: [{ id: "stroke-1", visible: true, thickness: 1, align: "center", cap: "butt", join: "miter", dash: [], color: { r: 0, g: 0, b: 0, a: 255 } }] } });
@@ -147,6 +148,7 @@ const CASES: Record<OperationKind, Operation[]> = {
   SetPlacement: [{ kind: "SetPlacement", id: id("rect-1"), placement: { x: { kind: "end", offset: 8 }, y: { kind: "stretch", start: 4, end: 4 } } }],
   SetGridSpan: [{ kind: "SetGridSpan", id: id("rect-1"), grid_span: { columns: 2 } }],
   SetGridCell: [{ kind: "SetGridCell", id: id("rect-1"), grid_cell: { column: 2, row: 1, justify: "end" } }],
+  SetLayoutItem: [{ kind: "SetLayoutItem", id: id("rect-1"), set: { align_self: "end", margin: { left: 8 }, keeps_space: true } }],
   DefineBreakpoint: [{ kind: "DefineBreakpoint", breakpoint: { id: id("bp-tablet"), name: "Tablet", min_width: 600, max_width: 1024 } }],
   SetWidthOverride: [{ kind: "SetWidthOverride", id: id("rect-1"), range_ids: [id("bp-mobile")], set: { visible: false, size: { width: 40 } } }],
   ClearWidthOverride: [{ kind: "ClearWidthOverride", id: id("frame-1"), range_ids: [id("bp-mobile")], properties: ["visible"] }],
@@ -382,8 +384,24 @@ describe("SetGridSpan and width-override validation", () => {
     expect(batch({ kind: "ClearWidthOverride", range_ids: ranges, properties: null }).ok).toBe(true);
   });
 
+  it("accepts a layout item set and clears", () => {
+    expect(batch({ kind: "SetLayoutItem", set: { align_self: "end" } }).ok).toBe(true);
+    expect(batch({ kind: "SetLayoutItem", set: { align_self: null } }).ok).toBe(true);
+    expect(batch({ kind: "SetLayoutItem", set: { margin: { left: 8, top: 2.5 } } }).ok).toBe(true);
+    expect(batch({ kind: "SetLayoutItem", set: { margin: null } }).ok).toBe(true);
+    expect(batch({ kind: "SetLayoutItem", set: { keeps_space: true } }).ok).toBe(true);
+    expect(batch({ kind: "SetLayoutItem", set: { keeps_space: false } }).ok).toBe(true);
+    expect(batch({ kind: "SetLayoutItem", set: { keeps_space: null } }).ok).toBe(true);
+  });
+
   it("rejects malformed fields", () => {
     for (const command of [
+      { kind: "SetLayoutItem" },
+      { kind: "SetLayoutItem", set: {} },
+      { kind: "SetLayoutItem", set: { align_self: "justify" } },
+      { kind: "SetLayoutItem", set: { margin: { top: 1001 } } },
+      { kind: "SetLayoutItem", set: { margin: { top: 0, left: 0 } } },
+      { kind: "SetLayoutItem", set: { keeps_space: "yes" } },
       { kind: "SetGridSpan" },
       { kind: "SetGridSpan", grid_span: 2 },
       { kind: "SetGridSpan", grid_span: { columns: 0 } },

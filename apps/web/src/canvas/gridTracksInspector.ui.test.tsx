@@ -187,6 +187,31 @@ describe("GridTracksInspector", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("drops the question when another grid with the same columns is shown, and takes nothing from it", async () => {
+    const store = makeStore(grid(), 4, (document) => {
+      const page = document.manifest.pages[0]!;
+      const others = Array.from({ length: 4 }, (_, index) => node(`o${index}`, "other", []));
+      page.nodes.push(node("other", null, others.map((child) => child.id.value), { layout: grid() }), ...others);
+      page.ordered_root_ids.push(parseId("other"));
+    });
+    const view = (at: number) => (
+      <GridTracksInspector
+        document={store.getDocument()}
+        node={store.getDocument().manifest.pages[0]!.nodes.filter((item) => item.kind === "frame")[at]!}
+        disabled={false}
+        apply={(built) => built.ok && store.applyBatch(built.batch).ok}
+      />
+    );
+    const shown = render(view(0));
+    await user().click(button("Remove column 3"));
+    expect(screen.getByRole("alert")).toBeTruthy();
+    shown.rerender(view(1));
+    expect(screen.queryByRole("alert")).toBeNull();
+    shown.rerender(view(0));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(store.getDocument().manifest.revision).toBe(1);
+  });
+
   it("takes the question back after an undo, and after any change that leaves the columns as they were", async () => {
     const { store } = setup(grid(), 4);
     const rename = (name: string) => ({ expected_revision: store.getDocument().manifest.revision, operations: [{ kind: "UpdateNode" as const, id: parseId("c0"), patch: { name } }] });

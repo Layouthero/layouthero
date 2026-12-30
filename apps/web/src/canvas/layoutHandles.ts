@@ -1,6 +1,6 @@
 // V5-F08, 0.4.7: the handles for the gap and padding of an auto layout. Positions are in the frame's
 // own px, before its turn; the canvas places them on the screen.
-import type { Layout, PlacedArea } from "@layouthero/core";
+import { paddingWithStrokeRoom, type Layout, type Node, type PlacedArea } from "@layouthero/core";
 import type { Rect } from "./types.ts";
 
 type Auto = Exclude<Layout, { kind: "none" }>;
@@ -98,11 +98,17 @@ function gridBars({ columns, rows, areas }: GridPlaces, zoom: number): LayoutHan
   return bars;
 }
 
-/** `children` are the boxes of the layers the layout places, in the frame's own px; `grid` says where a grid's cells are. */
-export function layoutHandles(layout: Auto, frame: { width: number; height: number }, children: readonly Rect[], zoom: number, grid?: GridPlaces): LayoutHandle[] {
+/**
+ * `children` are the boxes of the layers the layout places, in the frame's own px. `owner` is the frame
+ * itself, for the room its own stroke asks of its padding; without it the authored padding stands. `grid` says
+ * where a grid's cells are.
+ */
+export function layoutHandles(layout: Auto, frame: { width: number; height: number }, children: readonly Rect[], zoom: number, owner?: Pick<Node, "kind" | "surface">, grid?: GridPlaces): LayoutHandle[] {
   const inside = INSET_PX / zoom;
+  const padding = owner ? paddingWithStrokeRoom(layout, owner) : layout.padding;
   const handles: LayoutHandle[] = SIDES.map((side): LayoutHandle => {
-    const depth = Math.max(inside, layout.padding[side] / 2);
+    // In the middle of the padding itself: on a thick stroke with little padding the bar would lie on the stroke.
+    const depth = Math.max(inside, padding[side] - layout.padding[side] / 2);
     const upright = side === "left" || side === "right";
     return {
       key: side,
@@ -136,8 +142,9 @@ export function layoutHandles(layout: Auto, frame: { width: number; height: numb
   return handles;
 }
 
-/** A gap or a padding after a drag: whole px. A fraction is typed; one that is there stays until the drag has made a px. */
-export const draggedSpace = (from: number, by: number): number => (Math.abs(by) < 0.5 ? from : Math.max(0, Math.round(from + by)));
+/** A gap or a padding after a drag: whole px. A fraction is typed; one that is there stays until the drag has made a px.
+ * A drag goes no further below zero than it began. */
+export const draggedSpace = (from: number, by: number): number => (Math.abs(by) < 0.5 ? from : Math.max(Math.min(0, from), Math.round(from + by)));
 
 /** The layout after its handle went `delta` px (the frame's own). Shift: both sides of the axis; Alt: all four. */
 export function layoutAfter(layout: Auto, handle: LayoutHandle, delta: { x: number; y: number }, keys: { shift: boolean; alt: boolean }): Auto {

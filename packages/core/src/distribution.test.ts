@@ -106,12 +106,15 @@ describe("layout.distribute.1", () => {
   });
 
   it("refuses unknown values, a grid with the field and a build that does not know the feature", () => {
-    expect(validateLayoutInput(flow("row", "start", "around" as Distribution))).toContain("distribute");
+    // `around` and `evenly` are valid values of their own release (`layout.space.1`); `justify` is not.
+    expect(validateLayoutInput(flow("row", "start", "around"))).toBeNull();
+    expect(validateLayoutInput(flow("row", "start", "evenly"))).toBeNull();
+    expect(validateLayoutInput(flow("row", "start", "justify" as Distribution))).toContain("distribute");
     const grid = { kind: "grid", columns: 2, gap: 0, row_gap: 0, padding, align: "start" } as const;
     expect(validateLayoutInput(grid)).toBeNull();
     expect(validateLayoutInput({ ...grid, distribute: "end" } as Layout)).toContain("distribute");
     const json = toJson(makeDoc(flow("row", "center", "between")));
-    expect(() => fromJson(json.replace('"between"', '"around"'))).toThrow("distribute");
+    expect(() => fromJson(json.replace('"between"', '"justify"'))).toThrow("distribute");
     expect(parseDocumentJson(json).ok).toBe(true);
     expect(parseDocumentJson(json.replaceAll(LAYOUT_DISTRIBUTE_FEATURE, "layout.distribute.9")).ok).toBe(false);
   });

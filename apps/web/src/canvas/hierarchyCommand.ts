@@ -1,3 +1,4 @@
+import { percentGives, percentsLeftBehind, releasePercent } from "./percentByHand.ts";
 import {
   contentBySlot,
   createId,
@@ -189,19 +190,38 @@ function nextGroupName(page: Page): string {
   return translateNow("cmd.hier.groupName", { n: count + 1 });
 }
 
+type KeptSize = Partial<Pick<Rect, "width" | "height">>;
+
+/** What a layer that goes to another parent leaves behind of its percents, and the drawn size that takes their place. */
+function percentsGone(world: World, node: Node, newParent: string | null): { release: Operation[]; size: KeptSize } {
+  const sides = percentsLeftBehind(node, newParent);
+  const release = releasePercent(node, sides);
+  const drawn = worldRect(world, node.id.value);
+  const size: KeptSize = {};
+  for (const side of sides) if (percentGives(node, side)) size[side] = round(drawn[side]);
+  return { release: release ? [release] : [], size };
+}
+
+/** The same in an auto layout, which gives the place: only the size is written. */
+function sizeUpdate(node: Node, size: KeptSize): Operation[] {
+  const changed = (["width", "height"] as const).some((side) => size[side] !== undefined && size[side] !== node.geometry[side]);
+  return changed ? [{ kind: "UpdateNode", id: { value: node.id.value }, patch: { geometry: { ...node.geometry, ...size } } }] : [];
+}
+
 /** Keep the layer where the picture shows it when `rect`, its box in the new parent, takes over. */
 export function localGeometryUpdate(
   world: World,
   node: Node,
   rect: Rect,
   parentTurn: number,
+  size: KeptSize = {},
 ): { ok: true; op: Operation | null } | { ok: false; message: string } {
   const x = round(rect.x);
   const y = round(rect.y);
   const turn = parentRect(world, node.parent_id?.value).rotation ?? 0;
   const rotation = turn === parentTurn ? node.geometry.rotation : round(node.geometry.rotation + turn - parentTurn);
-  if (x === node.geometry.x && y === node.geometry.y && rotation === node.geometry.rotation) return { ok: true, op: null };
-  const geometry = { ...node.geometry, x, y, rotation };
+  const geometry = { ...node.geometry, ...size, x, y, rotation };
+  if ((Object.keys(geometry) as (keyof typeof geometry)[]).every((key) => geometry[key] === node.geometry[key])) return { ok: true, op: null };
   const error = validateGeometry(geometry);
   if (error) return { ok: false, message: error };
   return { ok: true, op: { kind: "UpdateNode", id: { value: node.id.value }, patch: { geometry } } };
@@ -310,7 +330,9 @@ export function groupSelectionCommand(input: {
     const node = world.byId.get(id)!;
     operations.push({ kind: "MoveNode", id: { value: id }, parent_id: { value: groupId.value }, index });
     const rect = rects[at]!;
-    const update = localGeometryUpdate(world, node, { ...rect, x: rect.x - minX, y: rect.y - minY }, parentBox.rotation ?? 0);
+    const gone = percentsGone(world, node, groupId.value);
+    operations.push(...gone.release);
+    const update = localGeometryUpdate(world, node, { ...rect, x: rect.x - minX, y: rect.y - minY }, parentBox.rotation ?? 0, gone.size);
     if (!update.ok) return { ok: false, message: update.message };
     if (update.op) operations.push(update.op);
   }
@@ -395,9 +417,13 @@ export function ungroupSelectionCommand(input: {
         index: groupIndex + offset,
         ...(instance ? slotThere(input.document, instance, group.slot) : {}),
       });
+      const gone = percentsGone(world, node, parentId);
+      operations.push(...gone.release);
       if (!placedByLayout) {
-        const update = localGeometryUpdate(world, node, rectInParent(worldRect(world, child.value), parentBox), parentBox.rotation ?? 0);
+        const update = localGeometryUpdate(world, node, rectInParent(worldRect(world, child.value), parentBox), parentBox.rotation ?? 0, gone.size);
         if (update.ok && update.op) operations.push(update.op);
+      } else {
+        operations.push(...sizeUpdate(node, gone.size));
       }
       childIds.push(child.value);
     });
@@ -663,10 +689,14 @@ export function reparentCommand(input: {
         ...(slot ? { slot: slot.id } : {}),
       });
     }
+    const gone = percentsGone(world, node, input.parentId);
+    operations.push(...gone.release);
     if (!placedByLayout) {
-      const update = localGeometryUpdate(world, node, rectInParent(rect, newParent), newParent.rotation ?? 0);
+      const update = localGeometryUpdate(world, node, rectInParent(rect, newParent), newParent.rotation ?? 0, gone.size);
       if (!update.ok) return { ok: false, message: update.message };
       if (update.op) operations.push(update.op);
+    } else {
+      operations.push(...sizeUpdate(node, gone.size));
     }
   }
   const names = order.map((id) => world.byId.get(id)!.name);

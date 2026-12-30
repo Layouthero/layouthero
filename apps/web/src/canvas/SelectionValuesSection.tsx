@@ -29,7 +29,7 @@ import { refusalText } from "./selectionValuesRefusals.ts";
 import { selectionBlock } from "./selection.ts";
 
 /** The order the groups stand in: the order of the core, kind by kind. */
-export const VALUE_KIND_ORDER: readonly ValueKind[] = ["color", "font", "text_size", "corner", "gap", "padding"];
+export const VALUE_KIND_ORDER: readonly ValueKind[] = ["color", "font", "text_size", "corner", "gap", "padding", "order"];
 
 const KIND_HEADING: Record<ValueKind, MessageKey> = {
   color: "selectionValues.kind.color",
@@ -38,6 +38,7 @@ const KIND_HEADING: Record<ValueKind, MessageKey> = {
   corner: "selectionValues.kind.corner",
   gap: "selectionValues.kind.gap",
   padding: "selectionValues.kind.padding",
+  order: "selectionValues.kind.order",
 };
 
 /** The value in words, as a row shows it before any editor is opened. */

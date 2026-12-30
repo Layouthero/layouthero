@@ -20,6 +20,10 @@ struct Base {
     placement: Option<Placement>,
     grid_span: Option<u32>,
     grid_cell: Option<GridCell>,
+    size_rel: Option<lh_core::layout_item::SizeRel>,
+    align_self: Option<lh_core::layout_item::AlignSelf>,
+    margin: lh_core::layout_item::Margin,
+    keeps_space: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -43,6 +47,10 @@ pub(crate) fn responsive_of(node: &Node) -> Option<Box<Responsive>> {
                 placement: node.placement,
                 grid_span: node.grid_span.map(|span| span.columns),
                 grid_cell: node.grid_cell.and_then(GridCell::normalized),
+                size_rel: node.size_rel,
+                align_self: node.align_self,
+                margin: node.margin.unwrap_or_default(),
+                keeps_space: node.keeps_space == Some(true),
             },
             applied: None,
         })
@@ -69,6 +77,10 @@ fn apply(node: &mut LayoutNode, range: Option<&Id>) -> bool {
         node.placement = base.placement;
         node.grid_span = base.grid_span;
         node.grid_cell = base.grid_cell;
+        node.size_rel = base.size_rel;
+        node.align_self = base.align_self;
+        node.margin = base.margin;
+        node.keeps_space = base.keeps_space;
         if let Some(set) = entry.map(|e| &e.set) {
             node.visible = set.visible.unwrap_or(node.visible);
             node.size_mode = set.size_mode.unwrap_or(node.size_mode);
@@ -87,6 +99,16 @@ fn apply(node: &mut LayoutNode, range: Option<&Id>) -> bool {
             }
             if let Some(cell) = set.grid_cell {
                 node.grid_cell = cell.and_then(GridCell::normalized);
+            }
+            if let Some(size_rel) = set.size_rel {
+                node.size_rel = size_rel;
+            }
+            node.align_self = set.align_self.unwrap_or(node.align_self);
+            if let Some(margin) = set.margin {
+                node.margin = margin.unwrap_or_default();
+            }
+            if let Some(keeps_space) = set.keeps_space {
+                node.keeps_space = keeps_space == Some(true);
             }
         }
         responsive.applied = next;
@@ -119,6 +141,7 @@ impl LayoutEngine {
                         apply(node, None);
                     }
                 }
+                self.apply_stroke_room();
                 self.clear_measures();
                 let measured = self.measure_node(root).width;
                 self.clear_measures();

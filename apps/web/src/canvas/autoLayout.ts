@@ -1,4 +1,4 @@
-import type { Document, Layout, Operation } from "@layouthero/core";
+import { takesPlaceInFlow, type Document, type Layout, type Operation } from "@layouthero/core";
 import { translateNow } from "../i18n/index.ts";
 import { batchOf, findPage, groupSelectionCommand, hasAutoLayout, makeWorld, parentRect, worldRect, type HierarchyResult } from "./hierarchyCommand.ts";
 import { describeSelectionBlock, selectionBlock, topmostIds } from "./selection.ts";
@@ -65,8 +65,8 @@ export function autoLayoutCommand(input: {
   const block = selectionBlock(page, frame.id.value);
   if (!block.ok) return { ok: false, message: describeSelectionBlock(page, frame.id.value, block.reason) };
 
-  // Hidden and pinned layers have no place in the row; they stay in front of or behind the others.
-  const placed = frame.children.map((id) => world.byId.get(id.value)!).filter((node) => node.visible && node.placement == null);
+  // Pinned layers, and hidden ones that do not keep their space, have no place in the row; they stay in front of or behind the others.
+  const placed = frame.children.map((id) => world.byId.get(id.value)!).filter(takesPlaceInFlow);
   if (placed.length === 0) return { ok: false, message: translateNow("cmd.layout.nothing", { name: frame.name }) };
   const locked = placed.find((node) => node.locked);
   if (locked) return { ok: false, message: translateNow("cmd.layout.childLocked", { name: frame.name, child: locked.name }) };

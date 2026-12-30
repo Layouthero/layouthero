@@ -113,6 +113,10 @@ fn m2_01_pf02_compares_every_rectangle_after_gap_change_and_undo() {
                 Operation::SetLayout {
                     id: wrap_id.clone(),
                     layout: Layout::Wrap {
+                        reverse: None,
+                        stacking: None,
+                        baseline: false,
+                        strokes_take_space: false,
                         gap: 40.0,
                         row_gap: 10.0,
                         padding: Padding {
@@ -123,11 +127,15 @@ fn m2_01_pf02_compares_every_rectangle_after_gap_change_and_undo() {
                         },
                         align: Alignment::Start,
                         distribute: None,
+                        align_content: None,
                     },
                 },
                 Operation::SetLayout {
                     id: grid_id.clone(),
                     layout: Layout::Grid {
+                        stacking: None,
+                        baseline: false,
+                        strokes_take_space: false,
                         columns: 2,
                         gap: 20.0,
                         row_gap: 12.0,

@@ -2,6 +2,7 @@
 import { isAnchored, type Node, type Operation, type Page } from "@layouthero/core";
 import { normalizeRotation } from "./arrange.ts";
 import { rectInParent, turnPoint, centreOf } from "./turnedBox.ts";
+import { percentGives, releasePercent } from "./percentByHand.ts";
 import type { Rect, SceneBox } from "./types.ts";
 
 export type TurnedRect = Rect & { rotation: number };
@@ -33,11 +34,14 @@ export function scaledRect(rect: TurnedRect, from: Rect, to: Rect): Rect {
 }
 
 /** The edit for a new size and place in the parent. A side that is set by hand no longer hugs or fills. */
-export function sizeOperation(node: Node, shown: { width: number; height: number }, rect: Rect): Operation | null {
+export function sizeOperation(node: Node, shown: { width: number; height: number }, wanted: Rect): Operation | null {
   const old = node.geometry;
+  // A percent that stays keeps the stored size below it: the drawn one, written there, would read as one set by hand.
+  const rect = { ...wanted };
+  for (const side of ["width", "height"] as const) if (percentGives(node, side) && rect[side] === round(shown[side])) rect[side] = old[side];
   const mode: Node["size_mode"] = [
-    rect.width !== round(shown.width) ? "fixed" : node.size_mode[0],
-    rect.height !== round(shown.height) ? "fixed" : node.size_mode[1],
+    wanted.width !== round(shown.width) ? "fixed" : node.size_mode[0],
+    wanted.height !== round(shown.height) ? "fixed" : node.size_mode[1],
   ];
   const sameMode = mode[0] === node.size_mode[0] && mode[1] === node.size_mode[1];
   if (sameMode && rect.x === old.x && rect.y === old.y && rect.width === old.width && rect.height === old.height) return null;
@@ -46,6 +50,13 @@ export function sizeOperation(node: Node, shown: { width: number; height: number
     id: { value: node.id.value },
     patch: { geometry: { ...old, ...rect }, ...(sameMode ? {} : { size_mode: mode }) },
   };
+}
+
+/** The same edit, with the percent taken off a side that is set by hand. */
+export function sizeOperations(node: Node, shown: { width: number; height: number }, rect: Rect): Operation[] {
+  const release = releasePercent(node, (["width", "height"] as const).filter((side) => percentGives(node, side) && rect[side] !== round(shown[side])));
+  const edit = sizeOperation(node, shown, rect);
+  return [...(release ? [release] : []), ...(edit ? [edit] : [])];
 }
 
 interface Boxes {
@@ -81,8 +92,7 @@ function contentOperations(boxes: Boxes, groupId: string, sx: number, sy: number
     const { x, y, rotation } = child.geometry;
     const { width, height } = boxes.scene.get(id) ?? child.geometry;
     const rect = scaledRect({ x, y, width, height, rotation }, { x: 0, y: 0, width: 1, height: 1 }, { x: 0, y: 0, width: sx, height: sy });
-    const edit = sizeOperation(child, { width, height }, rect);
-    if (edit) operations.push(edit);
+    operations.push(...sizeOperations(child, { width, height }, rect));
     if (stretchesContent(child)) {
       operations.push(...contentOperations(boxes, id, rect.width / Math.max(width, 1e-6), rect.height / Math.max(height, 1e-6)));
     }
@@ -101,8 +111,7 @@ export function resizeOperations(page: Page, sceneNodes: readonly SceneBox[] | n
   for (const [id, rect] of targets) {
     const node = boxes.byId.get(id);
     if (!node) continue;
-    const edit = sizeOperation(node, boxes.scene.get(id) ?? node.geometry, inParent(boxes, node, rect));
-    if (edit) operations.push(edit);
+    operations.push(...sizeOperations(node, boxes.scene.get(id) ?? node.geometry, inParent(boxes, node, rect)));
   }
   return operations;
 }

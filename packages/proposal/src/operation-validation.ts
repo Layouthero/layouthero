@@ -10,8 +10,10 @@ import {
   gridCellError,
   gridSpanError,
   gridTracksError,
+  layoutItemSetError,
   placementError,
   sizeModesForPlacement,
+  validateLayoutInput,
   textOperationIssue,
   widthOverrideSetError,
   type Operation,
@@ -43,6 +45,7 @@ export type OperationKind =
   | "SetPlacement"
   | "SetGridSpan"
   | "SetGridCell"
+  | "SetLayoutItem"
   | "DefineBreakpoint"
   | "SetWidthOverride"
   | "ClearWidthOverride"
@@ -103,6 +106,7 @@ export const OPERATION_COMMAND_LIST: Record<SupportedSchemaVersion, readonly Ope
     "SetPlacement",
     "SetGridSpan",
     "SetGridCell",
+    "SetLayoutItem",
     "DefineBreakpoint",
     "SetWidthOverride",
     "ClearWidthOverride",
@@ -165,6 +169,7 @@ const REQUIRED_FIELDS: Record<OperationKind, readonly string[]> = {
   SetPlacement: ["id", "placement"],
   SetGridSpan: ["id", "grid_span"],
   SetGridCell: ["id", "grid_cell"],
+  SetLayoutItem: ["id", "set"],
   DefineBreakpoint: ["breakpoint"],
   SetWidthOverride: ["id", "range_ids", "set"],
   ClearWidthOverride: ["id", "range_ids"],
@@ -447,11 +452,15 @@ function validateFieldType(
     }
     return null;
   }
-  if (field === "patch" || field === "layout" || field === "paint" || field === "variant") {
-    if (!isPlainObject(value)) return issue(field, `Field "${field}" must be an object.`);
+  if (field === "layout") {
+    if (!isPlainObject(value)) return issue(field, 'Field "layout" must be an object.');
     // Track sizes are checked before anything is stored or dropped, so the reason names the track.
-    const error = field === "layout" ? gridTracksError(value, `${basePath}.layout`) : null;
+    const error = gridTracksError(value, `${basePath}.layout`) ?? validateLayoutInput(value as unknown as Parameters<typeof validateLayoutInput>[0]);
     return error ? issue(field, error) : null;
+  }
+  if (field === "patch" || field === "paint" || field === "variant") {
+    if (!isPlainObject(value)) return issue(field, `Field "${field}" must be an object.`);
+    return null;
   }
   if (field === "placement") {
     // null puts the layer back in flow. The shape is checked with the core's own rules: the
@@ -469,6 +478,10 @@ function validateFieldType(
   if (field === "grid_cell") {
     // null removes the cell, the row span and the alignment.
     const error = gridCellError({ grid_cell: value }, basePath);
+    return error ? issue(field, error) : null;
+  }
+  if (field === "set" && kind === "SetLayoutItem") {
+    const error = layoutItemSetError(value, `${basePath}.set`);
     return error ? issue(field, error) : null;
   }
   if (field === "breakpoint") {

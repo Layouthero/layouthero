@@ -197,6 +197,18 @@ emoji.script_fonts = { emoji: true };
 const asian = documentOf([layer("asian", text("\u304B\u306A"))]);
 asian.script_fonts = { cjk: "ja" };
 
+// Percents of sides that hug their content (release 0.5.1): of the parent and of the main frame.
+const hugRow = { kind: "row", gap: 0, align: "start", padding: { top: 0, right: 0, bottom: 0, left: 0 } } as Node["layout"];
+const percent = (id: string, of: string, mode: string) => layer(id, { size_mode: [mode, "fixed"], size_rel: { width: { of, percent: 50 } } } as unknown as Partial<Node>);
+const hugging = documentOf([
+  layer("hugger", { kind: "frame", size_mode: ["hug", "fixed"], layout: hugRow, children: [parseId("own"), parseId("own-fill"), parseId("inner")] }),
+  percent("own", "parent", "fixed"),
+  percent("own-fill", "parent", "fill"),
+  layer("inner", { kind: "frame", layout: hugRow, children: [parseId("deep"), parseId("deep-fill")] }),
+  percent("deep", "main_frame", "fixed"),
+  percent("deep-fill", "main_frame", "fill"),
+]);
+
 function exported(document: Document): ExportDiagnostic[] {
   return [
     ...exportHtml(document, { format: "html" }).diagnostics,
@@ -230,7 +242,7 @@ const names: LayerNames = { layer: (id) => `L-${id}`, readable: (value) => value
 
 const isChild = (node: Node) => surfaces.some((other) => other.children.some((id) => id.value === node.id.value));
 const root = layer("root", { kind: "frame", children: surfaces.filter((node) => !isChild(node)).map((node) => node.id) });
-const real = [...[documentOf([root, ...surfaces]), instances, ranges, tokens, trimmed, listed, variables, fading, emoji, asian].flatMap(exported), ...exportHtml(documentOf([layer("plain", text("Kawa"))]), { format: "html", fonts: BUNDLED_FACES }).diagnostics, ...(await angularFills()), ...exportTokenFiles(tokens).diagnostics, ...exportTokenFiles(manyModes).diagnostics];
+const real = [...[documentOf([root, ...surfaces]), instances, ranges, tokens, trimmed, listed, variables, fading, emoji, asian, hugging].flatMap(exported), ...exportHtml(documentOf([layer("plain", text("Kawa"))]), { format: "html", fonts: BUNDLED_FACES }).diagnostics, ...(await angularFills()), ...exportTokenFiles(tokens).diagnostics, ...exportTokenFiles(manyModes).diagnostics];
 
 describe("the export's diagnostics in the chosen language", () => {
   it("says every sentence of real exports in Polish and in English, with the layer's name", () => {

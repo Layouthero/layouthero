@@ -1,0 +1,15 @@
+{
+  "files": [
+    {
+      "name": "order",
+      "file": "packages/core/src/__fixtures__/v5-layout-order/order.json",
+      "origin": "scripts/v5-f11/make-layout-order-set.ts",
+      "stored": "order.json",
+      "pictures": [],
+      "features": [
+        "document.format.1",
+        "layout.order.1"
+      ]
+    }
+  ]
+}

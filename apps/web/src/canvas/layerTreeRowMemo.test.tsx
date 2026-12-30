@@ -178,6 +178,16 @@ describe("rows keyed on node identity (K07 stage 3)", () => {
     expect(blocked()).toBe(0);
   });
 
+  test("giving a layer a stack order shows its badge, and taking it back hides it", () => {
+    const first = documentOf(3);
+    const { rerender } = render(tree(first));
+    expect(screen.queryByTestId("layer-stack-order-layer-2")).toBeNull();
+    rerender(tree(sharing(first, (n) => (n.id.value === "layer-2" ? { stack_order: 2 } : null))));
+    expect(screen.getByTestId("layer-stack-order-layer-2")).toHaveTextContent("2");
+    rerender(tree(sharing(first, (n) => (n.id.value === "layer-2" ? { stack_order: undefined } : null))));
+    expect(screen.queryByTestId("layer-stack-order-layer-2")).toBeNull();
+  });
+
   test("locking one layer under shared siblings blocks only that row; the others keep their verdict", () => {
     const first = documentOf(30);
     const { rerender } = render(tree(first));

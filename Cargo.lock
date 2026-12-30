@@ -913,6 +913,7 @@ dependencies = [
  "lh-core",
  "lh-layout",
  "lh-text",
+ "serde_json",
  "thiserror",
 ]
 

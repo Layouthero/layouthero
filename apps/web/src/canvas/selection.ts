@@ -1,4 +1,4 @@
-import { clipsContent } from "@layouthero/core";
+import { clipsContent, siblingDrawOrder } from "@layouthero/core";
 import type { Node, Page } from "@layouthero/core";
 import { getLocaleSnapshot, translate, type Locale, type MessageKey } from "../i18n/index.ts";
 import { byId } from "./byId.ts";
@@ -85,7 +85,11 @@ export function whyLayerStays(reason: SelectBlockReason, locale: Locale = getLoc
   return translate(locale, STAYS_KEYS[reason]);
 }
 
-/** Document paint order: parent, then children, following root order. */
+/**
+ * Document paint order: parent, then children, following root order. Inside an auto layout the
+ * children draw by `stack_order`, then layer order turned round by `first_on_top`
+ * (`siblingDrawOrder`); outside one they stay in layer order. The last id is on top.
+ */
 export function paintOrder(page: Page): string[] {
   const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
   const order: string[] = [];
@@ -93,7 +97,13 @@ export function paintOrder(page: Page): string[] {
     const node = byId.get(id);
     if (!node) return;
     order.push(id);
-    for (const child of node.children) walk(child.value);
+    const children = node.children.map((child) => byId.get(child.value)).filter((c): c is Node => c !== undefined);
+    const draw = siblingDrawOrder(
+      children,
+      node.layout.kind !== "none" ? (node.layout.stacking as "first_on_top" | undefined) : undefined,
+      node.layout.kind !== "none",
+    );
+    for (const index of draw) walk(children[index]!.id.value);
   };
   for (const root of page.ordered_root_ids) walk(root.value);
   return order;

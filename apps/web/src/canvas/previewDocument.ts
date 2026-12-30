@@ -8,6 +8,7 @@
  */
 import { withHandDetach } from "./handDetach.ts";
 import { withOwnSize } from "./ownSizeByHand.ts";
+import { withReleasedPercents } from "./percentByHand.ts";
 import { sizeModesForPlacement, type Document, type Id, type Node, type Operation } from "@layouthero/core";
 
 /** The fields of a layer that an edit replaces as a whole. */
@@ -35,7 +36,7 @@ export function previewDocument(document: Document, pageId: string, operations: 
   };
 
   // A value that is being changed by hand lets go of its token, so that the change is seen.
-  const shown = withOwnSize(document, withHandDetach(document, { expected_revision: document.manifest.revision, operations: [...operations] }).batch).operations;
+  const shown = withOwnSize(document, withReleasedPercents(document, withHandDetach(document, { expected_revision: document.manifest.revision, operations: [...operations] }).batch)).operations;
   for (const operation of shown) {
     if (operation.kind === "CreateNode") {
       const { node } = operation;

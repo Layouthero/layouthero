@@ -75,10 +75,12 @@ describe("track lists: the shared cases", () => {
   });
 
   it.each(cases.stored)("$name", ({ layers, layout, stored }) => {
-    const children = layers.map(([shown, anchored, span]) => ({
+    const children = layers.map(([shown, anchored, span, keeps, role]) => ({
       visible: shown as boolean,
       ...(anchored ? { placement: { x: { kind: "start" as const, offset: 0 }, y: { kind: "start" as const, offset: 0 } } } : {}),
       ...((span as number) > 1 ? { grid_span: { columns: span as number } } : {}),
+      ...(keeps ? { keeps_space: true } : {}),
+      ...(role ? { semantic_role: role as string } : {}),
     }));
     const rows = gridRowsUsed(children, (layout as { columns?: number }).columns ?? 1);
     expect(storedGridLayout(layout as Layout, rows)).toStrictEqual(stored);

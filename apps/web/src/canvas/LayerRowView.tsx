@@ -78,7 +78,7 @@ export const LayerRowView = React.memo(function LayerRowView({
       aria-selected={selected}
       aria-expanded={row.expandable ? expanded : undefined}
       aria-disabled={row.selectable ? undefined : true}
-      aria-label={[layerRowText(t, row), row.hiddenBy === null ? null : t("layers.hiddenByToken", { token: row.hiddenBy }), row.modes === null ? null : t("layers.modes", { modes: row.modes })].filter(Boolean).join(", ")}
+      aria-label={[layerRowText(t, row), row.stackOrder === null ? null : t("layers.stackOrder", { order: String(row.stackOrder) }), row.hiddenBy === null ? null : t("layers.hiddenByToken", { token: row.hiddenBy }), row.modes === null ? null : t("layers.modes", { modes: row.modes })].filter(Boolean).join(", ")}
       data-drop={dropZone}
       data-drop-invalid={dropInvalid ? "true" : undefined}
       data-dragging={dragging ? "true" : undefined}
@@ -141,6 +141,9 @@ export const LayerRowView = React.memo(function LayerRowView({
         />
       ) : (
         <span className="lh-layer-name" dir="auto" data-layer-name={row.name} title={row.name}>{row.name}</span>
+      )}
+      {row.stackOrder === null ? null : (
+        <span className="lh-layer-stack-order" data-testid={`layer-stack-order-${row.id}`} title={t("layers.stackOrder", { order: String(row.stackOrder) })}>{row.stackOrder}</span>
       )}
       {row.slot === null ? null : (
         <span className="lh-layer-token" data-testid={`layer-slot-${row.id}`} title={t("layer.slotOf", { name: row.slot })}>

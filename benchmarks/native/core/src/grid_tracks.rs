@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::grid_place::{PlaceAsk, place_items};
+use crate::layout_item::takes_place_in_flow;
 use crate::{Component, Id, Layout, MAX_COORDINATE, MAX_GRID_COLUMNS, Node, ValidationError};
 
 /// Rows a grid may store. Rows that the content adds past them are not limited.
@@ -146,12 +147,12 @@ pub fn validate_grid_tracks(node_id: &Id, layout: &Layout) -> Result<(), Validat
     }
 }
 
-/// The rows the layers of a grid fill: those that are shown and placed by the grid, in their order.
+/// The rows the layers of a grid fill: those the grid gives a place, in their order.
 #[must_use]
 pub fn grid_rows_used<'a>(children: impl IntoIterator<Item = &'a Node>, columns: u32) -> usize {
     let asks: Vec<PlaceAsk> = children
         .into_iter()
-        .filter(|child| child.visible && child.placement.is_none())
+        .filter(|child| takes_place_in_flow(child))
         .map(|child| PlaceAsk::new(child.grid_span.map(|span| span.columns), child.grid_cell))
         .collect();
     place_items(&asks, usize::try_from(columns).unwrap_or(1))
@@ -334,6 +335,12 @@ mod tests {
                     }
                     if layer[2].as_u64().unwrap() > 1 {
                         node["grid_span"] = json!({"columns": layer[2]});
+                    }
+                    if layer[3].as_bool() == Some(true) {
+                        node["keeps_space"] = json!(true);
+                    }
+                    if let Some(role) = layer[4].as_str() {
+                        node["semantic_role"] = json!(role);
                     }
                     serde_json::from_value(node).unwrap()
                 })

@@ -84,4 +84,23 @@ withWasm("export vs engine: grid Fill with a maximum (Chromium)", () => {
       for (const key of ["x", "y", "width", "height"] as const) expect(exported[id]![key], `${id}.${key}`).toBeCloseTo(engine[id]![key], 1);
     }
   }, 120_000);
+
+  it.each([330, 110])("leaves room for the margins of a layer, root width %i", async (width) => {
+    const margin = { left: 12, right: 4, top: 3, bottom: 6 };
+    const cells = [["a", "center", { ...margin }], ["b", "end", { ...margin }], ["c", "end", { left: 20 }]] as const;
+    const document = boxDocument([
+      boxNode("root", null, ["tall", ...cells.map(([id]) => id)], {
+        layout: { kind: "grid", columns: 2, gap: 10, row_gap: 6, padding: { top: 4, right: 5, bottom: 4, left: 5 }, align: "start" },
+        geometry: { x: 0, y: 0, width, height: 400, rotation: 0 },
+      }),
+      boxNode("tall", "root", [], { geometry: { x: 0, y: 0, width: 30, height: 40, rotation: 0 } } as Partial<Node>),
+      // Wider than a narrow cell, narrower than a wide one.
+      ...cells.map(([id, at, room]) =>
+        boxNode(id, "root", [], { size_mode: ["fill", "fill"], min: [0, 0], max: [60, 35], geometry: { x: 0, y: 0, width: 40, height: 20, rotation: 0 }, grid_cell: { justify: at, align: at }, margin: room } as Partial<Node>)),
+    ]);
+    const { exported, engine } = await exportAndEngineBoxes(browser!, document, width);
+    for (const id of Object.keys(engine)) {
+      for (const key of ["x", "y", "width", "height"] as const) expect(exported[id]![key], `${id}.${key}`).toBeCloseTo(engine[id]![key], 1);
+    }
+  }, 120_000);
 });

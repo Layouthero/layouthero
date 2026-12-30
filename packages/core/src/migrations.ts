@@ -2,10 +2,13 @@
 // Framework-free: no DOM, React or storage imports.
 
 import { LAYOUT_DISTRIBUTE_FEATURE, componentUsesDistribution, nodeUsesDistribution } from "./distribution";
+import { LAYOUT_SPACE_FEATURE, componentUsesSpace, nodeUsesSpace } from "./layoutSpace";
+import { LAYOUT_ORDER_FEATURE, componentUsesOrder, nodeUsesOrder } from "./layoutOrder";
 import { addedFeaturesOf } from "./addedFeatures";
 import { COMPONENT_SLOTS_2_FEATURE, documentUsesSlotIds } from "./slots";
 import { GRID_PLACE_FEATURE, nodeUsesGridPlace } from "./gridPlace";
 import { GRID_SPAN_FEATURE, normalizedGridSpan, type GridSpan } from "./gridSpan";
+import { LAYOUT_ITEM_FEATURE, nodeUsesLayoutItem } from "./layoutItem";
 import { OUT_OF_FLOW_FEATURE } from "./placement";
 import { surfaceFeatureFlags } from "./surface";
 import { TEXT_PARAGRAPH_FEATURE, componentUsesTextParagraph, nodeUsesTextParagraph } from "./textParagraph";
@@ -75,6 +78,16 @@ export const SUPPORTED_FORMAT_FEATURES = [
   // Layout.distribute of a row, a column or a wrapping row: the main axis on its own. format_version
   // stays 1; an older build refuses a document that uses it instead of drawing it wrong.
   "layout.distribute.1",
+  // Node.align_self: an item's own cross-axis alignment (`layout.item.1`). format_version stays 1;
+  // an older build refuses a document that uses it instead of drawing the item with the container's alignment.
+  "layout.item.1",
+  // Release 0.5.1 "Space": distribute `around`/`evenly`, `align_content` of a wrap and gaps below
+  // zero. format_version stays 1; an older build refuses a document that uses one of them.
+  "layout.space.1",
+  // Release 0.5.1 "Order and overlap": `reverse` on a row, a column or a wrap, `stacking` on any
+  // auto layout and `stack_order` on an item. format_version stays 1; an older build refuses a
+  // document that uses one of them instead of drawing it in layer order.
+  "layout.order.1",
   // manifest.breakpoints and Node.width_overrides: layout values per width range. format_version
   // stays 1; an older build refuses a document that uses them instead of dropping them.
   "layout.width-overrides.1",
@@ -216,6 +229,9 @@ export function computeRequiredFeatures(document: unknown): string[] {
     if (!isPlainRecord(node)) return;
     if (node.text !== undefined && node.text !== null) features.add("text.body");
     if (nodeUsesDistribution(node)) features.add(LAYOUT_DISTRIBUTE_FEATURE);
+    if (nodeUsesLayoutItem(node)) features.add(LAYOUT_ITEM_FEATURE);
+    if (nodeUsesSpace(node)) features.add(LAYOUT_SPACE_FEATURE);
+    if (nodeUsesOrder(node)) features.add(LAYOUT_ORDER_FEATURE);
     if (nodeUsesTextParagraph(node)) features.add(TEXT_PARAGRAPH_FEATURE);
     if (nodeUsesTextWeight(node)) features.add(TEXT_WEIGHT_FEATURE);
     for (const flag of surfaceFeatureFlags(node.surface)) features.add(flag);
@@ -288,6 +304,8 @@ export function computeRequiredFeatures(document: unknown): string[] {
       features.add("components.slots");
     }
     if (componentUsesDistribution(component)) features.add(LAYOUT_DISTRIBUTE_FEATURE);
+    if (componentUsesSpace(component)) features.add(LAYOUT_SPACE_FEATURE);
+    if (componentUsesOrder(component)) features.add(LAYOUT_ORDER_FEATURE);
     if (componentUsesTextParagraph(component)) features.add(TEXT_PARAGRAPH_FEATURE);
     if (componentUsesTextWeight(component)) features.add(TEXT_WEIGHT_FEATURE);
     if (Array.isArray(component.nodes)) {

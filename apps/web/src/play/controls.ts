@@ -12,6 +12,7 @@ import {
   documentInUse,
   levelValues,
   resolveInstance,
+  siblingDrawOrder,
   standingIn,
   withBoundValues,
   type Component,
@@ -42,6 +43,32 @@ export function layerOrderOf(document: Document, frameId: string): Map<string, n
       const child = byId.get(childId.value);
       if (child) visit(child);
     }
+  };
+  for (const rootId of page.ordered_root_ids ?? []) {
+    const root = byId.get(rootId.value);
+    if (root) visit(root);
+  }
+  for (const node of page.nodes) if (!node.parent_id && !order.has(node.id.value)) visit(node);
+  return order;
+}
+
+/** The paint order of a frame's page nodes, as `layerOrderOf` but drawing the children of an auto
+ * layout by `stack_order` and `first_on_top`. Which overlapping hotspot takes the click follows
+ * this; Tab still walks `layerOrderOf`, the order a person reads the layers in. */
+export function paintOrderOf(document: Document, frameId: string): Map<string, number> {
+  const page = document.manifest.pages.find((entry) => entry.nodes.some((node) => node.id.value === frameId));
+  if (!page) return new Map();
+  const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
+  const order = new Map<string, number>();
+  const visit = (node: Node): void => {
+    order.set(node.id.value, order.size);
+    const children = node.children.map((child) => byId.get(child.value)).filter((c): c is Node => c !== undefined);
+    const draw = siblingDrawOrder(
+      children,
+      node.layout.kind !== "none" ? (node.layout.stacking as "first_on_top" | undefined) : undefined,
+      node.layout.kind !== "none",
+    );
+    for (const index of draw) visit(children[index]!);
   };
   for (const rootId of page.ordered_root_ids ?? []) {
     const root = byId.get(rootId.value);

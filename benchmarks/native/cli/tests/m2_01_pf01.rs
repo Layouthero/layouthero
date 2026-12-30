@@ -13,25 +13,39 @@ fn layout_variant(kind: &str, padding: f32) -> Layout {
     };
     match kind {
         "row" => Layout::Row {
+            reverse: None,
+            stacking: None,
             gap: 0.0,
             padding: pad,
             align: Alignment::Start,
             distribute: None,
+            baseline: false,
+            strokes_take_space: false,
         },
         "column" => Layout::Column {
+            reverse: None,
+            stacking: None,
             gap: 0.0,
             padding: pad,
             align: Alignment::Start,
             distribute: None,
+            baseline: false,
+            strokes_take_space: false,
         },
         "wrap" => Layout::Wrap {
+            reverse: None,
+            stacking: None,
+            align_content: None,
             gap: 0.0,
             row_gap: 0.0,
             padding: pad,
             align: Alignment::Start,
             distribute: None,
+            baseline: false,
+            strokes_take_space: false,
         },
         "grid" => Layout::Grid {
+            stacking: None,
             columns: 1,
             gap: 0.0,
             row_gap: 0.0,
@@ -39,6 +53,8 @@ fn layout_variant(kind: &str, padding: f32) -> Layout {
             align: Alignment::Start,
             column_tracks: None,
             row_tracks: None,
+            baseline: false,
+            strokes_take_space: false,
         },
         other => panic!("unknown layout variant {other}"),
     }

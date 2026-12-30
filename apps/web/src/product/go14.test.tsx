@@ -2343,7 +2343,7 @@ describe("GO14 route acceptance matrix", () => {
         cleanup();
       }
     }
-    // Route 20: negative gap is rejected with an alert and leaves revision and gap unchanged.
+    // Route 20: a gap past its limits is rejected with an alert and leaves revision and gap unchanged.
     {
       const harness = await renderEditorProject(makeLayoutDocument());
       try {
@@ -2361,13 +2361,32 @@ describe("GO14 route acceptance matrix", () => {
           .manifest.pages[0]!.nodes.find((node) => node.id.value === "frame-1")!.layout.kind === "row"
           ? (harness.commands.getDocument().manifest.pages[0]!.nodes.find((node) => node.id.value === "frame-1")!.layout as { gap: number }).gap
           : 0;
-        fireEvent.change(screen.getByLabelText("Odstęp"), { target: { value: "-5" } });
+        // A row may go negative down to -1000, so -1001 is refused, with the limits said.
+        fireEvent.change(screen.getByLabelText("Odstęp"), { target: { value: "-1001" } });
         fireEvent.blur(screen.getByLabelText("Odstęp"));
-        expect(screen.getByText(/Odstęp nie może być ujemny/i)).toBeInTheDocument();
+        expect(screen.getByText(/Wpisz liczbę od -1000 do/i)).toBeInTheDocument();
         expect(harness.commands.getRevision()).toBe(revAfterRow);
         expect(
           (harness.commands.getDocument().manifest.pages[0]!.nodes.find((node) => node.id.value === "frame-1")!.layout as { gap: number }).gap,
         ).toBe(gapBefore);
+        // A grid still refuses a negative gap, with its own limits said.
+        fireEvent.click(screen.getByRole("radio", { name: "Siatka" }));
+        await waitFor(() =>
+          expect(
+            harness.commands.getDocument().manifest.pages[0]!.nodes.find((node) => node.id.value === "frame-1")?.layout.kind,
+          ).toBe("grid"),
+        );
+        const revAfterGrid = harness.commands.getRevision();
+        const gridGapBefore = (
+          harness.commands.getDocument().manifest.pages[0]!.nodes.find((node) => node.id.value === "frame-1")!.layout as { gap: number }
+        ).gap;
+        fireEvent.change(screen.getByLabelText("Odstęp"), { target: { value: "-5" } });
+        fireEvent.blur(screen.getByLabelText("Odstęp"));
+        expect(screen.getByText(/Wpisz liczbę od 0 do/i)).toBeInTheDocument();
+        expect(harness.commands.getRevision()).toBe(revAfterGrid);
+        expect(
+          (harness.commands.getDocument().manifest.pages[0]!.nodes.find((node) => node.id.value === "frame-1")!.layout as { gap: number }).gap,
+        ).toBe(gridGapBefore);
       } finally {
         await harness.close();
         cleanup();

@@ -151,3 +151,23 @@ describe("out-of-flow export", () => {
     expect(css).not.toMatch(/^\s*(left|right|top|bottom):/m);
   });
 });
+
+describe("an anchored child among ordered siblings", () => {
+  const at: Placement = { x: { kind: "start", offset: 4 }, y: { kind: "start", offset: 4 } };
+  const rule = (document: Document) => /^\.lh-badge \{[\s\S]*?^\}/m.exec(exportHtml(document, { format: "html" }).files.find((f) => f.path.endsWith(".css"))!.content)![0];
+  const row: Layout = { kind: "row", gap: 0, padding: { top: 0, right: 0, bottom: 0, left: 0 }, align: "start" };
+
+  it("has its stack order, as the flow layers have", () => {
+    expect(rule(doc(row, { placement: at, stack_order: 3 }))).toContain("z-index: 3;");
+    expect(rule(doc(row, { placement: at, stack_order: -1 }))).toContain("z-index: -1;");
+  });
+
+  it("stands on the one scale of a layout with the first layer on top", () => {
+    // Two children, the badge second: 1 of 2.
+    expect(rule(doc({ ...row, stacking: "first_on_top" }, { placement: at }))).toContain("z-index: 1;");
+  });
+
+  it("has none where the parent does not lay out", () => {
+    expect(rule(doc({ kind: "none" }, { placement: at, stack_order: 3 }))).not.toContain("z-index");
+  });
+});

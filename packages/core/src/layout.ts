@@ -9,8 +9,13 @@ import {
   type SizeMode,
 } from "./index";
 import { distributionError } from "./distribution";
+import { takesPlaceInFlow } from "./layoutItem";
 import { gridOrderDifference, normalizedGridCell, placeAsk, placeItems, readsInAnotherOrder } from "./gridPlace";
 import { gridTracksError, isTrackedGrid } from "./gridTracks";
+import { alignContentError } from "./layoutSpace";
+import { paddingWithStrokeRoom, strokesTakeSpaceError } from "./strokeRoom";
+import { percentOfHugSentence, percentsOfHug } from "./percentOfHug";
+import { reverseError, stackingError } from "./layoutOrder";
 import { isAnchored } from "./placement";
 import { activeRange, documentForRange } from "./widthOverrides";
 import { effectiveArtworkTheme, resolveNodeLayout } from "./tokens";
@@ -21,6 +26,7 @@ export type LayoutConstraintDiagnosticCode =
   | "PADDING_EXCEEDS_SIZE"
   | "CHILD_MIN_EXCEEDS_CONTAINER"
   | "FILL_IN_HUG_PARENT"
+  | "PERCENT_OF_HUG"
   | "GRID_SPAN_CLAMPED"
   | "GRID_SPAN_IGNORED"
   | "GRID_CELL_IGNORED"
@@ -62,6 +68,15 @@ function checkNonNegativeScalar(label: string, value: number): string | null {
   return null;
 }
 
+/** A gap below zero down to -1000 (`layout.space.1`); a grid refuses it. */
+function checkGapScalar(label: string, value: number, isGrid: boolean): string | null {
+  if (!Number.isFinite(value)) return `${label} must be a finite number.`;
+  if (isGrid && value < 0) return `${label} cannot be negative in a grid.`;
+  if (value < -1000) return `${label} cannot be below -1000.`;
+  if (value > MAX_COORDINATE) return `${label} exceeds the coordinate limit (${MAX_COORDINATE}).`;
+  return null;
+}
+
 /** Validate a Layout value before constructing a SetLayout or UpdateNode command. */
 export function validateLayoutInput(layout: Layout): string | null {
   if (layout.kind === "none") return null;
@@ -73,10 +88,10 @@ export function validateLayoutInput(layout: Layout): string | null {
   ) {
     return `Unsupported layout kind "${String((layout as { kind?: unknown }).kind)}".`;
   }
-  const gapErr = checkNonNegativeScalar("layout.gap", layout.gap);
+  const gapErr = checkGapScalar("layout.gap", layout.gap, layout.kind === "grid");
   if (gapErr) return gapErr;
   if (layout.kind === "wrap" || layout.kind === "grid") {
-    const rowGapErr = checkNonNegativeScalar("layout.row_gap", layout.row_gap);
+    const rowGapErr = checkGapScalar("layout.row_gap", layout.row_gap, layout.kind === "grid");
     if (rowGapErr) return rowGapErr;
   }
   if (layout.kind === "grid") {
@@ -92,10 +107,21 @@ export function validateLayoutInput(layout: Layout): string | null {
   if (!VALID_ALIGNMENTS.has(layout.align)) {
     return `Invalid layout alignment "${String(layout.align)}".`;
   }
+  if (layout.baseline !== undefined && layout.baseline !== true && layout.baseline !== false) {
+    return "layout.baseline must be true.";
+  }
+  const strokesErr = strokesTakeSpaceError(layout, "layout");
+  if (strokesErr) return strokesErr;
   const distributionErr = distributionError(layout, "layout");
   if (distributionErr) return distributionErr;
   const tracksErr = gridTracksError(layout, "layout");
   if (tracksErr) return tracksErr;
+  const alignContentErr = alignContentError(layout, "layout");
+  if (alignContentErr) return alignContentErr;
+  const reverseErr = reverseError(layout, "layout");
+  if (reverseErr) return reverseErr;
+  const stackingErr = stackingError(layout, "layout");
+  if (stackingErr) return stackingErr;
   const padding: Padding = layout.padding;
   if (typeof padding !== "object" || padding === null) return "layout.padding must be {top, right, bottom, left}.";
   for (const side of ["top", "right", "bottom", "left"] as const) {
@@ -259,6 +285,11 @@ export function analyzeNodeLayoutDiagnostics(
 
   if (node.parent_id) {
     const parent = byId.get(node.parent_id.value);
+    let main = parent;
+    for (let left = byId.size; main?.parent_id && left > 0; left -= 1) main = byId.get(main.parent_id.value) ?? main;
+    for (const found of percentsOfHug(node, parent, main)) {
+      diagnostics.push({ code: "PERCENT_OF_HUG", nodeId, message: percentOfHugSentence(found) });
+    }
     // An out-of-flow child neither takes part in nor depends on its parent's sizing (stretch derives from the parent box).
     if (parent && parent.layout.kind !== "none" && !isAnchored(node)) {
       if (node.size_mode[0] === "fill" && parent.size_mode[0] === "hug" && node.min[0] === 0) {
@@ -318,8 +349,9 @@ export function analyzeNodeLayoutDiagnostics(
     return diagnostics;
   }
 
-  const padH = layout.padding.left + layout.padding.right;
-  const padV = layout.padding.top + layout.padding.bottom;
+  const pad = paddingWithStrokeRoom(layout, node);
+  const padH = pad.left + pad.right;
+  const padV = pad.top + pad.bottom;
   if (padH > nodeBox.width + 0.01 || padV > nodeBox.height + 0.01) {
     diagnostics.push({
       code: "PADDING_EXCEEDS_SIZE",
@@ -328,10 +360,10 @@ export function analyzeNodeLayoutDiagnostics(
     });
   }
 
-  // A hidden layer takes no place, so it cannot make its container overflow.
+  // A hidden layer that does not keep its space takes no place, so it cannot make its container overflow.
   const children = node.children
     .map((cid) => byId.get(cid.value))
-    .filter((child): child is Node => child !== undefined && child.visible && !isAnchored(child));
+    .filter((child): child is Node => child !== undefined && takesPlaceInFlow(child));
   const gapTotal = layout.gap * Math.max(0, children.length - 1);
 
   if (layout.kind === "grid" && readsInAnotherOrder(children, Math.max(1, layout.columns))) {
@@ -410,6 +442,7 @@ export function analyzeNodeLayoutDiagnostics(
       let overflowX = false;
       let overflowY = false;
       for (const child of children) {
+        if (!child.visible) continue;
         const cBox = boxOf(child);
         const relX = cBox.x - nodeBox.x;
         const relY = cBox.y - nodeBox.y;

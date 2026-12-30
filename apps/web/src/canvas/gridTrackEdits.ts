@@ -6,6 +6,7 @@ import {
   normalizedGridCell,
   normalizedGridSpan,
   placeAsk,
+  takesPlaceInFlow,
   placeItems,
   MAX_GRID_COLUMNS,
   MAX_GRID_ROWS,
@@ -21,7 +22,7 @@ import {
 export type TrackAxis = "column" | "row";
 
 /** What these edits read of the layers of a grid. */
-export type GridChild = Pick<Node, "id" | "visible" | "placement" | "grid_span" | "grid_cell" | "locked">;
+export type GridChild = Pick<Node, "id" | "visible" | "placement" | "grid_span" | "grid_cell" | "locked"> & Partial<Pick<Node, "keeps_space" | "semantic_role">>;
 
 export const trackLimit = (axis: TrackAxis): number => (axis === "column" ? MAX_GRID_COLUMNS : MAX_GRID_ROWS);
 
@@ -190,7 +191,7 @@ export function setTrackCount(layout: LayoutGrid, axis: TrackAxis, children: rea
 
 /** How many layers the grid places elsewhere when it goes from `before` columns to `after`. */
 export function movedLayers(children: readonly GridChild[], before: number, after: number): number {
-  const flowing = children.filter((child) => child.visible && child.placement == null);
+  const flowing = children.filter(takesPlaceInFlow);
   const place = (columns: number) => placeItems(flowing.map(placeAsk), columns);
   const old = place(before);
   return place(after).filter((area, index) => area.row !== old[index]!.row || area.column !== old[index]!.column || area.columns !== old[index]!.columns).length;
@@ -231,9 +232,9 @@ export function gridEditOperations(grid: Node, next: LayoutGrid, children: reado
 /** How many layers stand elsewhere when the track at `index` is taken away: placed layers that move, flowing
  * layers whose place the change takes, and locked layers whose place would change too. */
 export function trackMovedLayers(children: readonly GridChild[], axis: TrackAxis, index: number, columns: number): number {
-  const visible = children.filter((child) => child.visible && child.placement == null);
-  const before = placeItems(visible.map(placeAsk), columns);
-  const afterChildren = shiftedChildren(visible, { kind: "remove", axis, index }, axis === "column" ? columns - 1 : columns);
+  const placed = children.filter(takesPlaceInFlow);
+  const before = placeItems(placed.map(placeAsk), columns);
+  const afterChildren = shiftedChildren(placed, { kind: "remove", axis, index }, axis === "column" ? columns - 1 : columns);
   const after = placeItems(afterChildren.map(placeAsk), axis === "column" ? columns - 1 : columns);
   return after.filter((area, at) => {
     const old = before[at]!;

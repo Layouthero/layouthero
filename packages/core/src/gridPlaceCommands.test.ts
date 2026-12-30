@@ -7,6 +7,7 @@ import {
   computeRequiredFeatures,
   DocumentStore,
   fromJson,
+  gridOrderDifference,
   gridRowsUsed,
   inspectRawDocumentForNewerFormat,
   parseId,
@@ -113,5 +114,13 @@ describe("SetGridCell", () => {
     apply(store, cell("a", { column: 1, row: 2 }));
     expect(codes("grid")).toContain("GRID_ORDER_DIFFERS");
     expect(codes("a")).not.toContain("GRID_CELL_FLOWS");
+  });
+
+  it("compares only the layers that are seen, with the places a hidden one that keeps its space leaves them", () => {
+    const at = (name: string, over: Partial<Node> = {}) => node(name, "grid", [], over);
+    // "h" flows into row 1, column 1 and pushes "b" to column 2; it is not named itself.
+    const kept = at("h", { visible: false, keeps_space: true });
+    expect(gridOrderDifference([at("a", { grid_cell: { column: 1, row: 2 } }), kept, at("b")], 2)).toEqual(["b", "a"]);
+    expect(gridOrderDifference([at("a", { grid_cell: { column: 1, row: 2 } }), kept], 2)).toBeNull();
   });
 });

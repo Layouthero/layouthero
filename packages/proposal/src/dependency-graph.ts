@@ -397,6 +397,7 @@ function describeOperation(op: Operation, index: number): OperationDescriptor {
     case "SetPlacement":
     case "SetGridSpan":
     case "SetGridCell":
+    case "SetLayoutItem":
     case "SetStyle":
       targetId = op.id.value;
       addTarget("node", op.id.value);

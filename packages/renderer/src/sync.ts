@@ -39,6 +39,10 @@ export const PATCHABLE_FIELDS = [
   "max",
   "layout",
   "surface",
+  "align_self",
+  "margin",
+  "keeps_space",
+  "size_rel",
 ] as const;
 
 export type PatchableField = (typeof PATCHABLE_FIELDS)[number];

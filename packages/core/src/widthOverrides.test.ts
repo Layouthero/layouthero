@@ -169,3 +169,20 @@ describe("layout.width-overrides.1", () => {
     if (!parsed.ok) expect(parsed.error).toContain("cannot be overridden on an instance");
   });
 });
+
+describe("size_rel in width overrides", () => {
+  it("accepts a relative size, declares the feature, and applies it for a range", () => {
+    const store = withRanges();
+    expect(run(store, set(["phone"], { size_rel: { width: { percent: 50, of: "parent" } } })).ok).toBe(true);
+    expect(computeRequiredFeatures(store.getDocument())).toContain("layout.item.1");
+    expect(nodeForRange(box(store), "phone").size_rel).toEqual({ width: { percent: 50, of: "parent" } });
+    expect(nodeForRange(box(store), null).size_rel).toBeUndefined();
+  });
+  it("clears with null and refuses a percent over 1000", () => {
+    const store = withRanges();
+    expect(run(store, set(["phone"], { size_rel: { width: { percent: 50, of: "parent" } } })).ok).toBe(true);
+    expect(run(store, set(["phone"], { size_rel: null })).ok).toBe(true);
+    expect(nodeForRange(box(store), "phone").size_rel).toBeUndefined();
+    expect(run(store, set(["phone"], { size_rel: { width: { percent: 1001, of: "parent" } } } as never)).ok).toBe(false);
+  });
+});
