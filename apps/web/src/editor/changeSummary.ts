@@ -1,6 +1,7 @@
 /** What a change did, for the history: the kind of change and the name of the layer, read from the document before and after. */
 import { canonicalJson, type Document, type Node } from "@layouthero/core";
 import { translateNow, type MessageKey } from "../i18n/index.ts";
+import { layerWord, pageWord } from "../i18n/shownName.ts";
 
 export interface ChangeSummary {
   did: MessageKey;
@@ -111,6 +112,6 @@ export function summarizeChange(before: Document, after: Document, changedIds: r
 }
 
 export function changeText({ did, name, more }: ChangeSummary): string {
-  const text = `${translateNow(did)}: ${name}`;
+  const text = `${translateNow(did)}: ${did.endsWith("Page") ? pageWord(name) : layerWord(name)}`;
   return more > 0 ? translateNow("history.changeMore", { text, count: more }) : text;
 }

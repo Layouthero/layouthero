@@ -10,6 +10,7 @@ import type { RustRenderer } from "@layouthero/renderer";
 import { Button } from "../../components/Button.tsx";
 import type { LocalProject } from "../../components/LocalProjectContext.ts";
 import { useI18n } from "../../i18n/index.ts";
+import { layerLabel } from "../../i18n/shownName.ts";
 import { coreMessageText } from "../../i18n/coreMessages.ts";
 import { storageErrorMessage } from "../../i18n/storageErrors.ts";
 import { useNearViewport } from "../../projects/useNearViewport.ts";
@@ -268,7 +269,7 @@ export function AssetsCard({ project, loadRenderer, includePrivate = false }: As
         setStatus(words(result));
         return;
       }
-      const missed = result.missing.length > 0 ? ` ${tCount("exportAll.missingCount", result.missing.length)} ${result.missing.map((file) => `${file.name}: ${coreMessageText(file.reason)}`).join(" ")}` : "";
+      const missed = result.missing.length > 0 ? ` ${tCount("exportAll.missingCount", result.missing.length)} ${result.missing.map((file) => `${layerLabel(file.name)}: ${coreMessageText(file.reason)}`).join(" ")}` : "";
       if (result.made.length === 0) {
         setStatus({ text: `${t("exportAll.nothing")}${missed}`, isError: true });
         return;
@@ -390,7 +391,7 @@ export function AssetsCard({ project, loadRenderer, includePrivate = false }: As
                     ) : null}
                   </span>
                   <span className="lh-hand-over-about">
-                    <span className="lh-hand-over-name">{item.name}</span>
+                    <span className="lh-hand-over-name">{layerLabel(item.name)}</span>
                     <span className="lh-hand-over-kind">{kindLine(item)}</span>
                     {item.mark ? <span className="lh-hand-over-mark">{item.mark === "private" ? t("handOver.private") : t("handOver.confidential")}</span> : null}
                     {said?.place ? <span className="lh-hand-over-mark">{t("handOver.hasPlace")}</span> : null}

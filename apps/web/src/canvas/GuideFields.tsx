@@ -9,6 +9,7 @@ import { LocaleNumberInput, numberDraft } from "../components/LocaleNumberInput.
 import { NumberField } from "../components/NumberField.tsx";
 import { formatLocaleNumber } from "../i18n/format.ts";
 import { useI18n, type I18n } from "../i18n/index.ts";
+import { layerLabel } from "../i18n/shownName.ts";
 import { guidesOf, type GuideRef } from "./guideEdit.ts";
 import { makeWorld, worldRect } from "./hierarchyCommand.ts";
 import { InspectorSection } from "./InspectorSection.tsx";
@@ -93,7 +94,7 @@ function GuideRow({ editing, owner, guide, full }: { editing: Editing; owner: st
           .filter((node) => node.kind === "frame")
           .map((node) => (
             <option key={node.id.value} value={node.id.value} disabled={node.locked && node.id.value !== owner}>
-              {node.name}
+              {layerLabel(node.name)}
             </option>
           ))}
       </select>

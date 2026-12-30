@@ -2,33 +2,41 @@ import type { Document, Operation } from "@layouthero/core";
 import type { useI18n, MessageKey } from "../i18n/index.ts";
 
 type Translate = ReturnType<typeof useI18n>["t"];
-type Subject = "unnamed" | "layer" | "frame" | "page" | "instance" | "token" | "collection" | "style" | "font" | "variants" | "component";
+type Subject = "unnamed" | "unnamedLayer" | "unnamedPage" | "layer" | "frame" | "page" | "instance" | "token" | "collection" | "style" | "font" | "variants" | "component";
 
+/** What is in the documents of a lookup without a name: it is not missing, and is said to have no name. */
+const nameless = new WeakMap<ReadonlyMap<string, string>, Map<string, Subject>>();
+
+/** The name of everything by its id. */
 export function nameLookup(documents: readonly Document[]): Map<string, string> {
   const names = new Map<string, string>();
-  const add = (id: string, name: string | undefined) => {
-    if (name?.trim() && !names.has(id)) names.set(id, name.trim());
+  const without = new Map<string, Subject>();
+  const add = (id: string, name: string | undefined, unnamed: Subject = "unnamed") => {
+    if (!name?.trim()) without.set(id, unnamed);
+    else if (!names.has(id)) names.set(id, name.trim());
   };
   for (const document of documents) {
     add(document.manifest.document_id.value, document.manifest.title);
+    for (const { id, name } of document.manifest.pages) add(id.value, name, "unnamedPage");
     for (const { id, name } of [
-      ...document.manifest.pages, ...document.components, ...document.tokens,
+      ...document.components, ...document.tokens,
       ...(document.token_collections ?? []), ...(document.styles ?? []),
       ...(document.component_sets ?? []), ...(document.manifest.breakpoints ?? []),
     ]) add(id.value, name);
     for (const font of document.fonts ?? []) add(font.sha256, font.family || font.name);
     for (const owner of [...document.manifest.pages, ...document.components]) {
-      for (const node of owner.nodes) add(node.id.value, node.name);
+      for (const node of owner.nodes) add(node.id.value, node.name, "unnamedLayer");
     }
     for (const page of document.manifest.pages) {
       for (const entry of [...(page.sections ?? []), ...(page.export_areas ?? [])]) add(entry.id.value, entry.name);
     }
   }
+  nameless.set(names, without);
   return names;
 }
 
 export function subjectName(t: Translate, names: ReadonlyMap<string, string>, id: string, kind: Subject = "unnamed"): string {
-  return names.get(id)?.trim() || t(`ai.subject.${kind}` satisfies MessageKey);
+  return names.get(id)?.trim() || t(`ai.subject.${nameless.get(names)?.get(id) ?? kind}` satisfies MessageKey);
 }
 
 export function operationSubject(kind: Operation["kind"]): Subject {
@@ -56,7 +64,7 @@ export function operationTargetName(t: Translate, op: Operation, names: Readonly
   const made = "node" in op ? op.node : "token" in op ? op.token : "collection" in op ? op.collection
     : "component" in op ? op.component : "breakpoint" in op ? op.breakpoint : op.kind === "CreateStyle" ? op.style
       : op.kind === "CreateComponentSet" ? op.set : undefined;
-  if (made) return made.name.trim() || name(made.id.value);
+  if (made) return made.name.trim() || name(made.id.value, "node" in op ? "unnamedLayer" : "unnamed");
   const target = "id" in op ? op.id : "instance_id" in op ? op.instance_id : "node_id" in op ? op.node_id
     : "page_id" in op ? op.page_id : undefined;
   if (target) {

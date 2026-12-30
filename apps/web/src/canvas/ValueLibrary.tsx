@@ -8,7 +8,7 @@ import { formatLocaleNumber } from "../i18n/format.ts";
 import { useI18n, type MessageKey } from "../i18n/index.ts";
 import { ShadowList, newShadowDraft, shadowDrafts, shadowValue, type ShadowDraft } from "./ShadowList.tsx";
 import { createTokenCommand, updateTokenCommand, type TokenCommandResult } from "./tokenCommand.ts";
-import { layersUsing } from "./variableEdits.ts";
+import { layersUsing, useWords } from "./variableEdits.ts";
 
 export type ValueKind = "number" | "text" | "boolean" | "font_family" | "font_weight" | "text_case" | "shadow";
 const KINDS: readonly ValueKind[] = ["number", "text", "boolean", "font_family", "font_weight", "text_case", "shadow"];
@@ -112,7 +112,7 @@ export function ValueLibrary(props: ValueLibraryProps) {
     if (alias && editId && wouldCreateAliasCycle(document.tokens, { value: editId }, alias)) {
       const layers = layersOf(editId);
       setBlocked(layers.filter((layer) => layer.pageId === pageId).map((layer) => layer.nodeId));
-      report(t("library.values.cycle", { name: draft.name, layers: layers.map((layer) => layer.label).join(", ") || t("library.values.noLayers") }), true);
+      report(t("library.values.cycle", { name: draft.name, layers: layers.map(useWords).join(", ") || t("library.values.noLayers") }), true);
       return;
     }
     const value = (text: string, shadows: readonly ShadowDraft[]): unknown => {

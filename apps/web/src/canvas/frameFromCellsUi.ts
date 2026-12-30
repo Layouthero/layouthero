@@ -5,6 +5,7 @@ import * as React from "react";
 import { type CellRectangle, type Document, type FixedTrack, type FrameFromCellsRefusal, type FrameFromCellsResult, type Page } from "@layouthero/core";
 import type { RustRenderer } from "@layouthero/renderer";
 import { localeTag, type I18n, type Locale, type MessageKey } from "../i18n/index.ts";
+import { layerWords } from "../i18n/shownName.ts";
 import { judgeFrameFromCells } from "./frameFromCellsJudge.ts";
 import { loadCanvasRenderer } from "./wasmArtifact.ts";
 
@@ -161,7 +162,7 @@ export function frameFromCellsRefusal(t: I18n["t"], refusal: FrameFromCellsRefus
 /** The sentence for a frame that was made: what stayed is named, at most five names, then a count. */
 export function frameFromCellsDone(t: I18n["t"], locale: Locale, name: string, stayed: readonly { id: string; name: string }[], fixedTracks: readonly FixedTrack[] = [], fixedParentTracks: readonly FixedTrack[] = []): string {
   const base = stayed.length === 0 ? t("gridFrame.done", { name }) : (() => {
-    const names = stayed.slice(0, 5).map((item) => item.name).join(", ");
+    const names = layerWords(stayed.slice(0, 5));
     return stayed.length > 5
       ? t("gridFrame.doneStayedMore", { name, names, count: stayed.length - 5 })
       : t("gridFrame.doneStayed", { name, names });

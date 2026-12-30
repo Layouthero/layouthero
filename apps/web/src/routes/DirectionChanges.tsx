@@ -40,14 +40,15 @@ function changesOf(t: Translate, before: Document, after: Document, differences:
   return [...differences]
     .sort((a, b) => area(b.id) - area(a.id))
     .flatMap((entry): Change[] => {
-      if (entry.change !== "changed") return [{ key: entry.id, words: t(`ai.diffView.${entry.change}`, { name: entry.name }) }];
+      const name = entry.name.trim() || t("ai.subject.unnamedLayer");
+      if (entry.change !== "changed") return [{ key: entry.id, words: t(`ai.diffView.${entry.change}`, { name }) }];
       const fields = entry.fields.filter((field) => field !== "children" || !moved);
       if (fields.length === 0) return [];
       const values = fields.map((field) => ({ field, from: valueOf(t, before, entry.id, field), to: valueOf(t, after, entry.id, field) }));
       // Values that read the same (a text with another size) would only puzzle.
       const told = values.filter(({ from, to }) => from && to && from.text !== to.text);
-      if (told.length < values.length || values.length > TOLD) return [{ key: entry.id, words: t("explore.change.fields", { name: entry.name, fields: fieldNames(t, fields) }) }];
-      return told.map(({ field, from, to }) => ({ key: `${entry.id}:${field}`, words: subject(t, is.get(entry.id), entry.name, field), from: from!, to: to! }));
+      if (told.length < values.length || values.length > TOLD) return [{ key: entry.id, words: t("explore.change.fields", { name, fields: fieldNames(t, fields) }) }];
+      return told.map(({ field, from, to }) => ({ key: `${entry.id}:${field}`, words: subject(t, is.get(entry.id), name, field), from: from!, to: to! }));
     });
 }
 

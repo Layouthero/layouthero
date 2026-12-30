@@ -17,6 +17,7 @@ import type { LocalProject } from "../components/LocalProjectContext.ts";
 import { useOnline } from "../components/StatusBar.tsx";
 import { formatMoment, localeTag } from "../i18n/format.ts";
 import { useI18n, type MessageKey } from "../i18n/index.ts";
+import { layerLabel } from "../i18n/shownName.ts";
 import { HiddenByTokensNote } from "../ai/HiddenByTokensNote.tsx";
 import { ReviewPart } from "../routes/ReviewPart.tsx";
 import { startExtension, type RunningExtension } from "./extensionHost.ts";
@@ -336,7 +337,7 @@ function SupportedExtension({ onInstalled, project, document, onDocumentChange, 
               <li key={index}>
                 {row.kind === "changed" ? (
                   <>
-                    <strong>{row.name}</strong> · {row.property}: <del>{row.before}</del> → <ins>{row.after}</ins>
+                    <strong>{layerLabel(row.name)}</strong> · {row.property}: <del>{row.before}</del> → <ins>{row.after}</ins>
                   </>
                 ) : (
                   t(`ext.proposal.${row.kind}` as MessageKey, { name: row.name })

@@ -3,6 +3,7 @@
 import * as React from "react";
 import { activeRange, effectiveArtworkTheme, isAnchored, placeAsk, placeItems, resolveNodeLayout, takesPlaceInFlow, type CommandResult, type ApplyResult, type Document, type Layout, type Node, type Operation, type Page } from "@layouthero/core";
 import { useI18n } from "../i18n/index.ts";
+import { layerWord } from "../i18n/shownName.ts";
 import { useStateOf } from "../components/useStateOf.ts";
 import { commandErrorText } from "../i18n/commandErrors.ts";
 import { repeatCommand, repeatStep, REPEAT_LIMIT } from "./duplicate.ts";
@@ -286,7 +287,7 @@ export function useSpacingTool(options: SpacingToolOptions) {
       const base = even.gaps[axis]!;
       const gap = draggedSpace(base, moved[axis] / (Number(index) + 0.5));
       if (gap !== base) places = respaced(even, axis, gap, options.whole(), stays, locked);
-      const name = (id: string) => page?.nodes.find((node) => node.id.value === id)?.name ?? id;
+      const name = (id: string) => layerWord(page?.nodes.find((node) => node.id.value === id)?.name ?? id);
       const pairs = unmetGaps(even, axis, gap, options.whole(), places).map(([a, b]) => `${name(a)} – ${name(b)}`);
       said = (count) => [
         t("arrange.spaced", { gap, count }),

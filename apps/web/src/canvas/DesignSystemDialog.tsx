@@ -16,8 +16,11 @@ import { EditorDialog } from "../editor/EditorDialog.tsx";
 import { commandErrorText } from "../i18n/commandErrors.ts";
 import { MANUAL_REVIEW_ACTOR } from "../routes/reviewManual.ts";
 import { useI18n, type I18n } from "../i18n/index.ts";
+import { layerWord, pageWord } from "../i18n/shownName.ts";
 import { GrowingList } from "./GrowingList.tsx";
 import type { CanvasBatch } from "./types.ts";
+
+const placeLine = (place: { holderName: string; nodeName: string }) => `${pageWord(place.holderName)} / ${layerWord(place.nodeName)}`;
 
 export interface DesignSystemDialogProps {
   open: boolean;
@@ -184,10 +187,10 @@ const ValueRow: React.FC<ValueRowProps> = React.memo(({ value, pick, onPick, rev
             <li key={`${place.holderId}/${place.nodeId}/${place.property}/${index}`}>
               {place.where === "layer" && onSelectPlace ? (
                 <button type="button" className="lh-button lh-button--ghost lh-button--compact" onClick={() => onSelectPlace(place)}>
-                  {place.holderName} / {place.nodeName}
+                  {placeLine(place)}
                 </button>
               ) : (
-                <span>{place.holderName} / {place.nodeName}</span>
+                <span>{placeLine(place)}</span>
               )}{" "}
               <span className="lh-change-head">{t(`designSystem.property.${place.property}` as never)}</span>
               {place.left ? <span className="lh-change-blocked">{t(`designSystem.reason.${place.left}` as never)}</span> : null}
@@ -394,7 +397,6 @@ const DesignSystemWindow: React.FC<DesignSystemDialogProps> = ({
 
   const foreign = data?.foreign;
   const hasForeign = foreign !== undefined && (foreign.fonts.length > 0 || foreign.duplicates.length > 0 || foreign.notReleased.length > 0);
-  const placeLine = (place: { holderName: string; nodeName: string }) => `${place.holderName} / ${place.nodeName}`;
   const placesList = (places: ReadonlyArray<{ holderName: string; nodeName: string }>, label: string) => (
     <GrowingList
       items={places}

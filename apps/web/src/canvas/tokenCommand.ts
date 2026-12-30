@@ -45,6 +45,7 @@ import {
 import { DEFAULT_CORNERS, cloneSurface } from "./surfaceEdit.ts";
 import type { CanvasBatch } from "./types.ts";
 import { translateNow } from "../i18n/index.ts";
+import { layerWord } from "../i18n/shownName.ts";
 
 export type TokenCommandResult =
   | { ok: true; batch: CanvasBatch; tokenId?: string }
@@ -438,7 +439,7 @@ export function deleteTokenCommand(input: {
   if (tokenUseCount(input.document, existing.id) > 0 && !input.detach) {
     // The first places by name, so that a person can go there: the baseline grid of a frame is easy to miss.
     const named = [
-      ...usage.node_bindings.map((ref) => `${nodeOf(ref.node_id)?.name ?? ref.node_id.value}${ref.baseline_grid ? ` – ${translateNow("inspector.baselineGroup")}` : ""}`),
+      ...usage.node_bindings.map((ref) => `${layerWord(nodeOf(ref.node_id)?.name ?? ref.node_id.value)}${ref.baseline_grid ? ` – ${translateNow("inspector.baselineGroup")}` : ""}`),
       ...inVariants.map((component) => component.name),
       ...inStyles.map((style) => style.name),
     ];

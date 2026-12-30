@@ -1,5 +1,6 @@
 import { chosenComponentId, levelValues, propertyKey, type Component, type Document, type PushPreviewKept, type PushPreviewValue } from "@layouthero/core";
 import { pl } from "../i18n/index.ts";
+import { layerWord } from "../i18n/shownName.ts";
 import type { MessageKey, MessageParams } from "../i18n/index.ts";
 
 export type Translate = (key: MessageKey, params?: MessageParams) => string;
@@ -31,7 +32,7 @@ export function keyInWords(t: Translate, document: Document, component: Componen
   for (const segment of segments.slice(0, -1)) {
     const layer = current?.nodes.find((item) => item.id.value === segment);
     if (!layer) return t("instPush.field.field");
-    names.push(layer.name);
+    names.push(layerWord(layer.name));
     const chosen = chosenComponentId(current!, layer, level, document.components);
     current = document.components.find((item) => item.id.value === chosen);
     level = levelValues(layer, level);
@@ -44,6 +45,6 @@ export function keyInWords(t: Translate, document: Document, component: Componen
   const layerId = bare ? current!.root_node_id.value : dot === -1 ? last : last.slice(0, dot);
   const suffix = bare ? last : dot === -1 ? "" : last.slice(dot + 1);
   const layer = current?.nodes.find((item) => item.id.value === layerId);
-  if (layer) names.push(layer.name);
+  if (layer) names.push(layerWord(layer.name));
   return names.length > 0 ? t("instPush.valueOf", { field: fieldWord(t, suffix), layer: names.join(" › ") }) : fieldWord(t, suffix);
 }

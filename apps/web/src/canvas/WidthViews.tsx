@@ -3,6 +3,7 @@ import type { Document } from "@layouthero/core";
 import { layersLeftOut, type RendererScene, type RustRenderer } from "@layouthero/renderer";
 import { LeftOutNote } from "../components/LeftOutNote.tsx";
 import { useI18n } from "../i18n/index.ts";
+import { layerWord } from "../i18n/shownName.ts";
 import { pngBytesToDataUrl } from "../projects/useProjectThumbnails.ts";
 import { sceneBoxContains } from "./selection.ts";
 import { syncDocumentAssets } from "./rendererAssets.ts";
@@ -168,7 +169,7 @@ export const WidthViews: React.FC<WidthViewsProps> = ({
   }, [renderer, views, shown, assetEpoch]);
 
   const names = new Map(page?.nodes.map((n) => [n.id.value, n.name]));
-  const selectedNames = selection.map((id) => names.get(id) ?? id).join(", ");
+  const selectedNames = selection.map((id) => layerWord(names.get(id) ?? id)).join(", ");
 
   const pick = (event: React.MouseEvent<HTMLDivElement>, view: View) => {
     const rect = event.currentTarget.getBoundingClientRect();

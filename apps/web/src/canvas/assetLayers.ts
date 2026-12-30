@@ -28,6 +28,7 @@ import {
 } from "./imageDecodeService.ts";
 import { turnedBounds } from "./turnedBox.ts";
 import type { SceneBox } from "./types.ts";
+import { layerWord } from "../i18n/shownName.ts";
 
 export interface CanvasImageLayer {
   nodeId: string;
@@ -222,7 +223,7 @@ export function collectInstanceImageLayers(document: Document, page: Page, scene
     for (const { path, image, sha256 } of picturesOf(node)) {
       layers.push({
         nodeId: `${node.id.value}/${path}`,
-        name: `${node.name} / ${image.name}`,
+        name: `${layerWord(node.name)} / ${layerWord(image.name)}`,
         sha256,
         x: box.x,
         y: box.y,

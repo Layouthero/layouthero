@@ -10,7 +10,7 @@ import { Button } from "../components/Button.tsx";
 import { useI18n } from "../i18n/index.ts";
 import { TokenRow, TokenSwatches } from "./TokenRow.tsx";
 import type { TokenCommandResult } from "./tokenCommand.ts";
-import { layersUsing } from "./variableEdits.ts";
+import { layersUsing, useWords } from "./variableEdits.ts";
 import { ModeTable } from "./ModeTable.tsx";
 import {
   NO_FILTER,
@@ -363,7 +363,7 @@ export function TokenList({ document, openId, onOpen, valueOf, resolver, run, on
         }
       >
         <p>{t(inUse ? "tokens.list.deleteUsed" : "tokens.list.deleteFree")}</p>
-        {usedBy.length > 0 ? <p>{t("library.deleteToken.layers", { layers: usedBy.slice(0, 8).map((use) => use.label).join(", ") + (usedBy.length > 8 ? "…" : "") })}</p> : null}
+        {usedBy.length > 0 ? <p>{t("library.deleteToken.layers", { layers: usedBy.slice(0, 8).map(useWords).join(", ") + (usedBy.length > 8 ? "…" : "") })}</p> : null}
         {usedHere.length > 0 && onShowLayers ? (
           <button type="button" className="lh-inspector-button" onClick={() => {
             setDeleting(false);

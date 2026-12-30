@@ -158,7 +158,7 @@ function StartPicture({ project, document, loadRenderer }: { project: LocalProje
     <section className="lh-explore-start" aria-labelledby={headingId} data-testid="explore-start">
       <PagePicture picture={drawn.picture} failed={drawn.failed} label={t("explore.preview.baseAlt")} note={t("review.picture.none")} />
       <h2 id={headingId}>{t("explore.base.start")}</h2>
-      <p>{t("explore.base.title")} · {onePiece(page?.name ?? "")}</p>
+      <p>{t("explore.base.title")} · {onePiece(page?.name.trim() || t("ai.subject.unnamedPage"))}</p>
     </section>
   );
 }
@@ -191,14 +191,14 @@ const previewKeyOf = (runId: number, direction: ExploreDirection) => `${runId}:$
 
 const LENS_KEY = (id: string) => `explore.lens.${id}` as MessageKey;
 
-function rootFrames(document: Document): Array<{ id: string; name: string }> {
+function rootFrames(document: Document, unnamed: string): Array<{ id: string; name: string }> {
   const hidden = new Set(privateRootIds(document));
   const out: Array<{ id: string; name: string }> = [];
   for (const page of document.manifest.pages) {
     for (const rootId of page.ordered_root_ids) {
       if (hidden.has(rootId.value)) continue;
       const node = page.nodes.find((entry) => entry.id.value === rootId.value);
-      if (node) out.push({ id: node.id.value, name: node.name });
+      if (node) out.push({ id: node.id.value, name: node.name.trim() || unnamed });
     }
   }
   return out;
@@ -253,7 +253,7 @@ function ExploreWorkspace({
   const briefId = React.useId();
   const frameSelectId = React.useId();
   const countId = React.useId();
-  const frames = React.useMemo(() => rootFrames(document), [document]);
+  const frames = React.useMemo(() => rootFrames(document, t("review.layer.unnamed")), [document, t]);
   const selectionIds = React.useMemo(() => (frameId && frames.some((frame) => frame.id === frameId) ? [frameId] : []), [frameId, frames]);
 
   // Leaving the route cancels in-flight requests.

@@ -24,6 +24,7 @@ import {
   type ProviderProposeOutput,
   type ProviderUsage,
 } from "@layouthero/provider";
+import { translateNow } from "../i18n/index.ts";
 import { getAiProfilesSnapshot, profileApi, subscribeAiProfiles, toLocalModelProfile, type SavedAiProfile } from "./aiProfiles.ts";
 import { buildOpenAiSystemPrompt } from "./aiSystemPrompt.ts";
 import { buildAiContext, prepareAiRequest, type AiContextSummary } from "./aiContext.ts";
@@ -264,7 +265,7 @@ function proposalFromAnswer(document: Document, engine: ProposalEngine, answer: 
   const rejected = (message: string) => ({ ok: false as const, failure: { kind: "rejected" as const, message } });
   const { operations, kept } = keepUnseenTexts(document, validated.operations, shown);
   if (operations.length === 0) {
-    const params = { name: kept.map((entry) => entry.name).join(", "), why: kept.every((entry) => entry.reason === "long") ? "long" : "unseen" };
+    const params = { name: kept.map((entry) => entry.name.trim() || translateNow("ai.subject.unnamed")).join(", "), why: kept.every((entry) => entry.reason === "long") ? "long" : "unseen" };
     return { ok: false as const, failure: { kind: "empty" as const, message: "Only new words for texts that were not sent whole.", params } };
   }
   const graph = buildProposalDependencyGraph(operations, collectExistingIds(document));

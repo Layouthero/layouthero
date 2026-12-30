@@ -6,6 +6,7 @@ import type { ApplyResult, CommandResult, Document } from "@layouthero/core";
 import { deletePagesCommand, pagesAtStake, planMoveToPage } from "../canvas/pageActions.ts";
 import type { CanvasBatch, SceneBox } from "../canvas/types.ts";
 import { pluralLayers, useI18n } from "../i18n/index.ts";
+import { pageLabel } from "../i18n/shownName.ts";
 import { Fieldset } from "../components/Fieldset.tsx";
 import { EditorDialog } from "./EditorDialog.tsx";
 
@@ -83,7 +84,7 @@ export function DeletePagesDialog({ open, document, activePageId, onApply, onClo
             <label key={page.id} className="lh-page-choice">
               <input type="checkbox" data-autofocus={index === 0 ? true : undefined} checked={chosen.has(page.id)} onChange={() => toggle(page.id)} />
               <span>
-                <b dir="auto">{page.name}</b>
+                <b dir="auto">{pageLabel(page.name)}</b>
                 <span className="lh-page-choice-facts">{`${pluralLayers(page.layers)} · ${t("pages.delete.links", { count: page.links })}`}</span>
                 {page.components.length > 0 ? <span className="lh-page-choice-facts">{t("pages.delete.components", { names: page.components.join(", ") })}</span> : null}
               </span>
@@ -151,7 +152,7 @@ export function MoveToPageDialog({ open, document, pageId, sceneNodes, onCommand
           <label htmlFor={targetId}>
             {t("movepage.target")}
             <select id={targetId} className="lh-page-target" data-autofocus value={target.id.value} onChange={(event) => { setChosen(event.target.value); setError(null); }}>
-              {others.map((page) => <option key={page.id.value} value={page.id.value}>{page.name}</option>)}
+              {others.map((page) => <option key={page.id.value} value={page.id.value}>{pageLabel(page.name)}</option>)}
             </select>
           </label>
         ) : <p>{t("movepage.onlyPage")}</p>}

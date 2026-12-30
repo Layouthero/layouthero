@@ -123,7 +123,7 @@ import type { OpenCanvasMenu } from "../editor/CanvasMenu.tsx";
 import { CommandIcon } from "../editor/commandIcons.tsx";
 import { useEditorClipboard } from "../editor/useClipboard.tsx";
 import { CopyLookContext } from "../canvas/copyLook.ts";
-import { createComponentFromNodeCommand, createInstanceCommand, setInstanceOverrideCommand } from "../canvas/componentCommand.ts";
+import { createComponentFromNodeCommand, createInstanceCommand, newComponentName, setInstanceOverrideCommand } from "../canvas/componentCommand.ts";
 import { documentInUse, resetToTextStyle } from "@layouthero/core";
 import { replaceWithComponentCommand } from "../canvas/replaceWithComponent.ts";
 import type { DeleteComponentResult } from "../canvas/deleteComponent.ts";
@@ -1189,10 +1189,11 @@ export const Design: React.FC<DesignProps> = ({
   const createComponent = (nodeId: string) => {
     const source = document?.manifest.pages.find((item) => item.id.value === pageId)?.nodes.find((node) => node.id.value === nodeId);
     if (!document || !pageId || !source || !onCommand) return;
-    const built = createComponentFromNodeCommand({ document, pageId, sourceNodeId: nodeId, drawn: projectedNodes?.find((box) => box.id === nodeId), name: source.name });
+    const name = newComponentName(source.name, new Set(document.components.map((component) => component.name)));
+    const built = createComponentFromNodeCommand({ document, pageId, sourceNodeId: nodeId, drawn: projectedNodes?.find((box) => box.id === nodeId), name });
     const applied = built.ok ? onCommand(built.batch) : null;
     const fault = built.ok ? (applied!.ok ? null : applied!.error.message) : built.message;
-    editor?.notify?.(fault ?? t("complib.msg.created", { name: source.name }), fault === null ? "done" : "error");
+    editor?.notify?.(fault ?? t("complib.msg.created", { name }), fault === null ? "done" : "error");
   };
 
   const [savingStyleNode, setSavingStyleNode] = React.useState<Node | null>(null);

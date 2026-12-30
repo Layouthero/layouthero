@@ -6,6 +6,7 @@ import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import type { LocalProject } from "./LocalProjectContext";
 import { downloadRecovery } from "../editor/recoveryDownload.ts";
 import { useI18n } from "../i18n/index.ts";
+import { layerWords } from "../i18n/shownName.ts";
 import { storageErrorMessage } from "../i18n/storageErrors.ts";
 import type { ConflictNodeDifference, ProjectSessionState } from "../storage/index.ts";
 
@@ -17,7 +18,7 @@ import type { ConflictNodeDifference, ProjectSessionState } from "../storage/ind
 type Session = LocalProject["session"];
 
 function nodeNames(nodes: readonly ConflictNodeDifference[]): string {
-  return nodes.map((node) => node.name).join(", ");
+  return layerWords(nodes);
 }
 
 function problemText(state: ProjectSessionState): "projectDesign.problem.conflict" | "projectDesign.problem.behind" | "projectDesign.problem.quota" | "projectDesign.problem.failed" {

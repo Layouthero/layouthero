@@ -130,7 +130,7 @@ export function makeSlotCommand(input: {
   if (!frame) return { ok: false, message: translateNow("compsrc.noSource") };
 
   const slots = (current.slots ?? []).map((slot): ComponentSlot => (slot.id === undefined ? { ...slot, id: newSlotId() } : slot));
-  const name = freeName(slots, frame.name);
+  const name = freeName(slots, frame.name.trim() ? frame.name : "Slot");
   const slot: ComponentSlot = { id: newSlotId(), name, node_id: frame.id, allowed_kinds: [...SLOT_KINDS] };
   const failed = applied([slotsOperation(current, [...slots, slot])]);
   if (failed === null) return { ok: true, operations, name, frameId };

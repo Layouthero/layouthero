@@ -1,6 +1,7 @@
 import * as React from "react";
 import { ChevronDown, ChevronRight, Eye, EyeOff, Lock, LockOpen, SlidersHorizontal, SquareDashed, Variable } from "lucide-react";
 import type { MessageKey, MessageParams } from "../i18n/index.ts";
+import { layerLabel } from "../i18n/shownName.ts";
 import { layerFlagsText, layerRowText } from "../i18n/layerKind.ts";
 import { NodeKindIcon } from "./NodeKindIcon.tsx";
 import type { DropZone } from "./hierarchyCommand.ts";
@@ -140,7 +141,7 @@ export const LayerRowView = React.memo(function LayerRowView({
           }}
         />
       ) : (
-        <span className="lh-layer-name" dir="auto" data-layer-name={row.name} title={row.name}>{row.name}</span>
+        <span className="lh-layer-name" dir="auto" data-layer-name={row.name} title={layerLabel(row.name)}>{layerLabel(row.name)}</span>
       )}
       {row.stackOrder === null ? null : (
         <span className="lh-layer-stack-order" data-testid={`layer-stack-order-${row.id}`} title={t("layers.stackOrder", { order: String(row.stackOrder) })}>{row.stackOrder}</span>

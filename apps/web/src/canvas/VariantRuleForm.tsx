@@ -3,6 +3,7 @@ import type { Component, Document } from "@layouthero/core";
 import { ColourField } from "../components/ColourField.tsx";
 import { hexOf } from "../components/colour.ts";
 import { useI18n } from "../i18n/index.ts";
+import { layerLabel } from "../i18n/shownName.ts";
 import { overrideKeyLabel, type ComponentCommandResult } from "./componentCommand.ts";
 import { layersInOrder, readPaint, removeRuleCommand, ruleKinds, ruleOf, ruleValue, setRuleCommand, type RuleKind, type RuleValue } from "./variantRule.ts";
 import "./variantRule.css";
@@ -105,7 +106,7 @@ export const VariantRuleForm: React.FC<{
           <select id={`${id}-layer`} className="lh-inspector-input" value={node.id.value} onChange={(event) => setLayerId(event.currentTarget.value)}>
             {layers.map((layer) => (
               <option key={layer.node.id.value} value={layer.node.id.value}>
-                {layer.depth === 0 ? t("complib.rule.whole") : `${"\u00a0\u00a0".repeat(layer.depth - 1)}${layer.node.name}`}
+                {layer.depth === 0 ? t("complib.rule.whole") : `${"\u00a0\u00a0".repeat(layer.depth - 1)}${layerLabel(layer.node.name)}`}
               </option>
             ))}
           </select>

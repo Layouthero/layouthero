@@ -11,7 +11,7 @@ import { MemoryRouter } from "react-router-dom";
 import { DocumentStore, FORMAT_VERSION, canonicalJson, createOwnerActor, parseId, snapshotView, type Document, type Node } from "@layouthero/core";
 import type { RustRenderer } from "@layouthero/renderer";
 import { AiAssistDock } from "./AiAssistDock.tsx";
-import { AiRenderDiff } from "./AiRenderDiff.tsx";
+import { AiLayerDiff, AiRenderDiff } from "./AiRenderDiff.tsx";
 import { installFakeAi, resetFakeAi } from "./aiTest.fixture.ts";
 
 const frame = (id: string, width: number): Node => ({
@@ -42,6 +42,14 @@ afterEach(() => {
 });
 
 describe("proposal before/after", () => {
+  it("says that a changed layer has no name", () => {
+    const [before, after] = [doc(), doc()];
+    for (const document of [before, after]) document.manifest.pages[0]!.nodes[0]!.name = "";
+    after.manifest.pages[0]!.nodes[0]!.geometry.width = 500;
+    render(<AiLayerDiff before={before} after={after} />);
+    expect(screen.getByTestId("ai-layer-diff")).toHaveTextContent("warstwa bez nazwy");
+  });
+
   it("draws only the frames that differ, and the whole page when nothing does", async () => {
     const drawn: string[][] = [];
     const recording = { ...renderer, projectShapes: (document: Document, width: number, height: number) => (drawn.push(document.manifest.pages[0]!.nodes.map((node) => node.id.value)), { width, height, png: new Uint8Array([1]), nodes: [] }) } as unknown as RustRenderer;
@@ -60,6 +68,15 @@ describe("proposal before/after", () => {
 
     drawn.length = 0;
     view.rerender(<AiRenderDiff before={before} after={structuredClone(before)} pageIds={["page-1"]} maxWidth={388} loadRenderer={loadRecording} />);
+    // The same design once more: that is said, and nothing is drawn.
+    expect(screen.getByTestId("ai-render-same").textContent).toBe(pl["ai.diffView.same"]);
+    expect(screen.queryAllByTestId("explore-preview-image")).toHaveLength(0);
+    expect(drawn).toEqual([]);
+
+    // A change that belongs to no frame is drawn with the whole page.
+    const named = structuredClone(before);
+    named.manifest.pages[0]!.name = "Other";
+    view.rerender(<AiRenderDiff before={before} after={named} pageIds={["page-1"]} maxWidth={388} loadRenderer={loadRecording} />);
     await waitFor(() => expect(drawn).toHaveLength(2));
     expect(drawn[0]).toEqual(["frame-1", "frame-2", "inside"]);
 

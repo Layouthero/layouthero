@@ -14,6 +14,7 @@ import { Slider } from "../components/Slider.tsx";
 import { coreMessageText } from "../i18n/coreMessages.ts";
 import { formatLocaleNumber } from "../i18n/format.ts";
 import { useI18n } from "../i18n/index.ts";
+import { layerLabel } from "../i18n/shownName.ts";
 import { saveFile } from "../support/saveFile.ts";
 import type { ExportAssetInput } from "./exportAreas.ts";
 import type { PictureRunResult, PictureStage } from "./exportPicture.ts";
@@ -69,7 +70,7 @@ export function PictureExportDialog({ document, pageId, source, assets, includeP
   const page = document.manifest.pages.find((item) => item.id.value === pageId);
   const layers = source.kind === "layers" ? source.layer_ids.flatMap((layer) => page?.nodes.find((node) => node.id.value === layer) ?? []) : [];
   const area = source.kind === "area" ? page?.export_areas?.find((item) => item.id.value === source.area_id) : undefined;
-  const name = area?.name ?? (layers.length === 1 ? layers[0]!.name : tCount("picture.layers", layers.length));
+  const name = area?.name ?? (layers.length === 1 ? layerLabel(layers[0]!.name) : tCount("picture.layers", layers.length));
   const hasFrame = layers.some((node) => node.kind === "frame");
 
   const choose = (more: Partial<PictureChoices>): void => {

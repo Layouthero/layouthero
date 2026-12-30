@@ -16,6 +16,7 @@ import {
 } from "@layouthero/core";
 import type { CanvasBatch } from "./types.ts";
 import { translateNow, type MessageKey } from "../i18n/index.ts";
+import { layerWord } from "../i18n/shownName.ts";
 
 export interface ReplaceSummary {
   layers: number;
@@ -186,11 +187,11 @@ export function replaceWithComponentCommand(input: {
   const skipped: string[] = [];
   for (const located of locatedList) {
     if (locatedList.some((other) => other !== located && other.node.id.value !== located.node.id.value && isDescendantOf(located.nodes, located.node, other.node.id.value))) {
-      skipped.push(located.node.name);
+      skipped.push(layerWord(located.node.name));
       continue;
     }
     if (isLocked(located.nodes, located.node)) {
-      skipped.push(located.node.name);
+      skipped.push(layerWord(located.node.name));
       continue;
     }
     kept.push(located);

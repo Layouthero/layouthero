@@ -99,7 +99,7 @@ export function exportPages(document: Document): ExportPage[] {
     taken.add(slug);
     return {
       slug,
-      title: `${page.name} – ${title}`,
+      title: page.name.trim() ? `${page.name} – ${title}` : title,
       lang: spoken(textOf(document, page)) ?? whole,
       document: { ...document, manifest: { ...document.manifest, pages: [page] } },
     };

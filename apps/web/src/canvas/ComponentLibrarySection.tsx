@@ -29,10 +29,12 @@ import { ComponentSetPanel } from "./ComponentSetPanel.tsx";
 import { CombineVariantsDialog } from "./CombineVariantsDialog.tsx";
 import { useStateOf } from "../components/useStateOf.ts";
 import { useI18n } from "../i18n/index.ts";
+import { pageWord } from "../i18n/shownName.ts";
 import type { CanvasBatch, SceneBox } from "./types.ts";
 import {
   addVariantCommand,
   createComponentFromNodeCommand,
+  newComponentName,
   createInstanceCommand,
   overrideKeyLabel,
   retargetNestedInstanceCommand,
@@ -254,15 +256,16 @@ export const ComponentLibrarySection: React.FC<ComponentLibrarySectionProps> = (
       report(t("complib.msg.selectLayer"), true);
       return;
     }
+    const name = newCompName || newComponentName(selectedNode.name, new Set(document.components.map((component) => component.name)));
     const built = createComponentFromNodeCommand({
       document,
       pageId,
       sourceNodeId: selectedNode.id.value,
       drawn: sceneNodes?.find((box) => box.id === selectedNode.id.value),
-      name: newCompName || selectedNode.name,
+      name,
       group: newCompGroup || null,
     });
-    if (runCompCommand(built, t("complib.msg.created", { name: newCompName || selectedNode.name })) && built.ok && built.componentId) {
+    if (runCompCommand(built, t("complib.msg.created", { name })) && built.ok && built.componentId) {
       setSelectedCompId(built.componentId);
       onAside?.(true);
       setNewCompName("");
@@ -538,7 +541,7 @@ export const ComponentLibrarySection: React.FC<ComponentLibrarySectionProps> = (
   const selectedUsage = selectedComp ? componentUsage(document, selectedComp.id) : null;
 
   const pagesOfUse = selectedUsage
-    ? Object.entries(selectedUsage.count_by_page).map(([pg, cnt]) => `${document.manifest.pages.find((page) => page.id.value === pg)?.name ?? pg}: ${cnt}`)
+    ? Object.entries(selectedUsage.count_by_page).map(([pg, cnt]) => `${pageWord(document.manifest.pages.find((page) => page.id.value === pg)?.name ?? pg)}: ${cnt}`)
     : [];
   const facts: [string, string][] = selectedComp && selectedUsage
     ? [
@@ -1087,7 +1090,7 @@ export const ComponentLibrarySection: React.FC<ComponentLibrarySectionProps> = (
               <input
                 id={`${idPrefix}-new-comp-name`}
                 className="lh-inspector-input"
-                placeholder={selectedNode.name}
+                placeholder={newComponentName(selectedNode.name, new Set(document.components.map((component) => component.name)))}
                 value={newCompName}
                 onChange={(e) => setNewCompName(e.currentTarget.value)}
               />

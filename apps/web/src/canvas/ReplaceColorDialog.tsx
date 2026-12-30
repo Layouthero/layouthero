@@ -19,6 +19,7 @@ import { hexOf } from "../components/colour.ts";
 import { Fieldset } from "../components/Fieldset.tsx";
 import { EditorDialog } from "../editor/EditorDialog.tsx";
 import { useI18n } from "../i18n/index.ts";
+import { layerWord, pageWord } from "../i18n/shownName.ts";
 import { GrowingList } from "./GrowingList.tsx";
 import type { CanvasBatch } from "./types.ts";
 
@@ -116,7 +117,7 @@ export const ReplaceColorDialog: React.FC<ReplaceColorDialogProps> = ({ open, co
   const components = [...new Set(plan?.places.filter((place) => place.where === "component").map((place) => place.holderName))];
   const styles = [...new Set(plan?.places.filter((place) => place.where === "style").map((place) => place.holderName))];
   const onInstances = plan?.places.filter((place) => place.where === "instance").length ?? 0;
-  const named = (place: ColorPlace) => (place.nodeName === undefined ? place.holderName : `${place.holderName} / ${place.nodeName}`);
+  const named = (place: ColorPlace) => (place.nodeName === undefined ? pageWord(place.holderName) : `${pageWord(place.holderName)} / ${layerWord(place.nodeName)}`);
   const row = (place: ColorPlace, index: number, reason?: string) => (
     <li key={index}>
       <span>{named(place)}</span> <span className="lh-change-head">{t(`replaceColor.kind.${place.kind}`)}</span>

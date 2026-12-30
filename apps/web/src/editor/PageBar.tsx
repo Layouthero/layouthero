@@ -7,6 +7,7 @@ import { Menu } from "../components/Menu.tsx";
 import { formatShortcut } from "./commands.ts";
 import type { CanvasBatch } from "../canvas/types.ts";
 import { useI18n } from "../i18n/index.ts";
+import { pageLabel } from "../i18n/shownName.ts";
 import {
   MAX_PAGE_NAME_LENGTH,
   createPageCommand,
@@ -298,7 +299,7 @@ export const PageBar: React.FC<PageBarProps> = ({
               size="compact"
               className={`lh-page-tab ${active ? "lh-page-tab--active" : ""} ${isMarked ? "lh-page-tab--marked" : ""}`}
               aria-current={active ? "page" : undefined}
-              title={page.name}
+              title={pageLabel(page.name)}
               onClick={(event) => {
                 if (onDeletePages && (event.ctrlKey || event.metaKey)) return toggleMark(page.id.value, true);
                 if (onDeletePages && event.shiftKey) return markRange(anchor.current ?? activePageId, page.id.value);
@@ -308,7 +309,7 @@ export const PageBar: React.FC<PageBarProps> = ({
               }}
             >
               {isMarked ? <Check {...icon} /> : <FileText {...icon} />}
-              <span className="lh-page-tab-name" dir="auto">{page.name}</span>
+              <span className="lh-page-tab-name" dir="auto">{pageLabel(page.name)}</span>
               {isMarked ? <span className="lh-sr-only">, {t("pagebar.chosenMark")}</span> : null}
             </Button>
           );

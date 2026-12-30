@@ -10,6 +10,7 @@ import { defaultShortcutFor, formatShortcut, isMacPlatform } from "../editor/com
 import { resolveBinding } from "../editor/keymap.ts";
 import { useKeymap } from "../preferences.ts";
 import { pluralLayers, useI18n, type MessageKey } from "../i18n/index.ts";
+import { layerLabel } from "../i18n/shownName.ts";
 import { ComponentSourceContext } from "./ComponentSource.tsx";
 import { slotFrames, slotOffers } from "./slotSourceCommand.ts";
 import { makeSlot } from "./SlotSourceSection.tsx";
@@ -1706,7 +1707,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
                             className="lh-button lh-button--ghost lh-button--compact"
                             onClick={() => onSelectionChange([frame.id.value])}
                           >
-                            <span className="lh-page-section-name" dir="auto" title={frame.name}>{frame.name}</span>
+                            <span className="lh-page-section-name" dir="auto" title={layerLabel(frame.name)}>{layerLabel(frame.name)}</span>
                           </button>
                           {onCommand ? (
                             <button

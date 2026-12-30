@@ -3,6 +3,7 @@ import type { Page } from "@layouthero/core";
 import { centerCameraOn, fitBounds, panCameraByWorld } from "./camera.ts";
 import { contentOutsideView, markerRect, minimapClickTarget, minimapModel, shownViewport } from "./minimap.ts";
 import { useI18n } from "../i18n/index.ts";
+import { layerLabel } from "../i18n/shownName.ts";
 import type { Camera, SceneBox } from "./types.ts";
 
 const MINIMAP_WIDTH = 168;
@@ -149,7 +150,7 @@ export const Minimap: React.FC<MinimapProps> = ({
             key={frame.id}
             className="lh-minimap-frame"
             data-minimap-frame={frame.id}
-            title={frame.name}
+            title={layerLabel(frame.name)}
             style={{ left: marker.x, top: marker.y, width: marker.width, height: marker.height }}
           />
         );

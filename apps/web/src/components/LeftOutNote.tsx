@@ -8,7 +8,7 @@ const NAMED = 4;
 export function leftOutWords(t: ReturnType<typeof useI18n>["t"], names: readonly string[] = []): string {
   if (names.length === 0) return "";
   const rest = names.length > NAMED ? ` ${t("viewport.note.more", { count: names.length - NAMED })}` : "";
-  return t("picture.leftOut", { names: `${names.slice(0, NAMED).join(", ")}${rest}` });
+  return t("picture.leftOut", { names: `${names.slice(0, NAMED).map((name) => name.trim() || t("ai.subject.unnamedLayer")).join(", ")}${rest}` });
 }
 
 /** Under a picture that lacks layers: which ones. Nothing when it is whole. */
