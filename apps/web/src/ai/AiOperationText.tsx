@@ -1,60 +1,74 @@
 // A proposal in words: what an operation does, to which layer, and the new value when it is short.
 import * as React from "react";
-import { colorValueToHex, type ColorValue, type Document, type Guide, type Id, type Operation } from "@layouthero/core";
+import { colorValueToHex, type ColorValue, type Document, type Guide, type Id, type Node, type Operation } from "@layouthero/core";
+import { operationTargetName, subjectName } from "./changeNames.ts";
 import { formatLocaleNumber } from "../i18n/format.ts";
 import { useI18n, type I18n, type MessageKey } from "../i18n/index.ts";
 
 type Translate = ReturnType<typeof useI18n>["t"];
 
+type PatchOf<K extends Operation["kind"], F extends string> = Extract<Operation, { kind: K }> extends infer O ? (F extends keyof O ? keyof O[F] : never) : never;
+/** What an operation names by its field. A field that comes with a later version has to get its name here. */
+type ShownField = Exclude<keyof Node, "id"> | PatchOf<"UpdateNode", "patch"> | PatchOf<"SetWidthOverride", "set">;
+
 /** Document fields of a layer that have a name for people. */
 const FIELDS = {
+  alias: "ai.field.alias",
+  align_self: "ai.field.align_self",
+  artwork_theme: "ai.field.artwork_theme",
   asset_ref: "ai.field.asset_ref",
   baseline_grid: "ai.field.baseline_grid",
+  breakpoints: "ai.field.breakpoints",
   children: "ai.field.children",
   clip_content: "ai.field.clip_content",
   component_ref: "ai.field.component_ref",
+  effect_style: "ai.field.effect_style",
+  export_settings: "ai.field.export_settings",
+  fill_color_opacity: "ai.field.fill_color_opacity",
   geometry: "ai.field.geometry",
-  grid_span: "ai.field.grid_span",
   grid_cell: "ai.field.grid_cell",
+  grid_span: "ai.field.grid_span",
+  guides: "ai.field.guides",
+  icon: "ai.field.icon",
+  keeps_space: "ai.field.keeps_space",
+  kind: "ai.field.kind",
+  items: "ai.field.items",
   layout: "ai.field.layout",
   layout_grids: "ai.field.layout_grids",
   locked: "ai.field.locked",
+  margin: "ai.field.margin",
   max: "ai.field.max",
+  members: "ai.field.members",
   min: "ai.field.min",
+  modes: "ai.field.modes",
   name: "ai.field.name",
+  opacity: "ai.field.opacity",
   overrides: "ai.field.overrides",
+  own_size: "ai.field.own_size",
   paint: "ai.field.paint",
   parent_id: "ai.field.parent_id",
   placement: "ai.field.placement",
   semantic_role: "ai.field.semantic_role",
+  size: "ai.field.size",
   size_mode: "ai.field.size_mode",
+  size_rel: "ai.field.size_rel",
+  slot: "ai.field.slot",
+  stack_order: "ai.field.stack_order",
+  strokes_take_space: "ai.field.strokes_take_space",
+  style: "ai.field.style",
   surface: "ai.field.surface",
   text: "ai.field.text",
   token_bindings: "ai.field.token_bindings",
+  value: "ai.field.value",
   variant: "ai.field.variant",
+  variant_tokens: "ai.field.variant_tokens",
   visible: "ai.field.visible",
   width_overrides: "ai.field.width_overrides",
-} as const satisfies Record<string, MessageKey>;
+} as const satisfies Record<ShownField, MessageKey> & Record<string, MessageKey>;
 
-/** A field without a name keeps its own: it is never left out. */
+/** The names for people, each once. A field without one is "other settings": it is never left out, and never shown as it is stored. */
 export const fieldNames = (t: Translate, fields: readonly string[]): string =>
-  fields.map((field) => (field in FIELDS ? t(FIELDS[field as keyof typeof FIELDS]) : field)).join(", ");
-
-interface Named {
-  id?: { value: string };
-  name?: string;
-  value?: string;
-}
-
-/** What the operation is about: the thing it makes, or the thing it points at. */
-function subjectOf(operation: Operation, names: ReadonlyMap<string, string>): string {
-  const name = (id: string) => names.get(id)?.trim() || id;
-  const part = operation as unknown as Record<string, Named | undefined>;
-  const made = part.node ?? part.token ?? part.component ?? part.breakpoint ?? part.style;
-  if (made?.id) return made.name?.trim() || name(made.id.value);
-  const id = part.id?.value ?? part.instance_id?.value ?? part.node_id?.value;
-  return id ? name(id) : "";
-}
+  [...new Set(fields.map((field) => t(field.startsWith("override:") ? "ai.field.overrides" : field in FIELDS ? FIELDS[field as keyof typeof FIELDS] : "ai.field.other")))].join(", ");
 
 const MAX_TEXT = 60;
 const isColor = (value: unknown): value is ColorValue => typeof value === "object" && value !== null && ["r", "g", "b", "a"].every((channel) => typeof (value as Record<string, unknown>)[channel] === "number");
@@ -94,8 +108,8 @@ const isGuideOperation = (operation: Operation): operation is GuideOperation =>
 
 /** Whose guide: the frame by its name, or the page. A guide itself has no name. */
 function guideOwner(t: Translate, page: Id, frame: Id | null | undefined, names: ReadonlyMap<string, string>): string {
-  if (frame) return names.get(frame.value)?.trim() || frame.value;
-  return t("ai.op.guide.page", { name: names.get(page.value)?.trim() || page.value });
+  if (frame) return subjectName(t, names, frame.value, "frame");
+  return t("ai.op.guide.page", { name: subjectName(t, names, page.value, "page") });
 }
 
 /** The line a change or a removal is about, as it was before the proposal. */
@@ -139,7 +153,7 @@ export function AiOperationText({ operation, names, before }: {
 }): React.ReactElement {
   const { t, locale } = useI18n();
   const guide = isGuideOperation(operation) ? operation : null;
-  const subject = guide ? guideOwner(t, guide.page_id, guide.node_id, names) : subjectOf(operation, names);
+  const subject = guide ? guideOwner(t, guide.page_id, guide.node_id, names) : operationTargetName(t, operation, names, before);
   const detail = guide ? guideDetail(t, locale, guide, before, names) : detailOf(t, operation);
   return (
     <span className="lh-op" data-operation={operation.kind}>

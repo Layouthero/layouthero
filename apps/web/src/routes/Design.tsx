@@ -146,7 +146,8 @@ import {
   type StoredBriefRecord,
 } from "../storage/index.ts";
 
-import { AiAssistDock, type AiDockMemory } from "../ai/AiAssistDock.tsx";
+import { AiAssistDock } from "../ai/AiAssistDock.tsx";
+import { useAiDockOpen, useAiDockSession, type AiDockSession, type FitOperations } from "../ai/aiDockSession.ts";
 
 const PANELS = {
   layers: { title: "design.panel.layersTitle", description: "design.panel.layersEmpty" },
@@ -207,6 +208,8 @@ export interface DesignProps {
   onSelectionChange?: (selection: readonly string[]) => void;
   onCommand?: (batch: CanvasBatch) => CommandResult<ApplyResult>;
   onPreview?: (batch: CanvasBatch) => CommandResult<PreviewResult>;
+  /** The assistant of the project, held by the open project: it stays open and goes on with its request. */
+  assistantSession?: AiDockSession;
   loadRenderer?: (signal?: AbortSignal) => Promise<RustRenderer>;
   editor?: EditorSession;
   previewWidth?: number;
@@ -271,15 +274,28 @@ export const Design: React.FC<DesignProps> = ({
   previewButton,
   pagesFocusRequest,
   pageActions,
+  assistantSession,
 }) => {
   // Canvas and panels show, and build their edits from, the values that tokens give. What is stored
   // and saved stays `storedDocument`; the same object when no layer takes a value from a token.
   const document = React.useMemo(() => storedDocument && shownDocument(storedDocument), [storedDocument]);
   const [activePanel, setActivePanel] = React.useState<Panel | null>(null);
   // UX14: optional AI assist dock. Closed by default; purely view state.
-  const [aiOpen, setAiOpen] = React.useState(false);
-  const assistantMemory = React.useRef<AiDockMemory | null>(null);
-  const toggleAiAssist = React.useCallback(() => setAiOpen((open) => !open), []);
+  const ownAssistant = useAiDockSession(storedDocument?.manifest.project_id.value);
+  const assistant = assistantSession ?? ownAssistant;
+  const aiOpen = useAiDockOpen(assistant);
+  const toggleAiAssist = React.useCallback(() => assistant.show(!assistant.snapshot().open), [assistant]);
+  // The panel takes the focus with it: it goes back to the button that opens the panel, or to the design where there is none.
+  const closeAiAssist = React.useCallback(() => {
+    assistant.show(false);
+    window.requestAnimationFrame(() => {
+      const active = window.document.activeElement;
+      if (active && active !== window.document.body) return;
+      const button = window.document.querySelector<HTMLElement>(".lh-bar-assistant");
+      if (button && button.getClientRects().length > 0) button.focus();
+      else canvasActions.current?.focus();
+    });
+  }, [assistant]);
   const [safeMode, setSafeMode] = React.useState(() => hasAnySafeMode());
   const handleSafeMode = React.useCallback(() => setSafeMode(true), []);
   const handleExitSafeMode = React.useCallback(() => setSafeMode(hasAnySafeMode()), []);
@@ -389,14 +405,19 @@ export const Design: React.FC<DesignProps> = ({
       }),
     [onEdit],
   );
+  /** What a proposal becomes here, for its pictures and for Apply alike. The boxes on the canvas are of the document as it is now. */
+  const fitProposal = React.useCallback<FitOperations>((base, operations) => {
+    const { storedDocument: stored, projectedNodes: nodes } = fitGroups.current;
+    return withFittedGroups(base, { expected_revision: base.manifest.revision, operations: [...operations] }, base === stored ? nodes : null).operations;
+  }, []);
   const onProposal = React.useMemo(
     () =>
       onEdit &&
       ((batch: CanvasBatch): CommandResult<ApplyResult> => {
-        const { storedDocument: stored, projectedNodes: nodes } = fitGroups.current;
-        return onEdit(stored ? withFittedGroups(stored, batch, nodes) : batch);
+        const { storedDocument: stored } = fitGroups.current;
+        return onEdit(stored ? { ...batch, operations: [...fitProposal(stored, batch.operations)] } : batch);
       }),
-    [onEdit],
+    [fitProposal, onEdit],
   );
   const onPreview = React.useMemo(
     () =>
@@ -1900,11 +1921,12 @@ export const Design: React.FC<DesignProps> = ({
             selection={selection}
             assetUrls={assetUrls}
             canEdit={canEdit}
-            onCommand={onProposal}
+            onCommand={onEdit}
+            fit={fitProposal}
             onUndo={editor?.undo ? () => editor.undo() : undefined}
-            onClose={() => setAiOpen(false)}
+            onClose={closeAiAssist}
             loadBrief={assetPersistence?.loadBrief}
-            memory={assistantMemory}
+            session={assistant}
             onShowLayer={(id) => (page?.nodes.some((node) => node.id.value === id) ? () => setSelection([id]) : undefined)}
           />
         </div>

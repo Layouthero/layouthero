@@ -12,7 +12,8 @@ import {
 } from "@layouthero/core";
 import { ProviderError, ProviderErrorCode } from "@layouthero/provider";
 import type { RendererScene, RustRenderer } from "@layouthero/renderer";
-import { AiAssistDock, type AiDockMemory } from "./AiAssistDock.tsx";
+import { AiAssistDock } from "./AiAssistDock.tsx";
+import { useAiDockSession } from "./aiDockSession.ts";
 import { Design } from "../routes/Design.tsx";
 import { applyCanvasCommand, previewCanvasCommand } from "../canvas/connectCanvas.ts";
 import { buildEditorCommands } from "../editor/commands.ts";
@@ -95,7 +96,7 @@ function Harness({
 }) {
   const [document, setDocument] = React.useState(store.getDocument());
   const [open, setOpen] = React.useState(true);
-  const memory = React.useRef<AiDockMemory | null>(null);
+  const session = useAiDockSession("proj-dock");
   return (
     <MemoryRouter>
       <button type="button" onClick={() => setOpen(true)}>Asystent</button>
@@ -116,8 +117,8 @@ function Harness({
         document={document}
         selection={selection}
         canEdit
-        memory={memory}
-        onClose={() => setOpen(false)}
+        session={session}
+        onClose={() => { session.leave(); setOpen(false); }}
         onCommand={(batch) => {
           spy?.(batch);
           const result = applyCanvasCommand(store, batch);
@@ -186,6 +187,41 @@ describe("UX14 AI assist dock", () => {
     expect(store.getDocument().manifest.pages[0]!.nodes[0]!.paint).toEqual({ kind: "none" });
     expect(store.getDocument().tokens).toHaveLength(1);
     expect(store.getDocument().manifest.pages[0]!.nodes).toHaveLength(2);
+  });
+
+  // Safari reports that Enter after the composition has ended: isComposing is false there and the key code is 229.
+  it("Enter that only ends a composed character sends nothing", async () => {
+    const provider = installFakeAi(() => ({ proposal_id: "p1", summary: "x", operations: [] }));
+    render(<Harness store={newStore()} />);
+    const field = screen.getByLabelText("Polecenie dla asystenta");
+    fireEvent.change(field, { target: { value: "にほん" } });
+    fireEvent.keyDown(field, { key: "Enter", keyCode: 229 });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(provider.calls).toHaveLength(0);
+    expect(field).toHaveValue("にほん");
+  });
+
+  it("the focus stays in the dock when Apply, Undo or Reject goes away with it", async () => {
+    installFakeAi(() => ({ proposal_id: "p1", summary: "Zielona ramka", operations: greenFrameOperations(makeDoc(), "frame-1") }));
+    render(<Harness store={newStore()} />);
+    const press = async (name: string) => {
+      const button = screen.getByRole("button", { name });
+      button.focus();
+      fireEvent.click(button);
+      await waitFor(() => expect(button.isConnected && !(button as HTMLButtonElement).disabled).toBe(false));
+      await waitFor(() => expect(screen.getByTestId("ai-dock").contains(document.activeElement)).toBe(true));
+    };
+    await ask();
+    await screen.findByTestId("ai-dock-proposal");
+    await press("Zastosuj zmianę");
+    await press("Cofnij zastosowaną zmianę");
+    // Nothing invites to an undo that would take back another change.
+    expect(screen.queryByRole("button", { name: "Cofnij zastosowaną zmianę" })).toBeNull();
+    expect(screen.getByTestId("ai-dock-applied").textContent).not.toContain("Ctrl+Z");
+    expect(screen.getByTestId("ai-dock-applied").textContent).toContain("Zastosowana zmiana została cofnięta");
+    await ask();
+    await screen.findByTestId("ai-dock-proposal");
+    await press("Odrzuć propozycję");
   });
 
   it("a met limit has its field once, in the message, also with the rules open", async () => {

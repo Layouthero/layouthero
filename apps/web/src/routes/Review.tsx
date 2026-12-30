@@ -92,7 +92,7 @@ import {
   useAiProfiles,
 } from "../ai/aiProfiles.ts";
 import { AiConnectionState, AiNoProviderText } from "../ai/AiProfileState.tsx";
-import { nestedPrivateLayerIds, privateRootIds, runAiProposal, type AiRunStage } from "../ai/aiPipeline.ts";
+import { nestedPrivateLayerIds, privateRootIds, runAiProposal, type AiFailureKind, type AiRunStage } from "../ai/aiPipeline.ts";
 import { AiRequestConflict, AiResultConflicts } from "../ai/AiBriefConflict.tsx";
 import { useAiBrief, useAiBriefVerdict, useSessionBriefLoader, type AiBriefConflict } from "../ai/aiBrief.ts";
 import { AiSentDecisions } from "../ai/AiDecisions.tsx";
@@ -106,7 +106,8 @@ import { AiLayerDiff, AiRenderDiff } from "../ai/AiRenderDiff.tsx";
 import { AiOperationText } from "../ai/AiOperationText.tsx";
 import { AiKeptTexts } from "../ai/AiKeptTexts.tsx";
 import type { KeptText } from "../ai/aiTextGuard.ts";
-import { nameLookup } from "./ExploreMerge.tsx";
+import { fieldNames } from "../ai/AiOperationText.tsx";
+import { nameLookup, subjectName } from "../ai/changeNames.ts";
 import { AiStaleConflict } from "../ai/AiStaleConflict.tsx";
 import type { PreviewAssetLoader } from "../ai/explorePreview.ts";
 import { AiBackoffText } from "../ai/AiBackoffText.tsx";
@@ -785,6 +786,8 @@ function QualityAuditPanel({
         ? { look: "warning", text: t("review.audit.resultWarnings") }
         : { look: "passed", text: t("review.audit.resultPassed") };
 
+  // Until the first result is seen, the card says what is going on: the check itself, then its list and its picture.
+  const first = stands.current || audit.error ? null : !report || audit.status === "loading" ? "loading" : waited ? null : "preparing";
   // A check of a design that has a result already stands in the place of the result, so that nothing under it moves.
   const checking = audit.status === "loading" ? (
     <p role="status" data-testid="quality-loading" className="lh-inspector-status">
@@ -805,7 +808,11 @@ function QualityAuditPanel({
           <p>{t("review.audit.body")}</p>
         </div>
       </div>
-      {report ? null : checking}
+      {first ? (
+        <p role="status" data-testid={`quality-${first}`} className="lh-inspector-status">
+          {t(`review.audit.${first}`)}
+        </p>
+      ) : report ? null : checking}
       {audit.error && (
         <div role="alert" data-testid="quality-error" className="lh-inspector-status lh-inspector-status--error">
           {audit.error}
@@ -833,7 +840,7 @@ function QualityAuditPanel({
                 <strong className={`lh-severity lh-severity--${outcome.look}`} data-result={outcome.look}>{outcome.text}</strong>{" "}
                 {t("review.audit.summary", { revision: report.revision })}
               </p>
-              {checking}
+              {first ? null : checking}
             </div>
             {issues.length === 0 ? null : <div className="lh-count-tiles" role="group" aria-label={t("review.tiles.aria")} data-testid="quality-tiles">
               {tiles.map((level) => (
@@ -1215,9 +1222,6 @@ function QualityAuditPanel({
           )}
         </>
       )}
-      {!report && audit.status === "idle" && (
-        <p className="lh-hint">{t("review.audit.idleHint")}</p>
-      )}
     </section>
   );
 }
@@ -1249,18 +1253,18 @@ function rootNodesOf(document: Document): Node[] {
   return nodes;
 }
 
-function previewItemText(item: ContextPreview["items"][number]): string {
+function previewItemText(t: ReturnType<typeof useI18n>["t"], item: ContextPreview["items"][number]): string {
   switch (item.kind) {
     case "text":
-      return `„${item.text}”`;
+      return t("ai.op.quoted", { text: item.text });
     case "field":
-      return `${item.field}`;
+      return fieldNames(t, [item.field]);
     case "thumbnail":
-      return `${item.asset_ref} (${item.width}\u00a0×\u00a0${item.height})`;
+      return t("review.context.picture", { width: item.width, height: item.height });
     case "token":
-      return tokenFactsText(item.token as ContextTokenFacts);
+      return tokenFactsText(t, item.token as ContextTokenFacts);
     case "external":
-      return `${item.source}: ${item.text}`;
+      return item.text;
   }
 }
 
@@ -1486,15 +1490,27 @@ function ContextPreviewPanel({ project, document, excluded, setExcluded }: { pro
           >
             {shownItems.map((item) => (
               <li key={item.id} data-kind={item.kind} data-node-id={item.node_id ?? ""}>
-                <span className="lh-context-item-label">{(item.node_id && layerNames.get(item.node_id)) || item.label}</span>
-                {" · "}
-                <span>{item.kind === "thumbnail" ? t("review.context.picture", { width: item.width, height: item.height }) : previewItemText(item)}</span>
+                {item.node_id || item.kind === "external" ? (
+                  <span className="lh-context-item-label">{item.node_id ? subjectName(t, layerNames, item.node_id, "layer") : item.label} · </span>
+                ) : null}
+                <span>{previewItemText(t, item)}</span>
               </li>
             ))}
           </ul>
           <details className="lh-technical-details" data-testid="context-all-fields">
             <summary>{t("review.context.allFields", { count: preview.items.length })}</summary>
-            <pre>{[preview.context_hash, ...preview.items.map((item) => `${item.label} · ${previewItemText(item)} · provenance: ${item.provenance} · authority: ${item.authority}`)].join("\n")}</pre>
+            <ul className="lh-context-items" data-testid="context-readable-fields" tabIndex={0}>
+              {preview.items.map((item) => (
+                <li key={item.id}>
+                  {item.node_id ? <strong>{subjectName(t, layerNames, item.node_id, "layer")} · </strong> : null}
+                  {previewItemText(t, item)}
+                </li>
+              ))}
+            </ul>
+            <TechnicalDetails
+              testId="context-record"
+              text={[preview.context_hash, ...preview.items.map((item) => `provenance: ${item.provenance} · authority: ${item.authority}\n${JSON.stringify(item)}`)].join("\n")}
+            />
           </details>
           {suspicious ? null : provenanceText}
           </details>
@@ -1576,7 +1592,7 @@ interface LastPilotRun {
   tokensEstimated?: number;
   /** Server-reported input + output tokens, when the server gave them. */
   tokensReported?: number;
-  status: string;
+  status: "done" | AiFailureKind;
 }
 
 interface OperationResolution {
@@ -1608,6 +1624,8 @@ interface PilotRequest {
   taskId?: string;
   /** The person chose what to send after a conflict with the brief. */
   acceptBriefConflict?: boolean;
+  /** The proposal this one is made again for; it is rejected once the new one is there. */
+  replaces?: string;
 }
 
 function AiApprovalPanel({
@@ -1651,6 +1669,7 @@ function AiApprovalPanel({
   const graphsRef = React.useRef(new Map<string, ProposalDependencyGraph>());
   /** Proposal id -> the document it was made from. */
   const basesRef = React.useRef(new Map<string, Document>());
+  const proposalNumber = React.useCallback((id: string) => [...basesRef.current.keys()].indexOf(id) + 1, []);
   /** Per proposal: the texts whose new words were left out. */
   const keptRef = React.useRef(new Map<string, KeptText[]>());
   /** Proposal id -> the AI task it came from; any decision on the proposal closes the task. */
@@ -1687,9 +1706,17 @@ function AiApprovalPanel({
 
   const engine = engineRef.current;
   const proposals = engine.listProposals();
-  const pending = proposals.filter(
-    (proposal) => proposal.status === "draft" || proposal.status === "review",
-  );
+  const statusOf = (proposal: Proposal, index: number) => resolutions[`${proposal.id}:${index}`]?.status ?? "pending";
+  const open = (proposal: Proposal) => proposal.status === "draft" || proposal.status === "review";
+  const partly = (proposal: Proposal) => open(proposal) && proposal.operations.some((_, index) => statusOf(proposal, index) === "accepted");
+  /** Every operation was accepted or rejected on its own: nothing waits any more, and nothing of it can become old. */
+  const settled = (proposal: Proposal) => partly(proposal) && proposal.operations.every((_, index) => statusOf(proposal, index) !== "pending");
+  const statusText = (proposal: Proposal) =>
+    !partly(proposal)
+      ? stateLabel(locale, "review.status", proposal.status)
+      : t(proposal.operations.every((_, index) => statusOf(proposal, index) === "accepted") ? "review.status.applied" : "review.status.partly");
+  // The engine also holds the one-operation drafts of single decisions; only what a person asked for waits here.
+  const pending = proposals.filter((proposal) => basesRef.current.has(proposal.id) && open(proposal) && !settled(proposal));
   const active: Proposal | undefined = activeProposalId
     ? engine.getProposal(activeProposalId)
     : undefined;
@@ -1710,6 +1737,8 @@ function AiApprovalPanel({
       setStatus({ text: t("ai.noProvider.title"), error: true });
       return;
     }
+    // Two presses before the panel is drawn again send one request.
+    if (abortRef.current) return;
     const controller = new AbortController();
     abortRef.current = controller;
     setBusy(true);
@@ -1745,6 +1774,10 @@ function AiApprovalPanel({
         return;
       }
       const created = result.proposal;
+      if (request.replaces) {
+        activeEngine.rejectProposal(request.replaces);
+        decided(request.replaces);
+      }
       tasksRef.current.set(created.id, result.taskId);
       setLastRun({
         runId: result.runId,
@@ -1768,7 +1801,7 @@ function AiApprovalPanel({
       setActiveProposalId(created.id);
       forceRender();
       setStatus({
-        text: t("review.pilot.ready", { id: created.id, revision: created.base_revision }),
+        text: t("review.pilot.ready", { number: proposalNumber(created.id), revision: created.base_revision }),
         error: false,
       });
     } catch (error) {
@@ -1782,17 +1815,15 @@ function AiApprovalPanel({
       setBackoff(null);
       setBusy(false);
     }
-  }, [brief, commands, excluded, frameId, loadBrief, profile, t]);
+  }, [brief, commands, decided, excluded, frameId, loadBrief, profile, proposalNumber, t]);
 
   const cancelRun = React.useCallback(() => abortRef.current?.abort(), []);
 
   const regenerate = React.useCallback(() => {
-    if (active && (active.status === "draft" || active.status === "review")) {
-      engineRef.current!.rejectProposal(active.id);
-      decided(active.id);
-    }
-    void propose();
-  }, [active, decided, propose]);
+    if (!active) return;
+    // The question the proposal answers, whatever stands in the form now. The old one stays until there is a new one.
+    void propose({ brief: active.context.brief, frameId: active.context.selectedFrameIds[0] ?? frameId, replaces: active.id });
+  }, [active, frameId, propose]);
 
 
   /** Puts a proposal of the same task in place of the active one. */
@@ -1841,10 +1872,10 @@ function AiApprovalPanel({
     persistDocument(next);
     forceRender();
     setStatus({
-      text: t("review.pilot.approved", { id: active.id, revision: result.value.revision }),
+      text: t("review.pilot.approved", { number: proposalNumber(active.id), revision: result.value.revision }),
       error: false,
     });
-  }, [active, commands, decided, onDocumentChange, persistDocument, t]);
+  }, [active, commands, decided, onDocumentChange, persistDocument, proposalNumber, t]);
 
   const reject = React.useCallback(() => {
     if (!active) return;
@@ -1856,8 +1887,8 @@ function AiApprovalPanel({
     }
     decided(active.id);
     forceRender();
-    setStatus({ text: t("review.pilot.rejected", { id: active.id }), error: false });
-  }, [active, decided, t]);
+    setStatus({ text: t("review.pilot.rejected", { number: proposalNumber(active.id) }), error: false });
+  }, [active, decided, proposalNumber, t]);
 
   const undo = React.useCallback(() => {
     if (!active) return;
@@ -1872,10 +1903,10 @@ function AiApprovalPanel({
     persistDocument(next);
     forceRender();
     setStatus({
-      text: t("review.pilot.undone", { id: active.id, revision: result.value.revision }),
+      text: t("review.pilot.undone", { number: proposalNumber(active.id), revision: result.value.revision }),
       error: false,
     });
-  }, [active, commands, onDocumentChange, persistDocument, t]);
+  }, [active, commands, onDocumentChange, persistDocument, proposalNumber, t]);
 
   const dependenciesFor = (
     proposal: Proposal,
@@ -1957,11 +1988,11 @@ function AiApprovalPanel({
       expectedRevisionsRef.current.set(proposal.id, applied.value.revision);
       forceRender();
       setStatus({
-        text: t("review.pilot.opAccepted", { n: index + 1, id: proposal.id, revision: applied.value.revision }),
+        text: t("review.pilot.opAccepted", { n: index + 1, number: proposalNumber(proposal.id), revision: applied.value.revision }),
         error: false,
       });
     },
-    [commands, decided, onDocumentChange, persistDocument, resolutions, t],
+    [commands, decided, onDocumentChange, persistDocument, resolutions, proposalNumber, t],
   );
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1992,11 +2023,11 @@ function AiApprovalPanel({
       expectedRevisionsRef.current.set(proposal.id, result.value.revision);
       forceRender();
       setStatus({
-        text: t("review.pilot.opUndone", { n: index + 1, id: proposal.id, revision: result.value.revision }),
+        text: t("review.pilot.opUndone", { n: index + 1, number: proposalNumber(proposal.id), revision: result.value.revision }),
         error: false,
       });
     },
-    [commands, onDocumentChange, persistDocument, resolutions, t],
+    [commands, onDocumentChange, persistDocument, resolutions, proposalNumber, t],
   );
 
   const rejectOperation = React.useCallback(
@@ -2016,11 +2047,11 @@ function AiApprovalPanel({
       }
       forceRender();
       setStatus({
-        text: t("review.pilot.opRejected", { n: index + 1, id: proposal.id }),
+        text: t("review.pilot.opRejected", { n: index + 1, number: proposalNumber(proposal.id) }),
         error: false,
       });
     },
-    [decided, resolutions, t],
+    [decided, resolutions, proposalNumber, t],
   );
 
   const activeBase = active ? basesRef.current.get(active.id) : undefined;
@@ -2039,10 +2070,13 @@ function AiApprovalPanel({
     : false;
   const statusKind = active?.status ?? null;
   const currentRevision = commands.getRevision();
+  // An operation accepted here makes a new version too: the proposal goes on from that one.
+  const expectedRevision = active ? (expectedRevisionsRef.current.get(active.id) ?? active.base_revision) : currentRevision;
   const staleRevision =
     active !== undefined &&
-    (active.status === "draft" || active.status === "review") &&
-    active.base_revision !== currentRevision
+    open(active) &&
+    !settled(active) &&
+    expectedRevision !== currentRevision
       ? currentRevision
       : null;
   const canApprove =
@@ -2168,7 +2202,7 @@ function AiApprovalPanel({
                   data-testid="pending-proposal"
                   onClick={() => setActiveProposalId(item.id)}
                 >
-                  {t("review.ai.pendingItem", { id: item.id, count: item.operations.length, base: item.base_revision })}
+                  {t("review.ai.pendingItem", { number: proposalNumber(item.id), count: item.operations.length, base: item.base_revision })}
                 </button>
               </li>
             ))}
@@ -2177,7 +2211,7 @@ function AiApprovalPanel({
       </section>
       {active && staleRevision !== null && (
         <div role="alert" data-testid="ai-stale" className="lh-inspector-status lh-inspector-status--error">
-          <p>{t("ai.stale", { base: active.base_revision, current: staleRevision })}</p>
+          <p>{t(partly(active) ? "ai.stale.rest" : "ai.stale", { base: expectedRevision, current: staleRevision })}</p>
           <Button variant="primary" size="compact" disabled={busy || !profile} onClick={regenerate}>
             {t("ai.staleRegenerate")}
           </Button>
@@ -2190,11 +2224,11 @@ function AiApprovalPanel({
       {active && (
         <div data-testid="ai-proposal" data-proposal-status={active.status}>
           <p>
-            {t("review.ai.proposal", { id: active.id, status: stateLabel(locale, "review.status", active.status), base: active.base_revision })}
+            {t("review.ai.proposal", { number: proposalNumber(active.id), status: statusText(active), base: active.base_revision })}
           </p>
           <AiKeptTexts texts={keptRef.current.get(active.id) ?? []} />
           <p data-testid="ai-diff">
-            {t("review.ai.diff", { modified: active.diff.modified_ids.map((id) => names.get(id.value) ?? id.value).join(", ") || t("review.none"), frames: active.diff.affected_frame_ids.map((id) => names.get(id.value) ?? id.value).join(", ") || t("review.none") })}
+            {t("review.ai.diff", { modified: active.diff.modified_ids.map((id) => subjectName(t, names, id.value)).join(", ") || t("review.none"), frames: active.diff.affected_frame_ids.map((id) => subjectName(t, names, id.value, "frame")).join(", ") || t("review.none") })}
           </p>
           {activeBase && activeAfter ? (
             <>
@@ -2303,18 +2337,21 @@ function AiApprovalPanel({
         </div>
       )}
       {lastRun && (
-        <p data-testid="ai-run" className="lh-inspector-hint">
-          {t("review.pilot.run", {
-            status: `${stateLabel(locale, "review.runStatus", lastRun.status)} (${lastRun.runId})`,
-            ms: lastRun.elapsedMs,
-            tokens: lastRun.tokensReported !== undefined
-              ? t("ai.tokens.reported", { n: lastRun.tokensReported })
-              : lastRun.tokensEstimated !== undefined
-                ? t("ai.tokens.estimated", { n: lastRun.tokensEstimated })
-                : t("review.pilot.unknownTokens"),
-            cost: lastBill ? totalCostText(t, locale, computeTaskCost(lastBill.attempts, lastBill.prices)) : t("ai.cost.unknown"),
-          })}
-        </p>
+        <>
+          <p data-testid="ai-run" className="lh-inspector-hint">
+            {t("review.pilot.run", {
+              status: t(`review.runStatus.${lastRun.status}`),
+              ms: lastRun.elapsedMs,
+              tokens: lastRun.tokensReported !== undefined
+                ? t("ai.tokens.reported", { n: lastRun.tokensReported })
+                : lastRun.tokensEstimated !== undefined
+                  ? t("ai.tokens.estimated", { n: lastRun.tokensEstimated })
+                  : t("review.pilot.unknownTokens"),
+              cost: lastBill ? totalCostText(t, locale, computeTaskCost(lastBill.attempts, lastBill.prices)) : t("ai.cost.unknown"),
+            })}
+          </p>
+          <TechnicalDetails text={lastRun.runId} testId="ai-run-details" />
+        </>
       )}
       {lastRun ? <AiTaskCost taskId={lastRun.taskId} /> : null}
       {lastRun ? <AiSentDecisions taskId={lastRun.taskId} /> : null}

@@ -3097,6 +3097,7 @@ span.lh-inspector-status { display: block; }
 
 [data-testid="storage-probe-pending"]::before,
 [data-testid="quality-loading"]::before,
+[data-testid="quality-preparing"]::before,
 [data-testid="context-loading"]::before,
 [data-testid="local-model-loading"]::before,
 [data-testid="community-running"]::before {
@@ -3805,7 +3806,11 @@ aside[data-panel="inspector"] .lh-design-panel-scroll { padding-top: var(--space
 .lh-ai-dock p { margin: 0; }
 .lh-ai-dock-head { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; margin-inline: -14px; padding-block: 8px 9px; padding-inline: 14px 8px; border-bottom: 1px solid var(--line); background: var(--panel); }
 .lh-ai-dock-head h2 { margin: 0; font-size: 13.5px; }
+/* It takes the focus of a button that has gone; it is no control of its own. */
+.lh-ai-dock:focus { outline: none; }
 .lh-ai-ask > .lh-ai-scope { margin-bottom: 6px; overflow: hidden; color: var(--muted); font-size: 12px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+/* What the answer below was asked, once the field or the selection says something else. Two lines; the rest is in its title. */
+.lh-ai-asked { display: -webkit-box; margin: 0; overflow: hidden; color: var(--muted); font-size: 12px; line-height: 1.4; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .lh-ai-ask > label { display: block; margin-bottom: 5px; font-size: 12px; font-weight: 550; color: var(--muted); }
 .lh-ai-ask textarea { display: block; width: 100%; min-height: 58px; max-height: 180px; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--input-border); border-bottom: 0; border-radius: 8px 8px 0 0; background: var(--panel); color: var(--text); font: inherit; font-size: 13px; line-height: 1.45; resize: none; field-sizing: content; }
 .lh-ai-ask[data-short="true"] textarea { min-height: var(--touch-target); }
@@ -3820,6 +3825,12 @@ aside[data-panel="inspector"] .lh-design-panel-scroll { padding-top: var(--space
 .lh-ai-ask-foot { display: flex; align-items: center; gap: 6px; padding-block: 5px; padding-inline: 10px 5px; border: 1px solid var(--input-border); border-top: 0; border-radius: 0 0 8px 8px; background: var(--panel); }
 .lh-ai-ask-foot > .lh-hint { flex: 1; min-width: 0; margin: 0; font-size: 12px; }
 .lh-ai-result { display: flex; flex-direction: column; align-items: stretch; gap: 9px; }
+.lh-ai-result p { overflow-wrap: anywhere; }
+/* The numbers that "Needs change: 1" speaks of. */
+.lh-ai-result .lh-proposal-ops { counter-reset: lh-op; }
+.lh-ai-result .lh-proposal-op:not(:only-child) { position: relative; padding-inline-start: 24px; counter-increment: lh-op; }
+.lh-ai-result .lh-proposal-op:not(:only-child)::before { position: absolute; inset-inline-start: 0; content: counter(lh-op) "."; color: var(--muted); font-variant-numeric: tabular-nums; }
+.lh-ai-sources { margin: 0; padding-inline-start: 18px; }
 .lh-ai-result > h3 { margin: 0; font-size: 13px; }
 .lh-ai-result > .lh-button { align-self: flex-start; }
 .lh-ai-result .lh-ai-diff { display: flex; flex-direction: column; gap: 6px; }
@@ -3829,7 +3840,7 @@ aside[data-panel="inspector"] .lh-design-panel-scroll { padding-top: var(--space
 .lh-ai-result .lh-ai-diff-side figcaption { position: sticky; top: 0; inset-inline-start: 0; padding: 4px 8px; background: var(--raised); font-size: 12px; font-weight: 600; color: var(--muted); }
 .lh-ai-result .lh-proposal-op { padding: 7px 0; }
 .lh-ai-result .lh-proposal-op .lh-hint { margin-inline-start: 24px; }
-.lh-ai-decide { position: sticky; bottom: -12px; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 7px 8px; margin: 0 -14px -12px; padding: 9px 14px 12px; border-top: 1px solid var(--line); background: var(--panel); }
+.lh-ai-decide { position: sticky; bottom: -12px; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 7px 8px; margin: auto -14px -12px; padding: 9px 14px 12px; border-top: 1px solid var(--line); background: var(--panel); }
 .lh-ai-decide > .lh-hint { flex: 1 0 100%; }
 .lh-ai-decide > .lh-button { flex: 1; }
 @media (max-width: 480px) {

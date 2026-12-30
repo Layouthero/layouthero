@@ -3,7 +3,7 @@ import type { Document } from "@layouthero/core";
 import { layersLeftOut, type RendererScene, type RustRenderer } from "@layouthero/renderer";
 import { assetDataUrl } from "../canvas/assetLayers.ts";
 import { collectWorkerFonts, collectWorkerPictureAssets, syncDocumentAssets } from "../canvas/rendererAssets.ts";
-import { surfaceForPage } from "../canvas/surface.ts";
+import { pageFrom, pictureOrigin, surfaceForPage } from "../canvas/surface.ts";
 import { loadCanvasRenderer, loadCanvasWasmBytes } from "../canvas/wasmArtifact.ts";
 import type { PagePictureReply, PagePictureRequest } from "./pagePictureProtocol.ts";
 import { MAX_THUMBNAIL_PIXELS, pngBytesToDataUrl } from "../projects/useProjectThumbnails.ts";
@@ -161,12 +161,13 @@ export function usePagePicture(
       let worker: Worker | null = null;
       let picture: Picture | null = null;
       try {
-        const surface = page.ordered_root_ids.length > 0 ? surfaceForPage(page) : null;
+        const drawnPage = pageFrom(page, pictureOrigin([page]));
+        const surface = page.ordered_root_ids.length > 0 ? surfaceForPage(drawnPage) : null;
         if (surface?.ok && surface.width * surface.height <= MAX_THUMBNAIL_PIXELS * 4) {
           const listed = typeof project.session.listAssets === "function" ? await project.session.listAssets() : null;
           if (abort.signal.aborted) return;
           const urls = Object.fromEntries((listed?.ok ? listed.value.assets : []).map((asset) => [asset.sha256, assetDataUrl(asset.mimeType, asset.bytes)]));
-          const single = { ...document, manifest: { ...document.manifest, pages: [page] } };
+          const single = { ...document, manifest: { ...document.manifest, pages: [drawnPage] } };
           if (useWorker) {
             try {
               const [wasmBytes, assets, fonts] = await Promise.all([

@@ -10,7 +10,7 @@ export function AiContextSources({ summary }: { summary: AiContextSummary }): Re
   return (
     <>
       <h4>{t("ai.sources.heading")}</h4>
-      <ul data-testid="ai-context-sources">
+      <ul className="lh-ai-sources" data-testid="ai-context-sources">
         {summary.sources.map((source) => (
           <li key={source.id} data-source={source.id} data-role={source.role}>
             {t(`ai.sources.${source.id}` as MessageKey, { count: source.count })}

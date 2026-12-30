@@ -50,6 +50,11 @@ const SHARED_VALUES = new Set<string>([
  * translatable prose of their own.
  */
 const SHARED_KEYS = new Set<string>([
+  "explore.value.padding",
+  "ai.field.slot", // the same word in both
+  // A name and a field.
+  "ai.stale.overlap",
+  "ai.stale.field",
   "paste.links.one", // "1 link" in both
   // A place that is just a component's name.
   "delete.placeItem.inside",

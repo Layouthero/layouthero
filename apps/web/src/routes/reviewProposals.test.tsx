@@ -1,6 +1,6 @@
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import {
   DocumentStore,
@@ -12,6 +12,7 @@ import {
   type Token,
 } from "@layouthero/core";
 import { LocalProjectContext, type LocalProject } from "../components/LocalProjectContext";
+import { pl } from "../i18n/pl.ts";
 import { Review } from "./Review";
 import { greenFrameOperations, installFakeAi, resetFakeAi } from "../ai/aiTest.fixture.ts";
 
@@ -140,6 +141,19 @@ beforeEach(() => {
 afterEach(() => resetFakeAi());
 
 describe("Review AI proposals: per-operation accept/reject and dependencies (M3-05 / AI06 / AI07)", () => {
+  it("keeps a refused single-operation draft out of the pending list", async () => {
+    const project = makeProject(makeDoc());
+    project.commands.setPermissionHook(({ action }) => action === "preview" ? { ok: true } : { ok: false, reason: "Write refused" });
+    renderReview(project);
+    fireEvent.click(screen.getByRole("button", { name: "Zaproponuj zmianę" }));
+    await screen.findByTestId("ai-proposal");
+    fireEvent.click(screen.getByRole("button", { name: "Zatwierdź operację 1" }));
+    expect(screen.getByTestId("ai-status")).toHaveTextContent("Nie przyjęto operacji 1");
+    expect(screen.getAllByTestId("pending-proposal")).toHaveLength(1);
+    expect(screen.getByTestId("pending-proposal")).toHaveAccessibleName(/^Propozycja 1 ·/);
+    expect(project.commands.getRevision()).toBe(1);
+  });
+
   it("lists pending proposals, blocks dependent operations, accepts one operation as one command and undoes it", async () => {
     const project = makeProject(makeDoc());
     renderReview(project);
@@ -228,6 +242,74 @@ describe("Review AI proposals: per-operation accept/reject and dependencies (M3-
     expect(project.commands.getRevision()).toBe(2);
   });
 
+  it("a proposal decided to its end is no old one: it leaves the list and says how much of it was applied", async () => {
+    const project = makeProject(makeDoc());
+    renderReview(project);
+    fireEvent.click(screen.getByRole("button", { name: "Zaproponuj zmianę" }));
+    await screen.findByTestId("ai-proposal");
+
+    fireEvent.click(screen.getByRole("button", { name: "Zatwierdź operację 1" }));
+    await waitFor(() => expect(project.commands.getRevision()).toBe(2));
+    // Its own step is not a change of the document behind its back.
+    expect(screen.queryByTestId("ai-stale")).toBeNull();
+    expect(screen.getByTestId("ai-proposal").textContent).toContain("zastosowana częściowo");
+    expect(screen.getAllByTestId("pending-proposal")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Odrzuć operację 2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Odrzuć operację 3" }));
+    await waitFor(() => expect(screen.queryAllByTestId("pending-proposal")).toHaveLength(0));
+    act(() => {
+      project.commands.applyBatch({ expected_revision: 2, operations: [{ kind: "UpdateNode", id: parseId("frame-1"), patch: { name: "Later" } }], actor: createOwnerActor("owner-1") });
+    });
+    expect(screen.queryByTestId("ai-stale")).toBeNull();
+  });
+
+  it("tells what is left of a proposal once the document changed between two decisions", async () => {
+    const project = makeProject(makeDoc());
+    renderReview(project);
+    fireEvent.click(screen.getByRole("button", { name: "Zaproponuj zmianę" }));
+    await screen.findByTestId("ai-proposal");
+    fireEvent.click(screen.getByRole("button", { name: "Zatwierdź operację 1" }));
+    await waitFor(() => expect(project.commands.getRevision()).toBe(2));
+    act(() => {
+      project.commands.applyBatch({ expected_revision: 2, operations: [{ kind: "UpdateNode", id: parseId("frame-1"), patch: { name: "Later" } }], actor: createOwnerActor("owner-1") });
+    });
+    const stale = await screen.findByTestId("ai-stale");
+    expect(stale.textContent).toContain("wersja 2 → 3");
+    expect(stale.textContent).toContain("Reszty propozycji nie zastosowano");
+    expect(stale.textContent).not.toContain("Niczego nie zastosowano");
+  });
+
+  it("“generate again” asks the question of the proposal, and keeps the old one when no new one comes", async () => {
+    const prompts: string[] = [];
+    let fails = true;
+    installFakeAi((input) => {
+      prompts.push(input.prompt);
+      if (prompts.length > 1 && fails) throw new Error("no answer");
+      return { proposal_id: "p", summary: "s", operations: greenFrameOperations(makeDoc(), "frame-1") };
+    });
+    const project = makeProject(makeDoc());
+    renderReview(project);
+    const brief = screen.getByLabelText(pl["review.ai.brief"]);
+    fireEvent.change(brief, { target: { value: "Zielone tło" } });
+    fireEvent.click(screen.getByRole("button", { name: "Zaproponuj zmianę" }));
+    await screen.findByTestId("ai-proposal");
+    fireEvent.change(brief, { target: { value: "" } });
+    act(() => {
+      project.commands.applyBatch({ expected_revision: 1, operations: [{ kind: "UpdateNode", id: parseId("frame-1"), patch: { name: "Later" } }], actor: createOwnerActor("owner-1") });
+    });
+    const again = () => fireEvent.click(within(screen.getByTestId("ai-stale")).getByRole("button", { name: pl["ai.staleRegenerate"] }));
+    await screen.findByTestId("ai-stale");
+    again();
+    await waitFor(() => expect(prompts).toHaveLength(2));
+    expect(prompts[1]).toContain("Zielone tło");
+    await waitFor(() => expect(screen.getByTestId("ai-status").getAttribute("role")).toBe("alert"));
+    expect(screen.getByTestId("ai-proposal")).toHaveAttribute("data-proposal-status", "draft");
+    fails = false;
+    again();
+    await waitFor(() => expect(screen.queryByTestId("ai-stale")).toBeNull());
+    expect(screen.getAllByTestId("pending-proposal")).toHaveLength(1);
+  });
+
   it("reports a proposal error when the selected frame is missing and creates no proposal", async () => {
     const project = makeProject(makeDoc());
     renderReview(project);
@@ -241,7 +323,7 @@ describe("Review AI proposals: per-operation accept/reject and dependencies (M3-
 
     fireEvent.click(screen.getByRole("button", { name: "Zaproponuj zmianę" }));
     await waitFor(() =>
-      expect(screen.getByTestId("ai-status").textContent).toContain("Propozycja odrzucona w całości"),
+      expect(screen.getByTestId("ai-status").textContent).toContain("nie ma już w dokumencie. Nic nie wysłano."),
     );
     expect(screen.getByTestId("ai-status").getAttribute("role")).toBe("alert");
     expect(screen.queryByTestId("ai-proposal")).not.toBeInTheDocument();
@@ -262,6 +344,12 @@ describe("Review context preview and consent (AI02 / AI08)", () => {
     // P2-B-05: the whole list with fields, sources and the hash is one click away, not on top.
     const all = screen.getByTestId("context-all-fields");
     expect(all).not.toHaveAttribute("open");
+    const readable = screen.getByTestId("context-readable-fields");
+    expect(readable).toHaveTextContent(/nazwa/i);
+    expect(readable).not.toHaveTextContent(/field name|provenance/);
+    const exact = screen.getByTestId("context-record");
+    expect(exact).not.toHaveAttribute("open");
+    expect(exact.querySelector("summary")).toHaveTextContent("Szczegóły techniczne");
     expect(all.textContent).toMatch(/[0-9a-f]{64}/);
 
     const items = screen.getByTestId("context-items").textContent ?? "";

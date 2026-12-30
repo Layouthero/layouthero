@@ -114,11 +114,14 @@ function toPriceTable({ id, model }: ProfileKey, prices: AiModelPrices): PriceTa
   });
 }
 
+/** Stands in a price table for a currency nobody has said; never shown. */
+export const NO_CURRENCY = "?";
+
 /** The person's prices for this model, or an empty table: then every amount is unknown. */
 export function priceTableFor(profile: ProfileKey): PriceTable {
   const prices = aiModelSettings(profile).prices;
   if (prices) return toPriceTable(profile, prices);
-  return createPriceTable({ id: "no-prices", effective_date: new Date().toISOString().slice(0, 10), currency: "?", models: [] });
+  return createPriceTable({ id: "no-prices", effective_date: new Date().toISOString().slice(0, 10), currency: NO_CURRENCY, models: [] });
 }
 
 export function useAiModelSettings(profile: ProfileKey): AiModelSettings {

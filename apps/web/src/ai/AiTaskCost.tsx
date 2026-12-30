@@ -4,10 +4,11 @@ import * as React from "react";
 import { computeTaskCost, type PriceTable, type TaskCostReport, type TaskUsageResponse } from "@layouthero/provider";
 import { useI18n } from "../i18n/index.ts";
 import { useAiMemory } from "./aiMemory.ts";
-import { priceTableFor, useAiModelSettings } from "./aiModelSettings.ts";
+import { NO_CURRENCY, priceTableFor, useAiModelSettings } from "./aiModelSettings.ts";
 
 export function formatCost(locale: string, amount: number, currency: string): string {
-  return `${amount.toLocaleString(locale, { maximumFractionDigits: 6 })} ${currency}`;
+  // Without prices there is no currency, and the only amount that is known is nothing.
+  return `${amount.toLocaleString(locale, { maximumFractionDigits: 6 })}${currency === NO_CURRENCY ? "" : ` ${currency}`}`;
 }
 
 /** What is known of a bill that has an unknown part. */

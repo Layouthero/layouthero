@@ -68,6 +68,9 @@ describe("Review while it loads", () => {
           // A closed part keeps the places of what is in it, which nobody sees.
           const isSeen = (part: HTMLElement) => part.offsetHeight > 0 && getComputedStyle(part).visibility !== "hidden" && part.checkVisibility();
           const tick = () => {
+            // While nothing of the result is seen, the card says what it waits for.
+            const card = document.querySelector('[data-testid="quality-audit"][data-first="wait"]');
+            if (card && ![...card.querySelectorAll<HTMLElement>(':scope > :is([role="status"], [role="alert"])')].some((part) => isSeen(part) && part.textContent)) moved.push("The card of the check is empty");
             if (open) document.querySelector('[data-testid="context-preview"] > details')?.setAttribute("open", "");
             const parts = [...document.querySelectorAll<HTMLElement>(".lh-review-workspace :is(button, summary, a, input, select, h2, h3)")];
             // A person scrolls down as soon as there is something more to see.

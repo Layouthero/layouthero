@@ -474,7 +474,7 @@ export const RichTextSurface: React.FC<RichTextSurfaceProps> = (props) => {
         // Shift+Enter breaks a line inside a paragraph. WebKit calls that edit a new paragraph, so the key decides.
         const root = elementRef.current;
         const breaks = event.key === "Enter" && event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey;
-        if (!root || !breaks || props.paragraphGap === undefined || event.nativeEvent.isComposing) return props.onKeyDown(event);
+        if (!root || !breaks || props.paragraphGap === undefined || event.nativeEvent.isComposing || event.keyCode === 229) return props.onKeyDown(event);
         event.preventDefault();
         event.stopPropagation();
         props.onReplace(LINE_BREAK, readSelection(root, draft.characters) ?? selection, "other");

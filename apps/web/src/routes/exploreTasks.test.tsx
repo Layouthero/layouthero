@@ -25,8 +25,8 @@ const makeDocument = (): Document => ({
   components: [],
 });
 const brief = addRequirement(createEmptyBrief("b"), { id: "req-1", title: "Stopka", priority: "must", acceptance: "Jest stopka" });
-function mount(withBrief = false) {
-  const store = new DocumentStore({ document: makeDocument(), defaultActor: createOwnerActor("owner-1") });
+function mount(withBrief = false, document = makeDocument()) {
+  const store = new DocumentStore({ document, defaultActor: createOwnerActor("owner-1") });
   const session = { getNamedPoints: () => [], markDirty: () => {}, save: async () => ({ ok: true }), ...(withBrief ? { loadBrief: async () => ({ ok: true, value: { brief } }) } : {}) } as unknown as LocalProject["session"];
   render(
     <MemoryRouter initialEntries={["/p/proj/explore"]}>
@@ -69,6 +69,26 @@ const posts = () => stub.requests.filter((entry) => entry.method === "POST");
 const paintOf = (store: DocumentStore) => store.getDocument().manifest.pages[0]!.nodes[0]!.paint;
 
 describe("several tasks at once", () => {
+  it("distinguishes frames by page and position when their names match", async () => {
+    await open();
+    const document = makeDocument();
+    const first = document.manifest.pages[0]!;
+    first.name = "Start";
+    first.nodes[1]!.name = "Hero";
+    document.manifest.pages.push({
+      id: parseId("page-2"), name: "Sklep",
+      nodes: [frame("private-frame-id", "Hero")],
+      ordered_root_ids: [parseId("private-frame-id")],
+    });
+    mount(false, document);
+    const select = screen.getByRole("combobox", { name: "Ramka 1" });
+    const options = within(select).getAllByRole("option");
+    expect(options.map((option) => option.textContent)).toEqual([
+      "Hero (Start, ramka 1)", "Hero (Start, ramka 2)", "Hero (Sklep, ramka 1)",
+    ]);
+    expect(options.map((option) => option.getAttribute("value"))).toEqual(["hero", "footer", "private-frame-id"]);
+  });
+
   it("shows the settled budget, needs a decision about the same field and applies one undoable change", async () => {
     await open({ usage: () => ({ prompt_tokens: 50, completion_tokens: 10 }) });
     const store = mount();
@@ -127,7 +147,9 @@ describe("several tasks at once", () => {
     await open();
     mount(true);
     fill(100_000, ["Pierwsze", "Usuń stopkę: Stopka"]);
-    expect((await screen.findByTestId("ai-brief-request")).textContent).toContain("req-1");
+    const conflict = await screen.findByTestId("ai-brief-request");
+    expect(conflict).toHaveTextContent("Stopka");
+    expect(conflict).not.toHaveTextContent("req-1");
     expect(stub.requests).toHaveLength(0);
   });
 });

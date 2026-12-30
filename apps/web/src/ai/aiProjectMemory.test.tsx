@@ -1,10 +1,11 @@
 // AI20 on the real send path: clearing project A removes its decisions and runs, B keeps everything, and the
 // report says what stays at the provider.
 import * as React from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { FORMAT_VERSION, parseId, type Document } from "@layouthero/core";
 import { ProposalEngine } from "@layouthero/proposal";
+import * as projects from "../hooks/useProjects.ts";
 import { AiMemoryCard } from "./AiProjectMemory.tsx";
 import { approveDecision } from "./aiDecisions.ts";
 import { AI_MEMORY_KEY, readAiMemory } from "./aiMemory.ts";
@@ -38,6 +39,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   cleanup();
+  vi.restoreAllMocks();
   await stub.close();
   window.localStorage.clear();
 });
@@ -50,6 +52,24 @@ const ofProject = (id: string) => {
 const card = (id: string) => within(screen.getAllByTestId("ai-project-memory").find((entry) => entry.dataset.project === id)!);
 
 describe("clearing the AI memory of one project", () => {
+  it("uses distinct names while projects load and after their records are missing", () => {
+    for (const id of ["missing-project-alpha", "missing-project-beta"]) {
+      approveDecision({ document: doc(id), text: "Zachowaj kontrast" });
+    }
+    const list = { summaries: [], trash: [], loading: true, listRead: false } as unknown as projects.ProjectsActions;
+    const projectLookup = vi.spyOn(projects, "useProjects").mockReturnValue(list);
+    const { container, rerender } = render(<AiMemoryCard />);
+    expect(container).not.toHaveTextContent(/missing-project-/);
+    expect(screen.getByText(/^Projekt 1 \(wczytywanie nazwy\)/)).toBeInTheDocument();
+    projectLookup.mockReturnValue({ ...list, loading: false, listRead: true });
+    rerender(<AiMemoryCard />);
+    expect(screen.getByText(/^Usunięty projekt 1:/)).toBeInTheDocument();
+    expect(screen.getByText(/^Usunięty projekt 2:/)).toBeInTheDocument();
+    expect(container).not.toHaveTextContent(/missing-project-/);
+    fireEvent.click(card("missing-project-beta").getByRole("button", { name: /Wyczyść pamięć AI/ }));
+    expect(screen.getByRole("dialog")).toHaveAccessibleName(/Usunięty projekt 2/);
+  });
+
   it("empties A for the next request, leaves B unchanged and is honest about the provider", async () => {
     for (const id of ["proj-a", "proj-b"]) {
       approveDecision({ document: doc(id), text: `Decyzja ${id}` });

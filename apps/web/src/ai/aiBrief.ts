@@ -38,7 +38,7 @@ export function useAiBrief(load: BriefLoader): BriefDocument | null | undefined 
 /** Why a request was stopped: the requirement, the decisions behind it and what else the command asks for. */
 export interface AiBriefConflict {
   requirement: BriefConflictRequirement;
-  decisionIds: string[];
+  decisionTexts: string[];
   remaining: string;
 }
 
@@ -46,19 +46,24 @@ export async function requestBriefConflict(load: BriefLoader, request: string, d
   const brief = await readAiBrief(load);
   if (!brief) return null;
   const { project_id, document_id } = document.manifest;
-  const check = checkRequestAgainstBrief({ request, brief, document, decisions: decisionMemoryOf(project_id.value), document_id: document_id.value, enforce_must: true });
+  const decisions = decisionMemoryOf(project_id.value);
+  const check = checkRequestAgainstBrief({ request, brief, document, decisions, document_id: document_id.value, enforce_must: true });
   if (!check.requirement) return null;
   const { requirement } = check;
   return {
     requirement,
-    decisionIds: check.decision_trace.filter((entry) => entry.accepted && entry.cited_for_requirement === requirement.id).map((entry) => entry.decision_id),
+    decisionTexts: check.decision_trace.flatMap((entry) => {
+      if (!entry.accepted || entry.cited_for_requirement !== requirement.id) return [];
+      const text = decisions.getDecision(entry.decision_id)?.decision;
+      return text ? [text] : [];
+    }),
     remaining: check.compliant_variant?.remaining_request ?? "",
   };
 }
 
 export function briefConflictFailure(conflict: AiBriefConflict): AiFailure {
-  const { id } = conflict.requirement;
-  return { kind: "brief_conflict", message: `BRIEF_CONFLICT: ${id}`, params: { id }, briefConflict: conflict };
+  const { id, title } = conflict.requirement;
+  return { kind: "brief_conflict", message: `BRIEF_CONFLICT: ${id}`, params: { title }, briefConflict: conflict };
 }
 
 function resultBriefConflicts(brief: BriefDocument | null | undefined, before: Document, after: Document): BriefResultConflict[] {

@@ -100,12 +100,14 @@ export function AiProjectMemory({ projectId, name }: { projectId: string; name: 
 }
 
 function MemoryList({ ids }: { ids: string[] }): React.ReactElement {
-  const { summaries, trash } = useProjects();
-  const title = (id: string) => [...summaries, ...trash].find((entry) => entry.projectId === id)?.title ?? id;
+  const { t } = useI18n();
+  const { summaries, trash, listRead, loading } = useProjects();
+  const titles = new Map([...summaries, ...trash].map((project) => [project.projectId, project.title]));
+  const fallback = listRead ? "ai.memory.projectDeleted" : loading ? "ai.memory.projectLoading" : "ai.memory.projectUnknown";
   return (
     <>
-      {ids.map((id) => (
-        <AiProjectMemory key={id} projectId={id} name={title(id)} />
+      {ids.map((id, index) => (
+        <AiProjectMemory key={id} projectId={id} name={titles.get(id)?.trim() || t(fallback, { n: index + 1 })} />
       ))}
     </>
   );

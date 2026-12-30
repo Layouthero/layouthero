@@ -31,6 +31,7 @@ import { allNodes, keepUnseenTexts, type KeptText } from "./aiTextGuard.ts";
 import { getAiBudget, reserveAiTokens, type AiBudgetReservation } from "./aiBudget.ts";
 import { reopenAiRun, trackAiRun, usageCounts, type AiRunTracker } from "./aiRuns.ts";
 import { getAiRun } from "./aiMemory.ts";
+import { sameDesign } from "./sameDesign.ts";
 import { briefConflictFailure, requestBriefConflict, type AiBriefConflict, type BriefLoader } from "./aiBrief.ts";
 import type { DataClass } from "@layouthero/secrets";
 import { authorizeOutbound, onOutboundRevoked, resolveServiceSecret, type OutboundService } from "../secrets/outboundGate.ts";
@@ -62,6 +63,7 @@ export type AiFailureKind =
   | "rejected"
   | "empty"
   | "context_blocked"
+  | "selection_gone"
   | "context_too_large"
   | "brief_conflict"
   | "shared_budget_exceeded"
@@ -248,6 +250,13 @@ async function unchangedTexts(document: Document, sent: Record<string, string>):
   return Object.keys(sent).filter((id) => now[id] === sent[id]);
 }
 
+function changesNothing(document: Document, engine: ProposalEngine, operations: Operation[], { diff }: Proposal): boolean {
+  if (diff.added_ids.length + diff.removed_ids.length + diff.modified_ids.length > 0) return false;
+  // The list of ids has no page names, styles or fonts.
+  const preview = engine.previewOperations(document, operations);
+  return preview.ok && sameDesign(document, preview.value.document);
+}
+
 /** AI06 validation, dependency graph and isolated draft. The same for a fresh answer and for a saved one. */
 function proposalFromAnswer(document: Document, engine: ProposalEngine, answer: Pick<ProviderProposeOutput, "summary" | "operations">, context: TaskContext, shown: ReadonlySet<string>) {
   const validated = validateModelOperations(document, answer.operations);
@@ -262,6 +271,11 @@ function proposalFromAnswer(document: Document, engine: ProposalEngine, answer: 
   if (!graph.ok) return rejected(graph.error.message);
   const created = engine.createProposal(document, operations, context);
   if (!created.ok) return rejected(created.error.message);
+  // Values that are there already: an answer to apply that would change nothing.
+  if (changesNothing(document, engine, operations, created.value)) {
+    engine.rejectProposal(created.value.id);
+    return { ok: false as const, failure: { kind: "empty" as const, message: "The operations write what the document has already." } };
+  }
   return { ok: true as const, proposal: created.value, graph: graph.graph, keptTexts: kept, summary: typeof answer.summary === "string" ? answer.summary.slice(0, 500) : "" };
 }
 
@@ -407,11 +421,15 @@ async function runAiTask(input: RunAiProposalInput, taskId: string): Promise<AiT
   let reservation: AiBudgetReservation | null = null;
   let tracker: AiRunTracker | null = null;
   try {
-    const conflict = input.acceptBriefConflict ? null : await requestBriefConflict(input.loadBrief, input.brief, document);
+    const conflict = input.acceptBriefConflict ? null : await unlessCancelled(requestBriefConflict(input.loadBrief, input.brief, document), token);
     if (conflict) return { ok: false, failure: briefConflictFailure(conflict) };
-    const context = await prepareAiRequest({ profile, brief: input.brief, document, selectionIds: input.selectionIds, ...(input.answerTokens ? { answerTokens: input.answerTokens } : {}), ...(input.contextTokens ? { contextTokens: input.contextTokens } : {}) });
+    const context = await unlessCancelled(prepareAiRequest({ profile, brief: input.brief, document, selectionIds: input.selectionIds, ...(input.answerTokens ? { answerTokens: input.answerTokens } : {}), ...(input.contextTokens ? { contextTokens: input.contextTokens } : {}) }), token);
     if (context.summary.frameIds.length === 0 && input.selectionIds.some((id) => context.summary.excludedPrivate.includes(id))) {
       return { ok: false, failure: { kind: "context_blocked", message: "Only private or hidden layers are selected; nothing was sent." } };
+    }
+    // A retry of a question about layers that are gone must not ask about everything else instead.
+    if (context.summary.frameIds.length === 0 && input.selectionIds.length > 0) {
+      return { ok: false, failure: { kind: "selection_gone", message: "None of the selected layers is in the document any more; nothing was sent." } };
     }
     // AI03: when the part that must be there does not fit, the call stops here.
     if (context.tooLarge) {
@@ -445,7 +463,7 @@ async function runAiTask(input: RunAiProposalInput, taskId: string): Promise<AiT
       return { ok: false, failure: { kind: addressProblem ? "endpoint_blocked" : "outbound_blocked", message: `${decision.code}: ${decision.reason}` } };
     }
     // D16: a profile that references a key needs the unlocked vault. Locked or absent: ask, never fall back.
-    const keyResult = await resolveServiceSecret(service);
+    const keyResult = await unlessCancelled(resolveServiceSecret(service), token);
     if (!keyResult.ok) {
       if (keyResult.kind === "secret_denied") {
         return { ok: false, failure: { kind: "outbound_blocked", message: `secret_scope: ${keyResult.reason}` } };
@@ -622,6 +640,8 @@ async function runAiTask(input: RunAiProposalInput, taskId: string): Promise<AiT
     };
   } catch (cause) {
     if (failure) return { ok: false, failure };
+    // Stopped before the request was ready.
+    if (token.cancelled) return { ok: false, failure: revoked ? { kind: "consent_revoked", message: "The profile was removed or sending was turned off." } : { kind: "cancelled", message: "Cancelled." } };
     return {
       ok: false,
       failure: { kind: "provider_error", message: cause instanceof Error ? cause.message : String(cause) },

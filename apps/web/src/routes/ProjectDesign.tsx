@@ -22,6 +22,7 @@ import {
   storageEstimateText,
   type StorageEstimateSnapshot,
 } from "../storage/storageEstimate.ts";
+import { useAiDockSession } from "../ai/aiDockSession.ts";
 import { Design, type DesignAssetPersistence } from "./Design";
 import { offlineRuntime } from "../offline/registerOffline.ts";
 import { downloadRecovery } from "../editor/recoveryDownload.ts";
@@ -47,6 +48,7 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
   const navigate = useNavigate();
   const { commands, session } = project;
   const { t, locale } = useI18n();
+  const assistant = useAiDockSession(project.opened.projectId, project.assistant);
   const [document, setDocument] = React.useState(() => snapshotView(commands.getSnapshot()));
   const editor = useEditorSession(commands, session, setDocument);
   const storageState = editor.storage;
@@ -377,6 +379,7 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
       />
       <Design
         key={page.id.value}
+        assistantSession={assistant}
         pagesHost={pagesHost}
         pageActions={{ duplicate: () => makeCopy(page.id.value, false), deletePages: () => deletePages([page.id.value]) }}
         saveAction={{ button: saveButton, disabled: saveDisabled, run: () => editor.save() }}

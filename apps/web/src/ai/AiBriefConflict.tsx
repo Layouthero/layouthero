@@ -7,14 +7,14 @@ import type { AiBriefConflict, AiBriefVerdict } from "./aiBrief.ts";
 
 export function AiRequestConflict({ conflict, disabled, onSend }: { conflict: AiBriefConflict; disabled: boolean; onSend: (command?: string) => void }): React.ReactElement {
   const { t } = useI18n();
-  const { requirement, decisionIds, remaining } = conflict;
+  const { requirement, decisionTexts, remaining } = conflict;
   const variant = [remaining, t("ai.brief.keep", { title: requirement.title, acceptance: requirement.acceptance })].filter(Boolean).join("\n");
   return (
     <div data-testid="ai-brief-request">
       <p>
-        <strong>{requirement.title}</strong> ({requirement.id}) — {requirement.acceptance}
+        <strong>{requirement.title}</strong>. {requirement.acceptance}
       </p>
-      {decisionIds.length > 0 ? <p className="lh-hint">{t("ai.brief.decisions", { ids: decisionIds.join(", ") })}</p> : null}
+      {decisionTexts.length > 0 ? <p className="lh-hint">{t("ai.brief.decisions", { decisions: decisionTexts.join(" · ") })}</p> : null}
       <p>{t("ai.brief.variant")}</p>
       <blockquote style={{ whiteSpace: "pre-line" }}>{variant}</blockquote>
       <div className="lh-editor-actions">
@@ -40,7 +40,7 @@ export function AiResultConflicts({ verdict, onVariant }: { verdict: AiBriefVerd
       <ul>
         {conflicts.map(({ kind, subject, requirement, width }) => (
           <li key={`${requirement.id}|${kind}|${subject}`} data-requirement={requirement.id} data-kind={kind}>
-            <strong>{requirement.title}</strong> ({requirement.id}): {t(`ai.brief.kind.${kind}`, { subject })}
+            <strong>{requirement.title}</strong>: {t(`ai.brief.kind.${kind}`, { subject })}
             {width ? <> {t("ai.brief.width", { width })}</> : null}
           </li>
         ))}

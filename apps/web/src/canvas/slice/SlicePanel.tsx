@@ -192,7 +192,7 @@ function AreaFields({ area, onName, onRect }: { area: ExportArea; onName: (name:
           onChange={(event) => setName(event.currentTarget.value)}
           onBlur={commit}
           onKeyDown={(event) => {
-            if (event.nativeEvent.isComposing) return;
+            if (event.nativeEvent.isComposing || event.keyCode === 229) return;
             if (event.key === "Enter") commit();
             else if (event.key === "Escape" && name !== area.name) {
               event.stopPropagation();

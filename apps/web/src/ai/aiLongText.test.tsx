@@ -6,7 +6,8 @@ import { MemoryRouter } from "react-router-dom";
 import { DocumentStore, FORMAT_VERSION, createOwnerActor, parseId, type Document, type Node, type Operation, type TextBody } from "@layouthero/core";
 import { ProposalEngine } from "@layouthero/proposal";
 import type { ProviderProposeInput } from "@layouthero/provider";
-import { AiAssistDock, type AiDockMemory } from "./AiAssistDock.tsx";
+import { AiAssistDock } from "./AiAssistDock.tsx";
+import { useAiDockSession } from "./aiDockSession.ts";
 import { prepareAiRequest, resumeAiRun, runAiProposal, type AiProposalSuccess } from "./aiPipeline.ts";
 import { TEST_PROFILE, installFakeAi, resetFakeAi } from "./aiTest.fixture.ts";
 
@@ -87,14 +88,14 @@ async function propose(answer: (input: ProviderProposeInput) => Operation[]) {
 const shown = (input: ProviderProposeInput): string => JSON.parse(/"node":"body","text":("(?:[^"\\]|\\.)*")/.exec(input.prompt)![1]!) as string;
 
 function Dock({ store, selection }: { store: DocumentStore; selection: string[] }) {
-  const memory = React.useRef<AiDockMemory | null>(null);
+  const session = useAiDockSession("proj-dock");
   return (
     <MemoryRouter>
       <AiAssistDock
         document={store.getDocument()}
         selection={selection}
         canEdit
-        memory={memory}
+        session={session}
         onClose={() => {}}
         onCommand={(batch) => store.applyBatch({ ...batch, actor: createOwnerActor("owner-1") })}
         onUndo={() => {}}

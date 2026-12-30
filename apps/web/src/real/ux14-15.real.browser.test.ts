@@ -132,12 +132,20 @@ describe("UX recheck on the real path, UX14–UX15", () => {
       await dock.getByTestId("ai-dock-proposal").waitFor();
       expect(JSON.stringify(stub.requests.at(-1)!.body)).toContain(`selected_frames\\":[\\"${ids.Card}`);
       expect(await contentOf(page, id), "a proposal alone").toBe(before);
+      // The card stands left of and above the corner of the page. The picture has all of it, and the badge beside it.
+      const picture = dock.locator('[data-testid="ai-render-pair"] img').first();
+      await picture.waitFor({ state: "attached" });
+      expect(await picture.evaluate((image: HTMLImageElement) => [image.naturalWidth, image.naturalHeight])).toEqual([450, 200]);
       await dock.getByRole("button", { name: "Reject proposal" }).click();
       await dock.getByTestId("ai-dock-proposal").waitFor({ state: "detached" });
       expect(await contentOf(page, id), "a rejected proposal").toBe(before);
 
-      // Approved: one step, undone in one step.
+      // Approved: one step, undone in one step. The cursor is still in the field, which folds when it leaves: the first
+      // click counts all the same.
       await ask("Make the card green");
+      await dock.getByTestId("ai-dock-proposal").waitFor();
+      await dock.getByLabel("Prompt for the assistant").click();
+      await page.waitForTimeout(800);
       await dock.getByRole("button", { name: "Apply change" }).click();
       await storedWhen(page, id, (list) => close(paintOf(byName(list, "Card")) ?? [0], GREEN, 0) && close(paintOf(byName(list, "Badge")) ?? [0], RED, 0), "applied");
       await dock.getByRole("button", { name: "Undo applied change" }).click();
