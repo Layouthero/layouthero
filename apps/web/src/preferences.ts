@@ -1,4 +1,5 @@
 import * as React from "react";
+import { DEFAULT_CODE_UNITS, sanitizeCodeUnits, type CodeUnitsPreference } from "./canvas/codeUnits.ts";
 import { DEFAULT_KEYMAP, sanitizeKeymap, type KeymapPreference } from "./editor/keymap.ts";
 import { DEFAULT_NUDGE, isDefaultNudge, sanitizeNudge, type NudgeSteps } from "./editor/nudgeSteps.ts";
 
@@ -108,7 +109,7 @@ function parseStoredPreferences(raw: Record<string, unknown> | null): {
   return {
     preferences: { theme, density },
     needsPersist: raw === null || !themeValid || !densityValid || Object.keys(raw).some(
-      (key) => key !== "theme" && key !== "density" && key !== "layout" && key !== "keymap" && key !== "aiProfiles" && key !== "mcpServers" && key !== "canvasView" && key !== "nudge",
+      (key) => key !== "theme" && key !== "density" && key !== "layout" && key !== "keymap" && key !== "aiProfiles" && key !== "mcpServers" && key !== "canvasView" && key !== "nudge" && key !== "codeUnits",
     ),
     missingTheme: !themeValid,
   };
@@ -192,6 +193,7 @@ export function resetPreferencesCacheForTests(): void {
   cachedPreferences = null;
   cachedKeymap = null;
   cachedNudge = null;
+  cachedCodeUnits = null;
 }
 
 /**
@@ -248,6 +250,33 @@ export function setNudge(next: NudgeSteps): NudgeSteps {
 
 export function useNudge(): NudgeSteps {
   return React.useSyncExternalStore(subscribePreferences, getNudgeSnapshot, () => DEFAULT_NUDGE);
+}
+
+/** 0.5.2: the code view's colour and unit choice, in the same stored object (`codeUnits`). The default is stored as an absent field. */
+let cachedCodeUnits: CodeUnitsPreference | null = null;
+
+export function readCodeUnits(): CodeUnitsPreference {
+  return sanitizeCodeUnits(readRawObject(PREFERENCES_STORAGE_KEY)?.codeUnits);
+}
+
+export function getCodeUnitsSnapshot(): CodeUnitsPreference {
+  if (cachedCodeUnits === null) cachedCodeUnits = readCodeUnits();
+  return cachedCodeUnits;
+}
+
+export function setCodeUnits(next: CodeUnitsPreference): CodeUnitsPreference {
+  const clean = sanitizeCodeUnits(next);
+  const merged: Record<string, unknown> = { ...(readRawObject(PREFERENCES_STORAGE_KEY) ?? {}) };
+  if (clean.color === DEFAULT_CODE_UNITS.color && clean.unit === DEFAULT_CODE_UNITS.unit && clean.scale === DEFAULT_CODE_UNITS.scale) delete merged.codeUnits;
+  else merged.codeUnits = clean;
+  safeStorageSet(PREFERENCES_STORAGE_KEY, JSON.stringify(merged));
+  cachedCodeUnits = clean;
+  emitPreferencesChange();
+  return cachedCodeUnits;
+}
+
+export function useCodeUnits(): CodeUnitsPreference {
+  return React.useSyncExternalStore(subscribePreferences, getCodeUnitsSnapshot, () => DEFAULT_CODE_UNITS);
 }
 
 export function usePreferences(): AppPreferences {

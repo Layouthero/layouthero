@@ -82,6 +82,20 @@ describe("designs as files", () => {
     expect((await inspect(file)).shown).not.toHaveProperty("componentSetCount");
   });
 
+  it("inspect says which property of a set follows the width", async () => {
+    const json = path.join(dir, "width.json");
+    const layer = node("button", { kind: "frame" });
+    fs.writeFileSync(json, JSON.stringify({
+      ...makeDoc(),
+      components: [{ id: parseId("dark"), name: "Button/Phone", root_node_id: parseId("button"), nodes: [layer], overrides_whitelist: [] }],
+      component_sets: [{ id: parseId("buttons"), name: "Button", width_axis: "Size", axes: [{ name: "Size", values: ["Phone"] }], members: [{ component_id: parseId("dark"), values: ["Phone"] }] }],
+    }));
+    const { shown, error } = await inspect(json);
+    expect(error).toBe("");
+    expect(shown).toMatchObject({ componentSetWidth: [{ set: "Button", axis: "Size" }] });
+    expect((await inspect(file)).shown).not.toHaveProperty("componentSetWidth");
+  });
+
   it("inspect shows the states of a set that has them", async () => {
     const json = path.join(dir, "states.json");
     const layer = node("button", { kind: "frame" });

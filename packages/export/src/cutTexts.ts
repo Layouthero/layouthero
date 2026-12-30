@@ -1,7 +1,7 @@
 // Whether the engine cuts each limited text at the size it has, for `ExportOptions.cutTexts`.
 // The engine lays the text out twice alone, at the width of its box in the page: once with its line limit and
 // once without. A cut text is shorter with the limit, because the lines past it are dropped.
-import { MAX_LINE_LIMIT, modesAt, paragraphCount, textAlignOf, textJustified, textLineLimitOf, type Document, type Node } from "@layouthero/core";
+import { activeRange, MAX_LINE_LIMIT, modesAt, nodeForRange, rangeTextOf, type WidthTextValues, paragraphCount, textAlignOf, textJustified, textLineLimitOf, type Document, type Node } from "@layouthero/core";
 import { followsWindow, rangesOf } from "./byWidth";
 import { expandInstances } from "./expandInstances";
 import { blockSpacing } from "./textBlocks";
@@ -49,6 +49,17 @@ export function cutTextOptions(document: Document, engine: CutEngine): Pick<Expo
   return { cutTexts, cutWindows, cutPlaces };
 }
 
+/** The width that picks the range of `node`: that of its main frame, or of the window where it follows it. */
+function frameWidth(nodes: readonly Node[], node: Node, window: number | undefined): number {
+  let frame = node;
+  for (let left = nodes.length; frame.parent_id && left > 0; left -= 1) {
+    const parent = nodes.find((other) => other.id.value === frame.parent_id!.value);
+    if (!parent) break;
+    frame = parent;
+  }
+  return window !== undefined && followsWindow(frame).size_mode?.[0] === "fill" ? window : frame.geometry.width;
+}
+
 /** Blocks and justified lines end otherwise in WebKit; a centred or right-aligned line loses its sign in Chromium. */
 const signDependsOnCut = (node: Node): boolean =>
   blockSpacing(node) !== undefined || textJustified(node.text!) || ["center", "right"].includes(textAlignOf(node.text!) ?? "");
@@ -75,7 +86,7 @@ export function cutTextsOf(document: Document, engine: CutEngine, window?: numbe
 
 function cutStatesOf(document: Document, engine: CutEngine, window?: number): Record<string, CutState> {
   const expanded = expandInstances(document).document;
-  const targets: { node: Node; boxWidth: number; modes: Node["modes"] }[] = [];
+  const targets: { node: Node; boxWidth: number; modes: Node["modes"]; sizes?: WidthTextValues }[] = [];
   for (const page of expanded.manifest.pages) {
     // Most pages have no such text: the engine is not asked about them.
     if (page.ordered_root_ids.length === 0 || !page.nodes.some(isLimited)) continue;
@@ -94,11 +105,14 @@ function cutStatesOf(document: Document, engine: CutEngine, window?: number): Re
       if (!isLimited(node)) continue;
       const boxWidth = byId.get(node.id.value)?.width ?? node.geometry.width;
       // Alone, the text has nothing above it that names a mode, so it names the ones in force at its place.
-      if (boxWidth > 0) targets.push({ node, boxWidth, modes: modesAt(expanded, node) });
+      // The sizes of the range the frame of the text is in at this width.
+      const range = activeRange(expanded.manifest.breakpoints, frameWidth(page.nodes, node, window))?.id.value;
+      const sizes = rangeTextOf(nodeForRange(node, range));
+      if (boxWidth > 0) targets.push({ node: nodeForRange(node, range), boxWidth, modes: modesAt(expanded, node), ...(sizes ? { sizes } : {}) });
     }
   }
   if (targets.length === 0) return {};
-  const alone = ({ node, boxWidth, modes }: (typeof targets)[number], id: string, limited: boolean, more: Record<string, unknown> = {}): Node => {
+  const alone = ({ node, boxWidth, modes, sizes }: (typeof targets)[number], id: string, limited: boolean, more: Record<string, unknown> = {}): Node => {
     const { placement: _placement, grid_span: _gridSpan, width_overrides: _widthOverrides, modes: _modes, ...rest } = node;
     // Its lines from the first to the last: neither a trim nor a place in a higher box.
     const { line_limit, trim: _trim, vertical_align: _verticalAlign, ...body } = node.text! as NonNullable<Node["text"]> & Record<string, unknown>;
@@ -110,6 +124,8 @@ function cutStatesOf(document: Document, engine: CutEngine, window?: number): Re
       parent_id: null,
       children: [],
       text,
+      // A range that covers every width, so that the engine puts these sizes over the text style too.
+      ...(sizes ? { width_overrides: [{ range_ids: [{ value: "cut-range" }], set: { text: sizes } }] } : {}),
       size_mode: ["fixed", "hug"],
       min: [0, 0],
       max: [1_000_000, 1_000_000],
@@ -130,7 +146,14 @@ function cutStatesOf(document: Document, engine: CutEngine, window?: number): Re
   let scene: ReturnType<CutEngine["projectShapes"]>;
   try {
     scene = engine.projectShapes(
-      { ...expanded, manifest: { ...expanded.manifest, pages: [{ id: firstPage.id, name: "cut-measure", nodes, ordered_root_ids: nodes.map((node) => node.id) }] } },
+      {
+        ...expanded,
+        manifest: {
+          ...expanded.manifest,
+          breakpoints: [{ id: { value: "cut-range" }, name: "cut", min_width: 0, max_width: null }],
+          pages: [{ id: firstPage.id, name: "cut-measure", nodes, ordered_root_ids: nodes.map((node) => node.id) }],
+        },
+      },
       Math.max(1, ...targets.map((target) => target.boxWidth)),
       1,
     );

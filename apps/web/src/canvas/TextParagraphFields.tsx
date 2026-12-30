@@ -11,6 +11,7 @@ import {
   effectiveArtworkTheme,
   familyFaces,
   resolveNodeTypography,
+  runsOf,
   textAlignOf,
   textJustified,
   textLayoutValueError,
@@ -54,6 +55,7 @@ import { ProjectFontsContext, ReplaceFontsContext } from "./projectFontsContext.
 import { hasSymbols } from "./symbolPicker.ts";
 import { SymbolPickerContext } from "./symbolPickerContext.ts";
 import { TextRunFields } from "./TextRunFields.tsx";
+import { WidthTextContext } from "./widthTextContext.ts";
 import { TextListFields, hasListSettings } from "./TextListFields.tsx";
 import type { NodeCommandResult } from "./nodeCommand.ts";
 import { drawnText, styleLetterSpacing, styleLineHeight, updateNodesTextCommand, type TextParagraphChange } from "./textParagraphCommand.ts";
@@ -384,6 +386,18 @@ export const TextParagraphFields: React.FC<{
   const spacing = spacingFromStyle ?? ownSpacing;
   const sizeLabel = t("inspector.fontSize");
   const size = common(nodes.map((node) => drawnText(document, node).fontSize));
+  // In a width range the value set here counts over the text style and the variables of the layer.
+  const range = React.useContext(WidthTextContext);
+  const styleLocks = range === null && fromStyle !== null;
+  const spacingLocks = range === null && spacingFromStyle !== null;
+  const rangeStyled =
+    range !== null &&
+    nodes.some((node) => {
+      const base = range.base(node.id.value) ?? node;
+      const bound = (["font_size", "line_height", "letter_spacing"] as const).some((key) => base.token_bindings?.[key]);
+      return bound || resolveNodeTypography(document, base, effectiveArtworkTheme(document)) !== null;
+    });
+  const rangeRuns = range !== null && nodes.some((node) => runsOf(node.text).some((run) => run.font_size !== undefined));
   return (
     <div className="lh-inspector-rows" data-text-paragraph="true">
       <FontFields document={document} nodes={nodes} disabled={disabled} run={run} />
@@ -399,8 +413,8 @@ export const TextParagraphFields: React.FC<{
               max={MAX_COORDINATE}
               mixedPlaceholder={t("multi.mixed")}
               disabled={disabled}
-              readOnly={fromStyle !== null}
-              describedBy={fromStyle !== null ? `${idPrefix}-style` : undefined}
+              readOnly={styleLocks}
+              describedBy={styleLocks ? `${idPrefix}-style` : undefined}
               onCommit={(value) => run({ font_size: value }, sizeLabel)}
               onDelta={(delta) => run({ font_size_delta: delta }, sizeLabel)}
               onInvalid={() => onError(t("inspector.error.fontSize"))}
@@ -417,8 +431,8 @@ export const TextParagraphFields: React.FC<{
             max={MAX_COORDINATE}
             mixedPlaceholder={height === "mixed" ? t("multi.mixed") : t("inspector.lineHeight.auto")}
             disabled={disabled}
-            readOnly={fromStyle !== null}
-            describedBy={fromStyle !== null ? `${idPrefix}-style` : undefined}
+            readOnly={styleLocks}
+            describedBy={styleLocks ? `${idPrefix}-style` : undefined}
             onCommit={(value) => run({ line_height: value }, heightLabel)}
             onDelta={(delta) => run({ line_height_delta: delta }, heightLabel)}
             onInvalid={() => onError(t("inspector.error.lineHeight", { min: MIN_LINE_HEIGHT }))}
@@ -434,8 +448,8 @@ export const TextParagraphFields: React.FC<{
             max={MAX_COORDINATE}
             mixedPlaceholder={t("multi.mixed")}
             disabled={disabled}
-            readOnly={spacingFromStyle !== null}
-            describedBy={spacingFromStyle !== null ? `${idPrefix}-style-spacing` : undefined}
+            readOnly={spacingLocks}
+            describedBy={spacingLocks ? `${idPrefix}-style-spacing` : undefined}
             onCommit={(value) => run({ letter_spacing: value }, spacingLabel)}
             onDelta={(delta) => run({ letter_spacing_delta: delta }, spacingLabel)}
             onInvalid={() => onError(t("inspector.error.letterSpacing"))}
@@ -461,7 +475,13 @@ export const TextParagraphFields: React.FC<{
       <ParagraphMore key={nodes.map((node) => node.id.value).join(" ")} nodes={nodes} disabled={disabled} run={run} onError={onError} />
       {/* One layer has its letters styled on the canvas. */}
       {nodes.length > 1 ? <TextRunFields document={document} pageId={pageId} nodes={nodes} disabled={disabled} apply={apply} onError={onError} /> : null}
-      {fromStyle !== null ? (
+      {rangeStyled ? (
+        <p className="lh-inspector-hint" data-testid="width-text-style">{t("ranges.text.style", { name: range!.name })}</p>
+      ) : null}
+      {rangeRuns ? (
+        <p className="lh-inspector-hint" data-testid="width-text-runs">{t("ranges.text.runs")}</p>
+      ) : null}
+      {range !== null ? null : fromStyle !== null ? (
         <p id={`${idPrefix}-style`} className="lh-inspector-hint">
           {t(styled.length === nodes.length ? "inspector.lineHeight.fromStyle" : "inspector.lineHeight.someFromStyle")}
         </p>
@@ -475,7 +495,7 @@ export const TextParagraphFields: React.FC<{
           {t("inspector.lineHeight.reset")}
         </button>
       ) : null}
-      {spacingFromStyle !== null ? (
+      {spacingLocks ? (
         <p id={`${idPrefix}-style-spacing`} className="lh-inspector-hint">
           {t(spaced.length === nodes.length ? "inspector.letterSpacing.fromStyle" : "inspector.letterSpacing.someFromStyle")}
         </p>

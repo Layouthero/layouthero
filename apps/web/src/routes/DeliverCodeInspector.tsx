@@ -7,8 +7,11 @@ import { onePiece, useI18n } from "../i18n/index.ts";
 import type { NodeCssExport } from "@layouthero/export";
 import type { ExportFileEntry } from "../export/exportBundle";
 import { DeliverInspectCss } from "./DeliverInspectCss";
+import { CodeUnitsControls } from "../export/CodeUnitsControls.tsx";
 import { COLORED_LINES_MAX, colorLines } from "../export/codeColors";
 import { isCodeFile, locateNodeInFiles, segmentLine } from "../export/codeLocations";
+import { codeColorLabel, cssSafeCodeUnits, DEFAULT_CODE_UNITS, rewriteCssText, rewriteHtmlText, rewriteTsxText } from "../canvas/codeUnits.ts";
+import { useCodeUnits } from "../preferences.ts";
 
 /** Lines shown before "Show all"; the copy action always copies the whole file. */
 export const CODE_LINE_CAP = 300;
@@ -34,6 +37,9 @@ const wholeWords = (text: string): React.ReactNode =>
 
 export function DeliverCodeInspector({ files, layers, nodeCss, tokenNames }: DeliverCodeInspectorProps) {
   const { t } = useI18n();
+  const units = useCodeUnits();
+  const unitsChanged = units.color !== DEFAULT_CODE_UNITS.color || units.unit !== DEFAULT_CODE_UNITS.unit || units.scale !== DEFAULT_CODE_UNITS.scale;
+  const cssClamped = units.color !== cssSafeCodeUnits(units).color || units.unit !== cssSafeCodeUnits(units).unit;
   const codeFiles = React.useMemo(() => files.filter(isCodeFile), [files]);
   const [activePath, setActivePath] = React.useState<string | null>(codeFiles[0]?.path ?? null);
   const [nodeId, setNodeId] = React.useState<string>("");
@@ -76,7 +82,16 @@ export function DeliverCodeInspector({ files, layers, nodeCss, tokenNames }: Del
   const layer = layers.find((item) => item.id === nodeId) ?? null;
   const layerLabel = layer ? layer.name || t("review.layer.unnamed") : "";
 
-  const lines = React.useMemo(() => (active?.text ?? "").split("\n"), [active]);
+  // The choice changes what is shown and copied; the files in `files` are the download's and never change.
+  const displayText = React.useMemo(() => {
+    if (!active?.text) return "";
+    // HTML and React are CSS too: their inline and style values take the same clamped choice as a CSS file.
+    if (active.kind === "css") return rewriteCssText(active.text, cssSafeCodeUnits(units));
+    if (active.kind === "html") return rewriteHtmlText(active.text, cssSafeCodeUnits(units));
+    if (active.kind === "tsx") return rewriteTsxText(active.text, cssSafeCodeUnits(units));
+    return active.text;
+  }, [active, units]);
+  const lines = React.useMemo(() => displayText.split("\n"), [displayText]);
   const isExpanded = active !== null && expanded.has(active.path);
   const shownCount = isExpanded ? lines.length : Math.min(lines.length, CODE_LINE_CAP);
 
@@ -134,7 +149,7 @@ export function DeliverCodeInspector({ files, layers, nodeCss, tokenNames }: Del
     if (!active) return;
     try {
       if (!navigator.clipboard?.writeText) throw new Error("clipboard unavailable");
-      await navigator.clipboard.writeText(active.text ?? "");
+      await navigator.clipboard.writeText(displayText);
       setCopyStatus({ ok: true, text: t("deliver.code.copied", { path: active.label ?? active.path }) });
     } catch {
       setCopyStatus({ ok: false, text: t("deliver.code.copyFailed") });
@@ -223,6 +238,17 @@ export function DeliverCodeInspector({ files, layers, nodeCss, tokenNames }: Del
           {t("deliver.code.copy")}
         </Button>
       </div>
+      <CodeUnitsControls />
+      {unitsChanged ? (
+        <p className="lh-hint lh-code-meta" data-testid="code-units-showing">
+          {units.scale !== 1
+            ? t("deliver.code.showingScale", { color: codeColorLabel(units.color), unit: units.unit, scale: units.scale })
+            : t("deliver.code.showing", { color: codeColorLabel(units.color), unit: units.unit })}
+        </p>
+      ) : null}
+      {(active.kind === "css" || active.kind === "html" || active.kind === "tsx") && cssClamped ? (
+        <p className="lh-hint lh-code-meta" data-testid="code-css-only">{t("deliver.code.cssOnly")}</p>
+      ) : null}
       <p className="lh-hint lh-code-meta" data-testid="code-status" role="status">
         {copyStatus
           ? copyStatus.text

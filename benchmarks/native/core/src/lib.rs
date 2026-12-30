@@ -1836,6 +1836,9 @@ fn gated_features(document: &Document) -> Vec<&'static str> {
     {
         features.push("layout.width-overrides.1");
     }
+    if sets().any(|set| set.text_values().is_some()) {
+        features.push("layout.width-text.1");
+    }
     let links = || {
         document
             .manifest
@@ -2022,6 +2025,7 @@ pub const SUPPORTED_FORMAT_FEATURES: &[&str] = &[
     "layout.space.1",
     "layout.order.1",
     "layout.width-overrides.1",
+    "layout.width-text.1",
     "text.paragraph.1",
     "text.weight.1",
     "text.spacing.1",
@@ -2055,6 +2059,7 @@ pub const SUPPORTED_FORMAT_FEATURES: &[&str] = &[
     own_size::OWN_SIZE_FEATURE,
     "components.description.1",
     "components.states.1",
+    "components.width-variant.1",
     "text.emoji.1",
     "text.cjk.1",
     "text.cjk.2",

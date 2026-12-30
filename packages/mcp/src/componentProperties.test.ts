@@ -198,6 +198,18 @@ describe("sets of variants over MCP", () => {
     expect(store.getDocument().manifest.pages[0]!.nodes[0]!.component_ref).toEqual(parseId("light"));
   });
 
+  it("an agent makes a set follow the width and sees which property it follows by", async () => {
+    const { server, store } = setup((document) => {
+      document.components.push(copy("dark"), copy("light"));
+      document.component_sets = [set(["dark", "light"])];
+    });
+    await propose(server, [{ kind: "UpdateComponentSet", id: parseId("buttons"), patch: { width_axis: "Tone" } }]);
+    expect(store.getDocument().component_sets![0]!.width_axis).toBe("Tone");
+    expect((JSON.parse(text(await call(server, "inspect", {}))) as { component_sets: unknown[] }).component_sets).toEqual([
+      expect.objectContaining({ width_axis: "Tone" }),
+    ]);
+  });
+
   it("lists the states of an axis, and drops a state whose value is withheld with its variant", async () => {
     const withStates = (members: string[]) => ({
       id: parseId("buttons"), name: "Button",

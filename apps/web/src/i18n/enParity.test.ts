@@ -60,6 +60,8 @@ const SHARED_KEYS = new Set<string>([
   "delete.placeItem.inside",
   "delete.placeItem.variant",
   "delete.placeItem.set",
+  // "Padding" as above, and two numbers.
+  "arrangeWidth.item.padding",
   // Two numbers and a unit.
   "ranges.widths",
   // The word is the same in both languages.

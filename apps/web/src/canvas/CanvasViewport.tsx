@@ -16,6 +16,8 @@ import type { ApplyResult, ClipboardPagePlace, CommandResult, CornerRadii, Docum
 import { activeRange, CommandError, PINNED_FONT_ID, componentsInUse, effectiveArtworkTheme, resolveNodeCorners, resolveNodeTypography, runsOf,
   carryListItems,
   listItemsOf,
+  nodeForRange,
+  projectedRangeId,
   type TextListItem, textLineHeightOf, toJson, type StyledRange,
   seenLayer,
   documentHasCjkText,
@@ -426,6 +428,35 @@ function imageOver(rgba: Uint8Array, width: number, height: number, context: Can
   return image;
 }
 
+/**
+ * What the engine is given: the open page only, without what only the editor shows. The engine paints the roots of
+ * every page it gets, so this holds for the stored document and for one that is only held on the canvas.
+ */
+function pageToDraw(document: Document, page: Document["manifest"]["pages"][number] | null | undefined, focused: Focus | null): Document {
+  if (!page) return document;
+  const hasEditorPageMeta = Boolean(page.sections || page.export_areas || page.prototype);
+  const hasNodeGuideMeta = page.nodes.some(
+    (n) => n.layout_grids !== undefined || n.baseline_grid !== undefined || n.guides !== undefined,
+  );
+  if (document.manifest.pages.length <= 1 && !hasEditorPageMeta && !hasNodeGuideMeta && !page.guides && !focused) {
+    return document;
+  }
+  const cleanNodes = hasNodeGuideMeta
+    ? page.nodes.map((node) => {
+        if (node.layout_grids === undefined && node.baseline_grid === undefined && node.guides === undefined) return node;
+        const { layout_grids: _lg, baseline_grid: _bg, guides: _g, ...rest } = node;
+        return rest;
+      })
+    : page.nodes;
+  const cleanPage = hasEditorPageMeta || page.guides
+    ? (({ sections: _s, export_areas: _ea, prototype: _pr, guides: _g, ...rest }) => ({ ...rest, nodes: cleanNodes }))(page)
+    : { ...page, nodes: cleanNodes };
+  return {
+    ...document,
+    manifest: { ...document.manifest, pages: [focused ? focusPage(cleanPage, focused) : cleanPage] },
+  };
+}
+
 /** The scene on the canvas with the pixels of `next`. Its boxes are the same, so their identity stays. */
 function withNewPixels(current: SceneState, next: RendererScene, pixelVersion: number): SceneState {
   if (current.pixelVersion === pixelVersion) return current;
@@ -505,6 +536,8 @@ export interface CanvasActions {
   leaveSheet: () => void;
   /** Draws the page as these operations would leave it, without an edit; null draws the document again. */
   live: (operations: readonly Operation[] | null) => void;
+  /** Draws this document in place of the stored one until it is taken back with null (the code editor's preview). */
+  liveDocument: (document: Document | null) => void;
   /** V5-F08: the chosen layer closes around its content, or fills the layer it is in. */
   fitFill: (how: "fit" | "fill") => void;
   /** The frames that links connect, in columns (V5-F08). */
@@ -886,33 +919,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   // screen. A renderer without the frame API draws the fixed surface 0,0 .. renderSize instead.
   const windowed = Boolean(surface && surface.ok && (frameSync || renderer?.projectFrame));
   const [renderWindow, setRenderWindow] = React.useState<RenderWindow | null>(null);
-  // The canonical document stays intact. The renderer receives a derived view with only the
-  // active page (and without editor-only section/guide metadata) because the Rust projection
-  // paints roots from every page it receives.
-  const renderDocument = React.useMemo(() => {
-    if (!page) return document;
-    const hasEditorPageMeta = Boolean(page.sections || page.export_areas || page.prototype);
-    const hasNodeGuideMeta = page.nodes.some(
-      (n) => n.layout_grids !== undefined || n.baseline_grid !== undefined || n.guides !== undefined,
-    );
-    if (document.manifest.pages.length <= 1 && !hasEditorPageMeta && !hasNodeGuideMeta && !page.guides && !focused) {
-      return document;
-    }
-    const cleanNodes = hasNodeGuideMeta
-      ? page.nodes.map((node) => {
-          if (node.layout_grids === undefined && node.baseline_grid === undefined && node.guides === undefined) return node;
-          const { layout_grids: _lg, baseline_grid: _bg, guides: _g, ...rest } = node;
-          return rest;
-        })
-      : page.nodes;
-    const cleanPage = hasEditorPageMeta || page.guides
-      ? (({ sections: _s, export_areas: _ea, prototype: _pr, guides: _g, ...rest }) => ({ ...rest, nodes: cleanNodes }))(page)
-      : { ...page, nodes: cleanNodes };
-    return {
-      ...document,
-      manifest: { ...document.manifest, pages: [focused ? focusPage(cleanPage, focused) : cleanPage] },
-    };
-  }, [document, page, focused]);
+  // The canonical document stays intact; the renderer receives the derived view of the open page.
+  const renderDocument = React.useMemo(() => pageToDraw(document, page, focused), [document, page, focused]);
+  const focusedRef = React.useRef(focused);
+  focusedRef.current = focused;
   const renderDocumentRef = React.useRef(renderDocument);
   renderDocumentRef.current = renderDocument;
   const selectionRef = React.useRef(selection);
@@ -1049,8 +1059,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   // frame. The scene, the selection and everything else of the editor stay as they are until the drag ends.
   const livePicture = React.useContext(LivePictureContext);
   const liveDrawRef = React.useRef<((document: Document, preview: boolean) => RendererScene | null) | null>(null);
-  const liveRef = React.useRef<{ operations: readonly Operation[] | null; shown: boolean; frame: number | null }>({
+  const liveRef = React.useRef<{ operations: readonly Operation[] | null; held: Document | null; shown: boolean; frame: number | null }>({
     operations: null,
+    held: null,
     shown: false,
     frame: null,
   });
@@ -1059,7 +1070,11 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     const live = liveRef.current;
     live.frame = null;
     const base = renderDocumentRef.current;
-    const wanted = live.operations && live.operations.length > 0 ? previewDocument(base, pageId, live.operations) : base;
+    // A held document has every page of the design: only the open one may reach the engine.
+    const heldPage = live.held?.manifest.document_id.value === base.manifest.document_id.value ? live.held.manifest.pages.find((item) => item.id.value === pageId) : undefined;
+    const wanted = live.operations && live.operations.length > 0
+      ? previewDocument(base, pageId, live.operations)
+      : heldPage ? pageToDraw(live.held!, heldPage, focusedRef.current) : base;
     if (!wanted || !liveDrawRef.current || (wanted === base && !live.shown)) return;
     live.shown = wanted !== base;
     const drawn = liveDrawRef.current(wanted, live.shown);
@@ -1075,6 +1090,17 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     (operations: readonly Operation[]) => {
       const live = liveRef.current;
       live.operations = operations;
+      live.frame ??= requestAnimationFrame(drawLive);
+    },
+    [drawLive],
+  );
+  /** While another document is held on the canvas, the handles of the stored layout are put away. */
+  const [holding, setHolding] = React.useState(false);
+  const showHeld = React.useCallback(
+    (document: Document | null) => {
+      const live = liveRef.current;
+      setHolding(document !== null);
+      live.held = document;
       live.frame ??= requestAnimationFrame(drawLive);
     },
     [drawLive],
@@ -1843,7 +1869,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     if (wrong) setSceneError(wrong);
     // The camera or the pictures changed in the middle of a drag: show the drag again.
     else if (liveRef.current.operations) showLive(liveRef.current.operations);
-  }, [activeScene, contextLost, cpuCanvas, paintEpoch, renderPaused, sceneState, showLive]);
+    else if (liveRef.current.held) showHeld(liveRef.current.held);
+  }, [activeScene, contextLost, cpuCanvas, paintEpoch, renderPaused, sceneState, showHeld, showLive]);
 
   React.useEffect(() => {
     const snapshot = {
@@ -2425,7 +2452,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     grids: activeScene?.grids,
     camera,
     viewRef,
-    shown: tool === "select" && !panning && !editLocked && inlineEdit === null && pathEdit.editingId === null && networkEdit.editingId === null && dragPreview === null,
+    shown: tool === "select" && !panning && !editLocked && inlineEdit === null && pathEdit.editingId === null && networkEdit.editingId === null && dragPreview === null && !holding,
     whole: () => pixelSnapEnabledRef.current,
     onCommand,
     showLive,
@@ -2446,7 +2473,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     grids: activeScene?.grids,
     camera,
     viewRef,
-    shown: tool === "select" && !panning && !editLocked && inlineEdit === null && pathEdit.editingId === null && networkEdit.editingId === null && dragPreview === null,
+    shown: tool === "select" && !panning && !editLocked && inlineEdit === null && pathEdit.editingId === null && networkEdit.editingId === null && dragPreview === null && !holding,
     onCommand,
     showLive,
     endLive,
@@ -2573,6 +2600,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       ? page.nodes.find((item) => item.id.value === inlineEdit.nodeId && item.kind === "text") ?? inlineEdit.create?.node ?? null
       : null;
   const inlineRect = inlineNode && inlineNode === inlineEdit?.create?.node ? inlineEdit.create.rect : inlineNode ? shownBoxForNode(inlineNode.id.value) : null;
+
+  // Typed at the size it is drawn at: that of the width range its outer frame is in (layout.width-text.1).
+  const inlineDrawn = inlineNode ? nodeForRange(inlineNode, projectedRangeId(document, pageId, inlineNode.id.value, activeScene?.nodes)) : null;
 
   const draftRect = draft ? drawnRect(draft) : null;
   const marqueeRect = marquee ? normalizeRect(marquee.x0, marquee.y0, marquee.x1, marquee.y1) : null;
@@ -4374,6 +4404,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     leaveSheet,
     // The next frame draws it, so an edit made in the same moment is not preceded by a flash of the old picture.
     live: (operations) => showLive(operations ?? []),
+    liveDocument: showHeld,
   };
 
   React.useEffect(() => {
@@ -4421,6 +4452,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       showOverSheet: () => canvasActionsRef.current?.showOverSheet(),
       leaveSheet: () => canvasActionsRef.current?.leaveSheet(),
       live: (operations) => canvasActionsRef.current?.live(operations),
+      liveDocument: (document) => canvasActionsRef.current?.liveDocument(document),
     });
     return () => bindCommands(null);
   }, [bindCommands]);
@@ -5200,8 +5232,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
               nodeName={inlineNode.name}
               pageId={pageId}
               initialText={inlineNode.text?.characters ?? ""}
-              {...drawnText(document, inlineNode)}
-              fontFamily={engineFontFamily(drawnText(document, inlineNode).fontId, inlineNode.surface?.text_composition?.fallback_font_id, document.script_fonts?.emoji)}
+              {...drawnText(document, inlineDrawn!)}
+              fontFamily={engineFontFamily(drawnText(document, inlineDrawn!).fontId, inlineNode.surface?.text_composition?.fallback_font_id, document.script_fonts?.emoji)}
               emoji={document.script_fonts?.emoji === true}
               cjk={document.script_fonts?.cjk ? { document: document.script_fonts.cjk, layer: textLanguageOf(inlineNode.text) } : undefined}
               firstEmoji={() => !documentHasEmojiText(document)}
@@ -5220,9 +5252,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
                   : undefined
               }
               runs={runsOf(inlineNode.text)}
-              faces={textFaces(document, inlineNode)}
+              faces={textFaces(document, inlineDrawn!)}
               fallbackFontId={inlineNode.surface?.text_composition?.fallback_font_id}
-              lineChosen={textFaces(document, inlineNode).typography?.line_height !== undefined || textLineHeightOf(inlineNode.text) !== undefined}
+              lineChosen={textFaces(document, inlineDrawn!).typography?.line_height !== undefined || textLineHeightOf(inlineDrawn!.text) !== undefined}
               draftRuns={inlineEdit.draftRuns}
               listItems={listItemsOf(inlineNode.text)}
               draftItems={inlineEdit.draftItems}

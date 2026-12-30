@@ -24,6 +24,7 @@ import { alignContentField } from "./layoutSpace";
 import { strokesTakeSpaceField } from "./strokeRoom";
 import { reverseField, stackingField } from "./layoutOrder";
 import { familyFace, fontSizeInRange, lengthInRange, lineHeightInRange, weightInRange } from "./variableRanges";
+import { rangeTextOf } from "./widthOverrides";
 import { gridTrackFields } from "./gridTracks";
 import type { CornerRadii } from "./surface";
 
@@ -1465,7 +1466,11 @@ export function resolveNodeTypography(
   choice: ModeChoice = modesAt(document, node),
 ): TypographyValue | null {
   const style = nodeTextStyle(document, node, theme, choice);
-  return style ? withTextVariables(document, node, style, theme, choice) : null;
+  if (!style) return null;
+  const typography = withTextVariables(document, node, style, theme, choice);
+  // The sizes of the active width range come after the style and the variables (`layout.width-text.1`).
+  const ranged = rangeTextOf(node);
+  return ranged ? { ...typography, ...ranged } : typography;
 }
 
 function nodeTextStyle(document: Document, node: Node, theme: ArtworkTheme, choice: ModeChoice): TypographyValue | null {

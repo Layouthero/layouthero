@@ -23,6 +23,8 @@ export interface CanvasBatch {
   idempotency_key?: string;
   /** The batch is more of the last undo step, the one that goes back to this revision: a key held down. */
   join_step?: number;
+  /** The name of the step in History, when the operations alone do not tell what was done. */
+  history_label?: string;
 }
 
 export interface SceneBox {

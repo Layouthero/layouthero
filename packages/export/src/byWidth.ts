@@ -5,6 +5,7 @@
 import { iconNoticeFiles } from "./iconNotice";
 import { documentInUse, type Document, type Node, type Page } from "@layouthero/core";
 import { cssClassName, htmlPage, htmlParts } from "./html";
+import { switchingRanges } from "./widthCopies";
 import { exportPages, fileSlug, uniqueDiagnostics } from "./pages";
 import { rulesCss } from "./stateRules";
 import type { ExportDiagnostic, ExportOptions } from "./types";
@@ -58,6 +59,8 @@ export function rangesOf(document: Document, page: Page, frame: Node): number[] 
     for (const child of node?.children ?? []) look(byId.get(child.value));
   };
   look(frame);
+  // A frame whose instances take another variant in a range has a layout of its own there as well.
+  for (const id of switchingRanges(document).get(frame.id.value) ?? []) used.add(id);
   return used.size === 0 ? null : ranges.filter((range) => used.has(range.id.value)).map((range) => range.min_width);
 }
 

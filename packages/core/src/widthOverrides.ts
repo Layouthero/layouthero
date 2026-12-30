@@ -23,10 +23,13 @@ import { alignSelfError, keepsSpaceError, marginError, normalizedAlignSelf, norm
 import { normalizedGridSpan, type GridSpan } from "./gridSpan";
 import { gridTrackFields, gridTracksError } from "./gridTracks";
 import { normalizedPlacement, type Placement } from "./placement";
+import { textLetterSpacingError, textLineHeightError } from "./textParagraph";
 import { MAX_COORDINATE, type Document, type Id, type Layout, type Node, type SizeMode } from "./index";
 import type { TokenBindingProperty } from "./tokens";
 
 export const WIDTH_OVERRIDES_FEATURE = "layout.width-overrides.1";
+/** Text size, line height and letter spacing of a range (`set.text`). */
+export const WIDTH_TEXT_FEATURE = "layout.width-text.1";
 export const MAX_BREAKPOINTS = 8;
 export const MAX_WIDTH_OVERRIDES = 8;
 
@@ -36,6 +39,38 @@ export interface BreakpointRange {
   name: string;
   min_width: number;
   max_width: number | null;
+}
+
+/**
+ * The sizes of a text while a range is active (`layout.width-text.1`). A field left out keeps what the
+ * layer, its text style and its variables say; in a patch `null` clears the field.
+ */
+export interface WidthTextSet {
+  font_size?: number | null;
+  line_height?: number | null;
+  letter_spacing?: number | null;
+}
+
+const TEXT_SIZE_FIELDS = ["font_size", "line_height", "letter_spacing"] as const;
+
+/** The fields of `set.text` that hold a value, as the layer takes them. */
+export type WidthTextValues = { [K in keyof WidthTextSet]?: number };
+
+/**
+ * Marks the sizes a range gave a node, so that a text style and a variable cannot take them back
+ * (`resolveNodeTypography`). A symbol: it is never written to a file.
+ */
+const RANGE_TEXT: unique symbol = Symbol.for("layouthero.range-text");
+
+export function rangeTextOf(node: object): WidthTextValues | undefined {
+  return (node as { [RANGE_TEXT]?: WidthTextValues })[RANGE_TEXT];
+}
+
+export function textValuesOf(text: WidthTextSet | null | undefined): WidthTextValues | undefined {
+  if (!text) return undefined;
+  const out: WidthTextValues = {};
+  for (const key of TEXT_SIZE_FIELDS) if (typeof text[key] === "number") out[key] = text[key];
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 /** Closed list of layout properties a range may override. */
@@ -63,6 +98,8 @@ export interface WidthOverrideSet {
   keeps_space?: boolean | null;
   /** A size as a percent of the parent or of the main frame (`layout.item.1`); `null` clears it. */
   size_rel?: SizeRel | null;
+  /** The sizes of a text (`layout.width-text.1`); `null` clears them. */
+  text?: WidthTextSet | null;
 }
 
 export type OverridableProperty = keyof WidthOverrideSet;
@@ -82,6 +119,7 @@ export const OVERRIDABLE_PROPERTIES: readonly OverridableProperty[] = [
   "margin",
   "keeps_space",
   "size_rel",
+  "text",
 ];
 
 export interface WidthOverride {
@@ -107,6 +145,25 @@ function pairError(value: unknown, path: string): string | null {
   return Array.isArray(value) && value.length === 2 && value.every(finite) ? null : `${path} must be two finite numbers.`;
 }
 
+/** Same limits and words as the fields of the text body; an empty object says nothing and is refused. */
+function widthTextError(raw: unknown, context: string): string | null {
+  if (!isRecord(raw)) return `${context}.text must be an object.`;
+  const keys = Object.keys(raw).filter((key) => raw[key] !== undefined);
+  if (keys.length === 0) return `${context}.text must hold at least one of font_size, line_height and letter_spacing.`;
+  for (const key of keys) {
+    if (!(TEXT_SIZE_FIELDS as readonly string[]).includes(key)) return `${context}.text.${key} is not a text size field.`;
+  }
+  const size = raw.font_size;
+  if (size !== undefined && size !== null && (!finite(size) || size <= 0 || size > MAX_COORDINATE)) {
+    return `${context}.text.font_size must be finite and positive.`;
+  }
+  for (const [key, error] of [["line_height", textLineHeightError], ["letter_spacing", textLetterSpacingError]] as const) {
+    const found = raw[key] === undefined ? null : error(raw[key]);
+    if (found) return `${context}.${found}.`;
+  }
+  return null;
+}
+
 /** Shape of one `set`. Values that also exist on a node are validated by applying them to it. */
 export function widthOverrideSetError(raw: unknown, context: string): string | null {
   if (!isRecord(raw)) return `${context} must be an object.`;
@@ -117,7 +174,7 @@ export function widthOverrideSetError(raw: unknown, context: string): string | n
       return `${context}.${key} cannot be overridden per width.`;
     }
     const value = raw[key];
-    if (value === null && key !== "placement" && key !== "grid_span" && key !== "grid_cell" && key !== "stack_order" && key !== "align_self" && key !== "margin" && key !== "keeps_space" && key !== "size_rel") return `${context}.${key} must not be null.`;
+    if (value === null && key !== "placement" && key !== "grid_span" && key !== "grid_cell" && key !== "stack_order" && key !== "align_self" && key !== "margin" && key !== "keeps_space" && key !== "size_rel" && key !== "text") return `${context}.${key} must not be null.`;
   }
   if (raw.visible !== undefined && typeof raw.visible !== "boolean") return `${context}.visible must be a boolean.`;
   if (raw.size_mode !== undefined) {
@@ -176,6 +233,10 @@ export function widthOverrideSetError(raw: unknown, context: string): string | n
       return gapCheck("gap", layout.gap) ?? ((layout.kind === "wrap" || layout.kind === "grid") ? gapCheck("row_gap", layout.row_gap) : null);
     }
   }
+  if (raw.text !== undefined && raw.text !== null) {
+    const err = widthTextError(raw.text, context);
+    if (err) return err;
+  }
   if (raw.stack_order !== undefined) {
     const err = stackOrderError(raw.stack_order, context);
     if (err) return err;
@@ -203,7 +264,7 @@ export function widthOverrideSetError(raw: unknown, context: string): string | n
 }
 
 /** Shape of `Node.width_overrides`, on raw or typed data. Null when valid or absent. */
-export function widthOverridesError(node: { width_overrides?: unknown }, context: string): string | null {
+export function widthOverridesError(node: { width_overrides?: unknown; kind?: unknown }, context: string): string | null {
   const raw = node.width_overrides;
   if (raw === undefined || raw === null) return null;
   if (!Array.isArray(raw)) return `${context}.width_overrides must be an array.`;
@@ -224,6 +285,11 @@ export function widthOverridesError(node: { width_overrides?: unknown }, context
     }
     const err = widthOverrideSetError(entry.set, `${path}.set`);
     if (err) return err;
+    // An instance takes them for a component whose root is a text.
+    const set = entry.set as { text?: unknown };
+    if (set.text !== undefined && set.text !== null && typeof node.kind === "string" && node.kind !== "text" && node.kind !== "instance") {
+      return `${path}.set.text is only for text layers.`;
+    }
   }
   return null;
 }
@@ -321,6 +387,9 @@ function bindingsReplacedByRange(set: WidthOverrideSet): TokenBindingProperty[] 
     ...(set.size?.height !== undefined ? (["height"] as const) : []),
     ...(set.min !== undefined ? (["min_width", "min_height"] as const) : []),
     ...(set.max !== undefined ? (["max_width", "max_height"] as const) : []),
+    ...(typeof set.text?.font_size === "number" ? (["font_size"] as const) : []),
+    ...(typeof set.text?.line_height === "number" ? (["line_height"] as const) : []),
+    ...(typeof set.text?.letter_spacing === "number" ? (["letter_spacing"] as const) : []),
     ...(set.layout !== undefined
       ? (["gap", "row_gap", "padding", "padding_top", "padding_right", "padding_bottom", "padding_left"] as const)
       : []),
@@ -392,6 +461,11 @@ export function applyWidthOverride(node: Node, set: WidthOverrideSet): Node {
     if (sizeRel) out.size_rel = sizeRel;
     else delete out.size_rel;
   }
+  const text = textValuesOf(set.text);
+  if (text) {
+    if (node.text) out.text = { ...node.text, ...text };
+    (out as { [RANGE_TEXT]?: WidthTextValues })[RANGE_TEXT] = text;
+  }
   return out;
 }
 
@@ -461,6 +535,8 @@ export function normalizedWidthOverrideSet(set: WidthOverrideSet): WidthOverride
   if (set.margin !== undefined) out.margin = normalizedMargin(set.margin) ?? null;
   if (set.keeps_space !== undefined) out.keeps_space = normalizedKeepsSpace(set.keeps_space) ?? null;
   if (set.size_rel !== undefined) out.size_rel = normalizedSizeRel(set.size_rel) ?? null;
+  const text = textValuesOf(set.text);
+  if (text) out.text = text;
   return out;
 }
 
@@ -528,6 +604,8 @@ export function setOverrideValues(
     ...set,
     ...patch,
     ...(patch.size ? { size: { ...set.size, ...patch.size } } : {}),
+    // Field by field like `size`; `null` clears one field, or all of the text.
+    ...(patch.text ? { text: { ...set.text, ...patch.text } } : {}),
   }));
 }
 

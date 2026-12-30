@@ -23,9 +23,10 @@ use lh_core::component_property_change::{
 };
 use lh_core::component_sets::{
     ComponentSet, ComponentSetAxis, ComponentSetMember, Library, SetsAndComponents,
-    carry_axis_states, carry_inner_values, component_sets_issue, components_in_use, drop_resting,
-    inner_choices, member_for, nearest_member, orphaned_resting, own_rule_choices, resting_text,
-    set_of_component, sets_for_instance, sets_for_values, siblings_of, variant_switch,
+    carry_axis_states, carry_inner_values, carry_width_axis, component_sets_issue,
+    components_in_use, drop_resting, inner_choices, member_for, nearest_member, orphaned_resting,
+    own_rule_choices, resting_text, set_of_component, sets_for_instance, sets_for_values,
+    siblings_of, variant_switch,
 };
 use lh_core::components::{ComponentProperty, component_at_path, parse_property_path, swap_values};
 use lh_core::editor_fields::{Guide, GuideAxis, validate_guides};
@@ -772,6 +773,13 @@ pub struct ComponentSetPatch {
     pub axes: Option<Vec<ComponentSetAxis>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub members: Option<Vec<ComponentSetMember>>,
+    /// Null stops the set following the width.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub width_axis: Option<Option<String>>,
 }
 
 /// Partial component definition fields updatable via `UpdateComponent`.
@@ -2111,6 +2119,11 @@ fn replace_component_set(
         let set = &mut sets[at];
         if let Some(name) = &patch.name {
             set.name.clone_from(name);
+        }
+        if let Some(width_axis) = &patch.width_axis {
+            set.width_axis.clone_from(width_axis);
+        } else if let Some(axes) = &patch.axes {
+            set.width_axis = carry_width_axis(set, axes, patch.members.as_deref());
         }
         if let Some(axes) = &patch.axes {
             let carried = carry_axis_states(
@@ -3661,6 +3674,9 @@ impl DocumentStore {
                             return Err(invalid_command(
                                 "a width override must change at least one property".to_string(),
                             ));
+                        }
+                        if let Some(Some(text)) = set.text {
+                            text.check().map_err(invalid_command)?;
                         }
                         let mut set = set.clone();
                         set.layout = range_layout;

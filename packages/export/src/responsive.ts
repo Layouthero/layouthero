@@ -28,6 +28,17 @@ export function mediaQuery(min: number, max: number | null): string {
   return max === null ? `(width >= ${px(min)})` : `(${px(min)} <= width < ${px(max)})`;
 }
 
+/** The declarations of a range: what `after` says otherwise than `before`. */
+function changed(before: ReadonlyMap<string, string>, after: ReadonlyMap<string, string>, important: boolean): string[] {
+  const suffix = important ? " !important" : "";
+  // Removals first: reverting a shorthand (gap, padding) must not undo a longhand set below.
+  const lines = [...before.keys()].filter((k) => !after.has(k)).map((k) => `    ${k}: revert${suffix};`);
+  for (const [property, value] of after) {
+    if (before.get(property) !== value) lines.push(`    ${property}: ${value}${suffix};`);
+  }
+  return lines;
+}
+
 interface Entry {
   node: Node;
   parent: Node | null;
@@ -43,14 +54,31 @@ function tree(byId: ReadonlyMap<string, Node>, root: Node, parent: Node | null, 
 }
 
 /**
+ * The layer as a range draws it. Its words are those of the page, which also holds how their case is written;
+ * a layer at the page's own level stays where the page puts it.
+ */
+function drawnIn({ node, parent }: Entry, byLayer: ReadonlyMap<string, Node> | undefined): Node {
+  const other = byLayer?.get(node.id.value);
+  if (!other) return node;
+  return { ...other, text: node.text, geometry: parent ? other.geometry : { ...other.geometry, x: node.geometry.x, y: node.geometry.y } };
+}
+
+/** Rules of the elements inside a node that change with its sizes, by selector. */
+export type PartsOf = (node: Node) => Map<string, Map<string, string>>;
+
+/**
  * @param selector class selector of a node's rule.
  * @param important true when the base declarations are inline styles (React).
+ * @param partsOf the elements inside a node, when a range can change them as well.
  */
 export function responsiveCss(
   document: Document,
   styleOf: StyleOf,
   selector: (node: Node) => string,
   important: boolean,
+  partsOf?: PartsOf,
+  /** By range and layer id: a layer that the range draws as another variant (`components.width-variant.1`). */
+  alternatives?: ReadonlyMap<string, ReadonlyMap<string, Node>>,
 ): ResponsiveCss {
   const out: ResponsiveCss = { css: "", diagnostics: [], shownByRange: new Set() };
   const ranges = document.manifest.breakpoints ?? [];
@@ -64,7 +92,8 @@ export function responsiveCss(
       const root = byId.get(rootId.value);
       if (!root) continue;
       const entries = tree(byId, root, null, []);
-      if (!entries.some((e) => (e.node.width_overrides?.length ?? 0) > 0)) continue;
+      const switches = (e: Entry) => [...(alternatives?.values() ?? [])].some((byLayer) => byLayer.has(e.node.id.value));
+      if (!entries.some((e) => (e.node.width_overrides?.length ?? 0) > 0 || switches(e))) continue;
       if (root.size_mode[0] !== "fill") {
         out.diagnostics.push({
           ruleId: "WIDTH_OVERRIDES_ROOT_NOT_FILL",
@@ -95,7 +124,7 @@ export function responsiveCss(
   for (const range of ranges) {
     const rules: string[] = [];
     for (const entries of trees) {
-      const effective = new Map(entries.map((e) => [e.node.id.value, nodeForRange(e.node, range.id.value)]));
+      const effective = new Map(entries.map((e) => [e.node.id.value, nodeForRange(drawnIn(e, alternatives?.get(range.id.value)), range.id.value)]));
       const root = entries[0]!.node;
       const frame = effective.get(root.id.value)!;
       for (const { node, parent } of entries) {
@@ -112,15 +141,17 @@ export function responsiveCss(
           if (!reported.has(key)) out.diagnostics.push(diag);
           reported.add(key);
         }
-        const suffix = important ? " !important" : "";
-        // Removals first: reverting a shorthand (gap, padding) must not undo a longhand set below.
-        const lines = [...before.keys()].filter((k) => !after.has(k)).map((k) => `    ${k}: revert${suffix};`);
-        for (const [property, value] of after) {
-          if (before.get(property) !== value) lines.push(`    ${property}: ${value}${suffix};`);
+        const lines = changed(before, after, important);
+        if (lines.length > 0) {
+          if (!hasBox(node) && hasBox(next)) out.shownByRange.add(node.id.value);
+          rules.push(`  ${selector(node)} {`, ...lines, "  }");
         }
-        if (lines.length === 0) continue;
-        if (!hasBox(node) && hasBox(next)) out.shownByRange.add(node.id.value);
-        rules.push(`  ${selector(node)} {`, ...lines, "  }");
+        if (!partsOf || next === node) continue;
+        const old = partsOf(node);
+        for (const [part, style] of partsOf(next)) {
+          const inner = changed(old.get(part) ?? new Map(), style, important);
+          if (inner.length > 0) rules.push(`  ${part} {`, ...inner, "  }");
+        }
       }
     }
     if (rules.length > 0) {

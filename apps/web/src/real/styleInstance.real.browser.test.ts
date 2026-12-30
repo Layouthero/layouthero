@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parseId, type Component } from "@layouthero/core";
 import { documentOf, layer } from "../test/realDoc.ts";
-import { canvasOf, close, coloursAt, importFile, nodesOf, pack, select, startRealApp, storedProject, storedWhen, until, withScreen, type RealApp, type StoredNode } from "../test/realApp.ts";
+import { cutOffByNextPage, canvasOf, close, coloursAt, importFile, nodesOf, pack, select, startRealApp, storedProject, storedWhen, until, withScreen, type RealApp, type StoredNode } from "../test/realApp.ts";
 
 let app: RealApp;
 beforeAll(async () => {
@@ -25,7 +25,7 @@ describe("copying the style of an instance", () => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: app.base });
     const page = await context.newPage();
     const problems: string[] = [];
-    page.on("pageerror", (error) => void problems.push(String(error)));
+    page.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || problems.push(String(error))));
     try {
       const RED: [number, number, number] = [200, 0, 0];
       const card: Component = { id: parseId("card"), name: "Card", root_node_id: parseId("card-root"), nodes: [layer("frame", "card-root", [0, 0, 100, 100], { rgb: RED })], overrides_whitelist: [] };

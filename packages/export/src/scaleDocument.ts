@@ -309,6 +309,9 @@ function scaleTheRest(document: Document, scale: number): Document {
     ...(set.min ? { min: pair(set.min) } : {}),
     ...(set.max ? { max: pair(set.max) } : {}),
     ...(set.layout ? { layout: scaleLayout(set.layout, scale) } : {}),
+    ...(set.text
+      ? { text: Object.fromEntries(Object.entries(set.text).map(([key, value]) => [key, typeof value === "number" ? by(value) : value])) }
+      : {}),
     ...(set.placement ? { placement: pinned(set.placement) } : {}),
     ...(set.margin
       ? {

@@ -16,8 +16,10 @@ import {
   type InstanceControl,
   type Node,
   type Page,
+  type WidthChoice,
 } from "@layouthero/core";
 import { expandInstances, type ExpandedDocument } from "./expandInstances";
+import { expandForExport } from "./widthCopies";
 
 /** The looks a control can draw, in the order their rules are written: a later one wins. */
 export const STATES = ["hover", "focus", "pressed", "disabled"] as const;
@@ -126,7 +128,14 @@ const asTree = (root: string, nodes: Node[]): Component => ({ id: parseId("tree"
  * The plan of the looks of `source`, or null when nothing in it draws one. `expanded` is the document an export
  * writes at rest; `prepare` does to another expanded document what was done to that one.
  */
-export function statePlan(source: Document, expanded: ExpandedDocument, rest: Document, prepare: (document: Document) => Document): StatePlan | null {
+export function statePlan(
+  source: Document,
+  expanded: ExpandedDocument,
+  rest: Document,
+  prepare: (document: Document) => Document,
+  /** What `expanded` was asked for, so that a look is drawn in the same variants (`components.width-variant.1`). */
+  choice: WidthChoice = {},
+): StatePlan | null {
   if (!hasControlStates(source)) return null;
   const base = withBoundValues(documentInUse(source));
   const pages = rest.manifest.pages.map((page) => ({ ...page, nodes: [...page.nodes] }));
@@ -218,7 +227,7 @@ export function statePlan(source: Document, expanded: ExpandedDocument, rest: Do
         const key = JSON.stringify(looks);
         const known = cache.get(key);
         if (known) return known;
-        const switched = expandInstances(applyControlLooks(mini, looks).document);
+        const switched = expandInstances(applyControlLooks(mini, looks).document, choice);
         const document = prepare(switched.document);
         const theirs = new Map(document.manifest.pages[0]!.nodes.map((item) => [item.id.value, item]));
         const out = new Map<string, LookLayer>();
@@ -311,7 +320,7 @@ export function withLookNodes(document: Document, nodes: readonly Node[]): Docum
 
 /** The layers of `source` as an export expands them, with those that only a look has. */
 export function expandWithLooks(source: Document): ExpandedDocument {
-  const expanded = expandInstances(source);
-  const plan = statePlan(source, expanded, expanded.document, (document) => document);
+  const expanded = expandForExport(source);
+  const plan = statePlan(expanded.source, expanded, expanded.document, (document) => document, expanded.choice);
   return plan ? { ...expanded, document: withLookNodes(expanded.document, plan.lookNodes) } : expanded;
 }

@@ -26,6 +26,10 @@ describe("OpenAI-compatible system prompt", () => {
     expect(parseId("x").value).toBe("x");
   });
 
+  it("names the property by which a set follows the width", () => {
+    expect(buildOpenAiSystemPrompt()).toContain("width_axis");
+  });
+
   it("every advertised example previews and applies together as one undoable revision", () => {
     const frame = {
       id: parseId("frame-1"), kind: "frame" as const, name: "Frame", parent_id: null, children: [], visible: true, locked: false,

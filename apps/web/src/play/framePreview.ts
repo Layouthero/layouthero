@@ -12,8 +12,7 @@ import { documentImageFillAssets } from "../canvas/imageFills.ts";
 import { documentFontAssets, syncRendererAssets } from "../canvas/rendererAssets.ts";
 import { MAX_RENDER_SURFACE, surfaceForPage } from "../canvas/surface.ts";
 import { isInsideFrame, type HotspotRect } from "./hotspots.ts";
-import { applyControlLooks, controlKey, controlsOfFrame, looksFromKeys, shownDocument, type PlayControl } from "./controls.ts";
-import { applyPlayVariants } from "./hotspots.ts";
+import { controlKey, controlsOfFrame, lookedDocument, shownDocument, type PlayControl } from "./controls.ts";
 import { pageHasTextLinks, textLinksInFrame, type PlayTextLink } from "./textLinks.ts";
 
 export interface DocumentFrame {
@@ -275,7 +274,7 @@ export function projectMotionFrame(input: {
   const frame = frameToDraw(rest, input.frameId, renderer);
   if (!frame) return null;
   const looked = Object.keys(input.looks).length === 0 ? rest :
-    applyControlLooks(applyPlayVariants(withBoundValues(input.document), input.variants), looksFromKeys(input.looks)).document;
+    lookedDocument(input.document, input.variants, input.looks).document;
   const { rect } = looked === rest ? frame : grownFrame(renderer, rest, looked, frame, input.frameId) ?? frame;
   const derived = buildExportAreaDerivedDocument(looked, frame.pageId, rect, 1);
   if (!derived) return null;
@@ -433,7 +432,7 @@ export async function drawLookRegion(input: {
     return part;
   };
   const rest = shownDocument(input.document, input.variants);
-  const applied = applyControlLooks(applyPlayVariants(withBoundValues(input.document), input.variants), looksFromKeys(input.looks));
+  const applied = lookedDocument(input.document, input.variants, input.looks);
   const looked = applied.document;
   const frame = frameToDraw(rest, input.frameId, input.renderer);
   if (!frame) return null;

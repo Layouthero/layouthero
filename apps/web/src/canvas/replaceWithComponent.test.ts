@@ -148,6 +148,19 @@ describe("replace with a component", () => {
     expect(inst.opacity).toBeUndefined();
   });
 
+  it("leaves the text sizes of a width range behind", () => {
+    const label = text("label", "box");
+    label.width_overrides = [
+      { range_ids: [parseId("bp-1")], set: { text: { font_size: 9 }, visible: false } },
+      { range_ids: [parseId("bp-2")], set: { text: { font_size: 20 } } },
+    ];
+    const document = docWith([frame("box", [label]), label]);
+    document.manifest.breakpoints = [{ id: parseId("bp-1"), name: "Phone", min_width: 0, max_width: 600 }, { id: parseId("bp-2"), name: "Tablet", min_width: 600, max_width: 900 }];
+    const after = apply(document, replaceWithComponentCommand({ document, nodeIds: ["label"], componentId: "badge" }));
+    const inst = after.manifest.pages[0]!.nodes.find((n) => n.kind === "instance")!;
+    expect(inst.width_overrides).toEqual([{ range_ids: [{ value: "bp-1" }], set: { visible: false } }]);
+  });
+
   it("keeps the cell of a grid, for a range of widths too", () => {
     const old = frame("old", [text("kid", "old")]);
     old.grid_cell = { column: 2, row: 3 };

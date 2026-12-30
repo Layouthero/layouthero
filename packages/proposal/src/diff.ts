@@ -65,6 +65,36 @@ function uniqueIds(ids: Id[]): Id[] {
   return out;
 }
 
+/** The sets whose following of the width a proposal turns on, off or to another property, with their variants. */
+function widthSetChanges(base: Document, proposed: Document): Array<{ id: Id; kind: "added" | "removed" | "modified"; members: string[] }> {
+  const before = new Map((base.component_sets ?? []).map((set) => [set.id.value, set]));
+  const after = new Map((proposed.component_sets ?? []).map((set) => [set.id.value, set]));
+  return [...new Set([...before.keys(), ...after.keys()])].flatMap((key) => {
+    const [was, is] = [before.get(key), after.get(key)];
+    if (was?.width_axis === is?.width_axis) return [];
+    return [{
+      id: (is ?? was)!.id,
+      kind: !was ? ("added" as const) : !is ? ("removed" as const) : ("modified" as const),
+      members: [...(was?.members ?? []), ...(is?.members ?? [])].map((member) => member.component_id.value),
+    }];
+  });
+}
+
+/** The instances of the pages that draw one of these components, directly or through another one. */
+function instancesHolding(doc: Document, wanted: ReadonlySet<string>): Id[] {
+  if (wanted.size === 0) return [];
+  const holding = new Set(wanted);
+  for (let size = -1; size !== holding.size; ) {
+    size = holding.size;
+    for (const component of doc.components) {
+      if (component.nodes.some((node) => node.component_ref && holding.has(node.component_ref.value))) holding.add(component.id.value);
+    }
+  }
+  return doc.manifest.pages.flatMap((page) =>
+    page.nodes.filter((node) => node.component_ref && holding.has(node.component_ref.value)).map((node) => node.id),
+  );
+}
+
 export function computeProposalDiff(base: Document, proposed: Document): ProposalDiff {
   const baseMap = collectNodesMap(base);
   const nextMap = collectNodesMap(proposed);
@@ -125,7 +155,13 @@ export function computeProposalDiff(base: Document, proposed: Document): Proposa
     }
   }
 
-  const affected_instance_ids = affectedInstanceIds(base, proposed);
+  const widthChanged = widthSetChanges(base, proposed);
+  for (const change of widthChanged) (change.kind === "added" ? added_ids : change.kind === "removed" ? removed_ids : modified_ids).push(change.id);
+
+  const affected_instance_ids = uniqueIds([
+    ...affectedInstanceIds(base, proposed),
+    ...instancesHolding(proposed, new Set(widthChanged.flatMap((change) => change.members))),
+  ]);
   const dependency_counts: Record<string, number> = {};
   if (
     affected_instance_ids.length > 0 ||

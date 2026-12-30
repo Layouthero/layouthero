@@ -42,13 +42,15 @@ function makeDoc(parentOver: Partial<Node> = {}, childOver: Partial<Node> = {}):
 }
 
 let store: DocumentStore;
-function Harness({ selection, projectedNodes }: { selection: string[]; projectedNodes?: { id: string; kind: string; x: number; y: number; width: number; height: number; painted: boolean }[] }) {
+type Box = { id: string; kind: string; x: number; y: number; width: number; height: number; painted: boolean };
+function Harness({ selection, projectedNodes, rangeBoxes }: { selection: string[]; projectedNodes?: Box[]; rangeBoxes?: Box[] }) {
   const [doc, setDoc] = React.useState(() => store.getDocument());
   return (
     <InspectorPanel
       document={doc}
       pageId="pg"
       projectedNodes={projectedNodes ?? null}
+      rangeBoxes={rangeBoxes ?? null}
       selection={selection}
       onSelectionChange={() => undefined}
       onCommand={(batch) => {
@@ -118,6 +120,19 @@ describe("percent sizes in the size mode menus", () => {
     render(<Harness selection={["child"]} />);
     await userEvent.setup().selectOptions(screen.getByLabelText("Width mode"), "percent-parent");
     expect(child().size_rel).toEqual({ width: { percent: 31.25, of: "parent" } });
+  });
+
+  it("counts in the sizes of the width range that is shown", async () => {
+    const doc = makeDoc();
+    doc.manifest.breakpoints = [{ id: parseId("phone"), name: "Phone", min_width: 0, max_width: 768 }];
+    store = new DocumentStore({ document: doc });
+    const box = (id: string, kind: string, width: number) => ({ id, kind, x: 0, y: 0, width, height: 40, painted: true });
+    render(<Harness selection={["child"]} projectedNodes={[box("parent", "frame", 400), box("child", "rect", 100)]} rangeBoxes={[box("parent", "frame", 200), box("child", "rect", 80)]} />);
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByRole("combobox", { name: "Editing" }), "phone");
+    await user.selectOptions(screen.getByLabelText("Width mode"), "percent-parent");
+    expect(child().width_overrides?.[0]?.set.size_rel).toEqual({ width: { percent: 40, of: "parent" } });
+    expect(screen.getByText(/About 80 px/)).toBeInTheDocument();
   });
 
   it("Fixed holds the size that the percent gave", async () => {

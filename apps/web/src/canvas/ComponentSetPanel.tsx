@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Fieldset } from "../components/Fieldset.tsx";
-import { componentUsage, setOfComponent, type ApplyResult, type CommandResult, type ComponentSetStates, type Document, type Id, type Operation } from "@layouthero/core";
+import { componentUsage, setOfComponent, setsAfter, widthLosses, widthValue, type ApplyResult, type CommandResult, type ComponentSetStates, type Document, type Id, type Operation } from "@layouthero/core";
 import { Button } from "../components/Button.tsx";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
 import { commandErrorText } from "../i18n/commandErrors.ts";
@@ -27,6 +27,7 @@ import {
   type ControlLook,
   variantWord,
 } from "./variantSetEdits.ts";
+import { widthLossText } from "./widthVariantWords.ts";
 import "./variantSets.css";
 
 export interface ComponentSetPanelProps {
@@ -78,8 +79,10 @@ interface Asked {
 
 /** The set the open component is a variant of: its names, its variants and what can be done with them. */
 export const ComponentSetPanel: React.FC<ComponentSetPanelProps> = ({ document, componentId, onCommand, onOpen, report }) => {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const idPrefix = React.useId();
+  /** A step that stops a set from changing with the width: done after a yes. */
+  const [losing, setLosing] = React.useState<{ text: string; go: () => void } | null>(null);
   const [asked, setAsked] = React.useState<Asked | null>(null);
   const [added, setAdded] = React.useState<Record<string, string>>({});
   // A state axis turned on with no look guessed by name: the choice stays on the screen until
@@ -99,7 +102,16 @@ export const ComponentSetPanel: React.FC<ComponentSetPanelProps> = ({ document, 
     report(applied.ok ? done : commandErrorText(applied.error), !applied.ok);
     return applied.ok;
   };
+  const ranges = document.manifest.breakpoints ?? [];
+  /** Does `go` at once, or after the person has read which sets stop changing with the width. */
+  const unlessLost = (operation: Operation, go: () => void) => {
+    const sets = document.component_sets ?? [];
+    const text = widthLossText(t, locale, widthLosses({ sets, ranges }, { sets: setsAfter(sets, operation), ranges }));
+    if (text) setLosing({ text, go });
+    else go();
+  };
   const changed = (operation: Operation) => send([operation], t("sets.changed", { name: set.name }));
+  const reworded = (operation: Operation) => unlessLost(operation, () => changed(operation));
   const stateAxisAt = set.axes.findIndex((axis) => axis.states !== undefined);
   const toggleStateAxis = (at: number, on: boolean) => {
     if (!on) {
@@ -140,7 +152,7 @@ export const ComponentSetPanel: React.FC<ComponentSetPanelProps> = ({ document, 
     send(operations, t("sets.roleChanged", { role: t((role === null ? "sets.itIs.notSaid" : `sets.itIs.${role}`) as MessageKey) }));
   };
   /** A step that may take something from instances: they are listed, and it is done after a yes. */
-  const guarded = (ask: Omit<Asked, "instances">) => {
+  const askThenDo = (ask: Omit<Asked, "instances">) => {
     const applied = onCommand({ expected_revision: document.manifest.revision, operations: [ask.operation] });
     if (applied.ok) return report(ask.done, false);
     const instances = (applied.error.details as { instance_ids?: string[] } | undefined)?.instance_ids?.map((value) => ({ value }));
@@ -154,6 +166,8 @@ export const ComponentSetPanel: React.FC<ComponentSetPanelProps> = ({ document, 
     // Those listed may only lose values they kept for this variant: then nothing moves.
     setAsked(users.length > 0 ? { ...ask, instances } : { ...ask, instances, body: t("sets.lost"), action: t("sets.delete") });
   };
+
+  const guarded = (ask: Omit<Asked, "instances">) => unlessLost(ask.operation, () => askThenDo(ask));
 
   const places = (instances: readonly Id[]) =>
     instances.flatMap(({ value }) => {
@@ -255,11 +269,11 @@ export const ComponentSetPanel: React.FC<ComponentSetPanelProps> = ({ document, 
         <Fieldset key={at} data-axis={axis.name}>
           <legend>{axis.name}</legend>
           <div className="lh-sets-line">
-            <Word label={t("sets.axisName", { position: at + 1 })} value={axis.name} onStore={(name) => changed(renameAxis(set, at, name))} />
+            <Word label={t("sets.axisName", { position: at + 1 })} value={axis.name} onStore={(name) => reworded(renameAxis(set, at, name))} />
           </div>
           <div className="lh-sets-line">
             {axis.values.map((value) => (
-              <Word key={value} label={t("sets.valueName", { axis: axis.name, value })} value={value} onStore={(next) => changed(renameValue(set, at, value, next))} />
+              <Word key={value} label={t("sets.valueName", { axis: axis.name, value })} value={value} onStore={(next) => reworded(renameValue(set, at, value, next))} />
             ))}
           </div>
           {axis.values.length === 2 ? (
@@ -280,7 +294,9 @@ export const ComponentSetPanel: React.FC<ComponentSetPanelProps> = ({ document, 
               </select>
             </div>
           ) : null}
-          {stateAxisAt >= 0 && stateAxisAt !== at ? (
+          {set.width_axis === axis.name ? (
+            <p className="lh-inspector-hint">{t("sets.width.noState")}</p>
+          ) : stateAxisAt >= 0 && stateAxisAt !== at ? (
             <p className="lh-inspector-hint">{t("sets.stateAxisOnOther", { axis: set.axes[stateAxisAt]!.name })}</p>
           ) : (
             <label className={`lh-sets-check${isStateAxisName(axis.name) ? " lh-sets-check--state" : ""}`}>
@@ -361,6 +377,43 @@ export const ComponentSetPanel: React.FC<ComponentSetPanelProps> = ({ document, 
         );
       })}
 
+      <div className="lh-sets-field" data-testid="set-width">
+        <label htmlFor={`${idPrefix}-width`}>{t("sets.width.label")}</label>
+        <select
+          id={`${idPrefix}-width`}
+          className="lh-inspector-input"
+          value={set.width_axis ?? ""}
+          onChange={(event) => changed({ kind: "UpdateComponentSet", id: set.id, patch: { width_axis: event.currentTarget.value || null } })}
+        >
+          <option value="">{t("sets.width.none")}</option>
+          {set.axes.map((axis, at) =>
+            axis.states === undefined && pending?.axis !== at ? (
+              <option key={axis.name} value={axis.name}>
+                {axis.name}
+              </option>
+            ) : null,
+          )}
+        </select>
+        {(() => {
+          const at = set.axes.findIndex((axis) => axis.name === set.width_axis);
+          if (at < 0) return null;
+          const axis = set.axes[at]!;
+          if (ranges.length === 0) return <p className="lh-inspector-hint">{t("sets.width.noRanges", { axis: axis.name })}</p>;
+          const named = (has: boolean) => ranges.filter((range) => (widthValue(axis.values, range.name) !== null) === has).map((range) => range.name).join(", ");
+          return (
+            <p className="lh-inspector-hint">
+              {[
+                named(true) ? t("sets.width.with", { names: named(true) }) : "",
+                named(false) ? t("sets.width.without", { names: named(false) }) : "",
+                t("sets.width.byHand", { axis: axis.name, value: set.members[0]!.values[at]! }),
+              ]
+                .filter(Boolean)
+                .join(" ")}
+            </p>
+          );
+        })()}
+      </div>
+
       <Fieldset>
         <legend>{t("sets.variants", { count: set.members.length })}</legend>
         <ul className="lh-sets-variants" data-testid="set-variants">
@@ -387,7 +440,7 @@ export const ComponentSetPanel: React.FC<ComponentSetPanelProps> = ({ document, 
               key={`${componentId} ${at}`}
               label={t("sets.valueOf", { axis: axis.name, component: nameOf(member.values) })}
               value={member.values[at]!}
-              onStore={(next) => changed(setMemberValues(set, componentId, member.values.map((value, index) => (index === at ? next : value))))}
+              onStore={(next) => reworded(setMemberValues(set, componentId, member.values.map((value, index) => (index === at ? next : value))))}
             />
           ))}
         </div>
@@ -425,6 +478,33 @@ export const ComponentSetPanel: React.FC<ComponentSetPanelProps> = ({ document, 
       <button type="button" className="lh-inspector-button" onClick={takeApart}>
         {t("sets.apart")}
       </button>
+
+      <ConfirmDialog
+        open={losing !== null}
+        onClose={() => setLosing(null)}
+        tone="danger"
+        title={t("sets.width.loss.title")}
+        actions={
+          <>
+            <Button variant="ghost" data-autofocus onClick={() => setLosing(null)}>
+              {t("complib.removeAxisCancel")}
+            </Button>
+            <Button
+              variant="danger"
+              data-testid="set-width-confirm"
+              onClick={() => {
+                const go = losing?.go;
+                setLosing(null);
+                go?.();
+              }}
+            >
+              {t("sets.width.loss.go")}
+            </Button>
+          </>
+        }
+      >
+        <p>{losing?.text}</p>
+      </ConfirmDialog>
 
       <ConfirmDialog
         open={asked !== null}

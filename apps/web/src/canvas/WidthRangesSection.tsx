@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Pencil, Plus } from "lucide-react";
+import { Pencil, Plus, WandSparkles } from "lucide-react";
 import { formatLocaleNumber, type LocaleId } from "../i18n/format.ts";
 import { useMediaQuery } from "../components/useMediaQuery.ts";
 import { LocaleNumberInput, numberDraft } from "../components/LocaleNumberInput.tsx";
@@ -9,6 +9,7 @@ import {
   createId,
   projectedRangeId,
   widthOverrideBatch,
+  widthLosses,
   widthOverrideFor,
   type ApplyResult,
   type BreakpointRange,
@@ -21,6 +22,7 @@ import {
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
 import { InspectorHelpButton } from "./InspectorHelp.tsx";
 import { useI18n, type MessageKey } from "../i18n/index.ts";
+import { widthLossText } from "./widthVariantWords.ts";
 import type { CanvasBatch, SceneBox } from "./types.ts";
 
 export interface WidthRangesSectionProps {
@@ -38,6 +40,11 @@ export interface WidthRangesSectionProps {
   /** The canvas is showing the screen at a width of the chosen range. */
   rangeShown?: boolean;
   onShowRange?: (() => void) | undefined;
+  /** Opens the window that arranges the screens of the project for a range. */
+  onArrange?: ((rangeId: string) => void) | undefined;
+  /** The range added last, which is offered to be arranged; kept by the panel like `open`. */
+  added?: string | null;
+  onAdded?: (rangeId: string | null) => void;
   /** The list of ranges; it belongs to the panel, because the section moves when the first range comes. */
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -176,6 +183,9 @@ export const WidthRangesSection: React.FC<WidthRangesSectionProps> = ({
   projectedNodes,
   rangeShown = false,
   onShowRange,
+  onArrange,
+  added = null,
+  onAdded,
   open,
   onOpenChange,
 }) => {
@@ -186,6 +196,8 @@ export const WidthRangesSection: React.FC<WidthRangesSectionProps> = ({
   const [error, setError] = React.useState<{ form: string | null; text: string } | null>(null);
   const [helped, setHelped] = React.useState(false);
   const [pendingDelete, setPendingDelete] = React.useState<BreakpointRange | null>(null);
+  /** A new name of a range that stops a set from changing with the width: saved after a yes. */
+  const [pendingRename, setPendingRename] = React.useState<{ old: string; text: string; range: BreakpointRange } | null>(null);
   /** The range whose form is open; "" is a new one. A document without ranges begins with the form. */
   const [editing, setEditing] = React.useState<string | null>(ranges.length === 0 ? "" : null);
   const listRef = React.useRef<HTMLDivElement>(null);
@@ -232,11 +244,30 @@ export const WidthRangesSection: React.FC<WidthRangesSectionProps> = ({
       setError({ form, text: t("ranges.error.invalid") });
       return false;
     }
-    if (!run({ kind, breakpoint: { id: { value: rangeKey }, ...parsed } }, form)) return false;
+    const next = { id: { value: rangeKey }, ...parsed };
+    const old = ranges.find((item) => item.id.value === rangeKey);
+    const lost = old && old.name !== next.name ? lossText(ranges.map((item) => (item.id.value === rangeKey ? next : item))) : "";
+    if (lost) {
+      setPendingRename({ old: old!.name, text: lost, range: next });
+      return false;
+    }
+    return store(kind, next, form);
+  };
+
+  const store = (kind: "DefineBreakpoint" | "UpdateBreakpoint", next: BreakpointRange, form: string): boolean => {
+    if (!run({ kind, breakpoint: next }, form)) return false;
+    if (kind === "DefineBreakpoint") onAdded?.(next.id.value);
     focusNext.current = `[data-range-row="${form}"]`;
     setEditing(null);
     return true;
   };
+
+  /** Which sets stop changing with the width when the ranges become `next`. */
+  const lossText = (next: readonly BreakpointRange[]): string => {
+    const sets = document.component_sets ?? [];
+    return widthLossText(t, locale, widthLosses({ sets, ranges }, { sets, ranges: next }));
+  };
+  const lostWithout = (target: BreakpointRange) => lossText(ranges.filter((item) => item.id.value !== target.id.value));
 
   const remove = (target: BreakpointRange) => {
     setPendingDelete(null);
@@ -256,6 +287,7 @@ export const WidthRangesSection: React.FC<WidthRangesSectionProps> = ({
     });
   };
 
+  const addedRange = ranges.find((r) => r.id.value === added);
   const gaps = ranges.length > 0 ? breakpointGaps(ranges) : [];
   const errorOf = (form: string) => (error?.form === form ? error.text : undefined);
   const formShown = open && error !== null && (error.form === "" || ranges.some((r) => r.id.value === error.form));
@@ -372,9 +404,10 @@ export const WidthRangesSection: React.FC<WidthRangesSectionProps> = ({
                             onSubmit={(draft) => save("UpdateBreakpoint", key, draft)}
                             onCancel={() => edit(null)}
                             error={errorOf(key)}
-                            onDelete={() => (layersUsing(document, key) > 0 ? setPendingDelete(r) : remove(r))}
+                            onDelete={() => (layersUsing(document, key) > 0 || lostWithout(r) ? setPendingDelete(r) : remove(r))}
                           />
                         ) : (
+                          <div className="lh-range-line">
                           <button
                             type="button"
                             className="lh-inspector-button lh-range-row"
@@ -388,11 +421,34 @@ export const WidthRangesSection: React.FC<WidthRangesSectionProps> = ({
                             <span className="lh-range-row-widths">{widths}</span>
                             <Pencil size={13} aria-hidden="true" />
                           </button>
+                          {onArrange ? (
+                            <button
+                              type="button"
+                              className="lh-inspector-button lh-inspector-button--icon"
+                              data-testid={`width-range-${key}-arrange`}
+                              aria-label={t("arrangeWidth.openNamed", { name: r.name })}
+                              title={t("arrangeWidth.open")}
+                              onClick={() => onArrange(key)}
+                            >
+                              <WandSparkles size={13} aria-hidden="true" />
+                            </button>
+                          ) : null}
+                          </div>
                         )}
                       </li>
                     );
                   })}
                 </ul>
+              ) : null}
+              {onArrange && addedRange ? (
+                <div className="lh-range-added" data-testid="width-range-added">
+                  <p className="lh-inspector-hint" role="status">
+                    {t("arrangeWidth.added", { name: addedRange.name })}
+                  </p>
+                  <button type="button" className="lh-inspector-button lh-surface-quiet" onClick={() => onArrange(addedRange.id.value)}>
+                    {t("arrangeWidth.open")}
+                  </button>
+                </div>
               ) : null}
               {gaps.length > 0 && editing !== "" ? (
                 <p className="lh-inspector-hint" data-testid="width-range-gaps">
@@ -461,7 +517,37 @@ export const WidthRangesSection: React.FC<WidthRangesSectionProps> = ({
           </>
         }
       >
-        <p>{t("ranges.confirm.body", { count: String(pendingDelete ? layersUsing(document, pendingDelete.id.value) : 0) })}</p>
+        {pendingDelete && layersUsing(document, pendingDelete.id.value) > 0 ? (
+          <p>{t("ranges.confirm.body", { count: String(layersUsing(document, pendingDelete.id.value)) })}</p>
+        ) : null}
+        {pendingDelete && lostWithout(pendingDelete) ? <p>{lostWithout(pendingDelete)}</p> : null}
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={pendingRename !== null}
+        tone="danger"
+        title={t("ranges.confirm.renameTitle", { name: pendingRename?.old ?? "" })}
+        onClose={() => setPendingRename(null)}
+        actions={
+          <>
+            <button type="button" className="lh-inspector-button" data-autofocus onClick={() => setPendingRename(null)}>
+              {t("ranges.confirm.cancel")}
+            </button>
+            <button
+              type="button"
+              className="lh-inspector-button lh-inspector-button--danger"
+              data-testid="width-range-confirm-rename"
+              onClick={() => {
+                const asked = pendingRename;
+                setPendingRename(null);
+                if (asked) store("UpdateBreakpoint", asked.range, asked.range.id.value);
+              }}
+            >
+              {t("ranges.confirm.renameOk")}
+            </button>
+          </>
+        }
+      >
+        <p>{pendingRename?.text}</p>
       </ConfirmDialog>
     </section>
   );

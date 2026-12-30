@@ -17,7 +17,7 @@ import {
   type Node,
   type PictureRequest,
 } from "@layouthero/core";
-import { expandInstances } from "./expandInstances";
+import { expandForExport } from "./widthCopies";
 import { imageExtension } from "./assetNames";
 
 export type AssetKind = "export" | "icon" | "picture";
@@ -188,7 +188,7 @@ function survey(source: Document, audience: Audience | ListChoice): { document: 
   const withheld: ReadonlySet<string> = person ? new Set() : kept.withheld;
   // The rows are the files of Export all: of a person, or of an agent.
   const entries = planExportAll(document, { without: withheld }).filter((entry) => entry.missing !== HIDDEN_LAYER_REASON);
-  const expanded = expandInstances(document).document;
+  const expanded = expandForExport(document).document;
   const exports: AssetItem[] = [];
   const icons = new Map<string, AssetItem>();
   const pictures = new Map<string, AssetItem>();

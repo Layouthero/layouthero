@@ -1,0 +1,655 @@
+{
+ "validation": [
+  {
+   "name": "all three",
+   "set": {
+    "text": {
+     "font_size": 20,
+     "line_height": 24,
+     "letter_spacing": -1
+    }
+   },
+   "error": null
+  },
+  {
+   "name": "one field",
+   "set": {
+    "text": {
+     "letter_spacing": 1.5
+    }
+   },
+   "error": null
+  },
+  {
+   "name": "null clears a field",
+   "set": {
+    "text": {
+     "line_height": null
+    }
+   },
+   "error": null
+  },
+  {
+   "name": "null clears the text",
+   "set": {
+    "text": null
+   },
+   "error": null
+  },
+  {
+   "name": "empty object",
+   "set": {
+    "text": {}
+   },
+   "error": "set.text must hold at least one of font_size, line_height and letter_spacing"
+  },
+  {
+   "name": "size zero",
+   "set": {
+    "text": {
+     "font_size": 0
+    }
+   },
+   "error": "set.text.font_size must be finite and positive"
+  },
+  {
+   "name": "size too large",
+   "set": {
+    "text": {
+     "font_size": 2000000000
+    }
+   },
+   "error": "set.text.font_size must be finite and positive"
+  },
+  {
+   "name": "line height too small",
+   "set": {
+    "text": {
+     "line_height": 3
+    }
+   },
+   "error": "set.text.line_height must be a number of px from 4 to 1000000000"
+  },
+  {
+   "name": "letter spacing too large",
+   "set": {
+    "text": {
+     "letter_spacing": 2000000000
+    }
+   },
+   "error": "set.text.letter_spacing must be a number of px from -1000000000 to 1000000000"
+  },
+  {
+   "name": "unknown field",
+   "set": {
+    "text": {
+     "color": 1
+    }
+   },
+   "error": ""
+  },
+  {
+   "name": "not an object",
+   "set": {
+    "text": 4
+   },
+   "error": ""
+  }
+ ],
+ "merge": [
+  {
+   "name": "a second field joins the first",
+   "start": {
+    "text": {
+     "font_size": 20
+    }
+   },
+   "patch": {
+    "text": {
+     "line_height": 30
+    }
+   },
+   "result": {
+    "text": {
+     "font_size": 20,
+     "line_height": 30
+    }
+   }
+  },
+  {
+   "name": "a field is replaced",
+   "start": {
+    "text": {
+     "font_size": 20,
+     "line_height": 30
+    }
+   },
+   "patch": {
+    "text": {
+     "font_size": 18
+    }
+   },
+   "result": {
+    "text": {
+     "font_size": 18,
+     "line_height": 30
+    }
+   }
+  },
+  {
+   "name": "null removes one field",
+   "start": {
+    "text": {
+     "font_size": 20,
+     "line_height": 30
+    }
+   },
+   "patch": {
+    "text": {
+     "font_size": null
+    }
+   },
+   "result": {
+    "text": {
+     "line_height": 30
+    }
+   }
+  },
+  {
+   "name": "the last field removed takes the override away",
+   "start": {
+    "text": {
+     "font_size": 20
+    }
+   },
+   "patch": {
+    "text": {
+     "font_size": null
+    }
+   },
+   "result": null
+  },
+  {
+   "name": "null removes all the text",
+   "start": {
+    "text": {
+     "font_size": 20
+    },
+    "visible": false
+   },
+   "patch": {
+    "text": null
+   },
+   "result": {
+    "visible": false
+   }
+  }
+ ],
+ "layout": {
+  "document": {
+   "components": [],
+   "manifest": {
+    "active_branch": null,
+    "breakpoints": [
+     {
+      "id": "narrow",
+      "name": "Narrow",
+      "min_width": 0,
+      "max_width": 500
+     }
+    ],
+    "created_at": "2026-12-28T00:00:00.000Z",
+    "document_id": "doc-width-text",
+    "format_version": 1,
+    "pages": [
+     {
+      "id": "page-1",
+      "name": "Page 1",
+      "nodes": [
+       {
+        "asset_ref": null,
+        "children": [
+         "title",
+         "styled",
+         "spaced",
+         "plain"
+        ],
+        "component_ref": null,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 400,
+         "height": 100,
+         "rotation": 0
+        },
+        "id": "root",
+        "kind": "frame",
+        "layout": {
+         "column": {
+          "gap": 0,
+          "padding": {
+           "top": 0,
+           "right": 0,
+           "bottom": 0,
+           "left": 0
+          },
+          "align": "start"
+         }
+        },
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "root",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 255,
+          "g": 255,
+          "b": 255,
+          "a": 255
+         }
+        },
+        "parent_id": null,
+        "semantic_role": null,
+        "size_mode": [
+         "fill",
+         "hug"
+        ],
+        "visible": true
+       },
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": null,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 400,
+         "height": 100,
+         "rotation": 0
+        },
+        "id": "title",
+        "kind": "text",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "title",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 20,
+          "g": 20,
+          "b": 20,
+          "a": 255
+         }
+        },
+        "parent_id": "root",
+        "semantic_role": null,
+        "size_mode": [
+         "fill",
+         "hug"
+        ],
+        "visible": true,
+        "text": {
+         "characters": "Title",
+         "font_size": 32,
+         "font_id": "inter-regular-4.0",
+         "line_height": 40
+        },
+        "width_overrides": [
+         {
+          "range_ids": [
+           "narrow"
+          ],
+          "set": {
+           "text": {
+            "font_size": 20,
+            "line_height": 24
+           }
+          }
+         }
+        ]
+       },
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": null,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 400,
+         "height": 100,
+         "rotation": 0
+        },
+        "id": "styled",
+        "kind": "text",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "styled",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 20,
+          "g": 20,
+          "b": 20,
+          "a": 255
+         }
+        },
+        "parent_id": "root",
+        "semantic_role": null,
+        "size_mode": [
+         "fill",
+         "hug"
+        ],
+        "visible": true,
+        "text": {
+         "characters": "Styled",
+         "font_size": 16,
+         "font_id": "inter-regular-4.0"
+        },
+        "token_bindings": {
+         "typography": "ty-big"
+        },
+        "width_overrides": [
+         {
+          "range_ids": [
+           "narrow"
+          ],
+          "set": {
+           "text": {
+            "font_size": 12,
+            "line_height": 14
+           }
+          }
+         }
+        ]
+       },
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": null,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 400,
+         "height": 100,
+         "rotation": 0
+        },
+        "id": "spaced",
+        "kind": "text",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "spaced",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 20,
+          "g": 20,
+          "b": 20,
+          "a": 255
+         }
+        },
+        "parent_id": "root",
+        "semantic_role": null,
+        "size_mode": [
+         "fill",
+         "hug"
+        ],
+        "visible": true,
+        "text": {
+         "characters": "Spaced",
+         "font_size": 16,
+         "font_id": "inter-regular-4.0",
+         "line_height": 20
+        },
+        "width_overrides": [
+         {
+          "range_ids": [
+           "narrow"
+          ],
+          "set": {
+           "text": {
+            "letter_spacing": 2
+           }
+          }
+         }
+        ]
+       },
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": null,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 400,
+         "height": 100,
+         "rotation": 0
+        },
+        "id": "plain",
+        "kind": "text",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "plain",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "r": 20,
+          "g": 20,
+          "b": 20,
+          "a": 255
+         }
+        },
+        "parent_id": "root",
+        "semantic_role": null,
+        "size_mode": [
+         "fill",
+         "hug"
+        ],
+        "visible": true,
+        "text": {
+         "characters": "Plain",
+         "font_size": 16,
+         "font_id": "inter-regular-4.0"
+        },
+        "width_overrides": [
+         {
+          "range_ids": [
+           "narrow"
+          ],
+          "set": {
+           "text": {
+            "line_height": 30
+           }
+          }
+         }
+        ]
+       }
+      ],
+      "ordered_root_ids": [
+       "root"
+      ]
+     }
+    ],
+    "project_id": "proj-width-text",
+    "required_features": [
+     "layout.width-overrides.1",
+     "layout.width-text.1",
+     "text.paragraph.1"
+    ],
+    "revision": 1,
+    "title": "Width text",
+    "updated_at": "2026-12-28T00:00:00.000Z"
+   },
+   "tokens": [
+    {
+     "id": "ty-big",
+     "name": "Big",
+     "kind": "typography",
+     "alias": null,
+     "value": {
+      "font_family": "Inter",
+      "font_size": 32,
+      "line_height": 40,
+      "font_weight": 400
+     }
+    }
+   ]
+  },
+  "widths": [
+   {
+    "width": 390,
+    "boxes": {
+     "title": [
+      0,
+      0,
+      390,
+      24
+     ],
+     "styled": [
+      0,
+      24,
+      390,
+      14
+     ],
+     "spaced": [
+      0,
+      38,
+      390,
+      20
+     ],
+     "plain": [
+      0,
+      58,
+      390,
+      30
+     ]
+    }
+   },
+   {
+    "width": 499,
+    "boxes": {
+     "title": [
+      0,
+      0,
+      499,
+      24
+     ],
+     "styled": [
+      0,
+      24,
+      499,
+      14
+     ],
+     "spaced": [
+      0,
+      38,
+      499,
+      20
+     ],
+     "plain": [
+      0,
+      58,
+      499,
+      30
+     ]
+    }
+   },
+   {
+    "width": 500,
+    "boxes": {
+     "title": [
+      0,
+      0,
+      500,
+      40
+     ],
+     "styled": [
+      0,
+      40,
+      500,
+      40
+     ],
+     "spaced": [
+      0,
+      80,
+      500,
+      20
+     ],
+     "plain": [
+      0,
+      100,
+      500,
+      19.359375
+     ]
+    }
+   },
+   {
+    "width": 900,
+    "boxes": {
+     "title": [
+      0,
+      0,
+      900,
+      40
+     ],
+     "styled": [
+      0,
+      40,
+      900,
+      40
+     ],
+     "spaced": [
+      0,
+      80,
+      900,
+      20
+     ],
+     "plain": [
+      0,
+      100,
+      900,
+      19.359375
+     ]
+    }
+   }
+  ]
+ }
+}

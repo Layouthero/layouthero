@@ -53,7 +53,8 @@ import { needsOwnBox, type ExtraRule } from "./strokeBox";
 import { imageFillUrl, shadowCss, surfaceToCss } from "./surface";
 import { iconNoticeFiles } from "./iconNotice";
 import { drawingFrame, isNetworkNode, networkMask, networkSvg } from "./networkSvg";
-import { expandInstances, inStoredIds } from "./expandInstances";
+import { inStoredIds } from "./expandInstances";
+import { expandForExport, type ExportExpansion } from "./widthCopies";
 import { framesCutAtTheirEdge, roomBefore, fromPageOrigin, lookFromPageOrigin, onPage, pageOrigin } from "./pageOrigin";
 import {
   absoluteItemCss,
@@ -72,10 +73,10 @@ import { editorDifferences } from "./editorDifferences";
 import { fontFaceCss } from "./fontFaces";
 import { blockClasses, blockSpacing, breakPieces, listTree, prettyNode, followsText, RIGHT_TO_LEFT, splitParagraphs, textReach, textWrappers, webkitRagged, type ItemBlock, type ListBlock, type ParagraphBlock } from "./textBlocks";
 import { layerTrim, textCharacters, textCss, textFont } from "./textCss";
-import { linkGroups, textParts, type TextPart } from "./runCss";
+import { hasRangeTextSize, scriptVariables, linkGroups, textParts, type TextPart } from "./runCss";
 import { EMOJI_STYLE, emojiExported, emojiPieces, wholeEmojiParts } from "./emojiCss";
 import { CJK_STYLE, cjkLanguageOfNode, withCjkFamily } from "./cjkCss";
-import { responsiveCss, type ResponsiveCss } from "./responsive";
+import { responsiveCss, type PartsOf, type ResponsiveCss } from "./responsive";
 import { exportPages, pageClass, uniqueDiagnostics } from "./pages";
 import { expandWithLooks, statePlan, withLookNodes, type ExportControl, type StatePlan } from "./controlStates";
 import { rulesCss, type RuleWords, type StateRule } from "./stateRules";
@@ -100,7 +101,7 @@ function toCssProperty(key: string): string {
   return key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 }
 
-function escapeCssIdent(value: string): string {
+export function escapeCssIdent(value: string): string {
   return value.replace(/[^a-zA-Z0-9_-]/g, "-");
 }
 
@@ -1113,7 +1114,8 @@ function textJsx(layer: Node, document: Document, context: ExportContext, diags:
   }
   for (const wrapper of [...wrappers].reverse()) {
     // The boxes a rule of the stylesheet names: the cut lines for WebKit, the paint with forced colors.
-    const ruled = ((ragged || sign || webkitSign || cutLine) && wrapper.name === "c") || wrapper.name === "p";
+    // A width range that resizes the text names them too.
+    const ruled = ((ragged || sign || webkitSign || cutLine) && wrapper.name === "c") || wrapper.name === "p" || hasRangeTextSize(node);
     const named = ruled ? `className: ${JSON.stringify(`${cssClassName(node)}__${wrapper.name}`)}, ` : "";
     jsx = `React.createElement("${tag}", {${named}style: ${object(wrapper.style)}}, ${jsx})`;
   }
@@ -1497,19 +1499,44 @@ function collectAllRootNodes(document: Document): Node[] {
   return document.manifest.pages.flatMap(rootNodes);
 }
 
+/**
+ * The elements around the letters of a text whose margins follow its sizes (a trim, what painted letters
+ * reach past the box): the range that resizes the text resizes them too.
+ */
+function textBoxParts(document: Document, context: ExportContext, selector: (node: Node) => string): PartsOf {
+  return (node) => {
+    if (node.kind !== "text" || !node.text) return new Map();
+    const written = prettyNode(node);
+    const wrappers = wrappersOf(written, document, context, writtenTrim(written, document, context, []));
+    const name = cssClassName(node);
+    const parts = new Map(wrappers.map((wrapper) => [`.${name}__${wrapper.name}`, new Map(Object.entries(wrapper.style).map(([key, value]) => [toCssProperty(key), value]))]));
+    const typography = resolveNodeTypography(document, node, effectiveArtworkTheme(document));
+    const font = textFont(node, typography, document.fonts);
+    const scripts = font ? scriptVariables(node, font.size) : new Map<string, string>();
+    if (scripts.size > 0) parts.set(selector(node), scripts);
+    return parts;
+  };
+}
+
+/** Layers that only a media rule draws, for what a page has to bring with it. */
+const alternativeNodes = ({ alternatives }: ExportExpansion): Node[] => [...alternatives.values()].flatMap((byLayer) => [...byLayer.values()]);
+
 /** Media rules of the HTML export: the same declarations as the base rules, per width range. */
-function htmlResponsiveCss(document: Document, context: ExportContext): ResponsiveCss {
+function htmlResponsiveCss(document: Document, context: ExportContext, alternatives?: ExportExpansion["alternatives"]): ResponsiveCss {
+  const selector = (node: Node) => `.${cssClassName(node)}`;
   return responsiveCss(
     document,
     (node, parent, diags, frame) =>
       new Map(nodeCssLines(node, parent, document, context, diags, undefined, undefined, undefined, frame).map((line) => [line.property, line.value])),
-    (node) => `.${cssClassName(node)}`,
+    selector,
     false,
+    textBoxParts(document, context, selector),
+    alternatives,
   );
 }
 
 /** React styles are inline, so its media rules target the node class with `!important`. */
-function reactResponsiveCss(document: Document, context: ExportContext): ResponsiveCss {
+function reactResponsiveCss(document: Document, context: ExportContext, alternatives: ExportExpansion["alternatives"]): ResponsiveCss {
   return responsiveCss(
     document,
     (node, parent, diags, frame) =>
@@ -1518,6 +1545,8 @@ function reactResponsiveCss(document: Document, context: ExportContext): Respons
       ),
     (node) => `.lh-id-${escapeCssIdent(node.id.value)}`,
     true,
+    textBoxParts(document, context, (node) => `.lh-id-${escapeCssIdent(node.id.value)}`),
+    alternatives,
   );
 }
 
@@ -1650,14 +1679,14 @@ function modesOf(document: Document, context: ExportContext, also: readonly Node
 /** The pages of every HTML-based export; they differ only in how a node's declarations are written. */
 export function htmlParts(source: Document, options: ExportOptions, writeRule: NodeRuleWriter = oneRulePerNode, languages?: readonly string[], fitsWindow = false): HtmlParts {
   const spoken = languages ?? exportPages(source).map((page) => page.lang);
-  const expanded = expandInstances(source);
+  const expanded = expandForExport(source);
   const placed = fromPageOrigin(expanded.document);
   const rest = options.format === "html" ? withCaseAsCss(placed) : placed;
   const prepare = (document: Document) => {
     const moved = lookFromPageOrigin(expanded.document, document);
     return options.format === "html" ? withCaseAsCss(moved) : moved;
   };
-  const plan = statePlan(source, expanded, rest, prepare);
+  const plan = statePlan(expanded.source, expanded, rest, prepare, expanded.choice);
   const document = plan ? plan.document() : rest;
   const context: ExportContext = {
     document,
@@ -1669,8 +1698,8 @@ export function htmlParts(source: Document, options: ExportOptions, writeRule: N
     diagnostics: [...expanded.diagnostics, ...editorDifferences(expanded, [...(options.fonts ?? []), ...(options.projectFonts ?? [])], options.emojiFont, options.cjkFonts)],
   };
 
-  collectTokens(document, context);
-  modesOf(document, context, plan?.lookNodes);
+  collectTokens(withLookNodes(document, alternativeNodes(expanded)), context);
+  modesOf(document, context, [...(plan?.lookNodes ?? []), ...alternativeNodes(expanded)]);
 
   // The looks first: a combination of them can bring a layer of its own, which the page then holds.
   const looks = plan ? htmlLooks(plan, context, spoken) : undefined;
@@ -1680,7 +1709,7 @@ export function htmlParts(source: Document, options: ExportOptions, writeRule: N
   }
   const merged = plan ? plan.document() : document;
   context.document = merged;
-  const responsive = htmlResponsiveCss(merged, context);
+  const responsive = htmlResponsiveCss(merged, context, expanded.alternatives);
   context.diagnostics.push(...responsive.diagnostics);
   context.ranged = (id) => new RegExp(`\\.lh-(id-)?${escapeCssIdent(id)}(?![\\w-])`).test(responsive.css);
 
@@ -1700,11 +1729,11 @@ export function htmlParts(source: Document, options: ExportOptions, writeRule: N
   });
 
   const stateWords: RuleWords = { native: (control) => looks?.native(control) ?? false, element: lookSelector(looks), important: false };
-  const used = plan ? withLookNodes(merged, plan.lookNodes) : merged;
+  const used = withLookNodes(merged, [...(plan?.lookNodes ?? []), ...alternativeNodes(expanded)]);
   return {
     document: merged,
     bodies,
-    fontCss: fontFaceCss(plan ? { document: used } : expanded, options),
+    fontCss: fontFaceCss(used === merged ? expanded : { document: used }, options),
     tokenCss: tokenVariablesCss(merged, context),
     modeCss: (declare) => (context.modes ? modeRules(context.modes.axes, context.modes.said, [...context.modes.used], declare) : ""),
     // Tailwind has a reset of its own, and its classes say the same for each element.
@@ -1908,9 +1937,9 @@ function reactLooks(plan: StatePlan, context: ExportContext, languages: readonly
 
 /** What the React exports read: the layers with those only a look has, and the looks. Without states, the page. */
 function reactParts(source: Document, options: ExportOptions) {
-  const expanded = expandInstances(source);
+  const expanded = expandForExport(source);
   const rest = fromPageOrigin(expanded.document);
-  const plan = statePlan(source, expanded, rest, (document) => lookFromPageOrigin(expanded.document, document));
+  const plan = statePlan(expanded.source, expanded, rest, (document) => lookFromPageOrigin(expanded.document, document), expanded.choice);
   const start = plan ? plan.document() : rest;
   const context: ExportContext = {
     document: start,
@@ -1920,8 +1949,8 @@ function reactParts(source: Document, options: ExportOptions) {
     cutAtEdge: framesCutAtTheirEdge(start),
     diagnostics: [],
   };
-  modesOf(start, context, plan?.lookNodes);
-  collectTokens(start, context);
+  modesOf(start, context, [...(plan?.lookNodes ?? []), ...alternativeNodes(expanded)]);
+  collectTokens(withLookNodes(start, alternativeNodes(expanded)), context);
   const looks = plan ? reactLooks(plan, context, exportPages(source).map((page) => page.lang)) : undefined;
   context.looks = looks;
   context.language = undefined;
@@ -1939,7 +1968,7 @@ function reactStateRules(looks: Looks<ReactContent>): string {
 export function exportReact(source: Document, options: ExportOptions): ExportResult {
   const { expanded, plan, looks, document, context } = reactParts(source, options);
   const instanceDiagnostics = [...expanded.diagnostics, ...editorDifferences(expanded, [...(options.fonts ?? []), ...(options.projectFonts ?? [])], options.emojiFont, options.cjkFonts)];
-  const used = plan ? withLookNodes(document, plan.lookNodes) : document;
+  const used = withLookNodes(document, [...(plan?.lookNodes ?? []), ...alternativeNodes(expanded)]);
 
   let componentCode = "";
   let besideCss = "";
@@ -1960,12 +1989,12 @@ export function exportReact(source: Document, options: ExportOptions): ExportRes
 
   const tsxContent = `import React from 'react';\n${tokenContextCode}${componentCode}`;
 
-  const responsive = reactResponsiveCss(document, context);
+  const responsive = reactResponsiveCss(document, context, expanded.alternatives);
   diagnostics.push(...responsive.diagnostics);
   if (looks) diagnostics = uniqueDiagnostics([...diagnostics, ...looks.diagnostics]);
   diagnostics = inStoredIds(diagnostics, withAdded(expanded, plan));
   const stylesheet = `Document-${fileNamePart(document.manifest.document_id.value)}.react.css`;
-  const css = fontFaceCss(plan ? { document: used } : expanded, options) + besideCss + responsive.css + (looks ? reactStateRules(looks) : "");
+  const css = fontFaceCss(used === document ? expanded : { document: used }, options) + besideCss + responsive.css + (looks ? reactStateRules(looks) : "");
 
   const hasErrors = diagnostics.some((d) => d.severity === "error");
 
@@ -2003,7 +2032,7 @@ export interface NodeCssExport {
  * (no second approximation). Keyed by node id; a node with an unsupported kind still gets its rule.
  */
 export function exportNodeCss(source: Document, options: ExportOptions): Map<string, NodeCssExport> {
-  const expanded = expandInstances(source);
+  const expanded = expandForExport(source);
   const document = fromPageOrigin(expanded.document);
   // Keyed by the layers of the source document; expanded template layers have no entry of their own.
   const sourceIds = new Set(source.manifest.pages.flatMap((p) => p.nodes.map((n) => n.id.value)));
@@ -2080,9 +2109,9 @@ function rulesBesideLayers(document: Document, context: ExportContext): string {
 
 /** Per-width media rules for a React project's stylesheet; empty without exported overrides. */
 export function exportReactResponsiveCss(source: Document, options: ExportOptions): string {
-  const { document, context } = reactParts(source, options);
+  const { expanded, document, context } = reactParts(source, options);
   context.language = exportPages(source)[0]?.lang;
-  return reactResponsiveCss(document, context).css;
+  return reactResponsiveCss(document, context, expanded.alternatives).css;
 }
 
 /** The rules of the looks of the controls for a React project's stylesheet; empty where nothing draws one. */

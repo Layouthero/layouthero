@@ -3,10 +3,22 @@
 
 use lh_core::grid_place::GridCell;
 use lh_core::placement::Placement;
-use lh_core::width_overrides::{self, BreakpointRange, WidthOverride};
-use lh_core::{Id, Layout, Node, SizeMode};
+use lh_core::width_overrides::{self, BreakpointRange, RangeText, WidthOverride};
+use lh_core::{Id, Layout, Node, SizeMode, TextBody};
 
 use crate::{LayoutEngine, LayoutNode, clamp_f32};
+
+/// The width that selects the range of a frame, when its own values say it: `None` for a frame that
+/// hugs its content, which has to be measured.
+#[must_use]
+pub fn base_frame_width(node: &Node, viewport: f32) -> Option<f32> {
+    let max = node.max.0.max(node.min.0);
+    match node.size_mode.0 {
+        SizeMode::Fixed => Some(clamp_f32(node.geometry.width, node.min.0, max)),
+        SizeMode::Fill => Some(clamp_f32(viewport, node.min.0, max)),
+        SizeMode::Hug => None,
+    }
+}
 
 /// The values an override may replace, as authored.
 #[derive(Debug, Clone)]
@@ -24,18 +36,31 @@ struct Base {
     align_self: Option<lh_core::layout_item::AlignSelf>,
     margin: lh_core::layout_item::Margin,
     keeps_space: bool,
+    text: Option<TextBody>,
+    /// The shaping style of the text, with what its text style says.
+    text_style: lh_text::TextStyleOptions,
 }
+
+/// The parts of one text at one size of a range.
+pub(crate) type RangeSpans = Vec<(u32, Vec<lh_text::TextSpan>, Option<String>)>;
 
 #[derive(Debug, Clone)]
 pub(crate) struct Responsive {
+    /// The parts of a text at the sizes its ranges give it, by the bits of the size.
+    spans: RangeSpans,
     overrides: Vec<WidthOverride>,
     base: Base,
     applied: Option<Id>,
 }
 
-pub(crate) fn responsive_of(node: &Node) -> Option<Box<Responsive>> {
+pub(crate) fn responsive_of(
+    node: &Node,
+    text_style: &lh_text::TextStyleOptions,
+    spans: Option<&RangeSpans>,
+) -> Option<Box<Responsive>> {
     (!node.width_overrides.is_empty()).then(|| {
         Box::new(Responsive {
+            spans: spans.cloned().unwrap_or_default(),
             overrides: node.width_overrides.clone(),
             base: Base {
                 visible: node.visible,
@@ -51,6 +76,8 @@ pub(crate) fn responsive_of(node: &Node) -> Option<Box<Responsive>> {
                 align_self: node.align_self,
                 margin: node.margin.unwrap_or_default(),
                 keeps_space: node.keeps_space == Some(true),
+                text: node.text.clone(),
+                text_style: text_style.clone(),
             },
             applied: None,
         })
@@ -81,6 +108,11 @@ fn apply(node: &mut LayoutNode, range: Option<&Id>) -> bool {
         node.align_self = base.align_self;
         node.margin = base.margin;
         node.keeps_space = base.keeps_space;
+        node.text = base.text.clone();
+        node.text_style = base.text_style.clone();
+        if let Some(values) = entry.and_then(|e| e.set.text_values()) {
+            apply_text(node, &responsive.spans, values);
+        }
         if let Some(set) = entry.map(|e| &e.set) {
             node.visible = set.visible.unwrap_or(node.visible);
             node.size_mode = set.size_mode.unwrap_or(node.size_mode);
@@ -117,10 +149,98 @@ fn apply(node: &mut LayoutNode, range: Option<&Id>) -> bool {
     changed
 }
 
+/// The sizes of the range stand over those of the layer and of its text style (`layout.width-text.1`).
+fn apply_text(node: &mut LayoutNode, spans: &RangeSpans, values: RangeText) {
+    let Some(body) = node.text.as_mut() else {
+        return;
+    };
+    let mut style = node.text_style.clone();
+    if let Some(size) = values.font_size {
+        body.font_size = size;
+        if let Some((_, parts, shown)) = spans.iter().find(|(bits, ..)| *bits == size.to_bits()) {
+            style = style.with_spans(parts.clone()).with_shown(shown.clone());
+        }
+    }
+    if let Some(height) = values.line_height {
+        body.line_height = Some(height);
+        style = style.with_line_height(Some(height));
+    }
+    if let Some(spacing) = values.letter_spacing {
+        body.letter_spacing = Some(spacing);
+        style = style.with_letter_spacing(Some(spacing));
+    }
+    node.text_style = style;
+}
+
 impl LayoutEngine {
+    /// The parts of the text of `id` as they are at each size a range gives it. Call it before
+    /// `add_node` / `update_node`.
+    pub fn set_range_spans(
+        &mut self,
+        id: &Id,
+        spans: Vec<(f32, Vec<lh_text::TextSpan>, Option<String>)>,
+    ) {
+        if spans.is_empty() {
+            self.range_spans.remove(id);
+        } else {
+            let spans = spans
+                .into_iter()
+                .map(|(size, parts, shown)| (size.to_bits(), parts, shown))
+                .collect();
+            self.range_spans.insert(id.clone(), spans);
+        }
+    }
+
+    /// The text sizes the last layout took from a range, by layer.
+    #[must_use]
+    pub fn applied_texts(&self) -> std::collections::HashMap<Id, RangeText> {
+        self.nodes
+            .values()
+            .filter_map(|node| {
+                let responsive = node.responsive.as_ref()?;
+                let range = responsive.applied.as_ref()?;
+                let entry = width_overrides::override_for(&responsive.overrides, range)?;
+                Some((node.id.clone(), entry.set.text_values()?))
+            })
+            .collect()
+    }
+
     /// Document-level ranges. Without them every node keeps its base values.
     pub fn set_breakpoints(&mut self, breakpoints: &[BreakpointRange]) {
         self.breakpoints = breakpoints.to_vec();
+    }
+
+    /// The range each root is in by its base values, with no layout of the page: what chooses the
+    /// variants of the instances below it (`components.width-variant.1`).
+    pub fn root_ranges(
+        &mut self,
+        roots: &[Id],
+        catalog: &lh_text::FontCatalog,
+        cache: &mut lh_text::TextCache,
+    ) -> std::collections::HashMap<Id, Option<Id>> {
+        self.font_catalog = catalog.clone();
+        std::mem::swap(&mut self.text_cache, cache);
+        self.text_baselines.clear();
+        let ranges = roots
+            .iter()
+            .filter_map(|root| {
+                let mut tree = std::collections::HashSet::from([root.clone()]);
+                self.collect_descendants(root, &mut tree);
+                let tree: Vec<Id> = tree.into_iter().collect();
+                let width = self.base_root_width(root, &tree)?;
+                let range =
+                    width_overrides::active_range(&self.breakpoints, width).map(|r| r.id.clone());
+                Some((root.clone(), range))
+            })
+            .collect();
+        std::mem::swap(&mut self.text_cache, cache);
+        ranges
+    }
+
+    /// Ranges chosen before this layout. A root keeps the range its variants were chosen for, so
+    /// a frame that hugs does not move to another range because another variant is in it.
+    pub fn pin_root_ranges(&mut self, ranges: std::collections::HashMap<Id, Option<Id>>) {
+        self.pinned_ranges = ranges;
     }
 
     /// Width of the root frame from its base values: what selects the active range.
@@ -168,11 +288,14 @@ impl LayoutEngine {
             self.collect_descendants(root, &mut tree);
             let tree: Vec<Id> = tree.into_iter().collect();
             let before: Vec<Option<Id>> = tree.iter().map(|id| self.applied_range(id)).collect();
-            let Some(width) = self.base_root_width(root, &tree) else {
-                continue;
+            let range = if let Some(pinned) = self.pinned_ranges.get(root) {
+                pinned.clone()
+            } else {
+                let Some(width) = self.base_root_width(root, &tree) else {
+                    continue;
+                };
+                width_overrides::active_range(&self.breakpoints, width).map(|r| r.id.clone())
             };
-            let range =
-                width_overrides::active_range(&self.breakpoints, width).map(|r| r.id.clone());
             for id in &tree {
                 if let Some(node) = self.nodes.get_mut(id) {
                     apply(node, range.as_ref());

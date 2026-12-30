@@ -7,6 +7,8 @@ import {
   missingVariantCombinations,
   projectedRangeId,
   widthOverrideFor,
+  textValuesOf,
+  nodeForRange,
   boundsInParent,
   centreOf,
   placedInParent,
@@ -592,8 +594,10 @@ function hasTextDescendant(boxes: PaintedBox[], id: string): boolean {
 }
 
 function isLargeText(document: Document, node: Node): boolean {
-  const size = typeof node.text?.font_size === "number" ? node.text.font_size : null;
-  if (size === null) return false;
+  const own = typeof node.text?.font_size === "number" ? node.text.font_size : null;
+  if (own === null) return false;
+  // Large only if it is large at every width: the smallest size a width range gives counts too.
+  const size = Math.min(own, ...(node.width_overrides ?? []).flatMap((entry) => textValuesOf(entry.set.text)?.font_size ?? []));
   const weight = drawnFace(node.text, resolveNodeTypography(document, node, "light"), document.fonts)?.weight ?? 400;
   return size >= LARGE_TEXT_PX || (size >= LARGE_BOLD_TEXT_PX && weight >= BOLD_WEIGHT);
 }
@@ -1131,6 +1135,10 @@ function fontSizeOf(document: Document, node: Node): number {
   return resolveNodeTypography(document, node, "light")?.font_size ?? node.text?.font_size ?? 16;
 }
 
+/** The layer with the values of the width range it is drawn in at this view. */
+const drawnAt = (document: Document, pageId: string, node: Node, view: LayoutProjection | null): Node =>
+  node.width_overrides ? nodeForRange(node, projectedRangeId(document, pageId, node.id.value, view?.boxes)) : node;
+
 const RIGHT_TO_LEFT = /^[^\p{L}]*[\p{Script=Hebrew}\p{Script=Arabic}]/u;
 
 /** Edges of the frame the measured letters cross; null when the text was not measured. */
@@ -1159,14 +1167,16 @@ function textCutByItsBox(
   node: Node,
   views: ReadonlyArray<LayoutProjection | null>,
   indexes: ReadonlyMap<LayoutProjection, ReadonlyMap<string, LayoutBox>>,
+  pageId: string,
 ): Omit<QualityIssue, "evidence"> | null {
-  // A little more than half a line: less than that is empty room under the letters.
-  const allowed = fontSizeOf(document, node) * 0.6;
   const widths: number[] = [];
   let worst: { needs: number; has: number } | null = null;
   for (const view of views) {
     const box = view ? indexes.get(view)?.get(node.id.value) : undefined;
-    if (!view || !box?.text || box.text.height - box.height <= allowed) continue;
+    if (!view || !box?.text) continue;
+    // A little more than half a line: less than that is empty room under the letters.
+    const allowed = fontSizeOf(document, drawnAt(document, pageId, node, view)) * 0.6;
+    if (box.text.height - box.height <= allowed) continue;
     widths.push(view.width);
     if (!worst || box.text.height - box.height > worst.needs - worst.has) worst = { needs: box.text.height, has: box.height };
   }
@@ -1311,7 +1321,7 @@ function* checkTextOverlapAndClipSteps(
         }
         if (!inNodeScope(scope, a.id.value)) continue;
         if (a.text && a.visible) {
-          const cut = textCutByItsBox(document, a, views, indexes);
+          const cut = textCutByItsBox(document, a, views, indexes, page.id.value);
           if (cut) issues.push({ ...cut, evidence });
         }
         // Frames clip. In a free frame a decoration may bleed out, and a generous text box may too, so
@@ -1325,7 +1335,7 @@ function* checkTextOverlapAndClipSteps(
             // Hidden, always or at this width only: it takes no place, so nothing of it is cut.
             if (!shownAt(document, page.id.value, byId, a, view)) continue;
             const free = !parentHasLayout(parent) && !isControl(a);
-            const letters = free ? lettersOutside(document, parent, a, boxes) : null;
+            const letters = free ? lettersOutside(document, parent, drawnAt(document, page.id.value, a, view), boxes) : null;
             const past = letters ?? edgesOutside(parent, a, boxes);
             if (past.length === 0) continue;
             if (free && !letters && !startsOutside(parent, a, boxes)) continue;

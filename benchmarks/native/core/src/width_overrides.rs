@@ -13,7 +13,7 @@ use crate::grid_place::GridCell;
 use crate::grid_span::GridSpan;
 use crate::layout_item::{AlignSelf, Margin};
 use crate::placement::Placement;
-use crate::{Id, Layout, MAX_COORDINATE, Node, SizeMode, ValidationError};
+use crate::{Id, Layout, MAX_COORDINATE, Node, NodeKind, SizeMode, ValidationError};
 
 pub const MAX_BREAKPOINTS: usize = 8;
 pub const MAX_WIDTH_OVERRIDES: usize = 8;
@@ -58,6 +58,102 @@ where
     D: Deserializer<'de>,
 {
     Option::<T>::deserialize(deserializer).map(Some)
+}
+
+/// The sizes of a text while a range is active (`layout.width-text.1`). `Some(None)` clears a field
+/// in a patch.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TextOverride {
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub font_size: Option<Option<f32>>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub line_height: Option<Option<f32>>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub letter_spacing: Option<Option<f32>>,
+}
+
+/// The sizes a range gives a text, as the layer takes them; a field it does not say is `None`.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct RangeText {
+    pub font_size: Option<f32>,
+    pub line_height: Option<f32>,
+    pub letter_spacing: Option<f32>,
+}
+
+impl TextOverride {
+    fn values(self) -> Option<RangeText> {
+        let values = RangeText {
+            font_size: self.font_size.flatten(),
+            line_height: self.line_height.flatten(),
+            letter_spacing: self.letter_spacing.flatten(),
+        };
+        (values != RangeText::default()).then_some(values)
+    }
+
+    /// Only the fields that hold a value; `None` when none does.
+    fn stored(self) -> Option<Self> {
+        self.values().map(|values| Self {
+            font_size: values.font_size.map(Some),
+            line_height: values.line_height.map(Some),
+            letter_spacing: values.letter_spacing.map(Some),
+        })
+    }
+
+    /// `patch` on top of `self`, field by field.
+    fn merged(self, patch: Self) -> Self {
+        Self {
+            font_size: patch.font_size.or(self.font_size),
+            line_height: patch.line_height.or(self.line_height),
+            letter_spacing: patch.letter_spacing.or(self.letter_spacing),
+        }
+    }
+
+    /// Same limits and words as the fields of a text body.
+    ///
+    /// # Errors
+    /// A message naming `set.text`.
+    pub fn check(self) -> Result<(), String> {
+        if self == Self::default() {
+            return Err(
+                "set.text must hold at least one of font_size, line_height and letter_spacing"
+                    .to_string(),
+            );
+        }
+        if let Some(size) = self.font_size.flatten()
+            && !(size > 0.0 && size <= MAX_COORDINATE)
+        {
+            return Err("set.text.font_size must be finite and positive".to_string());
+        }
+        if let Some(height) = self.line_height.flatten()
+            && !(crate::text_paragraph::MIN_LINE_HEIGHT..=MAX_COORDINATE).contains(&height)
+        {
+            return Err(format!(
+                "set.text.line_height must be a number of px from {} to {MAX_COORDINATE}",
+                crate::text_paragraph::MIN_LINE_HEIGHT
+            ));
+        }
+        if let Some(spacing) = self.letter_spacing.flatten()
+            && !(-MAX_COORDINATE..=MAX_COORDINATE).contains(&spacing)
+        {
+            return Err(format!(
+                "set.text.letter_spacing must be a number of px from -{MAX_COORDINATE} to {MAX_COORDINATE}"
+            ));
+        }
+        Ok(())
+    }
 }
 
 /// Closed list of layout properties a range may override.
@@ -133,6 +229,13 @@ pub struct WidthOverrideSet {
         skip_serializing_if = "Option::is_none"
     )]
     pub size_rel: Option<Option<crate::layout_item::SizeRel>>,
+    /// The sizes of a text (`layout.width-text.1`); `Some(None)` clears them.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub text: Option<Option<TextOverride>>,
 }
 
 /// Names accepted by `ClearWidthOverride.properties`.
@@ -151,12 +254,19 @@ pub const OVERRIDABLE_PROPERTIES: &[&str] = &[
     "margin",
     "keeps_space",
     "size_rel",
+    "text",
 ];
 
 impl WidthOverrideSet {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         *self == Self::default()
+    }
+
+    /// The text sizes this set gives, if it gives any.
+    #[must_use]
+    pub fn text_values(&self) -> Option<RangeText> {
+        self.text.flatten().and_then(TextOverride::values)
     }
 
     /// Stored form: a span of 1 is written as `null`; a stacking order of 0 is written as `null`.
@@ -186,6 +296,8 @@ impl WidthOverrideSet {
         {
             *size_rel = None;
         }
+        // Without a value there is nothing to keep: the key goes, unlike `placement`.
+        self.text = self.text.flatten().and_then(TextOverride::stored).map(Some);
         self
     }
 
@@ -234,6 +346,13 @@ impl WidthOverrideSet {
         if let Some(size_rel) = self.size_rel {
             node.size_rel = crate::layout_item::normalized_size_rel(size_rel);
         }
+        if let Some(values) = self.text_values()
+            && let Some(body) = node.text.as_mut()
+        {
+            body.font_size = values.font_size.unwrap_or(body.font_size);
+            body.line_height = values.line_height.or(body.line_height);
+            body.letter_spacing = values.letter_spacing.or(body.letter_spacing);
+        }
     }
 
     /// `patch` on top of `self`; `size` merges per axis.
@@ -245,7 +364,14 @@ impl WidthOverrideSet {
             }),
             (old, new) => new.or(old),
         };
+        // Field by field like `size`; a `null` for all of the text stays until `normalized`.
+        let text = match (self.text.flatten(), patch.text) {
+            (old, None) => old.map(Some),
+            (_, Some(None)) => Some(None),
+            (old, Some(Some(new))) => Some(Some(old.unwrap_or_default().merged(new))),
+        };
         Self {
+            text,
             visible: patch.visible.or(self.visible),
             size_mode: patch.size_mode.or(self.size_mode),
             size,
@@ -282,6 +408,7 @@ impl WidthOverrideSet {
                 "margin" => out.margin = None,
                 "keeps_space" => out.keeps_space = None,
                 "size_rel" => out.size_rel = None,
+                "text" => out.text = None,
                 _ => {}
             }
         }
@@ -441,6 +568,17 @@ pub fn validate_width_override_shape(node: &Node) -> Result<(), ValidationError>
                 )));
             }
             seen.push(id);
+        }
+        if let Some(Some(text)) = entry.set.text {
+            text.check()
+                .map_err(|message| invalid(format!("node {}: {message}", node.id)))?;
+            // An instance takes them for a component whose root is a text.
+            if !matches!(node.kind, NodeKind::Text | NodeKind::Instance) {
+                return Err(invalid(format!(
+                    "node {}: set.text is only for text layers",
+                    node.id
+                )));
+            }
         }
         if let Some(size) = entry.set.size {
             let values = [size.width, size.height];

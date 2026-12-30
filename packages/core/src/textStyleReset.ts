@@ -1,17 +1,20 @@
 // 0.4.10 (C096): reset to text style. What stands over the `typography` variable of a layer —
-// fields of its parts, and the five text variables bound on the layer — and one batch that
-// takes it away, leaving color, underline, links, case, alignment and lists as they are.
+// fields of its parts, the five text variables bound on the layer and the text sizes of its width
+// ranges (layout.width-text.1) — and one batch that takes it away, leaving color, underline, links, case, alignment and lists as they are.
 import { type Batch, type Document, type Node } from "./index";
 import { modesAt } from "./modes";
 import { boundTokenId, effectiveArtworkTheme, resolveToken, type TokenBindingProperty, type TypographyValue } from "./tokens";
 import { runsOf, tidyRuns, type StyledRange } from "./textRuns";
+import { textValuesOf } from "./widthOverrides";
 
 export type TextStyleDeviationField = "font_family" | "font_weight" | "italic" | "font_size" | "line_height" | "letter_spacing";
 
 export interface TextStyleDeviation {
   field: TextStyleDeviationField;
-  /** A part of the text (`run`, with its range), or a variable bound on the layer (`binding`). */
-  source: "run" | "binding";
+  /** A part of the text (`run`, with its range), a variable bound on the layer (`binding`), or a width range (`range`). */
+  source: "run" | "binding" | "range";
+  /** The width ranges that say the value. */
+  rangeIds?: string[];
   range?: [number, number];
   /** The value seen, over the style. */
   seen: unknown;
@@ -22,6 +25,7 @@ export interface TextStyleDeviation {
 }
 
 const RUN_FIELDS: readonly TextStyleDeviationField[] = ["font_family", "font_weight", "italic", "font_size"];
+const SIZE_FIELDS = ["font_size", "line_height", "letter_spacing"] as const;
 const BINDING_FIELDS: readonly TextStyleDeviationField[] = ["font_family", "font_weight", "font_size", "line_height", "letter_spacing"];
 
 /** The typography style a layer names, or null when it has no `typography` variable. */
@@ -63,6 +67,13 @@ export function textStyleDeviations(document: Document, node: Node): TextStyleDe
     const { bound, seen } = bindingValue(document, node, field);
     if (bound) out.push(deviation({ field, source: "binding", seen, style: styleValueOf(style, field) }));
   }
+  for (const entry of node.width_overrides ?? []) {
+    const values = textValuesOf(entry.set.text);
+    for (const field of SIZE_FIELDS) {
+      const seen = values?.[field];
+      if (seen !== undefined) out.push(deviation({ field, source: "range", rangeIds: entry.range_ids.map((id) => id.value), seen, style: styleValueOf(style, field) }));
+    }
+  }
   return out;
 }
 
@@ -92,6 +103,12 @@ export function resetToTextStyle(document: Document, node: Node, fields?: readon
     if (deviations.some((item) => item.source === "binding" && item.field === field)) {
       operations.push({ kind: "BindToken", node_id: node.id, property: field as TokenBindingProperty, token_id: null });
     }
+  }
+  for (const entry of node.width_overrides ?? []) {
+    const ids = entry.range_ids.map((id) => id.value).join(" ");
+    const gone = deviations.filter((item) => item.source === "range" && item.rangeIds!.join(" ") === ids);
+    if (gone.length === 0) continue;
+    operations.push({ kind: "SetWidthOverride", id: node.id, range_ids: entry.range_ids, set: { text: Object.fromEntries(gone.map((item) => [item.field, null])) } });
   }
   return { ok: true, batch: { expected_revision: document.manifest.revision, operations } };
 }

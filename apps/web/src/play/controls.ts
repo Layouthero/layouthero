@@ -5,6 +5,7 @@
 // drawing a look (`applyControlLooks`) are in the core, which the exports read as well.
 import {
   applyControlLooks,
+  documentAtWidth,
   chosenComponentId,
   componentById,
   controlKey,
@@ -162,11 +163,16 @@ export function looksFromKeys(looks: Readonly<Record<string, string>>): ControlL
   });
 }
 
+/** `shownDocument` with the session ids that stand for the layers a look renamed. */
+export function lookedDocument(stored: Document, variants: PlayVariants, looks: Readonly<Record<string, string>>): ReturnType<typeof applyControlLooks> {
+  return applyControlLooks(documentAtWidth(applyPlayVariants(withBoundValues(stored), variants)), looksFromKeys(looks));
+}
+
 /**
  * The document as Preview shows it, in the one order every picture and the list of controls use: the
  * values of the variables, then the session's variant values, then the looks. The stored document is
  * never changed.
  */
 export function shownDocument(stored: Document, variants: PlayVariants = {}, looks: Readonly<Record<string, string>> = {}): Document {
-  return applyControlLooks(applyPlayVariants(withBoundValues(stored), variants), looksFromKeys(looks)).document;
+  return lookedDocument(stored, variants, looks).document;
 }

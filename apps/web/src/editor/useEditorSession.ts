@@ -349,8 +349,8 @@ export function useEditorSession(
         return appendHistory(rows, {
           revision: result.value.revision,
           kind: "edit",
-          label: labelForOperations(batch.operations),
-          change: summarizeChange(step?.document ?? previous, document, changed),
+          label: batch.history_label ?? labelForOperations(batch.operations),
+          change: batch.history_label ? null : summarizeChange(step?.document ?? previous, document, changed),
           at: document.manifest.updated_at,
           name: null,
           nodeCount: countNodes(document),

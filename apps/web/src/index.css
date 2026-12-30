@@ -58,7 +58,7 @@
 
   --head: 56px;
   --foot: 28px;
-  /* From the foot of the canvas to what stands above its tools. */
+  /* From the foot of the canvas to what stands above its tools, in one row; `useToolsRoom.ts` says it for two. */
   --tools-room: 66px;
   --desktop-header: var(--head);
   --desktop-statusbar: var(--foot);
@@ -5181,6 +5181,11 @@ h2.lh-page-bar-label {
 
 /* D40 Deliver code inspector: plain monospace text, no highlighter. Hits use fill + weight + a marker, never colour alone. */
 .lh-code-inspector { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+/* The colour and unit choices above the code: two menus, plus the design scale for pt/dp. They wrap and never push the code sideways. */
+.lh-code-inspector > .lh-code-units .lh-code-layer { flex-direction: row; align-items: center; gap: 8px; }
+.lh-code-units { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); min-width: 0; }
+.lh-code-units select { max-width: 100%; }
+@media (pointer: coarse) { .lh-code-units select { min-height: var(--touch-target, 44px); } }
 .lh-code-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-3); }
 .lh-code-tabs { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--control-border); border-radius: 8px; overflow: hidden; background: var(--panel); }
 .lh-code-tabs button {
@@ -5227,6 +5232,15 @@ h2.lh-page-bar-label {
 .lh-inspector .lh-css-view { margin-block: var(--space-2) var(--space-3); }
 .lh-inspector .lh-inspect-css-code { max-height: none; }
 .lh-inspect-css-code { max-height: 320px; overflow: auto; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: 8px; background: var(--raised); white-space: pre-wrap; overflow-wrap: anywhere; }
+.lh-values { min-width: 0; }
+.lh-values-heading { margin: 0; font-size: var(--type-label-size); font-weight: 600; color: var(--muted); }
+.lh-values-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+/* The name, what the value is, and the copy button: a long colour wraps in its own column and the button keeps its place. */
+.lh-value-row { display: grid; grid-template-columns: 88px minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-2); min-width: 0; font-size: var(--type-label-size); }
+.lh-value-name { overflow-wrap: anywhere; }
+.lh-value-what { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.lh-value-text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.lh-value-token { color: var(--muted); }
 .lh-inspect-css-code:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .lh-code-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .lh-code-cap { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-2) var(--space-3); border-top: 1px solid var(--line); font-size: var(--type-label-size); }
@@ -5829,15 +5843,13 @@ div.lh-reading-note > ul { display: grid; gap: 1px; margin: 0; padding: 0; list-
 @media (pointer: coarse) { .lh-design .lh-canvas-root:has(.lh-canvas-rulers) .lh-canvas-stage > .lh-canvas-glyph-note { inset-block-start: 86px; } }
 
 /* What the canvas has to say goes to the status bar (Design.tsx); here it stays for screen readers. */
-.lh-design .lh-canvas-meta { position: absolute; inset-inline-start: 12px; bottom: 12px; z-index: 4; max-width: min(420px, calc(100% - 24px)); }
+.lh-design .lh-canvas-meta { position: absolute; inset-inline-start: 12px; bottom: var(--tools-room); z-index: 4; max-width: min(420px, calc(100% - 24px)); }
 .lh-design .lh-canvas-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .lh-design .lh-canvas-help { display: none; }
 .lh-design .lh-canvas-meta .lh-canvas-diagnostics { padding: 4px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-float); }
-/* Open, or where the tools reach the edge of the canvas, the notes stand above them. */
-.lh-design .lh-canvas-meta:has([open]) { bottom: var(--tools-room); }
+/* The notes stand above the tools: how near those come to the edge depends on the panels, not on the window. */
+.lh-design:has(.lh-selected-bar) .lh-canvas-meta { bottom: calc(var(--tools-room) + 64px); }
 @media (max-width: 1279px) {
-  .lh-design .lh-canvas-meta { bottom: var(--tools-room); }
-  .lh-design:has(.lh-selected-bar) .lh-canvas-meta { bottom: calc(var(--tools-room) + 64px); }
   /* The text field and its buttons may stand anywhere on a small canvas; the notes come back after them. */
   .lh-design:has(.lh-canvas-inline-textarea) .lh-canvas-meta { visibility: hidden; }
 }
@@ -5976,9 +5988,10 @@ div.lh-reading-note > ul { display: grid; gap: 1px; margin: 0; padding: 0; list-
 @media (min-width: 1000px) and (max-width: 1100px) and (pointer: fine) { .lh-design .lh-tool-pill { gap: 0; } .lh-design .lh-tool-pill .lh-tool.lh-button { width: 26px; } }
 /* With a mouse on a window as narrow as a phone the tools and the commands share one row: the fourteen buttons take its width. */
 @media (max-width: 420px) and (pointer: fine) { .lh-design .lh-tool-pill .lh-tool.lh-button { width: clamp(24px, calc((100vw - 30px) / 14), 32px); min-width: 0; padding: 0; } }
-/* Where twelve buttons for a finger have no room, the shapes share one button and everything stays in one row. */
+/* Where twelve buttons for a finger have no room, the shapes share one button. On a phone everything stays in one row;
+   between the panels of a tablet it does too, until the assistant takes the room for it. */
 @media (pointer: coarse) { :root { --tools-room: 76px; } }
-@media (max-width: 600px) and (pointer: coarse), (min-width: 1000px) and (max-width: 1100px) and (pointer: coarse) {
+@media (max-width: 600px) and (pointer: coarse) {
   .lh-design .lh-tool-pill { flex-wrap: nowrap; justify-content: center; overflow: visible; }
 }
 @media (max-width: 350px) and (pointer: coarse) {
@@ -7235,3 +7248,61 @@ p.lh-icons-name { display: flex; flex-direction: column; gap: var(--space-1); }
 .lh-focus-banner:not(.lh-canvas-topbar > *) .lh-focus-banner-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
 .lh-focus-banner-leave.lh-button { flex: none; }
 @media (pointer: coarse) { .lh-focus-banner-leave.lh-button { min-height: var(--touch-target, 44px); } }
+
+/* E075: the code of a frame, beside the canvas; where there is no room beside it, on the whole screen. */
+.lh-code-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-3);
+  background: var(--panel);
+  color: var(--text);
+  border-inline-start: 1px solid var(--line);
+}
+.lh-code-editor[data-full] { position: fixed; inset: 0; z-index: 340; border: 0; }
+/* Put away for a look at the canvas: a bar at the foot with the way back. */
+.lh-code-editor[data-peek] { inset: auto 0 0; border-block-start: 1px solid var(--line); }
+.lh-code-editor [hidden] { display: none; }
+.lh-code-editor h2 { flex: 1; min-width: 0; margin: 0; font-size: var(--type-body-size); font-weight: 650; overflow-wrap: anywhere; }
+.lh-code-editor h3 { margin: var(--space-2) 0 var(--space-1); font-size: var(--type-label-size); font-weight: 650; }
+.lh-code-editor-head { display: flex; align-items: center; gap: var(--space-2); }
+.lh-code-editor-tabs { display: flex; gap: var(--space-1); border-block-end: 1px solid var(--line); }
+.lh-code-editor-tabs button { padding: var(--space-1) var(--space-3); border: 0; border-block-end: 2px solid transparent; background: none; color: var(--muted); font: inherit; cursor: pointer; }
+.lh-code-editor-tabs button:hover { background: var(--hover); }
+.lh-code-editor-tabs button[aria-selected="true"] { border-block-end-color: var(--selection); color: var(--text); font-weight: 650; }
+.lh-code-editor-field { display: flex; flex: 1 1 0; min-height: 160px; border: 1px solid var(--line); border-radius: var(--radius); }
+.lh-code-editor-gutter,
+.lh-code-editor-field textarea {
+  margin: 0;
+  padding: var(--space-2);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 18px;
+  font-variant-ligatures: none;
+}
+.lh-code-editor-gutter { flex: none; min-width: 4ch; overflow: hidden; text-align: end; color: var(--muted); border-inline-end: 1px solid var(--line); user-select: none; }
+.lh-code-editor-field textarea { flex: 1; min-width: 0; resize: none; border: 0; border-radius: 0; background: var(--panel); color: var(--text); direction: ltr; text-align: left; white-space: pre; overflow: auto; tab-size: 2; }
+.lh-code-editor-field textarea:focus-visible { outline-offset: -2px; }
+.lh-code-editor-note { margin: 0; color: var(--muted); font-size: var(--type-label-size); }
+.lh-code-editor-report { flex: 0 1 auto; max-height: 34%; overflow: auto; }
+.lh-code-editor-report:empty { display: none; }
+.lh-code-editor-report fieldset { margin: 0 0 var(--space-2); padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius); }
+.lh-code-editor-report label { display: flex; align-items: center; gap: var(--space-2); overflow-wrap: anywhere; }
+.lh-code-editor-findings { margin: 0; padding: 0; list-style: none; }
+.lh-code-editor-findings button { display: block; width: 100%; padding: var(--space-1) 0; border: 0; background: none; color: inherit; font: inherit; font-size: var(--type-label-size); text-align: start; cursor: pointer; overflow-wrap: anywhere; }
+.lh-code-editor-findings button:hover { background: var(--hover); }
+.lh-code-editor-said { font-size: var(--type-label-size); max-height: 20%; overflow: auto; }
+.lh-code-editor-said:empty { display: none; }
+.lh-code-editor-said[data-error] { color: var(--danger); }
+.lh-code-editor-said ul { margin: var(--space-1) 0 0; padding-inline-start: var(--space-4); }
+.lh-code-editor-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
+.lh-code-editor-goes { max-height: 50vh; overflow: auto; }
+@media (pointer: coarse) {
+  .lh-code-editor button,
+  .lh-code-editor-report label { min-height: var(--touch-target, 44px); }
+  .lh-code-editor button { min-width: var(--touch-target, 44px); }
+  .lh-code-editor-field textarea,
+  .lh-code-editor-gutter { font-size: 16px; line-height: 24px; }
+}

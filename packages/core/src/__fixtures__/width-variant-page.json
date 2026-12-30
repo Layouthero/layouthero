@@ -1,0 +1,880 @@
+{
+  "document": {
+    "component_sets": [
+      {
+        "axes": [
+          {
+            "name": "Size",
+            "values": [
+              "Desktop",
+              "Phone"
+            ]
+          }
+        ],
+        "id": "buttons",
+        "members": [
+          {
+            "component_id": "desk",
+            "values": [
+              "Desktop"
+            ]
+          },
+          {
+            "component_id": "phone",
+            "values": [
+              "Phone"
+            ]
+          }
+        ],
+        "name": "Button",
+        "width_axis": "Size"
+      },
+      {
+        "axes": [
+          {
+            "name": "Size",
+            "values": [
+              "Desktop",
+              "Phone"
+            ]
+          }
+        ],
+        "id": "chips",
+        "members": [
+          {
+            "component_id": "wide",
+            "values": [
+              "Desktop"
+            ]
+          },
+          {
+            "component_id": "narrow",
+            "values": [
+              "Phone"
+            ]
+          }
+        ],
+        "name": "Chip",
+        "width_axis": "Size"
+      }
+    ],
+    "components": [
+      {
+        "id": "desk",
+        "name": "desk",
+        "nodes": [
+          {
+            "asset_ref": null,
+            "children": [
+              "desk-label",
+              "desk-mark"
+            ],
+            "component_ref": null,
+            "geometry": {
+              "height": 20,
+              "rotation": 0,
+              "width": 40,
+              "x": 0,
+              "y": 0
+            },
+            "id": "desk-root",
+            "kind": "frame",
+            "layout": {
+              "row": {
+                "align": "start",
+                "gap": 4,
+                "padding": {
+                  "bottom": 8,
+                  "left": 16,
+                  "right": 16,
+                  "top": 8
+                }
+              }
+            },
+            "locked": false,
+            "max": [
+              4000,
+              4000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "root",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "a": 255,
+                "b": 250,
+                "g": 230,
+                "r": 220
+              }
+            },
+            "parent_id": null,
+            "semantic_role": null,
+            "size_mode": [
+              "hug",
+              "hug"
+            ],
+            "visible": true
+          },
+          {
+            "asset_ref": null,
+            "children": [],
+            "component_ref": null,
+            "geometry": {
+              "height": 20,
+              "rotation": 0,
+              "width": 40,
+              "x": 0,
+              "y": 0
+            },
+            "id": "desk-label",
+            "kind": "text",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              4000,
+              4000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "label",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "a": 255,
+                "b": 0,
+                "g": 0,
+                "r": 0
+              }
+            },
+            "parent_id": "desk-root",
+            "semantic_role": null,
+            "size_mode": [
+              "hug",
+              "hug"
+            ],
+            "text": {
+              "characters": "Buy it now",
+              "font_id": "inter-regular-4.0",
+              "font_size": 20,
+              "line_height": 28
+            },
+            "visible": true
+          },
+          {
+            "asset_ref": null,
+            "children": [],
+            "component_ref": null,
+            "geometry": {
+              "height": 20,
+              "rotation": 0,
+              "width": 40,
+              "x": 0,
+              "y": 0
+            },
+            "id": "desk-mark",
+            "kind": "rect",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              4000,
+              4000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "mark",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "a": 255,
+                "b": 160,
+                "g": 80,
+                "r": 20
+              }
+            },
+            "parent_id": "desk-root",
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "visible": true
+          }
+        ],
+        "overrides_whitelist": [],
+        "root_node_id": "desk-root"
+      },
+      {
+        "id": "phone",
+        "name": "phone",
+        "nodes": [
+          {
+            "asset_ref": null,
+            "children": [
+              "phone-label"
+            ],
+            "component_ref": null,
+            "geometry": {
+              "height": 20,
+              "rotation": 0,
+              "width": 40,
+              "x": 0,
+              "y": 0
+            },
+            "id": "phone-root",
+            "kind": "frame",
+            "layout": {
+              "row": {
+                "align": "start",
+                "gap": 4,
+                "padding": {
+                  "bottom": 4,
+                  "left": 8,
+                  "right": 8,
+                  "top": 4
+                }
+              }
+            },
+            "locked": false,
+            "max": [
+              4000,
+              4000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "root",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "a": 255,
+                "b": 220,
+                "g": 230,
+                "r": 250
+              }
+            },
+            "parent_id": null,
+            "semantic_role": null,
+            "size_mode": [
+              "hug",
+              "hug"
+            ],
+            "visible": true
+          },
+          {
+            "asset_ref": null,
+            "children": [],
+            "component_ref": null,
+            "geometry": {
+              "height": 20,
+              "rotation": 0,
+              "width": 40,
+              "x": 0,
+              "y": 0
+            },
+            "id": "phone-label",
+            "kind": "text",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              4000,
+              4000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "label",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "a": 255,
+                "b": 0,
+                "g": 0,
+                "r": 0
+              }
+            },
+            "parent_id": "phone-root",
+            "semantic_role": null,
+            "size_mode": [
+              "hug",
+              "hug"
+            ],
+            "text": {
+              "characters": "Buy",
+              "font_id": "inter-regular-4.0",
+              "font_size": 14,
+              "line_height": 20
+            },
+            "visible": true
+          }
+        ],
+        "overrides_whitelist": [],
+        "root_node_id": "phone-root"
+      },
+      {
+        "id": "wide",
+        "name": "wide",
+        "nodes": [
+          {
+            "asset_ref": null,
+            "children": [],
+            "component_ref": null,
+            "geometry": {
+              "height": 32,
+              "rotation": 0,
+              "width": 160,
+              "x": 0,
+              "y": 0
+            },
+            "id": "wide-root",
+            "kind": "rect",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              4000,
+              4000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "root",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "a": 255,
+                "b": 40,
+                "g": 40,
+                "r": 200
+              }
+            },
+            "parent_id": null,
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "visible": true
+          }
+        ],
+        "overrides_whitelist": [],
+        "root_node_id": "wide-root"
+      },
+      {
+        "id": "narrow",
+        "name": "narrow",
+        "nodes": [
+          {
+            "asset_ref": null,
+            "children": [],
+            "component_ref": null,
+            "geometry": {
+              "height": 24,
+              "rotation": 0,
+              "width": 96,
+              "x": 0,
+              "y": 0
+            },
+            "id": "narrow-root",
+            "kind": "rect",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              4000,
+              4000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "root",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "a": 255,
+                "b": 200,
+                "g": 40,
+                "r": 40
+              }
+            },
+            "parent_id": null,
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "visible": true
+          }
+        ],
+        "overrides_whitelist": [],
+        "root_node_id": "narrow-root"
+      },
+      {
+        "id": "holder",
+        "name": "holder",
+        "nodes": [
+          {
+            "asset_ref": null,
+            "children": [
+              "holder-title",
+              "holder-use"
+            ],
+            "component_ref": null,
+            "geometry": {
+              "height": 20,
+              "rotation": 0,
+              "width": 40,
+              "x": 0,
+              "y": 0
+            },
+            "id": "holder-root",
+            "kind": "frame",
+            "layout": {
+              "column": {
+                "align": "start",
+                "gap": 4,
+                "padding": {
+                  "bottom": 6,
+                  "left": 6,
+                  "right": 6,
+                  "top": 6
+                }
+              }
+            },
+            "locked": false,
+            "max": [
+              4000,
+              4000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "root",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "a": 255,
+                "b": 235,
+                "g": 235,
+                "r": 235
+              }
+            },
+            "parent_id": null,
+            "semantic_role": null,
+            "size_mode": [
+              "hug",
+              "hug"
+            ],
+            "visible": true
+          },
+          {
+            "asset_ref": null,
+            "children": [],
+            "component_ref": null,
+            "geometry": {
+              "height": 20,
+              "rotation": 0,
+              "width": 40,
+              "x": 0,
+              "y": 0
+            },
+            "id": "holder-title",
+            "kind": "text",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              4000,
+              4000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "label",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "a": 255,
+                "b": 0,
+                "g": 0,
+                "r": 0
+              }
+            },
+            "parent_id": "holder-root",
+            "semantic_role": null,
+            "size_mode": [
+              "hug",
+              "hug"
+            ],
+            "text": {
+              "characters": "Card",
+              "font_id": "inter-regular-4.0",
+              "font_size": 16,
+              "line_height": 22
+            },
+            "visible": true
+          },
+          {
+            "asset_ref": null,
+            "children": [],
+            "component_ref": "desk",
+            "geometry": {
+              "height": 0,
+              "rotation": 0,
+              "width": 0,
+              "x": 0,
+              "y": 0
+            },
+            "id": "holder-use",
+            "kind": "instance",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              4000,
+              4000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "holder-use",
+            "overrides": {},
+            "paint": "none",
+            "parent_id": "holder-root",
+            "semantic_role": null,
+            "size_mode": [
+              "hug",
+              "hug"
+            ],
+            "visible": true
+          }
+        ],
+        "overrides_whitelist": [],
+        "root_node_id": "holder-root"
+      }
+    ],
+    "manifest": {
+      "active_branch": null,
+      "breakpoints": [
+        {
+          "id": "bp-phone",
+          "max_width": 500,
+          "min_width": 0,
+          "name": "Phone"
+        }
+      ],
+      "created_at": "2026-12-21T00:00:00Z",
+      "document_id": "doc",
+      "format_version": 1,
+      "pages": [
+        {
+          "id": "pg",
+          "name": "P",
+          "nodes": [
+            {
+              "asset_ref": null,
+              "children": [
+                "plain",
+                "chip",
+                "card"
+              ],
+              "component_ref": null,
+              "geometry": {
+                "height": 20,
+                "rotation": 0,
+                "width": 40,
+                "x": 0,
+                "y": 0
+              },
+              "id": "home",
+              "kind": "frame",
+              "layout": {
+                "column": {
+                  "align": "start",
+                  "gap": 8,
+                  "padding": {
+                    "bottom": 8,
+                    "left": 8,
+                    "right": 8,
+                    "top": 8
+                  }
+                }
+              },
+              "locked": false,
+              "max": [
+                4000,
+                4000
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "name": "home",
+              "overrides": {},
+              "paint": {
+                "solid": {
+                  "a": 255,
+                  "b": 255,
+                  "g": 255,
+                  "r": 255
+                }
+              },
+              "parent_id": null,
+              "semantic_role": null,
+              "size_mode": [
+                "fill",
+                "hug"
+              ],
+              "visible": true
+            },
+            {
+              "asset_ref": null,
+              "children": [],
+              "component_ref": "desk",
+              "geometry": {
+                "height": 0,
+                "rotation": 0,
+                "width": 0,
+                "x": 0,
+                "y": 0
+              },
+              "id": "plain",
+              "kind": "instance",
+              "layout": "none",
+              "locked": false,
+              "max": [
+                4000,
+                4000
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "name": "plain",
+              "overrides": {},
+              "paint": "none",
+              "parent_id": "home",
+              "semantic_role": null,
+              "size_mode": [
+                "hug",
+                "hug"
+              ],
+              "visible": true
+            },
+            {
+              "asset_ref": null,
+              "children": [],
+              "component_ref": "wide",
+              "geometry": {
+                "height": 0,
+                "rotation": 0,
+                "width": 0,
+                "x": 0,
+                "y": 0
+              },
+              "id": "chip",
+              "kind": "instance",
+              "layout": "none",
+              "locked": false,
+              "max": [
+                4000,
+                4000
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "name": "chip",
+              "overrides": {},
+              "paint": "none",
+              "parent_id": "home",
+              "semantic_role": null,
+              "size_mode": [
+                "hug",
+                "hug"
+              ],
+              "visible": true
+            },
+            {
+              "asset_ref": null,
+              "children": [],
+              "component_ref": "holder",
+              "geometry": {
+                "height": 0,
+                "rotation": 0,
+                "width": 0,
+                "x": 0,
+                "y": 0
+              },
+              "id": "card",
+              "kind": "instance",
+              "layout": "none",
+              "locked": false,
+              "max": [
+                4000,
+                4000
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "name": "card",
+              "overrides": {},
+              "paint": "none",
+              "parent_id": "home",
+              "semantic_role": null,
+              "size_mode": [
+                "hug",
+                "hug"
+              ],
+              "visible": true
+            }
+          ],
+          "ordered_root_ids": [
+            "home"
+          ]
+        }
+      ],
+      "project_id": "prj",
+      "required_features": [
+        "components.sets.1",
+        "components.width-variant.1",
+        "layout.width-overrides.1",
+        "text.paragraph.1"
+      ],
+      "revision": 1,
+      "title": "T",
+      "updated_at": "2026-12-21T00:00:00Z"
+    },
+    "tokens": []
+  },
+  "sizes": {
+    "390": {
+      "card": [
+        53.306640625,
+        66.0
+      ],
+      "card__holder-title": [
+        36.2265625,
+        22.0
+      ],
+      "card__holder-use": [
+        41.306640625,
+        28.0
+      ],
+      "card__holder-use__phone-label": [
+        25.306640625,
+        20.0
+      ],
+      "chip": [
+        96.0,
+        24.0
+      ],
+      "home": [
+        390.0,
+        150.0
+      ],
+      "plain": [
+        41.306640625,
+        28.0
+      ],
+      "plain__phone-label": [
+        25.306640625,
+        20.0
+      ]
+    },
+    "500": {
+      "card": [
+        186.603515625,
+        82.0
+      ],
+      "card__holder-title": [
+        36.2265625,
+        22.0
+      ],
+      "card__holder-use": [
+        174.603515625,
+        44.0
+      ],
+      "card__holder-use__desk-label": [
+        98.603515625,
+        28.0
+      ],
+      "card__holder-use__desk-mark": [
+        40.0,
+        20.0
+      ],
+      "chip": [
+        160.0,
+        32.0
+      ],
+      "home": [
+        500.0,
+        190.0
+      ],
+      "plain": [
+        174.603515625,
+        44.0
+      ],
+      "plain__desk-label": [
+        98.603515625,
+        28.0
+      ],
+      "plain__desk-mark": [
+        40.0,
+        20.0
+      ]
+    },
+    "900": {
+      "card": [
+        186.603515625,
+        82.0
+      ],
+      "card__holder-title": [
+        36.2265625,
+        22.0
+      ],
+      "card__holder-use": [
+        174.603515625,
+        44.0
+      ],
+      "card__holder-use__desk-label": [
+        98.603515625,
+        28.0
+      ],
+      "card__holder-use__desk-mark": [
+        40.0,
+        20.0
+      ],
+      "chip": [
+        160.0,
+        32.0
+      ],
+      "home": [
+        900.0,
+        190.0
+      ],
+      "plain": [
+        174.603515625,
+        44.0
+      ],
+      "plain__desk-label": [
+        98.603515625,
+        28.0
+      ],
+      "plain__desk-mark": [
+        40.0,
+        20.0
+      ]
+    }
+  }
+}

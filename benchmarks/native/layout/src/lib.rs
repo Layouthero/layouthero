@@ -9,6 +9,7 @@
 
 mod flow;
 mod responsive;
+pub use responsive::base_frame_width;
 mod tracked_grid;
 mod tracks;
 
@@ -251,12 +252,16 @@ pub struct LayoutEngine {
     width: f32,
     height: f32,
     breakpoints: Vec<lh_core::width_overrides::BreakpointRange>,
+    /// Ranges of roots the caller has already chosen (`components.width-variant.1`).
+    pinned_ranges: HashMap<Id, Option<Id>>,
     font_catalog: lh_text::FontCatalog,
     text_cache: lh_text::TextCache,
     /// Where each grid put its tracks when its layers were last placed.
     grid_lines: HashMap<Id, GridLines>,
     /// Line heights and letter spacings of bound typography tokens, by node; the node itself carries none.
     token_texts: HashMap<Id, (f32, Option<f32>)>,
+    /// The parts of ranged texts at the sizes of their ranges.
+    range_spans: HashMap<Id, responsive::RangeSpans>,
     /// The first baseline of each text at each width it was asked at, for one `run_layout` call: the
     /// measure and the placement of a line both ask, and building the key of a paragraph is not free.
     text_baselines: HashMap<(Id, u32), Option<f32>>,
@@ -304,10 +309,12 @@ impl LayoutEngine {
             width: viewport_width,
             height: viewport_height,
             breakpoints: Vec::new(),
+            pinned_ranges: HashMap::new(),
             font_catalog: lh_text::FontCatalog::new(),
             text_cache: lh_text::TextCache::default(),
             grid_lines: HashMap::new(),
             token_texts: HashMap::new(),
+            range_spans: HashMap::new(),
             text_baselines: HashMap::new(),
             frame_baselines: HashMap::new(),
             text_spans: HashMap::new(),
@@ -502,7 +509,11 @@ impl LayoutEngine {
                     node.semantic_role.as_deref(),
                     Some("private") | Some("confidential")
                 ),
-                responsive: responsive::responsive_of(node),
+                responsive: responsive::responsive_of(
+                    node,
+                    &text_style,
+                    self.range_spans.get(&node.id),
+                ),
                 text: node.text.clone(),
                 text_style,
                 resolved: None,
@@ -590,7 +601,11 @@ impl LayoutEngine {
                     node.semantic_role.as_deref(),
                     Some("private") | Some("confidential")
                 ),
-                responsive: responsive::responsive_of(node),
+                responsive: responsive::responsive_of(
+                    node,
+                    &text_style,
+                    self.range_spans.get(&node.id),
+                ),
                 text: node.text.clone(),
                 text_style,
                 resolved: previous.as_ref().and_then(|n| n.resolved),

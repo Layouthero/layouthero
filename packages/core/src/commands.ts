@@ -120,7 +120,7 @@ import { changedFields, componentSource, sameLayerValue, planComponentLayers, so
 import { propertyKey, propertyTargets } from "./componentProperties";
 import {
   carriedChoices,
-  carryAxisStates,
+  carryAxisStates, carryWidthAxis,
   carryInnerValues,
   componentSetsIssue,
   dropResting,
@@ -500,7 +500,8 @@ export interface OperationCreateComponentSet {
 export interface OperationUpdateComponentSet {
   kind: "UpdateComponentSet";
   id: Id;
-  patch: { name?: string; axes?: ComponentSetAxis[]; members?: ComponentSetMember[] };
+  /** `width_axis: null` stops the set following the width. */
+  patch: { name?: string; axes?: ComponentSetAxis[]; members?: ComponentSetMember[]; width_axis?: string | null };
   /** Must be true when values kept for another variant would have no variant left that takes them. */
   confirm?: true;
 }
@@ -5048,6 +5049,14 @@ export class DocumentStore {
         else {
           const next = { ...sets[index]! };
           if (op.patch.name !== undefined) next.name = op.patch.name;
+          const widthAxis =
+            op.patch.width_axis !== undefined
+              ? (op.patch.width_axis ?? undefined)
+              : op.patch.axes !== undefined
+                ? carryWidthAxis(sets[index]!, op.patch.axes, op.patch.members)
+                : next.width_axis;
+          if (widthAxis === undefined) delete next.width_axis;
+          else next.width_axis = widthAxis;
           if (op.patch.axes !== undefined)
             next.axes = carryAxisStates(sets[index]!.axes, deepClone(op.patch.axes), sets[index]!.members, op.patch.members !== undefined ? deepClone(op.patch.members) : undefined);
           if (op.patch.members !== undefined) next.members = deepClone(op.patch.members);

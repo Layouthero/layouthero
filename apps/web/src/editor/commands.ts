@@ -1257,6 +1257,7 @@ const WINDOW_KEYWORDS = {
   "duplicate-page": "powiel strona kopia duplicate page copy",
   "delete-pages": "strony kilka delete remove pages several",
   "move-to-page": "warstwy move layers to page",
+  "arrange-width": "telefon tablet zakres arrange width phone tablet responsive",
 } as const;
 
 /** A command that only the palette has: it opens a window of the project menu and has no key of its own. */

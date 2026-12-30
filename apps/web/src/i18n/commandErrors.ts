@@ -84,6 +84,10 @@ export function commandErrorText(error: { code?: string; details?: unknown; mess
     if (twoStates) return translateNow("cmdErr.setValueTwoStates", { set: twoStates[1]!, axis: twoStates[2]!, value: twoStates[3]! });
     const twoAxes = /^set '(.*?)': only one axis may have states, but '(.*?)' and '(.*?)' both do/.exec(developer);
     if (twoAxes) return translateNow("cmdErr.setTwoStateAxes", { set: twoAxes[1]!, first: twoAxes[2]!, second: twoAxes[3]! });
+    const noWidthAxis = /^set '(.*?)': the width axis '(.*?)' is not an axis of the set/.exec(developer);
+    if (noWidthAxis) return translateNow("cmdErr.setWidthAxisMissing", { set: noWidthAxis[1]!, axis: noWidthAxis[2]! });
+    const widthStates = /^set '(.*?)': the axis '(.*?)' has states and cannot follow the width/.exec(developer);
+    if (widthStates) return translateNow("cmdErr.setWidthAxisStates", { set: widthStates[1]!, axis: widthStates[2]! });
   }
   // Token errors name what is wrong: the alias chain, or the field and the token that does not fit it.
   if (Array.isArray(details.path)) {

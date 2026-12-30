@@ -19,6 +19,7 @@ export {
   exportHtml,
   exportReact,
   exportNodeCss,
+  htmlParts,
   exportedPageSize,
   exportBaseCss,
   reactRootComponentNames,
@@ -34,7 +35,7 @@ export { CJK_STYLE, cjkFontFamily, cjkFontPath } from "./cjkCss";
 export { subsetEmojiFont } from "./emojiSubset";
 export { subsetCjkFont } from "./cjkSubset";
 export { emojiTextOf } from "./emojiCss";
-export type { NodeCssExport, NodeCssLine } from "./html";
+export type { HtmlParts, NodeCssExport, NodeCssLine } from "./html";
 export {
   exportReactProject,
   REACT_PROJECT_DEPENDENCIES,

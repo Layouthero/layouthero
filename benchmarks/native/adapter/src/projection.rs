@@ -27,6 +27,8 @@ use std::collections::HashMap;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 
+mod width_variant;
+use width_variant::{WidthVariants, width_variants};
 mod motion;
 mod moved;
 use moved::take_moved;
@@ -850,6 +852,8 @@ fn changed_nodes<'a>(old: &'a Document, new: &'a Document) -> Option<Vec<&'a str
     let same_ground = old.tokens == new.tokens
         && old.components == new.components
         && old.library == new.library
+        // A set says which variant a width draws, so instances change that are stored as before.
+        && old.component_sets == new.component_sets
         // A saved style, like a page's mode below, reaches layers that did not change themselves.
         && old.styles == new.styles
         && a.document_id == b.document_id
@@ -1223,6 +1227,7 @@ fn has_emoji_ink(node: &Node, texts: &TextStore) -> bool {
 fn layer_runs(
     node: &Node,
     typography: Option<&lh_core::TypographyValue>,
+    range: Option<f32>,
     font_catalog: &lh_text::FontCatalog,
     fonts: &[lh_core::ProjectFont],
 ) -> lh_text::ResolvedRuns {
@@ -1237,8 +1242,29 @@ fn layer_runs(
         typography.map(|t| (t.font_family.as_str(), t.font_weight)),
         fonts,
     );
-    let size = typography.map_or(body.font_size, |t| t.font_size);
+    // The size of a width range stands over the text style; a run with a size of its own keeps it.
+    let size = range.unwrap_or_else(|| typography.map_or(body.font_size, |t| t.font_size));
     lh_text::resolve_runs(&body.characters, &body.runs, &own_face, &base, size, fonts)
+}
+
+/// The parts of `node` at each size a width range gives it, for the engine to take one of.
+fn range_runs(
+    node: &Node,
+    typography: Option<&lh_core::TypographyValue>,
+    font_catalog: &lh_text::FontCatalog,
+    fonts: &[lh_core::ProjectFont],
+) -> Vec<(f32, Vec<lh_text::TextSpan>, Option<String>)> {
+    if node.text.as_ref().is_none_or(|body| body.runs.is_empty()) {
+        return Vec::new();
+    }
+    node.width_overrides
+        .iter()
+        .filter_map(|entry| entry.set.text_values()?.font_size)
+        .map(|size| {
+            let runs = layer_runs(node, typography, Some(size), font_catalog, fonts);
+            (size, runs.spans, runs.shown)
+        })
+        .collect()
 }
 
 /// Everything the shaper is given for one text layer; equal inputs give equal outlines.
@@ -1452,6 +1478,168 @@ fn stand_by_its_size(input: &mut Node, inner: bool) {
     }
 }
 
+/// The layout engine with every layer of the page, instances expanded to the variants `variants`
+/// chooses. `only` limits it to the trees of those roots.
+fn build_engine(
+    document: &Document,
+    (width, height): (f32, f32),
+    profile: ProjectionProfile,
+    font_catalog: &lh_text::FontCatalog,
+    variants: &WidthVariants,
+    only: Option<&HashSet<Id>>,
+) -> (LayoutEngine, BTreeMap<String, InstanceExpansion>) {
+    let artwork_theme = effective_artwork_theme(document);
+    let mut instance_expansions: BTreeMap<String, InstanceExpansion> = BTreeMap::new();
+    let wanted = only.map(|roots| layers_under(document, roots));
+    let mut engine = LayoutEngine::new(width, height);
+    engine.set_emoji(lh_core::document_uses_emoji_font(document));
+    engine.set_cjk(lh_core::document_cjk_language(document));
+    engine.set_breakpoints(&document.manifest.breakpoints);
+    engine.pin_root_ranges(variants.ranges.clone());
+    for page in &document.manifest.pages {
+        for node in &page.nodes {
+            if wanted.as_ref().is_some_and(|ids| !ids.contains(&node.id)) {
+                continue;
+            }
+            let node = variants.switched.get(&node.id).unwrap_or(node);
+            if profile == ProjectionProfile::Shapes && node.kind == NodeKind::Instance {
+                let resolved = resolve_instance(document, node, artwork_theme);
+                let range = variants.range_names.get(&node.id).map(String::as_str);
+                if let Some(expansion) =
+                    prepare_instance_expansion(document, node, resolved, range, &variants.slots)
+                {
+                    for (layer, parent) in &expansion.layout_nodes {
+                        // Measured with the text style `attach_template_layer` draws.
+                        let typography = expansion
+                            .looks
+                            .get(layer.id.as_str())
+                            .and_then(|look| look.typography.as_ref());
+                        let mut input = layer.clone();
+                        if let Some(typography) = typography {
+                            use_typography(&mut input, typography, font_catalog, &document.fonts);
+                        }
+                        engine.set_token_text(
+                            &layer.id,
+                            typography.map(|t| (t.line_height, t.letter_spacing)),
+                        );
+                        let runs =
+                            layer_runs(layer, typography, None, font_catalog, &document.fonts);
+                        engine.set_text_spans(&layer.id, runs.spans, runs.shown);
+                        let ranged = range_runs(layer, typography, font_catalog, &document.fonts);
+                        engine.set_range_spans(&layer.id, ranged);
+                        if is_withheld(layer.id.as_str()) {
+                            let inner = parent.as_ref().is_some_and(|p| is_withheld(p.as_str()));
+                            stand_by_its_size(&mut input, inner);
+                        }
+                        engine.add_node(&input, parent.clone());
+                    }
+                    instance_expansions.insert(node.id.as_str().to_string(), expansion);
+                } else {
+                    engine.add_node(node, node.parent_id.clone());
+                }
+            } else {
+                let mut input = layout_input(document, node, profile, artwork_theme, font_catalog);
+                if is_withheld(node.id.as_str()) {
+                    let inner = node
+                        .parent_id
+                        .as_ref()
+                        .is_some_and(|p| is_withheld(p.as_str()));
+                    stand_by_its_size(&mut input, inner);
+                }
+                engine.set_token_text(&node.id, token_text(document, node, profile, artwork_theme));
+                let runs = measured_runs(document, node, profile, artwork_theme, font_catalog);
+                engine.set_text_spans(&node.id, runs.spans, runs.shown);
+                let ranged = ranged_runs(document, node, profile, artwork_theme, font_catalog);
+                engine.set_range_spans(&node.id, ranged);
+                engine.add_node(&input, node.parent_id.clone());
+            }
+        }
+    }
+    for (layer, host) in instance_expansions.values().flat_map(|item| &item.adopted) {
+        engine.set_parent(layer, host.clone());
+    }
+    (engine, instance_expansions)
+}
+
+/// The layers of the trees under `roots`, the roots included.
+fn layers_under(document: &Document, roots: &HashSet<Id>) -> HashSet<Id> {
+    let nodes: HashMap<&Id, &Node> = document
+        .manifest
+        .pages
+        .iter()
+        .flat_map(|page| &page.nodes)
+        .map(|node| (&node.id, node))
+        .collect();
+    let mut found = HashSet::new();
+    let mut waiting: Vec<&Id> = roots.iter().collect();
+    while let Some(id) = waiting.pop() {
+        if found.insert(id.clone())
+            && let Some(node) = nodes.get(id)
+        {
+            waiting.extend(&node.children);
+        }
+    }
+    found
+}
+
+/// The size of every layer the engine draws for `document_json`, the layers inside instances
+/// included, at this viewport. For the shared cases that the web core answers too.
+///
+/// # Errors
+/// The document cannot be opened.
+pub fn drawn_sizes(
+    document_json: &str,
+    width: f32,
+    height: f32,
+) -> Result<BTreeMap<String, [f32; 2]>, AdapterError> {
+    let session =
+        ProjectionSession::open_profile(document_json, width, height, ProjectionProfile::Shapes)?;
+    let stored = session
+        .document()
+        .ok_or_else(|| AdapterError::Document("no document".into()))?;
+    let bound = lh_core::with_bound_values(stored);
+    let document: &Document = &bound;
+    let mut texts = TextStore::default();
+    let catalog = &session.font_catalog;
+    let variants = width_variants(document, width, |frames| {
+        let (mut probe, _) = build_engine(
+            document,
+            (width, height),
+            ProjectionProfile::Shapes,
+            catalog,
+            &WidthVariants::default(),
+            Some(frames),
+        );
+        let frames: Vec<Id> = frames.iter().cloned().collect();
+        probe.root_ranges(&frames, catalog, &mut texts.measures)
+    });
+    let (mut engine, _) = build_engine(
+        document,
+        (width, height),
+        ProjectionProfile::Shapes,
+        catalog,
+        &variants,
+        None,
+    );
+    let roots: Vec<Id> = document
+        .manifest
+        .pages
+        .iter()
+        .flat_map(|page| page.ordered_root_ids.iter().cloned())
+        .collect();
+    let layout = run_layout_cached(&mut engine, &roots, None, catalog, &mut texts.measures);
+    Ok(layout
+        .nodes
+        .values()
+        .map(|node| {
+            (
+                node.id.as_str().to_string(),
+                [node.box_.width, node.box_.height],
+            )
+        })
+        .collect())
+}
+
 /// What the layout engine is given for `node`: the node itself, or under the shapes profile the
 /// node with token-resolved layout and typography.
 fn layout_input(
@@ -1512,7 +1700,28 @@ fn measured_runs(
         return lh_text::ResolvedRuns::default();
     }
     let typography = resolve_node_typography(document, node, theme);
-    layer_runs(node, typography.as_ref(), font_catalog, &document.fonts)
+    layer_runs(
+        node,
+        typography.as_ref(),
+        None,
+        font_catalog,
+        &document.fonts,
+    )
+}
+
+/// [`range_runs`] under the profile the node is drawn in.
+fn ranged_runs(
+    document: &Document,
+    node: &Node,
+    profile: ProjectionProfile,
+    theme: lh_core::ArtworkTheme,
+    font_catalog: &lh_text::FontCatalog,
+) -> Vec<(f32, Vec<lh_text::TextSpan>, Option<String>)> {
+    if profile != ProjectionProfile::Shapes || node.width_overrides.is_empty() {
+        return Vec::new();
+    }
+    let typography = resolve_node_typography(document, node, theme);
+    range_runs(node, typography.as_ref(), font_catalog, &document.fonts)
 }
 
 /// Whether any field the layout engine reads differs between two versions of a node.
@@ -1925,7 +2134,7 @@ impl ProjectionSession {
 
         let artwork_theme = effective_artwork_theme(document);
         let mut instance_expansions: BTreeMap<String, InstanceExpansion> = BTreeMap::new();
-        let (layout, of_grids, shown, mut retained_layout) = if let Some(Incremental {
+        let (layout, of_grids, shown, ranged, mut retained_layout) = if let Some(Incremental {
             layout: mut retained,
             changed,
         }) = incremental
@@ -1946,6 +2155,8 @@ impl ProjectionSession {
                 retained.engine.set_token_text(id, text);
                 let runs = measured_runs(document, node, profile, artwork_theme, font_catalog);
                 retained.engine.set_text_spans(id, runs.spans, runs.shown);
+                let ranged = ranged_runs(document, node, profile, artwork_theme, font_catalog);
+                retained.engine.set_range_spans(id, ranged);
                 retained.engine.update_node(&input, node.parent_id.clone());
                 dirty.insert(id.clone());
             }
@@ -1963,76 +2174,34 @@ impl ProjectionSession {
                 retained.engine.grid_cell_issues(),
             );
             let shown = retained.engine.overridden_visibility();
-            (layout, of_grids, shown, Some(retained))
+            let ranged = retained.engine.applied_texts();
+            (layout, of_grids, shown, ranged, Some(retained))
         } else {
-            let mut engine = LayoutEngine::new(width, height);
-            engine.set_emoji(lh_core::document_uses_emoji_font(document));
-            engine.set_cjk(lh_core::document_cjk_language(document));
-            engine.set_breakpoints(&document.manifest.breakpoints);
-            for page in &document.manifest.pages {
-                for node in &page.nodes {
-                    if profile == ProjectionProfile::Shapes && node.kind == NodeKind::Instance {
-                        let resolved = resolve_instance(document, node, artwork_theme);
-                        if let Some(expansion) =
-                            prepare_instance_expansion(document, node, resolved)
-                        {
-                            for (layer, parent) in &expansion.layout_nodes {
-                                // Measured with the text style `attach_template_layer` draws.
-                                let typography = expansion
-                                    .looks
-                                    .get(layer.id.as_str())
-                                    .and_then(|look| look.typography.as_ref());
-                                let mut input = layer.clone();
-                                if let Some(typography) = typography {
-                                    use_typography(
-                                        &mut input,
-                                        typography,
-                                        font_catalog,
-                                        &document.fonts,
-                                    );
-                                }
-                                engine.set_token_text(
-                                    &layer.id,
-                                    typography.map(|t| (t.line_height, t.letter_spacing)),
-                                );
-                                let runs =
-                                    layer_runs(layer, typography, font_catalog, &document.fonts);
-                                engine.set_text_spans(&layer.id, runs.spans, runs.shown);
-                                if is_withheld(layer.id.as_str()) {
-                                    let inner =
-                                        parent.as_ref().is_some_and(|p| is_withheld(p.as_str()));
-                                    stand_by_its_size(&mut input, inner);
-                                }
-                                engine.add_node(&input, parent.clone());
-                            }
-                            instance_expansions.insert(node.id.as_str().to_string(), expansion);
-                        } else {
-                            engine.add_node(node, node.parent_id.clone());
-                        }
-                    } else {
-                        let mut input =
-                            layout_input(document, node, profile, artwork_theme, font_catalog);
-                        if is_withheld(node.id.as_str()) {
-                            let inner = node
-                                .parent_id
-                                .as_ref()
-                                .is_some_and(|p| is_withheld(p.as_str()));
-                            stand_by_its_size(&mut input, inner);
-                        }
-                        engine.set_token_text(
-                            &node.id,
-                            token_text(document, node, profile, artwork_theme),
-                        );
-                        let runs =
-                            measured_runs(document, node, profile, artwork_theme, font_catalog);
-                        engine.set_text_spans(&node.id, runs.spans, runs.shown);
-                        engine.add_node(&input, node.parent_id.clone());
-                    }
-                }
-            }
-            for (layer, host) in instance_expansions.values().flat_map(|item| &item.adopted) {
-                engine.set_parent(layer, host.clone());
-            }
+            let variants = if profile == ProjectionProfile::Shapes {
+                width_variants(document, width, |frames| {
+                    let (mut probe, _) = build_engine(
+                        document,
+                        (width, height),
+                        profile,
+                        font_catalog,
+                        &WidthVariants::default(),
+                        Some(frames),
+                    );
+                    let frames: Vec<Id> = frames.iter().cloned().collect();
+                    probe.root_ranges(&frames, font_catalog, &mut texts.measures)
+                })
+            } else {
+                WidthVariants::default()
+            };
+            let (mut engine, expansions) = build_engine(
+                document,
+                (width, height),
+                profile,
+                font_catalog,
+                &variants,
+                None,
+            );
+            instance_expansions = expansions;
             let layout =
                 run_layout_cached(&mut engine, &roots, None, font_catalog, &mut texts.measures);
             // An instance expansion adds synthetic layout nodes that a field patch cannot
@@ -2050,10 +2219,12 @@ impl ProjectionSession {
                 engine.grid_cell_issues(),
             );
             let shown = engine.overridden_visibility();
+            let ranged = engine.applied_texts();
             (
                 layout,
                 of_grids,
                 shown,
+                ranged,
                 reusable.then(|| RetainedLayout {
                     engine,
                     roots: roots.clone(),
@@ -2269,6 +2440,7 @@ impl ProjectionSession {
                                 layer,
                                 expansion,
                                 node,
+                                &ranged,
                                 &document.fonts,
                                 font_catalog,
                                 texts,
@@ -2348,6 +2520,7 @@ impl ProjectionSession {
                     contours = attach_text(
                         node,
                         resolved_typo.as_ref(),
+                        ranged.get(&node.id),
                         placed,
                         &document.fonts,
                         font_catalog,
@@ -4097,6 +4270,8 @@ struct ExpansionState {
     /// Components from the page instance down to the level being expanded.
     chain: Vec<Id>,
     nodes: usize,
+    /// The name of the width range of the frame, for the variants of nested instances.
+    width_range: Option<String>,
 }
 
 fn make_synth_id(inst_id: &Id, tpl_id: &Id, used: &mut BTreeSet<String>) -> Option<Id> {
@@ -4117,11 +4292,14 @@ fn prepare_instance_expansion(
     document: &Document,
     inst_node: &Node,
     resolved: ResolvedInstance,
+    width_range: Option<&str>,
+    slots: &HashMap<Id, Option<String>>,
 ) -> Option<InstanceExpansion> {
     let mut state = ExpansionState {
         used: BTreeSet::from([inst_node.id.as_str().to_string()]),
         chain: Vec::new(),
         nodes: 0,
+        width_range: width_range.map(str::to_string),
     };
     // The layers the instance holds, in its order.
     let content: Vec<&Node> = if inst_node.children.is_empty() {
@@ -4141,6 +4319,18 @@ fn prepare_instance_expansion(
             .filter_map(|id| held.get(id).copied())
             .collect()
     };
+    // Content that goes into another slot of the variant drawn at this width.
+    let moved: Vec<Node> = content
+        .iter()
+        .map(|node| {
+            let mut node = (*node).clone();
+            if let Some(slot) = slots.get(&node.id) {
+                node.slot.clone_from(slot);
+            }
+            node
+        })
+        .collect();
+    let content: Vec<&Node> = moved.iter().collect();
     expand_instance(document, inst_node, &content, resolved, &mut state)
 }
 
@@ -4396,7 +4586,35 @@ fn expand_nested(
     state: &mut ExpansionState,
     diagnostics: &mut Vec<ComponentDiagnostic>,
 ) -> Option<InstanceExpansion> {
-    let component_id = placed.component_ref.as_ref()?;
+    let own_component = placed.component_ref.as_ref()?;
+    let mut instance = placed.clone();
+    instance.overrides = lh_core::components::nested_values(
+        owner,
+        template_id,
+        Some(own_component.as_str()),
+        &outer.overrides,
+        &outer_resolved.overridden_keys,
+        &document.tokens,
+        &document.components,
+    );
+    let mut content: Vec<Node> = content.iter().map(|node| (*node).clone()).collect();
+    if let Some(range) = &state.width_range
+        && let Some(switch) = lh_core::component_sets::width_switch(
+            document,
+            &lh_core::component_sets::sets_for_values(document),
+            &instance,
+            range,
+            &content.iter().collect::<Vec<_>>(),
+        )
+    {
+        instance = switch.node;
+        for (id, slot) in switch.slots {
+            if let Some(node) = content.iter_mut().find(|node| node.id == id) {
+                node.slot = slot;
+            }
+        }
+    }
+    let component_id = instance.component_ref.as_ref()?;
     let cycle = state.chain.contains(component_id);
     if cycle || state.chain.len() >= MAX_INSTANCE_DEPTH || state.nodes >= MAX_EXPANDED_NODES {
         diagnostics.push(ComponentDiagnostic {
@@ -4412,19 +4630,10 @@ fn expand_nested(
         });
         return None;
     }
-    let mut instance = placed.clone();
-    instance.overrides = lh_core::components::nested_values(
-        owner,
-        template_id,
-        Some(component_id.as_str()),
-        &outer.overrides,
-        &outer_resolved.overridden_keys,
-        &document.tokens,
-        &document.components,
-    );
     let resolved = resolve_instance(document, &instance, effective_artwork_theme(document));
     diagnostics.extend(resolved.diagnostics.iter().cloned());
-    let mut child = expand_instance(document, &instance, content, resolved, state)?;
+    let content: Vec<&Node> = content.iter().collect();
+    let mut child = expand_instance(document, &instance, &content, resolved, state)?;
     diagnostics.append(&mut child.diagnostics);
     Some(child)
 }
@@ -4448,6 +4657,7 @@ fn attach_template_layer(
     layer: &Node,
     expansion: &InstanceExpansion,
     instance: &Node,
+    ranged: &HashMap<Id, lh_core::width_overrides::RangeText>,
     fonts: &[lh_core::ProjectFont],
     font_catalog: &lh_text::FontCatalog,
     texts: &mut TextStore,
@@ -4480,6 +4690,7 @@ fn attach_template_layer(
         attach_text(
             layer,
             look.typography.as_ref(),
+            ranged.get(&layer.id),
             placed,
             fonts,
             font_catalog,
@@ -4527,6 +4738,8 @@ fn typography_font<'a>(
 fn attach_text(
     node: &Node,
     resolved_typography: Option<&lh_core::TypographyValue>,
+    // The sizes of the width range the frame is in; they stand over the layer and its text style.
+    range: Option<&lh_core::width_overrides::RangeText>,
     placed: Geometry,
     fonts: &[lh_core::ProjectFont],
     font_catalog: &lh_text::FontCatalog,
@@ -4546,7 +4759,9 @@ fn attach_text(
         });
         return DrawnText::default();
     };
-    let effective_font_size = resolved_typography.map_or(body.font_size, |t| t.font_size);
+    let ranged_size = range.and_then(|values| values.font_size);
+    let effective_font_size =
+        ranged_size.unwrap_or_else(|| resolved_typography.map_or(body.font_size, |t| t.font_size));
     let (effective_font_id, substituted) = resolved_typography
         .map_or((Cow::from(body.font_id.as_str()), false), |t| {
             typography_font(font_catalog, fonts, t, &body.font_id)
@@ -4604,7 +4819,13 @@ fn attach_text(
             style = style.with_letter_spacing(typography.letter_spacing);
         }
     }
-    let runs = layer_runs(node, resolved_typography, font_catalog, fonts);
+    if let Some(height) = range.and_then(|values| values.line_height) {
+        style = style.with_line_height(Some(height));
+    }
+    if let Some(spacing) = range.and_then(|values| values.letter_spacing) {
+        style = style.with_letter_spacing(Some(spacing));
+    }
+    let runs = layer_runs(node, resolved_typography, ranged_size, font_catalog, fonts);
     report_missing_faces(id, &runs, font_catalog, diagnostics);
     let style = style
         .with_spans(runs.spans.clone())
@@ -5160,6 +5381,21 @@ impl ProjectionSession {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The instances are stored as before when only their set stops following the width, and draw another
+    /// variant all the same: nothing can be said about where the pixels differ.
+    #[test]
+    fn a_change_of_a_set_alone_redraws_the_whole_surface() {
+        let cases: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../packages/core/src/__fixtures__/width-variant-cases.json"
+        ))
+        .unwrap();
+        let old = from_json(&cases["drawn"][0]["document"].to_string()).unwrap();
+        let mut new = old.clone();
+        new.component_sets[0].width_axis = None;
+        assert!(changed_nodes(&old, &old).is_some());
+        assert!(changed_nodes(&old, &new).is_none());
+    }
 
     const FIXTURE: &str = include_str!("../fixtures/m1-04-rects.json");
     const EXPECTED: &str = include_str!("../fixtures/m1-04-rects.expected.json");
@@ -9795,7 +10031,9 @@ mod image_scale_tests {
         leaf.component_ref = Some(Id::parse("comp-a").unwrap());
         let instance = document.manifest.pages[0].nodes[0].clone();
         let resolved = resolve_instance(&document, &instance, lh_core::ArtworkTheme::Light);
-        let expansion = prepare_instance_expansion(&document, &instance, resolved).unwrap();
+        let expansion =
+            prepare_instance_expansion(&document, &instance, resolved, None, &HashMap::new())
+                .unwrap();
         // Page instance, B root, C root and the cycling node itself, left unexpanded.
         assert_eq!(expansion.layout_nodes.len(), 4);
         assert!(

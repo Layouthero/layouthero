@@ -1,0 +1,18 @@
+{
+  "files": [
+    {
+      "name": "width-text",
+      "file": "packages/core/src/__fixtures__/v5-width-text/width-text.lhproj",
+      "origin": "scripts/v5-w02/make-width-text-set.ts",
+      "stored": "width-text.json",
+      "pictures": [],
+      "features": [
+        "document.format.1",
+        "layout.width-overrides.1",
+        "layout.width-text.1",
+        "text.body",
+        "text.paragraph.1"
+      ]
+    }
+  ]
+}

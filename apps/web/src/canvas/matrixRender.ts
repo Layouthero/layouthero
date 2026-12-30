@@ -1,4 +1,5 @@
 import {
+  documentInUse,
   parseId,
   type ArtworkTheme,
   type Component,
@@ -40,6 +41,17 @@ export type MatrixRenderPlan =
  * `component` with the given variant combination, in the requested artwork theme. The user's document is
  * never modified; tokens and components are shared so token modes and variants resolve as on the canvas.
  */
+/**
+ * The document without sets that follow the width. A picture of a component is as wide as the component, and a
+ * frame of that width would draw another variant of it than the one asked for.
+ */
+function withoutWidthAxes(document: Document): Document {
+  const follows = (sets: Document["component_sets"]) => sets?.some((set) => set.width_axis !== undefined) ?? false;
+  if (!follows(document.component_sets) && !document.library?.releases.some((release) => follows(release.component_sets))) return document;
+  const used = documentInUse(document);
+  return { ...used, component_sets: (used.component_sets ?? []).map(({ width_axis: _axis, ...set }) => set) };
+}
+
 export function planMatrixRender(
   document: Document,
   component: Component,
@@ -87,13 +99,14 @@ export function planMatrixRender(
     semantic_role: null,
     variant: { ...combination },
   };
-  const source = document.manifest;
+  const drawn = withoutWidthAxes(document);
+  const source = drawn.manifest;
   return {
     ok: true,
     width: surfaceW,
     height: surfaceH,
     document: {
-      ...document,
+      ...drawn,
       manifest: {
         ...source,
         artwork_theme: variant.theme,

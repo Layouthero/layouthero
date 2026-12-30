@@ -18,7 +18,6 @@ import {
   drawnFace,
   styleFamilyName,
   analyzeNodeLayoutDiagnostics,
-  documentForRange,
   computeColumnGridMetrics,
   effectiveArtworkTheme,
   isAnchored,
@@ -111,7 +110,8 @@ import { setTrackCount, trackLimit, trackList } from "./gridTrackEdits.ts";
 import { GridCellInspector } from "./GridCellInspector.tsx";
 import { LayoutItemInspector } from "./LayoutItemInspector.tsx";
 import { WidthRangesSection } from "./WidthRangesSection.tsx";
-import { retargetBatch } from "./widthRetarget.ts";
+import { inspectedDocument, retargetBatch } from "./widthRetarget.ts";
+import { WidthTextContext } from "./widthTextContext.ts";
 import type { AssetPixelDecoder } from "./assetPixels.ts";
 import { VectorInspector } from "./VectorInspector.tsx";
 import type { RendererDiagnostic } from "@layouthero/renderer";
@@ -144,7 +144,7 @@ import { SignToggle } from "../components/SignToggle.tsx";
 import { numberProblem } from "../components/numberProblem.ts";
 import { useStateOf } from "../components/useStateOf.ts";
 import { GeometryNumberField, SpacingNumberField } from "./GeometryNumberField.tsx";
-import { isLaidOut, shownGeometry } from "./shownGeometry.ts";
+import { isLaidOut, shownGeometry, sizedAs } from "./shownGeometry.ts";
 import { percentGives, percentThatKeeps } from "./percentByHand.ts";
 import type { Asset } from "../components/AssetPanel.tsx";
 import { GifInspector } from "./GifInspector.tsx";
@@ -286,7 +286,7 @@ function arrangeTools(
 type InspectorTab = "design" | "prototype" | "code";
 const TABS: readonly InspectorTab[] = ["design", "prototype", "code"];
 
-const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?: React.ReactNode; rareRanges?: React.ReactNode }> = ({
+const InspectorBody: React.FC<InspectorPanelProps & Pick<WidthTargetProps, "rangeBoxes"> & { tab: InspectorTab; ranges?: React.ReactNode; rareRanges?: React.ReactNode }> = ({
   tab,
   document,
   pageId,
@@ -296,6 +296,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
   onSelectionChange,
   onStatus,
   projectedNodes,
+  rangeBoxes,
   rendererDiagnostics,
   assets,
   assetBytes,
@@ -319,6 +320,8 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
   const page = document.manifest.pages.find((item) => item.id.value === pageId) ?? null;
   const idPrefix = React.useId();
   const { t, locale } = useI18n();
+  // While a width range is shown, W and H are those of the layer at that width.
+  const sizeNodes = React.useMemo(() => sizedAs(projectedNodes, rangeBoxes), [projectedNodes, rangeBoxes]);
   // Derived synchronously: a mirrored state lagged one or two renders behind `selection`, so a fast edit could
   // target the previous layer (or the new one with the previous layer's draft).
   const nodeId: string | null = selection.length === 1 ? selection[0]! : null;
@@ -839,7 +842,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
         axis === 0 ? [mode, node.size_mode[1]] : [node.size_mode[0], mode];
       const key = axis === 0 ? "width" : "height";
       // Fixed holds the size that the percent gives now, not the one that was stored before it.
-      const held = mode === "fixed" && page && percentGives(node, key) ? { geometry: { ...node.geometry, [key]: shownGeometry(page, node, projectedNodes)[key] } } : {};
+      const held = mode === "fixed" && page && percentGives(node, key) ? { geometry: { ...node.geometry, [key]: shownGeometry(page, node, sizeNodes)[key] } } : {};
       const built = updateNodeCommand({
         document,
         pageId,
@@ -859,7 +862,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
       }
       apply(built);
     },
-    [apply, document, editable, node, nodeId, page, pageId, projectedNodes],
+    [apply, document, editable, node, nodeId, page, pageId, sizeNodes],
   );
 
   /** A percent of the parent or the main frame, on one axis (`layout.item.1` `size_rel`). */
@@ -983,6 +986,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
     reportInfo(t("inspector.removedLayer", { name: node!.name }));
   }, [document, pageId, nodeId, onCommand, onSelectionChange, reportError, reportInfo, node, t]);
 
+  const widthText = React.useContext(WidthTextContext);
   if (!page) return <p role="alert">{t("inspector.pageMismatch")}</p>;
   if (selection.length === 0) {
     return (
@@ -1027,7 +1031,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
           pageId={pageId}
           selection={selection}
           onSelectionChange={onSelectionChange}
-          projectedNodes={projectedNodes}
+          projectedNodes={sizeNodes}
           onCommand={onCommand}
           onPreview={onPreview}
           onStatus={onStatus}
@@ -1117,7 +1121,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
     onRevert: () => setStatus(null),
   };
 
-  const shown = shownGeometry(page!, node, projectedNodes);
+  const shown = shownGeometry(page!, node, sizeNodes);
   const laidOut = isLaidOut(page!, node);
   // Every layer that the canvas moves and resizes as one box has its exact numbers here.
   const geometryFields = (turned: boolean) =>
@@ -1137,7 +1141,8 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
           <div className="lh-inspector-field" data-short={short} data-unit={field === "rotation" ? "°" : undefined} title={follows} key={field}>
             <GeometryNumberField
               key={`${nodeId}-${field}`}
-              pageId={pageId}
+              // A live number comes from the canvas, which is not at the width of a range.
+              pageId={rangeBoxes && (field === "width" || field === "height") ? null : pageId}
               nodeIds={[nodeId!]}
               field={field}
               id={`${idPrefix}-${field}`}
@@ -1259,7 +1264,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
                 while (current?.parent_id) current = page?.nodes.find((item) => item.id.value === current!.parent_id!.value) ?? current;
                 return current;
               })();
-              const contentSize = (basis: LayerNode | undefined) => (basis ? contentRoom(basis, axis, projectedNodes) : null);
+              const contentSize = (basis: LayerNode | undefined) => (basis ? contentRoom(basis, axis, sizeNodes) : null);
               const percentField = rel ? (
                 <div className="lh-size-percent">
                   <div className="lh-inspector-field" data-short="%" title={t("sizeRel.percent")}>
@@ -1296,7 +1301,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
                           const of: SizeRelOf = value === "percent-parent" ? "parent" : "main_frame";
                           const side = axis === 0 ? "width" : "height";
                           const room = contentSize(of === "parent" ? parent ?? undefined : mainFrame);
-                          setSizeRelAxis(axis, of, rel?.of === of ? rel.percent : page ? percentThatKeeps(shownGeometry(page, node, projectedNodes)[side], room) : 50);
+                          setSizeRelAxis(axis, of, rel?.of === of ? rel.percent : page ? percentThatKeeps(shownGeometry(page, node, sizeNodes)[side], room) : 50);
                         } else {
                           setSizeModeAxis(axis, value as SizeMode);
                         }
@@ -1326,7 +1331,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
           const siblings = parent.children.flatMap((childId) => page?.nodes.find((item) => item.id.value === childId.value) ?? []);
           const percents = siblings.flatMap((sibling) => { const rel = sibling.size_rel?.[mainAxis === 0 ? "width" : "height"]; return rel?.of === "parent" ? [rel.percent] : []; });
           if (percents.length < 2) return null;
-          const room = contentRoom(parent, mainAxis, projectedNodes);
+          const room = contentRoom(parent, mainAxis, sizeNodes);
           const used = (percents.reduce((sum, percent) => sum + percent, 0) / 100) * room + (percents.length - 1) * parent.layout.gap;
           return used > room ? <p className="lh-inspector-hint" data-testid="size-rel-overflow">{t("sizeRel.overflow")}</p> : null;
         })() : null}
@@ -1654,7 +1659,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
                   id={`${idPrefix}-text-size`}
                   label={t("inspector.fontSize")}
                   value={resolvedTypo?.font_size ?? committedFontSize}
-                  readOnly={resolvedTypo != null}
+                  readOnly={resolvedTypo != null && widthText === null}
                   min={1}
                   max={MAX_COORDINATE}
                   step={1}
@@ -2687,8 +2692,12 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
 export interface WidthTargetProps {
   widthRangeId?: string | null;
   onWidthRangeChange?: (rangeId: string | null) => void;
+  /** Opens the window that arranges the screens of the project for a range. */
+  onArrangeRange?: ((rangeId: string) => void) | undefined;
   rangeShown?: boolean;
   onShowRange?: (() => void) | undefined;
+  /** The boxes of the screen as the view of the range draws it; null while no range is shown. */
+  rangeBoxes?: readonly SceneBox[] | null;
 }
 
 /** The open tab stays for the next time the panel is shown (the drawer on a phone, a panel shown again). */
@@ -2746,7 +2755,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps & WidthTargetProps> = 
   const setChosen = props.onWidthRangeChange ?? setLocal;
   // A deleted (or undone) range falls back to the base values.
   const rangeId = document.manifest.breakpoints?.some((r) => r.id.value === chosen) ? chosen : null;
-  const shown = React.useMemo(() => documentForRange(document, rangeId), [document, rangeId]);
+  const shown = React.useMemo(() => inspectedDocument(document, rangeId), [document, rangeId]);
+  const widthText = React.useMemo(() => {
+    const range = document.manifest.breakpoints?.find((r) => r.id.value === rangeId);
+    const nodes = document.manifest.pages.find((p) => p.id.value === pageId)?.nodes ?? [];
+    return range ? { name: range.name, base: (id: string) => nodes.find((n) => n.id.value === id) } : null;
+  }, [document, pageId, rangeId]);
   const selected =
     selection.length === 1
       ? (document.manifest.pages.find((p) => p.id.value === pageId)?.nodes.find((n) => n.id.value === selection[0]) ?? null)
@@ -2769,6 +2783,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps & WidthTargetProps> = 
   // A document with width ranges says first which one is edited; the list of the ranges is a setting used once.
   const hasRanges = (document.manifest.breakpoints?.length ?? 0) > 0;
   const [rangesOpen, setRangesOpen] = React.useState(false);
+  const [addedRange, setAddedRange] = React.useState<string | null>(null);
   const ranges = (part: "target" | "manage") => (
     <WidthRangesSection
       part={part}
@@ -2779,6 +2794,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps & WidthTargetProps> = 
       onRangeChange={setChosen}
       rangeShown={rangeShown ?? false}
       onShowRange={onShowRange}
+      onArrange={props.onArrangeRange}
+      added={addedRange}
+      onAdded={setAddedRange}
       onCommand={onCommand}
       projectedNodes={projectedNodes}
       open={rangesOpen}
@@ -2826,15 +2844,18 @@ export const InspectorPanel: React.FC<InspectorPanelProps & WidthTargetProps> = 
       </div>
       <div ref={panelRef} id={`${tabsId}-panel`} role="tabpanel" aria-labelledby={`${tabsId}-${tab}`} className="lh-inspector-panel">
         {tab === "design" && hasRanges && !selected ? ranges("target") : null}
-        <InspectorBody
-          {...props}
-          tab={tab}
-          ranges={hasRanges && selected ? ranges("target") : null}
-          rareRanges={selected ? ranges("manage") : null}
-          document={shown}
-          onCommand={(batch) => onCommand(retargetBatch(document, batch, rangeId))}
-          {...(onPreview ? { onPreview: (batch) => onPreview(retargetBatch(document, batch, rangeId)) } : {})}
-        />
+        <WidthTextContext.Provider value={widthText}>
+          <InspectorBody
+            {...props}
+            tab={tab}
+            rangeBoxes={rangeId ? props.rangeBoxes : null}
+            ranges={hasRanges && selected ? ranges("target") : null}
+            rareRanges={selected ? ranges("manage") : null}
+            document={shown}
+            onCommand={(batch) => onCommand(retargetBatch(document, batch, rangeId))}
+            {...(onPreview ? { onPreview: (batch) => onPreview(retargetBatch(document, batch, rangeId)) } : {})}
+          />
+        </WidthTextContext.Provider>
         {tab === "design" && !selected ? ranges("manage") : null}
       </div>
     </>

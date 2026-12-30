@@ -13,7 +13,13 @@ import {
   nestedValues,
   slotPlacement,
   keepModes,
+  instanceForWidth,
+  widthRanges,
+  widthSets,
   withBoundValues,
+  type ComponentSet,
+  type SlotRekey,
+  type WidthChoice,
   type Component,
   type ComponentDiagnosticCode,
   type Document,
@@ -41,6 +47,18 @@ interface Expansion {
   diagnostics: ExportDiagnostic[];
   /** Content drawn inside a slot frame: the layer, and the layer that takes it. */
   adopted: Map<string, Id>;
+  /** The width range of the frame, and the sets that follow it: for the variants of nested instances. */
+  width?: { range: string; sets: ComponentSet[] };
+}
+
+/** Content with the slots it takes in the variant drawn at this width. */
+function inSlots(content: readonly Node[], slots: readonly SlotRekey[]): Node[] {
+  return content.map((node) => {
+    const found = slots.find(([layer]) => layer.id.value === node.id.value);
+    if (!found) return node;
+    const { slot: _slot, ...rest } = node;
+    return found[1] === undefined || found[1] === null ? rest : { ...rest, slot: found[1] };
+  });
 }
 
 const RESOLVE_RULES: Partial<Record<ComponentDiagnosticCode, string>> = {
@@ -215,8 +233,17 @@ function expandNested(
   content: readonly Node[],
   state: Expansion,
 ): boolean {
-  const componentId = placed.component_ref?.value;
-  if (!componentId) return false;
+  const own = placed.component_ref?.value;
+  if (!own) return false;
+  const overrides = nestedValues(owner, templateId, own, outer.overrides, outerResolved.overridden_keys, document.tokens, document.components);
+  let instance: Node = { ...placed, overrides };
+  let held = content;
+  const switched = state.width && instanceForWidth(document, state.width.sets, instance, state.width.range, content);
+  if (switched) {
+    instance = switched.node;
+    held = inSlots(content, switched.slots);
+  }
+  const componentId = instance.component_ref!.value;
   const cycle = state.chain.includes(componentId);
   if (cycle || state.chain.length >= MAX_INSTANCE_DEPTH || state.nodes >= MAX_EXPANDED_NODES) {
     state.diagnostics.push({
@@ -229,12 +256,10 @@ function expandNested(
     });
     return false;
   }
-  const overrides = nestedValues(owner, templateId, componentId, outer.overrides, outerResolved.overridden_keys, document.tokens, document.components);
-  const instance: Node = { ...placed, overrides };
   keepModes(placed, instance);
   const resolved = resolveInstance(document, instance, effectiveArtworkTheme(document));
   reportResolution(instance, resolved, state);
-  return expand(document, instance, content, resolved, state);
+  return expand(document, instance, held, resolved, state);
 }
 
 export interface ExpandedDocument {
@@ -262,23 +287,34 @@ export function inStoredIds(diagnostics: readonly ExportDiagnostic[], { template
 }
 
 /** `document` with every page instance replaced by the layers the engine renders for it. */
-export function expandInstances(stored: Document): ExpandedDocument {
+export function expandInstances(stored: Document, at: WidthChoice = {}): ExpandedDocument {
   // Page layers carry the values of their variables from here on; `resolveInstance` does it for the rest.
   const document = withBoundValues(documentInUse(stored));
   const diagnostics: ExportDiagnostic[] = [];
   const templateLayers = new Map<string, Id>();
   const templates = new Map<string, string>();
+  const sets = widthSets(document);
+  const ranges = sets.length > 0 ? widthRanges(document, at) : new Map<string, never>();
   const pages = document.manifest.pages.map((page) => {
     const nodes: Node[] = [];
     const adopted = new Map<string, Id>();
+    // Page layers that stand in another slot of the variant drawn.
+    const rekeyed = new Map<string, string | undefined>();
     const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
     for (const node of page.nodes) {
       if (node.kind === "instance") {
-        const state: Expansion = { used: new Set([node.id.value]), chain: [], nodes: 0, out: [], templates, pageInstance: node.id, diagnostics, adopted };
-        const resolved = resolveInstance(document, node, effectiveArtworkTheme(document));
-        reportResolution(node, resolved, state);
-        const content = node.children.flatMap((child) => byId.get(child.value) ?? []);
-        if (expand(document, node, content, resolved, state)) {
+        const range = ranges.get(node.id.value)?.name;
+        const state: Expansion = { used: new Set([node.id.value]), chain: [], nodes: 0, out: [], templates, pageInstance: node.id, diagnostics, adopted, ...(range === undefined ? {} : { width: { range, sets } }) };
+        let content = node.children.flatMap((child) => byId.get(child.value) ?? []);
+        const switched = range === undefined ? null : instanceForWidth(document, sets, node, range, content);
+        const drawn = switched?.node ?? node;
+        if (switched) {
+          content = inSlots(content, switched.slots);
+          for (const [layer, slot] of switched.slots) if (layer.slot !== slot) rekeyed.set(layer.id.value, slot);
+        }
+        const resolved = resolveInstance(document, drawn, effectiveArtworkTheme(document));
+        reportResolution(drawn, resolved, state);
+        if (expand(document, drawn, content, resolved, state)) {
           for (const layer of state.out) {
             templateLayers.set(layer.id.value, node.id);
             nodes.push(layer);
@@ -289,7 +325,8 @@ export function expandInstances(stored: Document): ExpandedDocument {
       nodes.push(node);
     }
     // Layers in a slot frame stand in it, not in their instance.
-    const placed = adopted.size === 0 ? nodes : nodes.map((node) => (adopted.has(node.id.value) ? { ...node, parent_id: adopted.get(node.id.value)! } : node));
+    const slotted = rekeyed.size === 0 ? nodes : nodes.map((node) => (rekeyed.has(node.id.value) ? inSlots([node], [[node, rekeyed.get(node.id.value)]])[0]! : node));
+    const placed = adopted.size === 0 ? slotted : slotted.map((node) => (adopted.has(node.id.value) ? { ...node, parent_id: adopted.get(node.id.value)! } : node));
     return { ...page, nodes: placed };
   });
   return { document: { ...document, manifest: { ...document.manifest, pages } }, diagnostics, templateLayers, templates };

@@ -20,7 +20,7 @@ mod wasm_host;
 
 pub use projection::{
     Diagnostic, GEOMETRY_TOLERANCE_CSS_PX, ProjectionProfile, ProjectionSession, RenderRegion,
-    Scene, SceneBox, SceneNode, withhold,
+    Scene, SceneBox, SceneNode, drawn_sizes, withhold,
 };
 pub use vector::{
     Fill, Loss, Mask, Node, Pen, Source, VectorOptions, VectorScene, vector_json, vector_scene,

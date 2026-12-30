@@ -338,6 +338,30 @@ function collectComponents(document: Document): ComparableMap {
   return items;
 }
 
+/** The sets of variants. A set that follows the width by another property after the change says which. */
+function collectSets(document: Document): ComparableMap {
+  const items: ComparableMap = new Map();
+  for (const set of document.component_sets ?? []) {
+    items.set(set.id.value, {
+      label: translateNow("history.cmp.set", { name: set.name || set.id.value }),
+      canonical: canonicalJson(set),
+    });
+  }
+  return items;
+}
+
+function nameWidthAxes(current: Document, selected: Document, changed: Set<string>): void {
+  const none = translateNow("history.cmp.none");
+  for (const set of current.component_sets ?? []) {
+    const other = (selected.component_sets ?? []).find((item) => item.id.value === set.id.value);
+    if (!other || other.width_axis === set.width_axis) continue;
+    const name = set.name || set.id.value;
+    const renamed = set.name === other.name ? "" : ` → ${translateNow("history.cmp.set", { name: other.name })}`;
+    changed.delete(`${translateNow("history.cmp.set", { name })}${renamed}`);
+    changed.add(translateNow("history.cmp.setWidth", { name, from: set.width_axis ?? none, to: other.width_axis ?? none }));
+  }
+}
+
 function collectPages(document: Document): ComparableMap {
   const items: ComparableMap = new Map();
   for (const page of document.manifest.pages) {
@@ -388,7 +412,10 @@ const PROJECT_FIELDS = {
 function compareSettings(current: Document, selected: Document, changed: Set<string>): void {
   const said = (value: unknown): string => canonicalJson(value === undefined || (Array.isArray(value) && value.length === 0) ? null : value);
   for (const field of Object.keys(PROJECT_FIELDS) as (keyof typeof PROJECT_FIELDS)[]) {
-    if (said(current[field]) !== said(selected[field])) changed.add(translateNow(PROJECT_FIELDS[field]));
+    // Sets are named one by one; only their order is told here.
+    if (field === "component_sets") {
+      if (orderChanged((current[field] ?? []).map((set) => set.id), (selected[field] ?? []).map((set) => set.id))) changed.add(translateNow(PROJECT_FIELDS[field]));
+    } else if (said(current[field]) !== said(selected[field])) changed.add(translateNow(PROJECT_FIELDS[field]));
   }
   if (said(current.manifest.breakpoints) !== said(selected.manifest.breakpoints)) changed.add(translateNow("history.cmp.breakpoints"));
   const [pages, before] = [current.manifest.pages, selected.manifest.pages];
@@ -445,6 +472,8 @@ export function compareRevisionDocuments(
   diffComparableMaps(collectPages(current.document), collectPages(selected.document), buckets);
   diffComparableMaps(collectSections(current.document), collectSections(selected.document), buckets);
   compareSettings(current.document, selected.document, changed);
+  diffComparableMaps(collectSets(current.document), collectSets(selected.document), buckets);
+  nameWidthAxes(current.document, selected.document, changed);
   const currentTheme = current.document.manifest.artwork_theme ?? "light";
   const selectedTheme = selected.document.manifest.artwork_theme ?? "light";
   if (currentTheme !== selectedTheme) changed.add(translateNow("history.cmp.theme"));

@@ -577,7 +577,7 @@ function fieldValue(doc: Document, targetId: string, field: string): string | nu
   if (field === "layout" && record["layout"] !== undefined) return canonicalJson(withStrokes(record["layout"] as Layout, false));
   if (field === "strokes_take_space") return canonicalJson(takesStrokes(record["layout"] as Layout | undefined));
   // The one value of a set besides its name; see splitChanges.
-  if (field === "members" && "axes" in record) return canonicalJson({ axes: record["axes"], members: record["members"] });
+  if (field === "members" && "axes" in record) return canonicalJson({ axes: record["axes"], members: record["members"], width_axis: record["width_axis"] ?? null });
   if (field === "paint") {
     const bindings = record["token_bindings"] as { fill?: unknown } | null | undefined;
     return canonicalJson({ paint: record["paint"] ?? null, fill: bindings?.fill ?? null });

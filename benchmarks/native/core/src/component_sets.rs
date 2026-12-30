@@ -16,6 +16,7 @@ use std::collections::{BTreeMap, HashSet};
 
 pub const COMPONENT_SETS_FEATURE: &str = "components.sets.1";
 pub const COMPONENT_STATES_FEATURE: &str = "components.states.1";
+pub const WIDTH_VARIANT_FEATURE: &str = "components.width-variant.1";
 pub const MAX_SET_MEMBERS: usize = 500;
 pub const MAX_SET_LAYERS: usize = 4_000;
 pub const MAX_SET_AXES: usize = 6;
@@ -85,6 +86,9 @@ pub struct ComponentSet {
     pub axes: Vec<ComponentSetAxis>,
     /// In the order of the author; the first is the default.
     pub members: Vec<ComponentSetMember>,
+    /// The axis whose values are named as width ranges: in a range an instance takes that variant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width_axis: Option<String>,
 }
 
 pub type Values = BTreeMap<String, Value>;
@@ -182,6 +186,21 @@ pub fn component_sets_issue(sets: &[ComponentSet], components: &[Component]) -> 
                 state_axes.push((axis_index, name.as_str(), states));
             }
         }
+        if let Some(width) = set.width_axis.as_deref() {
+            // Named by the set and the axis, never by an id: a person reads this.
+            if !names.contains(width) {
+                return Some(format!(
+                    "set '{}': the width axis '{width}' is not an axis of the set",
+                    set.name
+                ));
+            }
+            if state_axes.iter().any(|(_, name, _)| *name == width) {
+                return Some(format!(
+                    "set '{}': the axis '{width}' has states and cannot follow the width",
+                    set.name
+                ));
+            }
+        }
         if set.members.is_empty() {
             return Some(format!("{at} needs a variant"));
         }
@@ -263,6 +282,87 @@ pub(crate) fn document_uses_component_sets(document: &Document) -> bool {
                 .iter()
                 .any(|release| !release.component_sets.is_empty())
         })
+}
+
+/// Whether any set, live or recorded in a release, follows the width.
+#[must_use]
+pub fn document_uses_width_variant(document: &Document) -> bool {
+    let has = |sets: &[ComponentSet]| sets.iter().any(|set| set.width_axis.is_some());
+    has(&document.component_sets)
+        || document.library.as_ref().is_some_and(|library| {
+            library
+                .releases
+                .iter()
+                .any(|release| has(&release.component_sets))
+        })
+}
+
+/// The value of an axis that is named as a width range: spaces around the name and the case of the
+/// letters do not count.
+#[must_use]
+pub fn width_value<'a>(values: &'a [String], range_name: &str) -> Option<&'a str> {
+    let wanted = range_name.trim_matches(space).to_lowercase();
+    values
+        .iter()
+        .find(|value| value.to_lowercase() == wanted)
+        .map(String::as_str)
+}
+
+/// The variant an instance of `component_id` is drawn with in a width range of this name, or `None`
+/// when it stays as it is. An instance whose value on the width axis is not the one of the default
+/// variant was put there by hand and stays: nothing else in the file says who chose it. Else it takes
+/// the variant with the value named as the range and its own values on the other axes, when the set
+/// has one.
+#[must_use]
+pub fn member_for_width<'a>(
+    set: &'a ComponentSet,
+    component_id: &Id,
+    range_name: &str,
+) -> Option<&'a ComponentSetMember> {
+    let name = set.width_axis.as_deref()?;
+    let at = set.axes.iter().position(|axis| axis.name == name)?;
+    let current = set
+        .members
+        .iter()
+        .find(|member| &member.component_id == component_id)?;
+    let usual = set.members.first()?.values.get(at)?;
+    if current.values.get(at)? != usual {
+        return None;
+    }
+    let value = width_value(&set.axes[at].values, range_name)?;
+    if value == usual {
+        return None;
+    }
+    let mut values = current.values.clone();
+    values[at] = value.to_string();
+    member_with(set, &values)
+}
+
+/// The width axis after the axes of a set changed: the axis of the same name, else the one that
+/// stands in its place when the variants have the same values there (it was renamed). Else none.
+#[must_use]
+pub fn carry_width_axis(
+    set: &ComponentSet,
+    axes: &[ComponentSetAxis],
+    members: Option<&[ComponentSetMember]>,
+) -> Option<String> {
+    let name = set.width_axis.as_ref()?;
+    if axes.iter().any(|axis| &axis.name == name) {
+        return Some(name.clone());
+    }
+    let at = set.axes.iter().position(|axis| &axis.name == name)?;
+    let renamed = axes.get(at)?;
+    if set.axes.iter().any(|axis| axis.name == renamed.name) {
+        return None;
+    }
+    let members = members?;
+    let same = set.members.iter().all(|member| {
+        members
+            .iter()
+            .find(|item| item.component_id == member.component_id)
+            .is_some_and(|next| next.values.get(at) == member.values.get(at))
+    });
+    same.then(|| renamed.name.clone())
 }
 
 /// Whether any axis, live or recorded in a release, has states.
@@ -1026,6 +1126,50 @@ pub fn variant_switch(
         .as_ref()
         .and_then(|id| component(components, id))
         .ok_or_else(|| format!("instance {} has no component", node.id))?;
+    let fills: Vec<&Node> = node
+        .children
+        .iter()
+        .filter_map(|id| {
+            document
+                .manifest
+                .pages
+                .iter()
+                .flat_map(|page| &page.nodes)
+                .chain(document.components.iter().flat_map(|item| &item.nodes))
+                .find(|child| &child.id == id)
+        })
+        .collect();
+    switch_with(document, components, node, set, from, to, &fills)
+}
+
+/// The variant an instance is drawn with in a width range of this name, or `None` when it stays as it
+/// is. `content` is what stands in its slots. It carries values, size and content as a switch by hand
+/// does; content the other variant cannot take keeps the instance as it is.
+#[must_use]
+pub fn width_switch(
+    document: &Document,
+    sets: &[ComponentSet],
+    node: &Node,
+    range_name: &str,
+    content: &[&Node],
+) -> Option<VariantSwitch> {
+    let id = node.component_ref.as_ref()?;
+    let (set, _) = set_of_component(sets, id)?;
+    let member = member_for_width(set, id, range_name)?;
+    let from = component(&document.components, id)?;
+    let to = component(&document.components, &member.component_id)?;
+    switch_with(document, &document.components, node, set, from, to, content).ok()
+}
+
+fn switch_with(
+    document: &Document,
+    components: &[Component],
+    node: &Node,
+    set: &ComponentSet,
+    from: &Component,
+    to: &Component,
+    fills: &[&Node],
+) -> Result<VariantSwitch, String> {
     let library = Library {
         tokens: &document.tokens,
         components,
@@ -1042,29 +1186,16 @@ pub fn variant_switch(
     moved.component_ref = Some(to.id.clone());
     let mut slots = Vec::new();
     if !node.children.is_empty() {
-        let fills: Vec<&Node> = node
-            .children
-            .iter()
-            .filter_map(|id| {
-                document
-                    .manifest
-                    .pages
-                    .iter()
-                    .flat_map(|page| &page.nodes)
-                    .chain(document.components.iter().flat_map(|item| &item.nodes))
-                    .find(|child| &child.id == id)
-            })
-            .collect();
         let refused = |issue: String| {
             format!(
                 "variant '{}' cannot take the content of the slot: {issue}",
                 to.name
             )
         };
-        slots = carry_slot_content(from, to, &fills).map_err(refused)?;
+        slots = carry_slot_content(from, to, fills).map_err(refused)?;
         // A slot with an id keeps what it has and marks what does not fit.
         if !has_slot_ids(to)
-            && let Some(issue) = slot_fill_issue(to, &moved, &fills)
+            && let Some(issue) = slot_fill_issue(to, &moved, fills)
         {
             return Err(refused(issue));
         }
