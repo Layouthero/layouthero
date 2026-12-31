@@ -22,6 +22,7 @@ import { LocalProjectContext, type LocalProject } from "../components/LocalProje
 import { ExportAllCard } from "../export/rows/ExportAllCard.tsx";
 import { AssetsCard } from "../export/assets/AssetsCard.tsx";
 import { ExportAreasCard } from "./ExportAreasCard";
+import { useLiveDocument } from "./useLiveDocument";
 import { engineFontFiles } from "../canvas/engineFaces.ts";
 import { loadCanvasRenderer } from "../canvas/wasmArtifact.ts";
 import { DeliverCodeInspector, type CodeInspectorLayer } from "./DeliverCodeInspector";
@@ -94,6 +95,9 @@ interface DeliverState {
   detail?: string | null;
 }
 
+/** How long the project has to stay as it is before the files are made again. */
+const CHANGE_PAUSE_MS = 400;
+
 function DeliverWorkspace({
   project,
   loadRenderer,
@@ -102,6 +106,7 @@ function DeliverWorkspace({
   loadRenderer?: DeliverProps["loadRenderer"];
 }) {
   const { t, locale } = useI18n();
+  const [liveDocument] = useLiveDocument(project);
   const [state, setState] = React.useState<DeliverState>({
     status: "idle",
     bundle: null,
@@ -126,11 +131,14 @@ function DeliverWorkspace({
 
   // Runs may overlap (a toggle, then another): only the newest run may set the state.
   const runRef = React.useRef(0);
+  // The revision the newest run was started from, also when that run failed.
+  const askedRevision = React.useRef<number | null>(null);
   const generate = React.useCallback(async (include: boolean) => {
     const run = ++runRef.current;
     setState((prev) => ({ ...prev, status: "loading", error: null, detail: null }));
     setDownloadError(null);
     const document = snapshotView(project.commands.getSnapshot());
+    askedRevision.current = document.manifest.revision;
     const result = await buildExportBundle(document, project.session, () => (loadRendererRef.current ?? loadCanvasRenderer)(), loadCanvasRenderer, engineFontFiles, { includePrivate: include });
     if (!mounted.current || run !== runRef.current) return;
     if (result.ok) {
@@ -143,6 +151,15 @@ function DeliverWorkspace({
   React.useEffect(() => {
     void generate(false);
   }, [generate]);
+
+  // The project changes on this page too (an export area, a colleague):
+  // the files are then made again by themselves, once the changes pause.
+  const liveRevision = liveDocument.manifest.revision;
+  React.useEffect(() => {
+    if (askedRevision.current === liveRevision) return;
+    const timer = window.setTimeout(() => void generate(includePrivate), CHANGE_PAUSE_MS);
+    return () => window.clearTimeout(timer);
+  }, [generate, includePrivate, liveRevision]);
 
   const changeIncludePrivate = (next: boolean) => {
     setIncludePrivate(next);
@@ -173,7 +190,10 @@ function DeliverWorkspace({
   // The exported page runs only while it is looked at.
   const [view, setView] = React.useState("files");
   const current = snapshotView(project.commands.getSnapshot());
-  const loading = state.status === "loading";
+  // Files of an older revision wait for the new ones. When those could not be made, the old ones stay
+  // for the taking, and the message above them says so.
+  const outdated = state.bundle !== null && state.bundle.revision !== liveRevision && state.status !== "error";
+  const loading = state.status === "loading" || outdated;
   // Diagnostics carry node ids; show the layer name and keep the id as data-node-id.
   const layerNames = React.useMemo(() => {
     const names = new Map<string, string>();
@@ -257,7 +277,7 @@ function DeliverWorkspace({
   // does not match the choice, every download of it is off except the .lhproj, which is always whole.
   const bundleStale = bundle !== null && bundle.includesPrivate !== includePrivate;
   const downloadButton = (file: ExportFileEntry, variant: "primary" | "ghost") => (
-    <Button variant={variant} size="compact" disabled={bundleStale && file.kind !== "lhproj"} data-download={file.path} aria-label={t("deliver.download", { path: file.saveAs ?? file.path })} title={file.saveAs ?? file.path} onClick={() => downloadFile(file)}>
+    <Button variant={variant} size="compact" disabled={outdated || (bundleStale && file.kind !== "lhproj")} data-download={file.path} aria-label={t("deliver.download", { path: file.saveAs ?? file.path })} title={file.saveAs ?? file.path} onClick={() => downloadFile(file)}>
       {t("deliver.downloadShort")}
     </Button>
   );

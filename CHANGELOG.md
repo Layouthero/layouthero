@@ -15,6 +15,7 @@
 - **Fixed for agents**: MCP answers and the assistant no longer pass on the names of variables, components, styles or texts that only hidden or private layers use. `inspect` says when it leaves out how a layer looks.
 - **Fixed in exports**: when an instance gives a private layer its words through a variable, those words stay out of the exported page and the handoff bundle. A section that holds only private frames stays out of the bundle too.
 - **Fixed in React exports**: in Chrome on Linux a text could be a few pixels narrower or wider than on the canvas, and what fits around it too. The exported stylesheet now asks for exact letter widths, as the HTML export does.
+- **Fixed in Deliver**: the files are made again when the project changes on that page, as after a new export area. The older ones were offered without a word.
 - **Fixed in exported pages**: a layer pinned to the middle stays there in a parent that turns out smaller than it, and a grid that hugs its columns is as wide as on the canvas.
 - **Fixed for pinned layers**: the handles and a typed position or size work on a layer that is pinned to its frame, also between two pins, and the layer can be moved out of the frame in the layer list. A layer that filled its row keeps its drawn size when it leaves it.
 - **Fixed for the handles**: a layer stops at its smallest and largest size and its other side stays in place; it slid along with the pointer. On a screen drawn with a width range, a layer with its own size there takes the new one; nothing moved, and another width changed unseen.
@@ -38,6 +39,7 @@
 - **Fixed in deleting variables**: one that a variant used in a fill, a stroke or a shadow of its own (an agent or the command line can set this) was deleted as unused, and the picture changed. It now counts as used, and each item keeps the value it showed.
 - **Fixed in the preview**: deleting a layer, a screen or an instance takes its prototype links with it in the same step, undo brings them back, and the editor says how many went. They stayed in the file, and the preview listed them as problems.
 - **Fixed in the preview**: a link whose layer, screen or instance is gone says "deleted layer" or "deleted frame", not an internal id, and each such problem has a "Remove link" button.
+- **Fixed in the preview**: a control with a link that opens after a delay keeps its own name for a screen reader.
 - **Fixed in the windows that delete something**: a long list of names ends with how many it leaves out, as in "and 2 more". It ended in three dots.
 - **Fixed in Polish**: the window that deletes one saved style no longer speaks of several.
 - **Fixed for width ranges**: switching a layout on or off, "Add auto layout", "Group", "Frame selection" and "Ungroup" keep the sizes of the layers at every width, not only at the one you see.

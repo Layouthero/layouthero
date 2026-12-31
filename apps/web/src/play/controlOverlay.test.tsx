@@ -596,3 +596,15 @@ it("holds a control above a hotspot that is drawn later, as long as the pointer 
   expect(Number(screen.getByTestId("play-control-inst-1/").style.zIndex)).toBeGreaterThan(9);
   spy.mockRestore();
 });
+
+it("a link after a delay does not name the control or mark it as something that opens", () => {
+  const link = (over: Partial<PlayHotspot>) => ({ linkId: "late", nodeId: "inst-1", nodeName: "Continue", trigger: "after_delay", action: "open_overlay", targetName: "Two", blocked: true, rect: { x: 0, y: 0, width: 50, height: 50 }, ...over }) as unknown as PlayHotspot;
+  const { unmount } = render(<HotspotOverlay frameId="f" hotspots={[link({})]} frameWidth={100} frameHeight={100} onActivate={vi.fn()} controls={[entry()]} />);
+  const alone = screen.getByRole("button", { name: "Continue" });
+  for (const name of ["aria-haspopup", "data-link-openers", "data-link-opener", "data-trigger", "data-blocked"]) expect(alone.getAttribute(name)).toBeNull();
+  unmount();
+  render(<HotspotOverlay frameId="f" hotspots={[link({}), link({ linkId: "press", trigger: "click", action: "navigate", blocked: false })]} frameWidth={100} frameHeight={100} onActivate={vi.fn()} controls={[entry()]} />);
+  const both = screen.getByTestId("play-control-inst-1/");
+  expect(both.getAttribute("data-link-openers")).toBe("press");
+  expect(both.getAttribute("data-trigger")).toBe("click");
+});

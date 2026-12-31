@@ -249,6 +249,48 @@ describe("Deliver export wiring (M4-02 / M4-03 / M4-06)", () => {
     );
   });
 
+  it("makes the files again after the project changed, and hands out no old ones meanwhile", async () => {
+    const project = makeProject(makeDeliverDocument(), okAssets as never);
+    renderDeliver(project);
+    await screen.findByTestId("export-files");
+    const downloads = () => [...screen.getByTestId("export-files").querySelectorAll<HTMLButtonElement>("button[data-download]")];
+    expect(downloads().length).toBeGreaterThan(0);
+    expect(downloads().every((button) => !button.disabled)).toBe(true);
+
+    const changed = project.commands.applyBatch({ expected_revision: 1, operations: [{ kind: "UpdateNode", id: parseId("text-1"), patch: { name: "Renamed" } }] });
+    expect(changed).toMatchObject({ ok: true });
+    await waitFor(() => expect(downloads().every((button) => button.disabled)).toBe(true));
+    expect(screen.getByTestId("deliver-status").textContent).not.toContain("Eksport gotowy");
+
+    await waitFor(() => expect(screen.getByTestId("deliver-status").textContent).toContain("Eksport gotowy: wersja 2"), { timeout: 5000 });
+    expect(downloads().every((button) => !button.disabled)).toBe(true);
+  });
+
+  it("makes the files once when the page opens", async () => {
+    const listAssets = vi.fn(okAssets);
+    renderDeliver(makeProject(makeDeliverDocument(), listAssets as never));
+    await screen.findByTestId("export-files");
+    const calls = listAssets.mock.calls.length;
+    await new Promise((done) => setTimeout(done, 900));
+    expect(listAssets.mock.calls.length).toBe(calls);
+  });
+
+  it("tries once for a changed project that cannot be exported, and leaves the older files for the taking", async () => {
+    const listAssets = vi
+      .fn<() => Promise<unknown>>()
+      .mockResolvedValue({ ok: true, value: { assets: [], rejected: [] } });
+    const project = makeProject(makeDeliverDocument(), listAssets as never);
+    renderDeliver(project);
+    await screen.findByTestId("export-files");
+    listAssets.mockResolvedValue({ ok: false, error: { code: "VALIDATION", message: "asset store unavailable" } });
+    project.commands.applyBatch({ expected_revision: 1, operations: [{ kind: "UpdateNode", id: parseId("text-1"), patch: { name: "Renamed" } }] });
+    await waitFor(() => expect(screen.getByTestId("deliver-error")).toBeInTheDocument(), { timeout: 5000 });
+    const calls = listAssets.mock.calls.length;
+    await new Promise((done) => setTimeout(done, 900));
+    expect(listAssets.mock.calls.length).toBe(calls);
+    expect([...screen.getByTestId("export-files").querySelectorAll<HTMLButtonElement>("button[data-download]")].every((button) => !button.disabled)).toBe(true);
+  });
+
   it("keeps the last good bundle when regeneration fails", async () => {
     const listAssets = vi
       .fn<() => Promise<unknown>>()
