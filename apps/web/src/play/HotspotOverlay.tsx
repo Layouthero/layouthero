@@ -370,7 +370,8 @@ export const HotspotOverlay: React.FC<HotspotOverlayProps> = ({
     const rest = entry.restRect && isHeld(entry.control) ? { ...entry.restRect, x: entry.restRect.x + shift.x, y: entry.restRect.y + shift.y } : null;
     const rect = rest ? (drawn ? union(drawn, rest) : rest) : drawn;
     if (!rect) continue;
-    const links = hotspots.filter((candidate) => candidate.nodeId === entry.control.instanceId && entry.control.path.length === 0 && candidate.rect);
+    // A link that opens by itself after a delay is not pressed: it neither names the control nor marks it as an opener.
+    const links = hotspots.filter((candidate) => candidate.nodeId === entry.control.instanceId && entry.control.path.length === 0 && candidate.rect && candidate.trigger !== "after_delay");
     items.push({ kind: "control", entry, hotspots: links, rect, order: orderOf?.(entry.control.instanceId) ?? Number.MAX_SAFE_INTEGER, paint: paintOrderOf?.(entry.control.instanceId) });
   }
   items.sort((a, b) => a.order - b.order);
