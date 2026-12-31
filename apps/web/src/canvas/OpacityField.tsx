@@ -1,5 +1,6 @@
 import * as React from "react";
 import type { Document, Node } from "@layouthero/core";
+import type { SceneBox } from "./types.ts";
 import { Blend } from "lucide-react";
 import { NumberField } from "../components/NumberField.tsx";
 import { useI18n } from "../i18n/index.ts";
@@ -11,10 +12,12 @@ export const OpacityField: React.FC<{
   document: Document;
   pageId: string;
   nodes: readonly Node[];
+  /** The boxes of the canvas: they say which width range a screen that fills the view is drawn with. */
+  sceneNodes?: readonly SceneBox[] | null | undefined;
   disabled: boolean;
   apply: (built: NodeCommandResult) => boolean;
   onError: (message: string) => void;
-}> = ({ document, pageId, nodes, disabled, apply, onError }) => {
+}> = ({ document, pageId, nodes, sceneNodes, disabled, apply, onError }) => {
   const { t } = useI18n();
   const id = React.useId();
   const values = nodes.map(opacityPercent);
@@ -33,8 +36,8 @@ export const OpacityField: React.FC<{
           max={100}
           disabled={disabled}
           data={{ "data-layer-opacity": "" }}
-          onCommit={(set) => apply(opacityCommand(document, pageId, ids, { set }))}
-          onDelta={(delta) => apply(opacityCommand(document, pageId, ids, { delta }))}
+          onCommit={(set) => apply(opacityCommand(document, pageId, ids, { set }, sceneNodes))}
+          onDelta={(delta) => apply(opacityCommand(document, pageId, ids, { delta }, sceneNodes))}
           onInvalid={() => onError(t("inspector.error.layerOpacity"))}
         />
       </div>

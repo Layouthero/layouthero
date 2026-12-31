@@ -498,6 +498,18 @@ pub struct SceneSlot {
     pub rotation: f32,
     /// False when neither content nor an example is visible in it.
     pub shows: bool,
+    /// Where the columns and rows of a slot frame that is a grid stand, counted from the slot.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tracks: Option<SceneTracks>,
+    /// The copy is hidden: the slot is not drawn, and only says how much room its content has.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SceneTracks {
+    pub columns: Vec<(f32, f32)>,
+    pub rows: Vec<(f32, f32)>,
 }
 
 /// `[left, top, right, bottom]` of a box as it is drawn, turned about its centre.
@@ -2455,9 +2467,18 @@ impl ProjectionSession {
                     }
                     let mut drawn = scene_node(any_painted, None);
                     drawn.links = links;
-                    if paint_node && let Some(expansion) = instance_expansions.get(node.id.as_str())
-                    {
-                        drawn.slots = place_slots(&tree, &expansion.slot_frames);
+                    if let Some(expansion) = instance_expansions.get(node.id.as_str()) {
+                        drawn.slots = place_slots(&tree, &expansion.slot_frames, !paint_node)
+                            .into_iter()
+                            .map(|(mut slot, frame)| {
+                                let lines = grid_lines.iter().find(|(id, _)| id == frame);
+                                slot.tracks = lines.map(|(_, lines)| SceneTracks {
+                                    columns: lines.columns.clone(),
+                                    rows: lines.rows.clone(),
+                                });
+                                slot
+                            })
+                            .collect();
                     }
                     drawn.spill = spilled(turned_edges(&placed), inside.into_iter());
                     nodes.push(drawn);
@@ -4424,7 +4445,8 @@ fn expand_instance(
                 }
             }
             lnode.parent_id = inst_node.parent_id.clone();
-            lnode.visible = inst_node.visible;
+            // A hidden main layer hides the copy, as hiding the layer of the copy does.
+            lnode.visible = inst_node.visible && item.node.visible;
             // The instance fades its component's picture, whatever the component says itself.
             lnode.opacity = lh_core::combined_opacity(inst_node, &lnode);
             lnode.surface = lh_core::instance_surface(inst_node, &lnode);
@@ -4434,7 +4456,8 @@ fn expand_instance(
             lnode.grid_cell = inst_node.grid_cell;
             lnode.size_mode = lh_core::own_size::instance_size_mode(lnode.size_mode, inst_node);
             lnode.size_rel = lh_core::own_size::instance_size_rel(lnode.size_rel, inst_node);
-            lnode.width_overrides = lh_core::own_size::instance_root_overrides(&lnode, inst_node);
+            lnode.width_overrides =
+                lh_core::own_size::instance_root_overrides(&item.node, inst_node);
             lnode.geometry.x = inst_node.geometry.x;
             lnode.geometry.y = inst_node.geometry.y;
             if inst_node.geometry.width > 0.0 {
@@ -4444,12 +4467,6 @@ fn expand_instance(
                 lnode.geometry.height = inst_node.geometry.height;
             }
             lnode.geometry.rotation = inst_node.geometry.rotation;
-            if !item.node.visible {
-                // A hidden template root draws nothing, but the instance still takes its space.
-                lnode.surface = None;
-                lnode.text = None;
-                looks.remove(lnode.id.as_str());
-            }
             layout_nodes.push((lnode, inst_node.parent_id.clone()));
         } else {
             let mapped_parent = item
@@ -4532,13 +4549,18 @@ fn expand_instance(
     })
 }
 
-fn place_slots(tree: &PaintTree<'_>, frames: &[SlotFrame]) -> Vec<SceneSlot> {
+/// The slots of a copy with the frame each one stands on; of a `hidden` copy all of them.
+fn place_slots<'a>(
+    tree: &PaintTree<'_>,
+    frames: &'a [SlotFrame],
+    hidden: bool,
+) -> Vec<(SceneSlot, &'a Id)> {
     frames
         .iter()
-        .filter(|slot| tree.visible(&slot.frame) && !tree.in_hidden_layer(&slot.frame))
+        .filter(|slot| hidden || (tree.visible(&slot.frame) && !tree.in_hidden_layer(&slot.frame)))
         .filter_map(|slot| {
             let placed = tree.placed(&slot.frame)?;
-            Some(SceneSlot {
+            let found = SceneSlot {
                 id: slot.slot.clone(),
                 x: placed.x,
                 y: placed.y,
@@ -4546,7 +4568,10 @@ fn place_slots(tree: &PaintTree<'_>, frames: &[SlotFrame]) -> Vec<SceneSlot> {
                 height: placed.height,
                 rotation: placed.rotation,
                 shows: slot.children.iter().any(|child| tree.visible(child)),
-            })
+                tracks: None,
+                hidden,
+            };
+            Some((found, &slot.frame))
         })
         .collect()
 }
@@ -4596,6 +4621,11 @@ fn expand_nested(
         &outer_resolved.overridden_keys,
         &document.tokens,
         &document.components,
+        outer_resolved
+            .resolved_nodes
+            .iter()
+            .find(|item| &item.template_node_id == template_id)
+            .map(|item| &item.node),
     );
     let mut content: Vec<Node> = content.iter().map(|node| (*node).clone()).collect();
     if let Some(range) = &state.width_range

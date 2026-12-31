@@ -4,15 +4,18 @@
  *
  * The picture during the drag and the edit at its end come from the same function, so they cannot differ.
  */
-import { MAX_COORDINATE, normalizedGridCell, nodeForRange, parseId, setOverrideValues, takesPlaceInFlow, type Document, type GridCell, type Node, type Operation, type Placement, type SizeMode } from "@layouthero/core";
+import { MAX_COORDINATE, normalizedGridCell, nodeForRange, parseId, setOverrideValues, takesPlaceInFlow, type Document, type GridCell, type Node, type Operation, type Placement } from "@layouthero/core";
 import type { RendererGrid } from "@layouthero/renderer";
 import { translateNow } from "../i18n/index.ts";
-import { copySubtree } from "./duplicate.ts";
+import { copySubtree, shiftCopy, withinCoordinates } from "./duplicate.ts";
 import { placedByParent, type DropFinder, type PageLine } from "./dropTarget.ts";
+import { byId } from "./byId.ts";
 import { cellRangeFor } from "./cellRange.ts";
+import { canvasEdits } from "./drawnRange.ts";
+import { carryRanges, modesAfter } from "./rangeMove.ts";
 import { gridDrop } from "./gridDrop.ts";
 import { validateGeometry } from "./frameCommand.ts";
-import { ChildOrder, findPage, makeWorld, parentRect, round, shiftPlacement, worldRect } from "./hierarchyCommand.ts";
+import { ChildOrder, findPage, makeWorld, parentRect, round, sameScreen, shiftPlacement, worldRect } from "./hierarchyCommand.ts";
 import { splitChangeable } from "./changeable.ts";
 import { describeSelectionBlock, paintOrder, selectionBlock, topmostIds } from "./selection.ts";
 import { centreOf, rectInParent, turnPoint } from "./turnedBox.ts";
@@ -43,8 +46,6 @@ export interface DropInput {
   floating?: boolean | "always";
   /** The engine's lines for grids, for a drop on an empty cell. */
   grids?: readonly RendererGrid[];
-  /** The range of the width shown on the canvas, when one covers it. */
-  shownRangeId?: string | null;
   /** The range chosen in the inspector, if one is chosen. */
   chosenRangeId?: string | null;
 }
@@ -78,16 +79,17 @@ export function dropCommand(input: DropInput): DropResult {
   const tops = new Set(topmostIds(page, [...new Set(input.ids)].filter((id) => world.byId.has(id))));
   if (tops.size === 0) return { ok: false, message: translateNow("cmd.node.noLayersSelected") };
   // V5-F11: locked and hidden layers stay where they are, and the drag takes the others.
-  const { ids: order, leftOut } = splitChangeable(page, paintOrder(page).filter((id) => tops.has(id)));
+  /** The layers as the canvas shows them: each with the layout, the cell and the pins of the range it is drawn with. */
+  const edits = canvasEdits(document, page, input.sceneNodes, input.chosenRangeId);
+  const { ids: order, leftOut } = splitChangeable(edits.page, paintOrder(page).filter((id) => tops.has(id)));
   if (order.length === 0) {
     const id = [...tops][0]!;
-    const block = selectionBlock(page, id);
+    const block = selectionBlock(edits.page, id);
     if (!block.ok) return { ok: false, message: describeSelectionBlock(page, id, block.reason) };
   }
-
-  const shownRangeId = input.shownRangeId ?? null;
-  /** The nodes as the shown width sees them; the same ids, the range's layout and cells. */
-  const shownById = shownRangeId ? new Map([...world.byId].map(([key, node]) => [key, nodeForRange(node, shownRangeId)])) : world.byId;
+  const shownById = byId(edits.page.nodes);
+  /** The range of the frame that gets the layers. */
+  const shownRangeId = edits.drawnOf(input.to ?? order[0]!);
   /** Where a cell is written for this layer: the chosen range, the shown one with its own cell, else the base. */
   const cellTarget = (id: string): { range: string | null; node: Node } => {
     const base = world.byId.get(id)!;
@@ -132,7 +134,8 @@ export function dropCommand(input: DropInput): DropResult {
     // A part of a boolean shape stays its part: the shape changes with it.
     const bound = Boolean(parentNode?.surface?.boolean) && !copyOf;
     const elsewhere = input.to !== input.from && !bound;
-    const inFlow = placedByParent(parentNode, node);
+    const pins = shownById.get(id)!.placement;
+    const inFlow = placedByParent(ownParent === null ? undefined : shownById.get(ownParent), { placement: pins });
     const parentId = elsewhere ? input.to : ownParent;
     /** The layer that comes next in the new parent, where the order is the user's choice. */
     let before: string | null | undefined;
@@ -157,7 +160,7 @@ export function dropCommand(input: DropInput): DropResult {
       const shownParent = parentId === null ? undefined : shownById.get(parentId);
       const gridBox = parentId === null ? undefined : world.scene.get(parentId);
       if (
-        order.length === 1 && !bound && parentId !== null && input.to === parentId && !node.placement && shownParent?.layout.kind === "grid" && gridBox && !inInstance(parentId)
+        order.length === 1 && !bound && parentId !== null && input.to === parentId && !pins && shownParent?.layout.kind === "grid" && gridBox && !inInstance(parentId)
       ) {
         const shownChildren = shownParent!.children
           .flatMap((child) => shownById.get(child.value) ?? [])
@@ -198,29 +201,42 @@ export function dropCommand(input: DropInput): DropResult {
     const local = rectInParent({ ...drawn, x: drawn.x + input.dx, y: drawn.y + input.dy }, parentBox);
     const change: Change = {};
     const leaves = newParent !== ownParent;
-    if (node.placement && !leaves) {
+    /** What the width ranges say, carried to the new parent. */
+    const carried = leaves && node.width_overrides?.length
+      ? carryRanges(node, edits.drawnOf(id), {
+          parent: newParent === null ? null : (world.byId.get(newParent) ?? null),
+          room: { width: parentBox.width, height: parentBox.height },
+          box: { x: local.x, y: local.y, width: drawn.width, height: drawn.height },
+          keepPins: true,
+          from: sameScreen(world, node, newParent, drawn),
+          wasLaidOut: inFlow,
+        })
+      : null;
+    /** The length a base side takes when it is fixed from now on. */
+    const fixedLength = (side: "width" | "height"): number => carried?.baseSize[side] ?? round(drawn[side]);
+    if (pins && !leaves) {
       const start = rectInParent(drawn, parentBox);
-      change.placement = shiftPlacement(node.placement, local.x - start.x, local.y - start.y);
+      change.placement = shiftPlacement(pins, local.x - start.x, local.y - start.y);
     } else {
-      if (node.placement) change.placement = null;
+      // Pins belong to the parent that the layer leaves. In its own parent the base keeps them for the other widths.
+      if (node.placement && leaves) change.placement = carried?.basePlacement ?? null;
       let { width, height } = node.geometry;
       if (leaves && node.size_mode.includes("fill")) {
         // The size came from the parent that it leaves.
         const [across, down] = node.size_mode;
-        if (across === "fill") width = round(drawn.width);
-        if (down === "fill") height = round(drawn.height);
-        const fixed = (mode: SizeMode): SizeMode => (mode === "fill" ? "fixed" : mode);
-        change.size_mode = [fixed(across), fixed(down)];
+        if (across === "fill") width = fixedLength("width");
+        if (down === "fill") height = fixedLength("height");
+        change.size_mode = modesAfter(node, change.placement);
       }
       // A percent of the parent that it leaves goes too; a percent of the main frame stays while there is one.
       const percents = leaves && !node.placement ? percentsLeftBehind(node, newParent) : [];
       const release = releasePercent(node, percents);
       if (release?.kind === "SetLayoutItem") {
         change.size_rel = release.set.size_rel ?? null;
-        if (percents.includes("width")) width = round(drawn.width);
-        if (percents.includes("height")) height = round(drawn.height);
+        if (percents.includes("width")) width = fixedLength("width");
+        if (percents.includes("height")) height = fixedLength("height");
       }
-      if (!flows || floats) {
+      if (!flows || floats || (carried && newParent !== null && world.byId.get(newParent)?.layout.kind === "none")) {
         const turn = leaves ? (parentRect(world, ownParent).rotation ?? 0) - (parentBox.rotation ?? 0) : 0;
         change.geometry = { x: round(local.x), y: round(local.y), width, height, rotation: round(node.geometry.rotation + turn) };
       } else if (width !== node.geometry.width || height !== node.geometry.height) {
@@ -236,9 +252,17 @@ export function dropCommand(input: DropInput): DropResult {
       const copies = copySubtree(world.byId, id, copyOf);
       const top = copies[0];
       if (!top) return { ok: false, message: translateNow("cmd.duplicate.selectedLayersAreNotOn") };
-      Object.assign(top, change, { parent_id: newParent === null ? null : { value: newParent } });
-      if (top.placement == null) delete top.placement;
-      if (top.size_rel == null) delete top.size_rel;
+      if (!leaves && !flows) {
+        // Beside its original, at every width.
+        const start = rectInParent(drawn, parentBox);
+        shiftCopy(top, local.x - start.x, local.y - start.y);
+        if (!withinCoordinates(top)) return { ok: false, message: translateNow("cmd.frame.frameGeometryExceedsTheCoordinate") };
+      } else {
+        if (carried) top.width_overrides = carried.entries;
+        Object.assign(top, change, { parent_id: newParent === null ? null : { value: newParent } });
+        if (top.placement == null) delete top.placement;
+        if (top.size_rel == null) delete top.size_rel;
+      }
       // A copy carries the new cell (or the cleared one) in its CreateNode, in the base or in
       // its width override for the range, by the same rule as a SetGridCell.
       if (cellHit || clearsCell) {
@@ -263,8 +287,10 @@ export function dropCommand(input: DropInput): DropResult {
     } else {
       // The pin goes first: a layer of the page cannot have one.
       if (change.placement !== undefined) {
-        operations.push({ kind: "SetPlacement", id: { value: id }, placement: change.placement ?? null });
+        const pinned: Operation = { kind: "SetPlacement", id: { value: id }, placement: change.placement ?? null };
+        operations.push(...(leaves ? [pinned] : edits.send([pinned])));
       }
+      if (carried) operations.push(...carried.operations);
       // The percent goes first too: on the page itself there is no parent to take one of.
       if (change.size_rel !== undefined) operations.push({ kind: "SetLayoutItem", id: { value: id }, set: { size_rel: change.size_rel } });
       if (!cellSameParent && (leaves || floats || before !== undefined)) {

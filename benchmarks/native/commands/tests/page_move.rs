@@ -82,14 +82,28 @@ fn state(page: &Value) -> Value {
             json!([link["source_node_id"], link["target_frame_id"]]),
         );
     }
-    json!({
+    let mut state = json!({
         "id": page["id"],
         "roots": page["ordered_root_ids"],
         "layers": layers,
         "sections": sections,
         "start": page["prototype"]["start_frame_id"],
         "links": links,
-    })
+    });
+    let overrides: Map<String, Value> = list(&page["nodes"])
+        .iter()
+        .filter(|node| !list(&node["width_overrides"]).is_empty())
+        .map(|node| {
+            (
+                node["id"].as_str().unwrap().to_string(),
+                node["width_overrides"].clone(),
+            )
+        })
+        .collect();
+    if !overrides.is_empty() {
+        state["overrides"] = Value::Object(overrides);
+    }
+    state
 }
 
 /// Ids in the fixtures are `{"value": …}`, as the TypeScript core holds them; a file writes them as strings.
@@ -139,7 +153,7 @@ fn run(fixture: &str) {
             .iter()
             .map(state)
             .collect();
-        assert_eq!(plain(&json!(pages)), plain(&case["pages"]), "{name}");
+        assert_eq!(plain(&json!(pages)), plain(&bare(&case["pages"])), "{name}");
         for (id, degrees) in case["rotations"].as_object().into_iter().flatten() {
             let turned = store
                 .current

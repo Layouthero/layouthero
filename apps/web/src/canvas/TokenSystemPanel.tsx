@@ -23,7 +23,6 @@ import {
   planTokenMerge,
   styleFamilyName,
   tokenTypeGraph,
-  tokenUsage,
   type ArtworkTheme,
   type Document,
   type Token,
@@ -32,7 +31,7 @@ import {
   type TokenModes,
   type TypedTokenValue,
 } from "@layouthero/core";
-import { updateTokenCommand, type TokenCommandResult } from "./tokenCommand.ts";
+import { storedTokenUsage, updateTokenCommand, type TokenCommandResult } from "./tokenCommand.ts";
 import { useI18n, type Locale, type MessageKey } from "../i18n/index.ts";
 
 export interface TokenSystemPanelProps {
@@ -272,7 +271,7 @@ const TokenResolution: React.FC<{
   };
 
   const hasEntry = inspected ? modeEntryOf(inspected, editTheme) !== undefined && modeEntryOf(inspected, editTheme) !== null : false;
-  const usage = inspected ? tokenUsage(document, inspected.id) : null;
+  const usage = inspected ? storedTokenUsage(document, inspected.id) : null;
 
   return (
     <section className="lh-library-form" data-testid="token-resolution" aria-labelledby={`${idPrefix}-title`}>

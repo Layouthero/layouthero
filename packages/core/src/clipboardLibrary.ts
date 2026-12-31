@@ -9,9 +9,9 @@ import { itemTokenIds, remapItemTokens } from "./surfaceTokens";
 import { instanceValueUses } from "./instanceValues";
 import type { TokenCollection } from "./tokenLibrary";
 
-/** The styles the layers name. */
-export function namedStyles(document: Pick<Document, "styles">, nodes: readonly Node[]): SavedStyle[] {
-  const named = new Set<string>();
+/** The styles the layers name, and the `values` that variants inside a component hold. */
+export function namedStyles(document: Pick<Document, "styles">, nodes: readonly Node[], values: readonly Record<string, unknown>[] = []): SavedStyle[] {
+  const named = new Set<string>(values.flatMap((entry) => instanceValueUses(entry).styles));
   for (const node of nodes) {
     if (node.style) named.add(node.style);
     if (node.effect_style) named.add(node.effect_style);

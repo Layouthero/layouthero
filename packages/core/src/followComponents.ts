@@ -95,8 +95,33 @@ const sourceOf = (document: Document, rootId: string): ComponentSource | null =>
 };
 
 /**
- * The document a scratch store needs to play the batch: the pages that hold a named source root, pruned
- * to the source trees and every layer the batch names (plus their ancestors), and the components those
+ * The copies that may hold something of these components, with what stands in them: their own values and slot content
+ * are what an update can take away, so the scratch document must keep them. A copy of a component that holds a copy of
+ * one of them counts too.
+ */
+function copiesOf(document: Document, componentIds: ReadonlySet<string>): string[] {
+  const holding = new Set(componentIds);
+  const copies = (node: Node) => node.kind === "instance" && node.component_ref !== null && holding.has(node.component_ref.value);
+  for (let grown = true; grown; ) {
+    grown = false;
+    for (const component of document.components) {
+      if (!holding.has(component.id.value) && component.nodes.some(copies)) {
+        holding.add(component.id.value);
+        grown = true;
+      }
+    }
+  }
+  return document.manifest.pages.flatMap((page) => {
+    const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
+    const found = page.nodes.filter(copies).map((node) => node.id.value);
+    for (let at = 0; at < found.length; at += 1) for (const child of byId.get(found[at]!)?.children ?? []) found.push(child.value);
+    return found;
+  });
+}
+
+/**
+ * The document a scratch store needs to play the batch: the pages that hold a named source root or a copy, pruned
+ * to the source trees, the copies and every layer the batch names (plus their ancestors), and the components those
  * trees, the batch and the candidate components can reach. Anything the batch needs beyond this makes
  * the scratch store refuse, and the caller returns the batch as it is.
  */
@@ -275,7 +300,9 @@ export function withFollowingComponents(document: Document, batch: readonly Oper
   };
   // The cut document first; when it is still refused, the whole document: slow and right is
   // better than fast and silent. Only when the whole document refuses does the follow give up.
-  const after = play(scratchDocument(document, candidateRoots, named)) ?? play(deepClone(document));
+  const candidates = new Set([...candidateRoots].flatMap((rootId) => (bySourceRoot.get(rootId) ?? []).map(({ id }) => id.value)));
+  const kept = new Set([...named, ...copiesOf(document, candidates)]);
+  const after = play(scratchDocument(document, candidateRoots, kept)) ?? play(deepClone(document));
   if (!after) return { batch: [...batch], waiting: lockedWaiting };
 
   const following = new Map<string, { component: Component; nodes: Node[] }>();

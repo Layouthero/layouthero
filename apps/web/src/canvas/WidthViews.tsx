@@ -10,6 +10,7 @@ import type { SceneBox } from "./types.ts";
 import { loadCanvasRenderer } from "./wasmArtifact.ts";
 import { screenRootId } from "./widthViews.ts";
 import { layoutAtWidth, useViewRenderer, useWidthPictures, type WidthPicture } from "./widthPicture.ts";
+import { sceneBoxes } from "./shownGeometry.ts";
 
 export interface WidthViewsProps {
   document: Document;
@@ -74,7 +75,8 @@ export const WidthViews: React.FC<WidthViewsProps> = ({
     return widthKey.split(",").map(Number).map((width) => ({ key: String(width), view: layoutAtWidth(renderer, document, pageId, rootId, width) }));
   }, [renderer, rootId, document, pageId, widthKey, assetUrls]);
 
-  const boxes = views.length === 1 && !views[0]!.view.error ? views[0]!.view.scene.nodes : null;
+  const only = views.length === 1 && !views[0]!.view.error ? views[0]!.view.scene : null;
+  const boxes = React.useMemo(() => (only ? sceneBoxes(only) : null), [only]);
   React.useEffect(() => {
     onBoxes?.(boxes);
     return () => onBoxes?.(null);

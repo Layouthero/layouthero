@@ -511,7 +511,7 @@ function nodeStyleWithoutRoom(
   }
   Object.assign(
     style,
-    anchored ? anchoredItemCss(node, parent!) : flow ? flowItemCss(node, parent!, document, frame) : absoluteItemCss(node, parent, frame),
+    anchored ? anchoredItemCss(node, parent!, parent!.parent_id ? nodesById(document).get(parent!.parent_id.value) : null) : flow ? flowItemCss(node, parent!, document, frame) : absoluteItemCss(node, parent, frame),
     containerCss(node, hasGridCells(document, node), children, mainFrameContainerType(document, node)),
   );
 
@@ -1994,7 +1994,9 @@ export function exportReact(source: Document, options: ExportOptions): ExportRes
   if (looks) diagnostics = uniqueDiagnostics([...diagnostics, ...looks.diagnostics]);
   diagnostics = inStoredIds(diagnostics, withAdded(expanded, plan));
   const stylesheet = `Document-${fileNamePart(document.manifest.document_id.value)}.react.css`;
-  const css = fontFaceCss(used === document ? expanded : { document: used }, options) + besideCss + responsive.css + (looks ? reactStateRules(looks) : "");
+  // The page that takes these components has no other stylesheet of ours, so the rule of the letters comes along.
+  const lettersCss = componentCode.includes(`className: "${LETTERS}"`) ? `${LETTERS_CSS}\n` : "";
+  const css = fontFaceCss(used === document ? expanded : { document: used }, options) + lettersCss + besideCss + responsive.css + (looks ? reactStateRules(looks) : "");
 
   const hasErrors = diagnostics.some((d) => d.severity === "error");
 

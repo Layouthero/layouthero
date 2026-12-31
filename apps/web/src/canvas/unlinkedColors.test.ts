@@ -55,6 +55,20 @@ describe("unlinkedColors", () => {
     expect(unlinkedColors(after).some((entry) => entry.hex === "#2850C8")).toBe(false);
   });
 
+  it("leaves out a layer whose fill a saved style gives: its own color is not drawn, and a token would take the style off", () => {
+    const document = sample([token("brand", RED)]);
+    const fill = { id: "base", visible: true, opacity: 1, blend: "normal" as const, paint: { kind: "solid" as const, color: { r: 200, g: 40, b: 40, a: 128 } } };
+    document.styles = [
+      { id: parseId("panel"), name: "Panel", kind: "appearance", fills: [fill] },
+      { id: parseId("lift"), name: "Lift", kind: "effects", shadows: [] },
+    ] as unknown as NonNullable<Document["styles"]>;
+    const [a] = document.manifest.pages[0]!.nodes;
+    const [b] = document.manifest.pages[1]!.nodes;
+    a!.style = "panel";
+    b!.effect_style = "lift";
+    expect(unlinkedColors(document)[0]!.layers.map((item) => item.name)).toEqual(["Locked", "B"]);
+  });
+
   it("gives no command when every layer of the colour is locked", () => {
     const document = sample();
     for (const page of document.manifest.pages) for (const node of page.nodes) node.locked = true;

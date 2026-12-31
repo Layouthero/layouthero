@@ -1,0 +1,500 @@
+{
+ "document": {
+  "manifest": {
+   "format_version": 1,
+   "document_id": "doc",
+   "project_id": "proj",
+   "title": "T",
+   "created_at": "0",
+   "updated_at": "0",
+   "active_branch": null,
+   "revision": 1,
+   "pages": [
+    {
+     "id": "page",
+     "name": "Page",
+     "ordered_root_ids": [],
+     "nodes": []
+    }
+   ]
+  },
+  "tokens": [
+   {
+    "id": "brand",
+    "name": "Brand",
+    "kind": "color",
+    "value": "#aa0000",
+    "alias": null
+   },
+   {
+    "id": "line",
+    "name": "Line",
+    "kind": "number",
+    "value": 8,
+    "alias": null
+   }
+  ],
+  "components": [
+   {
+    "id": "card",
+    "name": "Card",
+    "root_node_id": "root",
+    "overrides_whitelist": [
+     "box.surface.fills",
+     "surface.fills"
+    ],
+    "variant_axes": [
+     {
+      "name": "tone",
+      "values": [
+       "a",
+       "b"
+      ],
+      "default_value": "a"
+     }
+    ],
+    "variants": [
+     {
+      "combination": {
+       "tone": "a"
+      },
+      "properties": {}
+     },
+     {
+      "combination": {
+       "tone": "b"
+      },
+      "properties": {}
+     }
+    ],
+    "nodes": [
+     {
+      "id": "root",
+      "kind": "frame",
+      "name": "root",
+      "parent_id": null,
+      "children": [
+       "box",
+       "outer"
+      ],
+      "visible": true,
+      "locked": false,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 100,
+       "height": 80,
+       "rotation": 0
+      },
+      "layout": "none",
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "max": [
+       10000,
+       10000
+      ],
+      "paint": "none",
+      "asset_ref": null,
+      "component_ref": null,
+      "overrides": {},
+      "semantic_role": null
+     },
+     {
+      "id": "box",
+      "kind": "rect",
+      "name": "box",
+      "parent_id": "root",
+      "children": [],
+      "visible": true,
+      "locked": false,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 100,
+       "height": 80,
+       "rotation": 0
+      },
+      "layout": "none",
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "max": [
+       10000,
+       10000
+      ],
+      "paint": "none",
+      "asset_ref": null,
+      "component_ref": null,
+      "overrides": {},
+      "semantic_role": null
+     },
+     {
+      "id": "outer",
+      "kind": "frame",
+      "name": "outer",
+      "parent_id": "root",
+      "children": [
+       "deep"
+      ],
+      "visible": true,
+      "locked": false,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 100,
+       "height": 80,
+       "rotation": 0
+      },
+      "layout": "none",
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "max": [
+       10000,
+       10000
+      ],
+      "paint": "none",
+      "asset_ref": null,
+      "component_ref": null,
+      "overrides": {},
+      "semantic_role": null
+     },
+     {
+      "id": "deep",
+      "kind": "rect",
+      "name": "deep",
+      "parent_id": "outer",
+      "children": [],
+      "visible": true,
+      "locked": false,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 100,
+       "height": 80,
+       "rotation": 0
+      },
+      "layout": "none",
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "max": [
+       10000,
+       10000
+      ],
+      "paint": "none",
+      "asset_ref": null,
+      "component_ref": null,
+      "overrides": {},
+      "semantic_role": null
+     }
+    ]
+   }
+  ]
+ },
+ "cases": [
+  {
+   "why": "a fill",
+   "token": "brand",
+   "properties": {
+    "box.surface.fills": [
+     {
+      "id": "f",
+      "visible": true,
+      "opacity": 1,
+      "blend": "normal",
+      "paint": {
+       "kind": "solid",
+       "color": {
+        "r": 9,
+        "g": 9,
+        "b": 9,
+        "a": 255
+       },
+       "color_token": "brand"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "why": "a gradient stop",
+   "token": "brand",
+   "properties": {
+    "box.surface.fills": [
+     {
+      "id": "f",
+      "visible": true,
+      "opacity": 1,
+      "blend": "normal",
+      "paint": {
+       "kind": "gradient",
+       "gradient": {
+        "kind": "linear",
+        "x0": 0,
+        "y0": 0,
+        "x1": 1,
+        "y1": 1,
+        "stops": [
+         {
+          "id": "s0",
+          "offset": 0,
+          "color": {
+           "r": 9,
+           "g": 9,
+           "b": 9,
+           "a": 255
+          },
+          "color_token": "brand"
+         },
+         {
+          "id": "s1",
+          "offset": 1,
+          "color": {
+           "r": 9,
+           "g": 9,
+           "b": 9,
+           "a": 255
+          }
+         }
+        ]
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "why": "the color of a stroke",
+   "token": "brand",
+   "properties": {
+    "box.surface.strokes": [
+     {
+      "id": "s",
+      "visible": true,
+      "thickness": 2,
+      "align": "inner",
+      "cap": "butt",
+      "join": "miter",
+      "dash": [],
+      "color": {
+       "r": 9,
+       "g": 9,
+       "b": 9,
+       "a": 255
+      },
+      "color_token": "brand"
+     }
+    ]
+   }
+  },
+  {
+   "why": "the width of a stroke",
+   "token": "line",
+   "properties": {
+    "box.surface.strokes": [
+     {
+      "id": "s",
+      "visible": true,
+      "thickness": 2,
+      "align": "inner",
+      "cap": "butt",
+      "join": "miter",
+      "dash": [],
+      "color": {
+       "r": 9,
+       "g": 9,
+       "b": 9,
+       "a": 255
+      },
+      "width_token": "line"
+     }
+    ]
+   }
+  },
+  {
+   "why": "a shadow",
+   "token": "brand",
+   "properties": {
+    "box.surface.shadows": [
+     {
+      "id": "sh",
+      "visible": true,
+      "kind": "outer",
+      "blur": 0,
+      "spread": 0,
+      "offset_x": 9,
+      "offset_y": 9,
+      "color": {
+       "r": 9,
+       "g": 9,
+       "b": 9,
+       "a": 255
+      },
+      "color_token": "brand"
+     }
+    ]
+   }
+  },
+  {
+   "why": "a layer two frames down",
+   "token": "brand",
+   "properties": {
+    "deep.surface.fills": [
+     {
+      "id": "f",
+      "visible": true,
+      "opacity": 1,
+      "blend": "normal",
+      "paint": {
+       "kind": "solid",
+       "color": {
+        "r": 9,
+        "g": 9,
+        "b": 9,
+        "a": 255
+       },
+       "color_token": "brand"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "why": "the main layer, named without an id",
+   "token": "brand",
+   "properties": {
+    "surface.fills": [
+     {
+      "id": "f",
+      "visible": true,
+      "opacity": 1,
+      "blend": "normal",
+      "paint": {
+       "kind": "solid",
+       "color": {
+        "r": 9,
+        "g": 9,
+        "b": 9,
+        "a": 255
+       },
+       "color_token": "brand"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "why": "a binding, as before",
+   "token": "brand",
+   "properties": {
+    "box.token_bindings.fill": {
+     "token_id": "brand"
+    }
+   }
+  },
+  {
+   "why": "a fill an instance holds for a layer",
+   "token": "brand",
+   "instance": {
+    "box.surface.fills": [
+     {
+      "id": "f",
+      "visible": true,
+      "opacity": 1,
+      "blend": "normal",
+      "paint": {
+       "kind": "solid",
+       "color": {
+        "r": 9,
+        "g": 9,
+        "b": 9,
+        "a": 255
+       },
+       "color_token": "brand"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "why": "a fill an instance holds for the main layer, named without an id",
+   "token": "brand",
+   "instance": {
+    "surface.fills": [
+     {
+      "id": "f",
+      "visible": true,
+      "opacity": 1,
+      "blend": "normal",
+      "paint": {
+       "kind": "solid",
+       "color": {
+        "r": 9,
+        "g": 9,
+        "b": 9,
+        "a": 255
+       },
+       "color_token": "brand"
+      }
+     }
+    ]
+   }
+  }
+ ],
+ "instance": {
+  "id": "one",
+  "kind": "instance",
+  "name": "one",
+  "parent_id": null,
+  "children": [],
+  "visible": true,
+  "locked": false,
+  "geometry": {
+   "x": 0,
+   "y": 0,
+   "width": 100,
+   "height": 80,
+   "rotation": 0
+  },
+  "layout": "none",
+  "size_mode": [
+   "fixed",
+   "fixed"
+  ],
+  "min": [
+   0,
+   0
+  ],
+  "max": [
+   10000,
+   10000
+  ],
+  "paint": "none",
+  "asset_ref": null,
+  "component_ref": "card",
+  "overrides": {},
+  "semantic_role": null
+ }
+}

@@ -157,7 +157,7 @@ describe("SAVE-RACE — stage switch right after a change", () => {
     fireEvent.click(within(banner).getByRole("button", { name: "Ponów zapis" }));
     await waitFor(() => expect(screen.queryByTestId("unsaved-left-banner")).not.toBeInTheDocument());
     expect(await storedNames(projectId)).toEqual(["Zostaje w pamięci"]);
-    expect(beforeUnloadPrevented()).toBe(false);
+    await waitFor(() => expect(beforeUnloadPrevented()).toBe(false));
   });
 
   it("no warning while nothing is pending", async () => {

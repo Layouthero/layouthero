@@ -956,6 +956,16 @@ describe("the value of a text variable that only a left-out layer writes", () =>
     expect([tokens.base!.value, tokens.base!.modes, tokens.base!.mode_values]).toEqual(["", { dark: "" }, { other: { value: "" } }]);
   });
 
+  it("is emptied behind a theme or a theme of a mode too, and stays where a layer that goes out reaches it so", () => {
+    const night = { modes: { dark: { alias: "base" } } };
+    const asked = [token("asked", "by day", night), token("base", "the figures")];
+    expect(reduced([bound("secret", "asked", { semantic_role: "private" })], asked).base!.value).toBe("");
+    const ofMode = [token("asked", "by day", { mode_values: { other: { value: "x", ...night } } }), token("base", "the figures")];
+    expect(reduced([bound("secret", "asked", { semantic_role: "private" })], ofMode).base!.value).toBe("");
+    const shown = reduced([bound("secret", "base", { semantic_role: "private" }), bound("shown", "asked")], asked);
+    expect(shown.base!.value).toBe("the figures");
+  });
+
   it("stays where a layer that goes out writes it too, and where no layer does", () => {
     const tokens = reduced(
       [bound("secret", "shared", { semantic_role: "private" }), bound("shown", "shared")],

@@ -114,3 +114,57 @@ describe("a variable that is only written to a private part", () => {
     expect(await variables("#333333")).toMatchObject([{ id: "in-sight" }]);
   });
 });
+
+describe("writes to parts withheld from an agent", () => {
+  function sample() {
+    const document = structuredClone(setup({}).store.getDocument());
+    const component = document.components[0]!;
+    component.nodes = [
+      layer("card", "frame", null, { children: ["branch", "private-part", "open-part"].map(parseId) }),
+      layer("branch", "frame", "card", { children: [parseId("off-part")] }),
+      layer("off-part", "text", "branch", { text: { characters: "Off", font_id: "inter-regular-4.0", font_size: 12 } }),
+      layer("open-part", "rect", "card"),
+      layer("private-part", "text", "card", { semantic_role: "confidential", text: { characters: "Private", font_id: "inter-regular-4.0", font_size: 12 }, style: "quiet-style" }),
+    ];
+    component.properties = [
+      { id: "show", name: "Show branch", type: "boolean", default: true, targets: ["branch.visible"] },
+      { id: "caption", name: "Public caption", type: "text", default: "", targets: ["off-part.text.characters"] },
+      { id: "secret", name: "Confidential caption", type: "text", default: "", targets: ["private-part.text.characters"] },
+    ];
+    component.overrides_whitelist = ["off-part.token_bindings.fill", "open-part.token_bindings.fill"];
+    const placed = document.manifest.pages[0]!.nodes.find((node) => node.id.value === "placed")!;
+    placed.overrides = {
+      show: false, caption: "Unannounced merger", secret: "Confidential salary",
+      "off-part.token_bindings.fill": { token_id: "off-token" },
+      "open-part.token_bindings.fill": { token_id: "open-token" },
+    };
+    document.tokens.push(...["off-token", "open-token"].map((id) => ({ id: parseId(id), name: id, kind: { kind: "color" as const }, value: INSIDE, alias: null })));
+    document.styles!.push({ id: parseId("quiet-style"), name: "Confidential style", kind: "appearance", ...fill(STYLE) });
+    return document;
+  }
+
+  it("counts the variables in inspect only where they can be read", async () => {
+    const answer = await buildInspectTool(new DocumentStore({ document: sample() })).handler({}, {} as never);
+    expect(answer).toMatchObject({ token_count: 2 });
+    expect(JSON.stringify(answer)).not.toContain("Confidential style");
+  });
+
+  it("filters a finding about a variable written only to a part the instance hides", () => {
+    const view = withholding(sample());
+    expect(mayTell({ tokenId: parseId("off-token"), message: "Invalid variable off-token" }, view)).toBe(false);
+    expect(mayTell({ tokenId: parseId("open-token"), message: "Invalid variable open-token" }, view)).toBe(true);
+  });
+
+  it.each([false, true])("filters instance writes in the reading copy with includeHidden=%s", (includeHidden) => {
+    const { document } = withholding(sample(), { includeHidden });
+    const text = JSON.stringify(document);
+    expect(text).not.toMatch(/Confidential salary|quiet-style/);
+    expect(text).toContain("open-token");
+    if (includeHidden) {
+      expect(text).toContain("Unannounced merger");
+      expect(text).toContain("off-token");
+    } else {
+      expect(text).not.toMatch(/Unannounced merger|off-token/);
+    }
+  });
+});

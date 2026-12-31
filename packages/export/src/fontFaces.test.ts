@@ -92,6 +92,16 @@ describe("the fonts of a project in an export", () => {
   const source = { ...documentOf([text("a", "Kawa", projectFaceId(box.sha256, 400))]), fonts: [box] };
   const file = "fonts/project-abababababababab.ttf";
 
+  it.each(["typography", "font_family"])("travels when only the %s of a mode names it and a layer stands in that mode", (kind) => {
+    const theme = parseId("theme");
+    const value = (family: string) => (kind === "typography" ? { font_family: family, font_size: 16, line_height: 20, font_weight: 400 } : family);
+    const layer = { ...text("a", "Kawa"), modes: { theme: "night" }, token_bindings: { [kind]: parseId("t") } } as unknown as Node;
+    const styled = { ...documentOf([layer]), fonts: [box] };
+    styled.token_collections = [{ id: theme, name: "Theme", default_mode: "day", modes: [{ id: "day", name: "Day" }, { id: "night", name: "Night" }] }];
+    styled.tokens = [{ id: parseId("t"), name: "Face", kind: { kind }, alias: null, value: value("Inter"), collection: theme, mode_values: { night: { value: value("Box Sans") } } }] as unknown as Document["tokens"];
+    expect(exportProjectFonts(styled)).toEqual([box]);
+  });
+
   it("travel with the page, with Inter behind them for letters the file lacks", () => {
     expect(exportProjectFonts(source)).toEqual([box]);
     expect(exportFaces(source)).toEqual([REGULAR]);

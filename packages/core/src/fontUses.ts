@@ -6,6 +6,7 @@ import { parseProjectFace, projectFace, type ProjectFace, type ProjectFont } fro
 import type { DeepReadonly } from "./snapshot";
 import { baseFace, runFace, runsOf, type BaseFace, type StyledRange } from "./textRuns";
 import { boundNode, type ResolvedValues } from "./variables";
+import type { ModeChoice } from "./modes";
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -30,6 +31,35 @@ const styleFaceOf = (value: unknown): StyleFace | null =>
     ? { font_family: value.font_family, font_weight: value.font_weight }
     : null;
 
+/** The token `id` and every token it refers to, by itself, in a theme or in a mode of its collection. */
+function reachable(id: string, tokens: DeepReadonly<Token[]>): DeepReadonly<Token>[] {
+  const found = new Map<string, DeepReadonly<Token>>();
+  const next = [id];
+  const follow = (entry: unknown): void => {
+    if (isRecord(entry) && typeof entry.alias === "string") next.push(entry.alias);
+  };
+  while (next.length > 0) {
+    const at = next.pop()!;
+    const token = found.has(at) ? undefined : tokens.find((entry) => entry.id.value === at);
+    if (!token) continue;
+    found.set(at, token);
+    if (token.alias) next.push(token.alias.value);
+    Object.values(token.modes ?? {}).forEach(follow);
+    for (const entry of Object.values(token.mode_values ?? {})) {
+      follow(entry);
+      Object.values(entry.modes ?? {}).forEach(follow);
+    }
+  }
+  return [...found.values()];
+}
+
+/** What a token holds of its own: in either theme, and in every mode of its collection. */
+function valuesOf(token: DeepReadonly<Token>): unknown[] {
+  const own = [...(token.alias ? [] : [token.value]), ...Object.values(token.modes ?? {})];
+  const inModes = Object.values(token.mode_values ?? {}).flatMap((entry) => [...(entry.alias ? [] : [entry.value]), ...Object.values(entry.modes ?? {})]);
+  return [...own, ...inModes];
+}
+
 /** The family and weight the text style of a layer gives, in every mode; `[null]` when it has none. */
 function layerStyles(node: Record<string, unknown>, tokens: DeepReadonly<Token[]>): (StyleFace | null)[] {
   const overrides = isRecord(node.overrides) ? node.overrides : {};
@@ -38,12 +68,7 @@ function layerStyles(node: Record<string, unknown>, tokens: DeepReadonly<Token[]
   const bound = overrides["token_bindings.typography"];
   const binding = isRecord(node.token_bindings) ? node.token_bindings.typography : null;
   let id = isRecord(bound) && typeof bound.token_id === "string" ? bound.token_id : isRecord(binding) ? binding.value : undefined;
-  let token = tokens.find((entry) => entry.id.value === id);
-  for (let hops = 0; token?.alias && hops < tokens.length; hops += 1) {
-    id = token.alias.value;
-    token = tokens.find((entry) => entry.id.value === id);
-  }
-  const styles = token ? [token.value, ...Object.values(token.modes ?? {})].flatMap((value) => styleFaceOf(value) ?? []) : [];
+  const styles = typeof id === "string" ? reachable(id, tokens).flatMap(valuesOf).flatMap((value) => styleFaceOf(value) ?? []) : [];
   return styles.length > 0 ? styles : [null];
 }
 
@@ -126,13 +151,36 @@ function boundFiles(
   if (candidates.length === 0) return found;
   const document = { tokens, fonts } as unknown as Document;
   for (const theme of ["light", "dark"] as const) {
-    const cache: ResolvedValues = new Map();
+    const caches = new Map<string, ResolvedValues>();
     for (const candidate of candidates) {
-      const face = parseProjectFace(boundNode(document, candidate, theme, cache).text?.font_id);
-      if (face) found.add(face.sha256);
+      // The family and the weight may follow different collections: every mode of one with every mode of the other.
+      for (const choice of modeChoices(candidate, tokens)) {
+        const key = JSON.stringify(choice);
+        const cache: ResolvedValues = caches.get(key) ?? new Map();
+        caches.set(key, cache);
+        const face = parseProjectFace(boundNode(document, candidate, theme, cache, choice).text?.font_id);
+        if (face) found.add(face.sha256);
+      }
     }
   }
   return found;
+}
+
+/** Every mode the variables of the face of `layer` have a value in, one for each of their collections. */
+function modeChoices(layer: Node, tokens: DeepReadonly<Token[]>): ModeChoice[] {
+  const modes = new Map<string, Set<string>>();
+  for (const bound of [layer.token_bindings?.font_family, layer.token_bindings?.font_weight]) {
+    for (const token of bound ? reachable(bound.value, tokens) : []) {
+      if (!token.collection) continue;
+      const of = modes.get(token.collection.value) ?? new Set<string>();
+      Object.keys(token.mode_values ?? {}).forEach((mode) => of.add(mode));
+      modes.set(token.collection.value, of);
+    }
+  }
+  return [...modes].reduce<ModeChoice[]>(
+    (choices, [collection, of]) => choices.flatMap((choice) => [choice, ...[...of].map((mode) => ({ ...choice, [collection]: mode }))]),
+    [{}],
+  );
 }
 
 /**
@@ -162,7 +210,8 @@ export function namedFontFiles(
 /** The project faces a text style is drawn with, in its default mode and in the others. */
 function styleFaces(fonts: readonly ProjectFont[] | undefined, token: DeepReadonly<Token>): ProjectFace[] {
   if (token.kind.kind !== "typography") return [];
-  return [token.value, ...Object.values(token.modes ?? {})].flatMap((value) => {
+  const inModes = Object.values(token.mode_values ?? {}).flatMap((entry) => [...(entry.alias ? [] : [entry.value]), ...Object.values(entry.modes ?? {})]);
+  return [token.value, ...Object.values(token.modes ?? {}), ...inModes].flatMap((value) => {
     if (!isRecord(value) || typeof value.font_family !== "string" || typeof value.font_weight !== "number") return [];
     return projectFace(fonts, value.font_family, value.font_weight) ?? [];
   });

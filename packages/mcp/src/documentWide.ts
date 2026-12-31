@@ -2,6 +2,7 @@
 // planners, so an agent sends a rule and not hundreds of commands, and gets every place or new name back. What
 // follows is an ordinary proposal: the same limit of operations, the same approval by a person, one undo step.
 import {
+  canonicalJson,
   documentColors,
   planColorChange,
   planRenames,
@@ -19,7 +20,7 @@ import {
 } from "@layouthero/core";
 import type { ProposalEngine } from "@layouthero/proposal";
 import { proposeOperations } from "./proposeOperations";
-import { withholding } from "./withhold";
+import { withholding, WITHHELD_REFUSAL } from "./withhold";
 import type { BuildDocumentWideToolsOptions, McpTool } from "./types";
 
 /** As many operations as one proposal holds (`ProposalEngine`). */
@@ -135,9 +136,12 @@ export function buildDocumentWideTools(store: DocumentStore, engine: ProposalEng
         const variables = Array.isArray(args.variables) ? args.variables.filter((id): id is string => typeof id === "string") : [];
         const withheld = withholding(store.getDocument(), options);
         const known = variables.filter((id) => !withheld.library.tokens.has(id));
-        // Planned twice: what is said comes from the design as the agent may read it, what is changed from the whole.
-        const plan = planColorChange(withheld.document, { from, to, variables: known, excluded: excluded() });
-        const changes = withheld.planned(planColorChange(store.getDocument(), { from, to, variables: known, excluded: excluded() }).operations);
+        const input = { from, to, variables: known, excluded: excluded() };
+        const plan = planColorChange(withheld.document, input);
+        if (plan.operations.length > 0) {
+          const whole = new Set(planColorChange(store.getDocument(), input).operations.map(canonicalJson));
+          if (plan.operations.some((operation) => !whole.has(canonicalJson(operation)))) throw new Error(WITHHELD_REFUSAL);
+        }
         return {
           from: writeColor(from),
           to: writeColor(to),
@@ -151,7 +155,7 @@ export function buildDocumentWideTools(store: DocumentStore, engine: ProposalEng
           variables: plan.variables.map((variable) => ({ ...variable, changes: known.includes(variable.id) })),
           // How many withheld places have this color is not told: asking color by color would find theirs.
           ...withholding(store.getDocument(), options).notice,
-          ...proposal(changes, args.brief, "Nothing that may be changed has this color.", "A person can make this change in the editor."),
+          ...proposal(plan.operations, args.brief, "Nothing that may be changed has this color.", "A person can make this change in the editor."),
         };
       },
     },

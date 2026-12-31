@@ -6,13 +6,14 @@ import {
   componentsBySource,
   componentsInUse,
   createId,
+  linkActionFields,
+  owningFrame,
   parseId,
   planInstanceSwap,
   type Component,
   type Document,
   type Node,
   type Operation,
-  type PrototypeLink,
 } from "@layouthero/core";
 import type { CanvasBatch } from "./types.ts";
 import { translateNow, type MessageKey } from "../i18n/index.ts";
@@ -137,9 +138,9 @@ export function replaceSummary(document: Document, nodeIds: readonly string[]): 
   });
   const inChosen = new Set<string>();
   for (const { node, nodes } of located) for (const id of subtreeIds(nodes, node)) inChosen.add(id);
-  const pageLinks = located.flatMap(({ container }) =>
-    container.kind === "page" ? (document.manifest.pages[container.index]!.prototype?.links ?? []) : [],
-  );
+  // Several chosen layers of one page: its links are counted once.
+  const pages = new Set(located.flatMap(({ container }) => (container.kind === "page" ? [container.index] : [])));
+  const pageLinks = [...pages].flatMap((index) => document.manifest.pages[index]!.prototype?.links ?? []);
   return {
     layers: located.length,
     texts: [...new Set(located.flatMap(({ node, nodes }) => subtreeIds(nodes, node)))].filter((id) =>
@@ -273,24 +274,28 @@ export function replaceWithComponentCommand(input: {
   }
   for (const [index, entry] of byPage) {
     const page = document.manifest.pages[index]!;
+    const nodes = new Map(page.nodes.map((node) => [node.id.value, node]));
     for (const link of page.prototype?.links ?? []) {
       const instanceId = entry.instanceByRoot.get(link.source_node_id.value);
       // A link moves only when its target survives: a link's target must be a frame, and the
       // instance is not one, so a link into a replaced layer or its inside (itself included) is lost.
-      if (instanceId && !entry.inside.has(link.target_frame_id.value)) {
-        const moved: PrototypeLink = { ...link, id: { value: createId().value }, source_node_id: { value: instanceId } };
+      // The same holds for the instance a link changes. A link that acts on the screen around it belongs to the
+      // screen around the new instance, also where the layer was a frame itself.
+      const parentId = nodes.get(link.source_node_id.value)?.parent_id?.value;
+      const parent = parentId ? nodes.get(parentId) : undefined;
+      const ownFrame = link.action === "close_overlay" || link.action === "set_variant";
+      const target = ownFrame ? (parent && owningFrame(page, parent)?.id) : link.target_frame_id;
+      const changed = link.variant_change?.instance_node_id.value;
+      if (instanceId && target && !entry.inside.has(target.value) && !(changed && entry.inside.has(changed))) {
         operations.push({
           kind: "CreatePrototypeLink",
           page_id: { value: page.id.value },
-          id: { value: moved.id.value },
-          source_node_id: { value: moved.source_node_id.value },
-          trigger: moved.trigger,
-          target_frame_id: moved.target_frame_id,
-          ...(moved.delay_ms !== undefined ? { delay_ms: moved.delay_ms } : {}),
-          ...(moved.action ? { action: moved.action } : {}),
-          ...(moved.overlay ? { overlay: moved.overlay } : {}),
-          ...(moved.variant_change ? { variant_change: moved.variant_change } : {}),
-          ...(moved.transition ? { transition: moved.transition } : {}),
+          id: { value: createId().value },
+          source_node_id: { value: instanceId },
+          trigger: link.trigger,
+          target_frame_id: { value: target.value },
+          ...(link.delay_ms !== undefined ? { delay_ms: link.delay_ms } : {}),
+          ...linkActionFields(link),
         });
       }
       // The original goes once, whether it moved above or not.

@@ -767,6 +767,7 @@ impl Walk<'_> {
                     &accepted,
                     &self.document.tokens,
                     among,
+                    None,
                 )
             };
             let inner_was = inner(was, values_was, &self.was);

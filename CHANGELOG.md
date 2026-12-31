@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.2, pre-alpha, 2026-12-30
+## 0.5.2, pre-alpha, 2026-12-31
 
 - **Arrange screens for a width**: get a proposal for how a screen should look in a new width range, with smaller padding and headings, rows that wrap and fewer columns. See it now and after, switch off any change you do not want, and apply the rest in one undo step. The other widths stay as they were.
 - **Text per width**: give a text its own size, line height and letter spacing in each width range, so one heading is large on a desktop and small on a phone.
@@ -10,6 +10,48 @@
 - **Older versions**: a project that uses text per width or variants that follow the width needs 0.5.2 or later; an older version says so and leaves the file as it was.
 - **Fixed on the canvas**: "Canvas warnings" no longer cover the first tools when a panel leaves the canvas little room.
 - **Fixed on a tablet**: where the tools stand in two rows, the notes of the canvas, the bar of the chosen layer and the messages stand above both. They covered the upper row. Beside the assistant every tool can be reached on a smaller tablet too.
+- **Fixed in the plan**: words you are still typing are kept when you leave with the browser's Back, and a long name no longer makes the page scroll sideways in Safari. A removed person or requirement is not used by new entries, and Enter that only ends a composed character changes nothing.
+- **Fixed in what the plan counts as drawn**: a state no longer counts because of a frame of another screen or a word in the screen's own name. Names in Cyrillic, Greek, Chinese and other letters count now.
+- **Fixed for agents**: MCP answers and the assistant no longer pass on the names of variables, components, styles or texts that only hidden or private layers use. `inspect` says when it leaves out how a layer looks.
+- **Fixed in exports**: when an instance gives a private layer its words through a variable, those words stay out of the exported page and the handoff bundle. A section that holds only private frames stays out of the bundle too.
+- **Fixed in React exports**: in Chrome on Linux a text could be a few pixels narrower or wider than on the canvas, and what fits around it too. The exported stylesheet now asks for exact letter widths, as the HTML export does.
+- **Fixed in exported pages**: a layer pinned to the middle stays there in a parent that turns out smaller than it, and a grid that hugs its columns is as wide as on the canvas.
+- **Fixed for pinned layers**: the handles and a typed position or size work on a layer that is pinned to its frame, also between two pins, and the layer can be moved out of the frame in the layer list. A layer that filled its row keeps its drawn size when it leaves it.
+- **Fixed for the handles**: a layer stops at its smallest and largest size and its other side stays in place; it slid along with the pointer. On a screen drawn with a width range, a layer with its own size there takes the new one; nothing moved, and another width changed unseen.
+- **Fixed when grouping and detaching**: "Group", "Frame selection", "Ungroup", detaching and switching a layout off leave the picture as it was: pins, margins, alignment, cells, fill, turned layers and shadows, also at another width and inside a slot. A layer that fills up to a largest size stays in the middle when you group it.
+- **Fixed for hidden components**: a hidden main layer hides its instances on the canvas and in every export alike, and "Visible" switches one instance back on.
+- **Fixed for the color of an instance**: it is seen over a saved style and over the fills of the component, also on an instance inside a component.
+- **Fixed for percent sizes**: choosing a percent in a grid or a slot keeps the size of the layer, and a height in percent no longer becomes 0 in a row that nothing else makes higher. Such a layer also keeps its length when it is grouped and ungrouped, even if it is set to fill as well.
+- **Fixed for components that wait**: when instances still use something you removed from the source, the inspector says so.
+- **Fixed in making a component**: a pinned layer and a group with a mask can become a component. Both were refused.
+- **Fixed in copying between projects**: a component with locked values, a deprecated component that names its replacement, and a frame whose line grid follows a text style can be pasted into another project. The paste was refused. A component with locked values can also get a new variant again, and saved styles and variables of the variants inside a component come along.
+- **Fixed in pasting**: a layer pinned to both sides of its frame can be pasted into another frame, one that is pinned at one width only onto the page, and a locked one into a group. The paste was refused.
+- **Fixed in pasting**: a layer that filled its parent keeps its drawn size when it is pasted over another one, or into a grid or a wrapping row, where its height became 0 px.
+- **Fixed for groups**: a group that holds a locked layer follows its other layers when they move or change size, and the locked one stays in place. The edit was refused.
+- **Fixed in the weight menu**: a weight between the steps, as a variable font may have, is shown as it is, not as the lightest one.
+- **Fixed in deleting variables**: a variable that an instance had set for itself in a fill, a stroke or a shadow could not be deleted, even after you confirmed it. The variable now goes and the instance keeps its look.
+- **Fixed in deleting variables**: deleting one that an instance had set for itself (a color, a radius, a size, a text or a property) no longer changes the instance without a word. It keeps its look, and where that is not possible the window names the layers before you confirm. Shadows from a variable in a variant stay too.
+- **Fixed in saved styles**: deleting one no longer takes the look away from instances that had chosen it. Where corners cannot be kept on an instance, the window names it before you confirm.
+- **Fixed in fonts**: a project font that only a mode of a variable uses can no longer be removed by mistake, and a missing font named in a mode is found by "Replace fonts".
+- **Fixed in deleting a component**: the window counts the prototype links that change its instances from another layer, such as a button. It counted only those on the instances themselves.
+- **Fixed in "Replace with component"**: it counts the links of a page once when several layers are chosen, keeps the link of a frame that closes an overlay, and is no longer refused when a link changes an instance inside the replaced layer.
+- **Fixed in deleting variables**: one that a variant used in a fill, a stroke or a shadow of its own (an agent or the command line can set this) was deleted as unused, and the picture changed. It now counts as used, and each item keeps the value it showed.
+- **Fixed in the preview**: deleting a layer, a screen or an instance takes its prototype links with it in the same step, undo brings them back, and the editor says how many went. They stayed in the file, and the preview listed them as problems.
+- **Fixed in the preview**: a link whose layer, screen or instance is gone says "deleted layer" or "deleted frame", not an internal id, and each such problem has a "Remove link" button.
+- **Fixed in the windows that delete something**: a long list of names ends with how many it leaves out, as in "and 2 more". It ended in three dots.
+- **Fixed in Polish**: the window that deletes one saved style no longer speaks of several.
+- **Fixed for width ranges**: switching a layout on or off, "Add auto layout", "Group", "Frame selection" and "Ungroup" keep the sizes of the layers at every width, not only at the one you see.
+- **Fixed for width ranges**: a copy stands beside its original at every width, "Fit content", "Fill parent" and the arrow keys in a grid change what you see, and a layer that only one width shows can be edited there. It was refused as hidden.
+- **Fixed for width ranges**: a layer moved or pasted to another frame or page keeps its drawn size and the values of its ranges. The move was refused where a range had pins.
+- **Fixed for width ranges**: a side in percent that you make fixed keeps its drawn size at every width, and a screen reader says the size of the chosen layer at the width you see.
+- **Fixed in "Fit content"**: a frame fits a text, a hugging layout and a layer sized in percent as large as they are drawn, not by a size stored earlier.
+- **Fixed for locked layers**: switching a layout off no longer moves them.
+- **Fixed for the assistant**: when it switches a layout off, the layers stay where they are.
+- **Fixed in "Colors typed by hand"**: layers that take their fill from a saved style are no longer listed. Linking the color took the style off and drew the color twice.
+- **Fixed for percent layers**: "Add auto layout" keeps their size, and a frame sized in percent keeps its percent when its own layout is switched off.
+- **Fixed in the exported code**: with a token on the gap, the rows of a wrap or a grid keep their own gap. A layer set to Fill in a frame without a layout has its drawn size, no longer the size of the frame.
+- **Fixed for tokens**: a token that a layer has under a saved style is counted in the library, and can be deleted. It was shown as used nowhere, and the deletion was refused. Deleting it leaves the style on the layer.
+- **Fixed in the number of audit findings**: a set of variants with no focus look, or a missing picture that several frames use, was counted once more after every edit and stayed after you repaired it. Each is counted once now.
 
 ## 0.5.1, pre-alpha, 2026-12-30
 

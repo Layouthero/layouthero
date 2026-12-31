@@ -40,6 +40,16 @@ describe("deleting a component", () => {
     }
   });
 
+  it("counts the links by the instance they change, not by the layer that is clicked", () => {
+    const document = docWith([inst("a", "badge"), inst("other", "dot"), makeNode("button", "rect", null)], [textCard("badge", "Badge", "New"), textCard("dot", "Dot", "D")]);
+    const change = (id: string, source: string, instance: string) => ({ id: parseId(id), source_node_id: parseId(source), trigger: "click", target_frame_id: parseId("screen"), action: "set_variant", variant_change: { instance_node_id: parseId(instance), values: {} } }) as never;
+    document.manifest.pages[0]!.prototype = { links: [change("l1", "button", "a"), change("l2", "a", "other")] };
+    expect(deleteComponentPlan(document, "badge")).toMatchObject({ kind: "ready", variantLinks: 1 });
+    document.manifest.pages[0]!.prototype = { links: [change("l1", "button", "a")] };
+    expect(deleteComponentPlan(document, "badge")).toMatchObject({ kind: "ready", variantLinks: 1 });
+    expect(deleteComponentPlan(document, "dot")).toMatchObject({ kind: "ready", variantLinks: 0 });
+  });
+
   it("refuses while an instance value names it, nested or in a variant rule", () => {
     const host = { ...textCard("host", "Host", "H"), properties: [{ id: "mark", name: "Mark", type: "instance" as const, default: "dot", targets: ["host-mark.component"] }] };
     host.nodes = [...host.nodes, inst("host-mark", "dot")];

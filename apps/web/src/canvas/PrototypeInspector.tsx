@@ -516,10 +516,10 @@ export const PrototypeInspector: React.FC<PrototypeInspectorProps> = ({ document
             const base = change
               ? t("proto.linkRowVariant", {
                   trigger: triggerText,
-                  instance: nameOf(change.instance_node_id.value) ?? change.instance_node_id.value,
+                  instance: nameOf(change.instance_node_id.value) ?? t("proto.deletedLayer"),
                   values: variantValuesText(change.values),
                 })
-              : t(rowKey, { trigger: triggerText, target: targetName ?? link.target_frame_id.value });
+              : t(rowKey, { trigger: triggerText, target: targetName ?? t("play.hotspot.gone") });
             const label = link.transition
               ? t("proto.linkRowTransition", { label: base, duration: String(link.transition.duration_ms) })
               : base;

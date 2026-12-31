@@ -158,7 +158,10 @@ describe("the look goes whole", () => {
     const instance = node("inst", { kind: "instance", component_ref: parseId("comp"), opacity: 0.5, overrides: { "root.paint": { kind: "solid", r: 7, g: 8, b: 9, a: 255 } } });
     const doc = document([instance, busy("to")], { components: [component] });
     const { after } = paste(doc, "inst", "to");
-    expect(look(after, "to")).toMatchObject({ paint: { kind: "solid", r: 7, g: 8, b: 9, a: 255 }, fills: everything.fills, strokes: [stroke("k")], shadows: [shadow("d")], corners: [12, 12, 12, 12], opacity: 0.25 });
+    expect(look(after, "to")).toMatchObject({ paint: { kind: "solid", r: 7, g: 8, b: 9, a: 255 }, fills: [], strokes: [stroke("k")], shadows: [shadow("d")], corners: [12, 12, 12, 12], opacity: 0.25 });
+    // Without a color of its own the instance shows, and gives, the fills of its component.
+    const plain = paste(document([{ ...instance, overrides: {} }, busy("to")], { components: [component] }), "inst", "to").after;
+    expect(look(plain, "to")).toMatchObject({ fills: everything.fills, strokes: [stroke("k")], opacity: 0.25 });
   });
 
   it("still pastes a style that an older version copied", () => {

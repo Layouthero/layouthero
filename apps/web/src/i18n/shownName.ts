@@ -33,3 +33,9 @@ export const layerWords = (layers: readonly { name: string }[]): string => layer
 /** The same for a page. */
 export const pageLabel = (name: Name): string => say(name, "review.page.unnamed");
 export const pageWord = (name: Name): string => say(name, "ai.subject.unnamedPage");
+
+/** The first names of a long list, and how many it leaves out. A sentence can end after it. */
+export function shortList(names: readonly string[], shown = 8): string {
+  const first = names.slice(0, shown).join(", ");
+  return names.length > shown ? `${first} ${translate(getLocaleSnapshot(), "list.andMore", { count: names.length - shown })}` : first;
+}

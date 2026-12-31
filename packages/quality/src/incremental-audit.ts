@@ -4,7 +4,7 @@
 // previous audit snapshot; a result from an older revision can never remove a
 // newer warning. The merged issues are compared with a full audit in tests.
 
-import { canonicalJson, type Document, type Node, TOKEN_BINDING_PROPERTIES } from "@layouthero/core";
+import { canonicalJson, type Document, type Node, TOKEN_BINDING_PROPERTIES, withHiddenCopies } from "@layouthero/core";
 import { inactiveLayers } from "./inactiveControls";
 import { auditDocument, auditDocumentScoped } from "./rules";
 import {
@@ -106,7 +106,8 @@ export function computeIncrementalFingerprints(document: Document): IncrementalA
       node_component_owner[node.id.value] = component.id.value;
     }
   }
-  for (const page of document.manifest.pages) {
+  // A main layer hidden in a component changes what is asked of its copies the same way.
+  for (const page of withHiddenCopies(document).manifest.pages) {
     const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
     for (const rootId of page.ordered_root_ids) {
       root_page[rootId.value] = page.id.value;
@@ -230,6 +231,17 @@ export function issueScopeKey(issue: QualityIssue, fingerprints: IncrementalAudi
   const pages = new Set(distinctRoots.map((root) => fingerprints.root_page[root] ?? "unknown"));
   if (pages.size === 1) return `page:${Array.from(pages)[0]}`;
   return "document";
+}
+
+/**
+ * Rules that look at the whole document even when a part is checked: one finding stands for every place of its
+ * cause. Such a finding is replaced at every check of a part and never kept beside the new one.
+ */
+const CHECKED_WHOLE: ReadonlySet<QualityIssue["ruleId"]> = new Set(["CONTROL_NO_FOCUS_STATE", "MISSING_ASSET"]);
+
+/** True for a finding that a check of any part computes again, wherever its layers are. */
+export function isCheckedWhole(issue: QualityIssue): boolean {
+  return CHECKED_WHOLE.has(issue.ruleId);
 }
 
 function sortKey(entry: AuditedIssue): string {
@@ -486,7 +498,7 @@ export function updateIncrementalAudit(
   const newEntries = buildEntries(scoped.issues, currentFingerprints);
 
   const reusedEntries: AuditedIssue[] = previous.entries
-    .filter((entry) => entry.scope_key !== SHARED_CAUSE && !affectedScopeKeys.has(entry.scope_key))
+    .filter((entry) => entry.scope_key !== SHARED_CAUSE && !isCheckedWhole(entry.issue) && !affectedScopeKeys.has(entry.scope_key))
     .map((entry) => ({
       scope_key: entry.scope_key,
       issue: cloneIssue(entry.issue, evidence),

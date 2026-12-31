@@ -2,6 +2,7 @@
 // what was left out and what stands on other pages.
 
 import * as React from "react";
+import { shownPage } from "./drawnRange.ts";
 import { screenCounterparts, type Document, type Page } from "@layouthero/core";
 import type { EditorCommand } from "../editor/commands.ts";
 import { SELECTION_COMMANDS, type SelectionCommandId } from "../editor/selectionCommands.ts";
@@ -77,7 +78,8 @@ export function useSmartSelection(options: SmartSelectionOptions): SmartSelectio
   const current = () => {
     const { document, pageId, selection } = latest.current;
     const page = document?.manifest.pages.find((item) => item.id.value === pageId);
-    return document && page ? { document, page, selection } : null;
+    // Every answer here is about what the canvas shows, so the page is read as it is shown.
+    return document && page ? { document, page: shownPage(document, page), selection } : null;
   };
   /** The layers of `ids` that are shown, and what to say about the others. */
   const shownPart = (ids: readonly string[]): { ids: string[]; outside: string } => {

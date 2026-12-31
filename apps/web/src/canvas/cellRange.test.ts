@@ -1,6 +1,5 @@
-// V5-W02, 0.5.0: where a cell is written, for a drop and for an arrow alike. The inspector's
-// chosen range wins; else the shown width's range, but only when the layer already has its own
-// grid_cell there; else the base. Everything else in a batch goes to the base.
+// V5-W02, 0.5.0: where a cell is written, for a drop and for an arrow alike: into the range that is shown, when it
+// is the one chosen in the inspector or the layer already has its own grid_cell there; else into the base.
 import { describe, expect, it } from "vitest";
 import { parseId, type Document, type Node } from "@layouthero/core";
 import { documentOf, layer } from "../test/realDoc.ts";
@@ -23,8 +22,14 @@ const doc = (): Document => {
 };
 
 describe("where a cell is written", () => {
-  it("the inspector's chosen range wins, over the shown width's range", () => {
-    expect(cellRangeFor({ document: doc(), node: nodeWith(), chosenRangeId: "wide", shownRangeId: "phone" })).toBe("wide");
+  it("the range chosen in the inspector, while it is the one shown", () => {
+    expect(cellRangeFor({ document: doc(), node: nodeWith(), chosenRangeId: "phone", shownRangeId: "phone" })).toBe("phone");
+  });
+
+  it("never a chosen range that is not shown: nothing would move on the canvas", () => {
+    const withCell = nodeWith([{ range_ids: [{ value: "phone" }], set: { grid_cell: { rows: 2 } } }]);
+    expect(cellRangeFor({ document: doc(), node: nodeWith(), chosenRangeId: "wide", shownRangeId: "phone" })).toBeNull();
+    expect(cellRangeFor({ document: doc(), node: withCell, chosenRangeId: "wide", shownRangeId: "phone" })).toBe("phone");
   });
 
   it("the shown range, but only when the layer already has its own grid_cell there", () => {

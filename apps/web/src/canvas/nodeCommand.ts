@@ -1,4 +1,7 @@
 import {
+  documentInUse,
+  mainLayerHidden,
+  overrideKeyAllowed,
   type Id,
   MAX_COORDINATE,
   setLayoutBatch,
@@ -14,15 +17,18 @@ import {
   type Page,
   type Paint,
   type TextBody,
-  type FrameLayoutGrid,
-} from "@layouthero/core";
+  type FrameLayoutGrid, widthOverrideFor } from "@layouthero/core";
 import type { CanvasBatch } from "./types.ts";
 import { validateGeometry } from "./frameCommand.ts";
 import { validateLayoutGridForFrame } from "./layoutGrid.ts";
 import { validateBaselineGridForFrame } from "./baselineGrid.ts";
 import { describeSelectionBlock, selectionBlockIn } from "./selection.ts";
+import { canvasEdits, shownPage } from "./drawnRange.ts";
 import { byId } from "./byId.ts";
 import { translateNow } from "../i18n/index.ts";
+import type { SceneBox } from "./types.ts";
+import { layoutReleased } from "./layoutRelease.ts";
+import { pinnedBox, pinnedOperations, pinnedTyped } from "./pinsByHand.ts";
 
 export type NodeCommandResult =
   | { ok: true; batch: CanvasBatch }
@@ -41,6 +47,12 @@ export function fixedSide(node: Node, field: keyof Geometry): Partial<Pick<Node,
   const axis = field === "width" ? 0 : field === "height" ? 1 : null;
   if (axis === null || node.size_mode[axis] === "fixed") return {};
   return { size_mode: axis === 0 ? ["fixed", node.size_mode[1]] : [node.size_mode[0], "fixed"] };
+}
+
+/** One number typed for a layer with pins, from the number it has now. */
+export function typedPinnedOperations(page: Page, node: Node, sceneNodes: readonly SceneBox[] | null | undefined, field: MultiGeometryField, next: (now: number) => number): Operation[] {
+  const box = pinnedBox(page, node, sceneNodes);
+  return pinnedOperations(node, box, pinnedTyped(node, box, field, Math.round(next(box[field]) * 1e6) / 1e6));
 }
 
 /** Why a typed position does nothing: the layout around the layer places it. A typed side always works, see `fixedSide`. */
@@ -104,6 +116,20 @@ function validateTextPatch(text: TextBody | null): string | null {
 }
 
 /**
+ * A copy is also hidden by its main layer. Showing it then takes a value of the copy, or taking one back.
+ * `null`: the component does not let a copy decide this.
+ */
+function showMainLayer(document: Document, node: Node): CanvasBatch["operations"] | null {
+  if (!mainLayerHidden(document, node)) return [];
+  const component = documentInUse(document).components.find((item) => item.id.value === node.component_ref!.value)!;
+  if (!overrideKeyAllowed(component, "visible", "visible")) return null;
+  const own = Object.keys(node.overrides).filter((key) => key === "visible" || key === `${component.root_node_id.value}.visible`);
+  const without = { ...node, overrides: Object.fromEntries(Object.entries(node.overrides).filter(([key]) => !own.includes(key))) };
+  if (own.length > 0 && !mainLayerHidden(document, without)) return own.map((key) => ({ kind: "ResetOverride", instance_id: node.id, key }));
+  return [{ kind: "SetOverride", instance_id: node.id, key: "visible", value: true }];
+}
+
+/**
  * Lock or hide layers, or undo that, as one step. A layer that is in that state already is left alone. Showing or
  * hiding changes nothing in a layer, so a lock on it or around it is opened for that one change and closed again.
  */
@@ -113,18 +139,29 @@ export function setFlagCommand(input: {
   ids: readonly string[];
   field: "locked" | "visible";
   value: boolean;
+  /** The boxes of the canvas: they say which width range each screen is drawn with. */
+  sceneNodes?: readonly SceneBox[] | null | undefined;
 }): NodeCommandResult {
   const page = findPage(input.document, input.pageId);
   const operations: CanvasBatch["operations"] = [];
+  // A width range with its own "shown or hidden" is where the canvas reads it: that is what a press changes.
+  const edits = page && input.field === "visible" ? canvasEdits(input.document, page, input.sceneNodes) : null;
   for (const id of input.ids) {
     const node = page && findNodeOnPage(page, id);
-    if (node && node[input.field] === input.value) continue;
-    const built = updateNodeCommand({ ...input, id, patch: input.field === "locked" ? { locked: input.value } : { visible: input.value } });
-    if (!built.ok) return built;
+    const main = node && input.field === "visible" && input.value ? showMainLayer(input.document, node) : [];
+    if (main === null) return { ok: false, message: translateNow("cmd.node.mainLayerHidden", { name: node!.name }) };
+    const range = node && edits ? edits.drawnOf(id) : null;
+    const ranged = node && range !== null && widthOverrideFor(node, range)?.set.visible !== undefined ? range : null;
+    const own = !node || (ranged === null ? node[input.field] : widthOverrideFor(node, ranged)!.set.visible) !== input.value;
+    if (!own && main.length === 0) continue;
+    const built = !own ? null : ranged === null
+      ? updateNodeCommand({ ...input, id, patch: input.field === "locked" ? { locked: input.value } : { visible: input.value } })
+      : { ok: true as const, batch: batch(input.document, [{ kind: "SetWidthOverride", id: { value: id }, range_ids: [{ value: ranged }], set: { visible: input.value } }]) };
+    if (built && !built.ok) return built;
     const locks: Id[] = [];
     for (let at = input.field === "visible" ? node : undefined; at; at = at.parent_id ? findNodeOnPage(page!, at.parent_id.value) : undefined) if (at.locked) locks.push(at.id);
     const setLock = (locked: boolean) => (lock: Id) => ({ kind: "UpdateNode" as const, id: lock, patch: { locked } });
-    operations.push(...[...locks].reverse().map(setLock(false)), ...built.batch.operations, ...locks.map(setLock(true)));
+    operations.push(...[...locks].reverse().map(setLock(false)), ...(built?.batch.operations ?? []), ...main, ...locks.map(setLock(true)));
   }
   return { ok: true, batch: batch(input.document, operations) };
 }
@@ -239,6 +276,8 @@ export function updateNodesGeometryCommand(input: {
   delta?: number;
   /** What the canvas shows for a layer now, when that is not the stored number (a side that hugs its content). */
   shown?: (node: Node) => number;
+  /** The boxes of the canvas: a layer with pins is moved and resized from where it is drawn. */
+  sceneNodes?: readonly SceneBox[] | null | undefined;
 }): NodeCommandResult {
   const page = findPage(input.document, input.pageId);
   if (!page) {
@@ -265,7 +304,7 @@ export function updateNodesGeometryCommand(input: {
     if (!node) {
       return { ok: false, message: translateNow("cmd.node.nodeIsNotOnThis", { id }) };
     }
-    const block = selectionBlockIn(byId(page.nodes), id);
+    const block = selectionBlockIn(byId(shownPage(input.document, page, input.sceneNodes).nodes), id);
     if (!block.ok) {
       return {
         ok: false,
@@ -281,15 +320,19 @@ export function updateNodesGeometryCommand(input: {
 
   const selected = new Set(uniqueIds);
   const targets = page.nodes.filter((node) => selected.has(node.id.value));
-  if (targets.every((node) => node.geometry[input.field] === nextValue(node) && !fixedSide(node, input.field).size_mode)) {
+  if (targets.every((node) => !node.placement && node.geometry[input.field] === nextValue(node) && !fixedSide(node, input.field).size_mode)) {
     return { ok: true, batch: batch(input.document, []) };
   }
 
-  const operations: Operation[] = targets.map((node) => ({
-    kind: "UpdateNode",
-    id: { value: node.id.value },
-    patch: { geometry: { ...node.geometry, [input.field]: nextValue(node) }, ...fixedSide(node, input.field) },
-  }));
+  const operations = targets.flatMap((node): Operation[] =>
+    node.placement
+      ? typedPinnedOperations(page, node, input.sceneNodes, input.field, (now) => (input.delta === undefined ? input.value! : now + input.delta))
+      : [{
+          kind: "UpdateNode",
+          id: { value: node.id.value },
+          patch: { geometry: { ...node.geometry, [input.field]: nextValue(node) }, ...fixedSide(node, input.field) },
+        }],
+  );
   return { ok: true, batch: batch(input.document, operations) };
 }
 
@@ -299,6 +342,10 @@ export function setLayoutCommand(input: {
   pageId: string;
   id: string;
   layout: Layout;
+  /** What is on the canvas. With it, switching a layout off leaves every layer where it is. */
+  drawn?: readonly SceneBox[] | null | undefined;
+  /** A width range is being edited: the command goes to it, not to the base values. */
+  ranged?: boolean;
 }): NodeCommandResult {
   const page = findPage(input.document, input.pageId);
   if (!page) {
@@ -310,10 +357,9 @@ export function setLayoutCommand(input: {
   const error = validateLayoutInput(input.layout);
   if (error) return { ok: false, message: error };
 
-  return {
-    ok: true,
-    batch: setLayoutBatch(input.document, { value: input.id }, input.layout),
-  };
+  const made = setLayoutBatch(input.document, { value: input.id }, input.layout);
+  const kept = input.layout.kind === "none" && input.drawn ? layoutReleased(input.document, page, findNodeOnPage(page, input.id)!, input.drawn, input.ranged) : [];
+  return { ok: true, batch: { ...made, operations: [...made.operations, ...kept] } };
 }
 
 /** Repaint a single existing node. */

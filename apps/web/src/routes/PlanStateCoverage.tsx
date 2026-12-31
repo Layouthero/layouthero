@@ -2,6 +2,7 @@ import * as React from "react";
 import { Link } from "react-router-dom";
 import type { DocumentStateCoverage } from "@layouthero/quality";
 import { useI18n } from "../i18n/index.ts";
+import { layerLabel } from "../i18n/shownName.ts";
 
 /**
  * State coverage per screen/frame (M6-03.01). Computed from the real document by
@@ -59,7 +60,7 @@ export const PlanStateCoverage: React.FC<{
                   {!entry.frameExists
                     ? `${t("plan.coverage.noFrame")} `
                     : entry.frameName && entry.frameName !== entry.screenName
-                      ? `${t("plan.coverage.frame", { frame: entry.frameName })} `
+                      ? `${t("plan.coverage.frame", { frame: layerLabel(entry.frameName) })} `
                       : ""}
                   {t("plan.coverage.screenRequired", { covered: entry.requiredCovered, total: entry.requiredTotal })}
                 </p>
@@ -84,7 +85,7 @@ export const PlanStateCoverage: React.FC<{
                         {state.evidence
                           ? `. ${t(
                               state.evidence.kind === "frame" ? "plan.coverage.evidenceFrame" : "plan.coverage.evidenceLayer",
-                              { name: state.evidence.name },
+                              { name: layerLabel(state.evidence.name) },
                             )}`
                           : ""}
                       </span>

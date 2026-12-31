@@ -55,6 +55,8 @@ import { updateComponentCommand, type ComponentCommandResult } from "./component
 import { DEFAULT_TEXT_FONT_SIZE } from "./frameCommand.ts";
 import type { NodeCommandResult } from "./nodeCommand.ts";
 import { describeSelectionBlock, selectionBlock } from "./selection.ts";
+import { shownPage } from "./drawnRange.ts";
+import type { SceneBox } from "./types.ts";
 import { tabInList } from "./textDraft.ts";
 
 /** Height of a line of Inter without a line height of its own, as a multiple of the font size. */
@@ -339,6 +341,8 @@ export function updateNodesTextCommand(input: {
   pageId: string;
   ids: readonly string[];
   change: TextParagraphChange;
+  /** The boxes of the canvas: they say which width range a screen that fills the view is drawn with. */
+  sceneNodes?: readonly SceneBox[] | null | undefined;
 }): NodeCommandResult {
   const { change, document } = input;
   const page = document.manifest.pages.find((item) => item.id.value === input.pageId);
@@ -369,7 +373,7 @@ export function updateNodesTextCommand(input: {
     if (!node || node.kind !== "text") {
       return { ok: false, message: translateNow("cmd.node.nodeIsNotOnThis", { id }) };
     }
-    const block = selectionBlock(page, id);
+    const block = selectionBlock(shownPage(document, page, input.sceneNodes), id);
     if (!block.ok) return { ok: false, message: describeSelectionBlock(page, id, block.reason) };
     const text = changedText(node, change, document.fonts);
     if (WRITTEN.every((key) => text[key] === node.text?.[key])) continue;

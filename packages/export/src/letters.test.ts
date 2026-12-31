@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseId, type Document, type Node, type TextBody } from "@layouthero/core";
-import { exportHtml, exportReact } from "./index";
+import { exportHtml, exportReact, exportReactProject } from "./index";
 
 /** One text layer `t` in a frame. */
 function documentWith(text: Record<string, unknown>, role: string | null = null): Document {
@@ -49,6 +49,17 @@ describe("the element around the letters", () => {
     expect(file(files, ".css").match(/^.*text-rendering.*$/gm)).toEqual([".lh__letters { text-rendering: geometricPrecision; line-height: 0; }"]);
     expect(file(files, ".html")).toContain(`${open}Kawa <span class="lh-emoji">😀</span> i`);
     expect(jsx(document)).not.toContain("textRendering");
+  });
+
+  it("has its rule in the stylesheet of the React components, and once in a React project", () => {
+    const rule = ".lh__letters { text-rendering: geometricPrecision; line-height: 0; }";
+    const { files } = exportReact(documentWith({}), { format: "react" });
+    expect(file(files, ".css").match(/^.*lh__letters.*$/gm)).toEqual([rule]);
+    // The components ask for the stylesheet they come with.
+    expect(file(files, ".tsx")).toContain(`import "./${files.find((item) => item.path.endsWith(".css"))!.path}";`);
+    expect(file(exportReactProject(documentWith({})).files, "styles.css").match(/^.*lh__letters.*$/gm)).toEqual([rule]);
+    // A component without letters needs no rule.
+    expect(exportReact(documentWith({ characters: "" }), { format: "react" }).files.map((item) => item.content).join("")).not.toContain("lh__letters");
   });
 
   it("has a line around it where the element of the layer lays its content out as a column", () => {

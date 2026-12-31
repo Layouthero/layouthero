@@ -1,5 +1,5 @@
 import * as React from "react";
-import { defaultVariantMap, documentInUse, parseId, setPrototypeStartFrameBatch, snapshotView, stateMember, type ControlStateFlags, type Document } from "@layouthero/core";
+import { defaultVariantMap, documentInUse, parseId, deletePrototypeLinkBatch, setPrototypeStartFrameBatch, snapshotView, stateMember, type ControlStateFlags, type Document } from "@layouthero/core";
 import { ArrowLeft, ChevronDown, CircleHelp, Layers2, List, Maximize, Minimize, MoreHorizontal, Pause, Play as PlayIcon, RotateCcw, X, type LucideIcon } from "lucide-react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Button } from "../components/Button";
@@ -86,6 +86,9 @@ export interface PlayProps {
  * nearest in width to the window, says so, and offers to keep it or to choose another (`?choose`). That start frame is the only
  * thing it ever stores.
  */
+/** The problems of a link that leads from, to or at something that is no longer there. */
+const LOST_END: ReadonlySet<string> = new Set(["dangling_source", "dangling_target", "variant_instance_missing"]);
+
 export const Play: React.FC<PlayProps> = ({ rasterize }) => {
   const { t, locale } = useI18n();
   const project = React.useContext(LocalProjectContext);
@@ -118,6 +121,8 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
   }, [session, projectId]);
 
   const current = (project ? snapshotView(project.commands.getSnapshot()) : undefined) ?? null;
+  // The page is read from the project at every render, and a removed link changes nothing else here: count the edits.
+  const [, setLinksRemoved] = React.useState(0);
   const document = current && documentInUse(current);
   const frames = React.useMemo(() => (document ? collectDocumentFrames(document) : []), [document]);
   const frameIds = React.useMemo(() => frames.map((frame) => frame.id), [frames]);
@@ -472,6 +477,17 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
 
   const unsupported = loaded.value.notice?.kind === "unsupported-schema" ? loaded.value.notice.schema : null;
   const limits = <p className="lh-play-limits" data-testid="play-limits">{t("play.limits")}</p>;
+  const removeLink = (pageId: string, linkId: string) => {
+    const applied = project.commands.applyBatch(deletePrototypeLinkBatch(current!, parseId(pageId), parseId(linkId)));
+    if (!applied.ok) {
+      setNotice(commandErrorText(applied.error));
+      return;
+    }
+    project.session.markDirty(snapshotView(project.commands.getSnapshot()), project.commands.exportHistory(), project.session.getNamedPoints());
+    setLinksRemoved((count) => count + 1);
+    headingRef.current?.focus();
+  };
+
   // M6-05 diagnostics. A start frame that was never set is a choice to make, not a problem: it has a line of its own.
   const isStartNote = (entry: { code: string }) => entry.code === "no_start_frame" || entry.code === "dangling_start_frame";
   const startNote = diagnostics.find(isStartNote);
@@ -481,11 +497,29 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
       <section className="lh-plan-card" aria-labelledby="play-diag-heading" data-testid="play-diagnostics">
         <h2 id="play-diag-heading">{t("play.diag.title")}</h2>
         <ul className="lh-play-diagnostics">
-          {shownDiagnostics.map((entry, index) => (
-            <li key={`${entry.code}-${entry.linkId ?? index}`} data-code={entry.code} data-link-id={entry.linkId ?? undefined}>
-              {t(`play.diag.${entry.code}`, { layer: entry.layer })}
-            </li>
-          ))}
+          {shownDiagnostics.map((entry, index) => {
+            const said = t(`play.diag.${entry.code}`, { layer: entry.layer ?? t("proto.deletedLayer") });
+            return (
+              <li key={`${entry.code}-${entry.linkId ?? index}`} data-code={entry.code} data-link-id={entry.linkId ?? undefined}>
+                <span>{said}</span>
+                {/* A link whose end is gone can only be removed here: the inspector lists the links of a layer. */}
+                {entry.linkId && LOST_END.has(entry.code) ? (
+                  <Button
+                    variant="ghost"
+                    size="compact"
+                    aria-label={t("proto.removeAria", { label: said })}
+                    // The second press of a double click would hit the next problem, which has moved up into this place.
+                    onClick={(event) => {
+                      if (event.detail < 2) removeLink(entry.pageId, entry.linkId!);
+                    }}
+                    data-testid={`play-diag-remove-${entry.linkId}`}
+                  >
+                    {t("proto.remove")}
+                  </Button>
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
       </section>
     ) : null;
@@ -552,7 +586,7 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
           <FrameChooser
             projectId={projectId}
             choices={choices}
-            note={startNote && storedStart === null ? { code: startNote.code, text: t(`play.diag.${startNote.code}`, { layer: startNote.layer }) } : null}
+            note={startNote && storedStart === null ? { code: startNote.code, text: t(`play.diag.${startNote.code}`, { layer: startNote.layer ?? "" }) } : null}
             linkState={location.state}
             draw={drawSmall}
           />
@@ -936,7 +970,7 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
                       ? t("play.hotspot.itemVariant", {
                           trigger,
                           layer: hotspot.nodeName,
-                          instance: hotspot.variant.instanceName,
+                          instance: hotspot.variant.instanceName ?? t("proto.deletedLayer"),
                           values: variantValuesText(hotspot.variant.values),
                         })
                       : t(itemKey, { trigger, layer: hotspot.nodeName, frame: hotspot.targetName ?? t("play.hotspot.gone") });

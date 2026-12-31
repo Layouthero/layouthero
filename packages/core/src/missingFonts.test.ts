@@ -205,6 +205,30 @@ describe("planFontReplacement", () => {
     expect(undone.tokens).toEqual(first.tokens);
   });
 
+  it("finds and replaces a name that only a mode of a variable holds", () => {
+    const inBox = (family: string) => ({ font_family: family, font_size: 16, line_height: 24, font_weight: 400 });
+    const collection = parseId("theme");
+    const inModes = (entry: Record<string, unknown>) => ({ collection, mode_values: { night: entry } });
+    const family = (id: string, value: string, extra: Partial<Token> = {}): Token => ({ id: parseId(id), name: id, kind: { kind: "font_family" }, value, alias: null, ...extra });
+    const document = documentWith([node("a", { token_bindings: { font_family: parseId("face") } })], {
+      token_collections: [{ id: collection, name: "Theme", default_mode: "day", modes: [{ id: "day", name: "Day" }, { id: "night", name: "Night" }] }],
+      tokens: [
+        style("heading", "Inter", inModes({ value: inBox("Garamond"), modes: { dark: inBox("Baskerville") } })),
+        family("face", "Inter", inModes({ value: "Helvetica" })),
+        family("base", "Inter", { collection }),
+        family("second", "Inter", { alias: parseId("base"), ...inModes({ value: "Palatino" }) }),
+      ],
+    });
+    expect(summary(document)).toEqual([
+      { name: "Garamond", uses: ["style:heading"] },
+      { name: "Baskerville", uses: ["style:heading"] },
+      { name: "Helvetica", uses: ["variable:face"] },
+      { name: "Palatino", uses: ["variable:second"] },
+    ]);
+    const { store } = replace(document, ["Baskerville", "Garamond", "Helvetica", "Palatino"].map((from) => ({ from, family: "Inter" })));
+    expect(missingFonts(store.getDocument() as Document)).toEqual([]);
+  });
+
   it("says how many layers of the pages are drawn with another face", () => {
     const { plan } = replace(full(), choices);
     // "own", "ranged", "instance" and "styled".

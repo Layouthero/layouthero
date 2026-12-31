@@ -423,3 +423,68 @@ fn move_style_puts_a_style_at_the_index_and_undo_takes_it_back() {
         "bare,card,raised,soft,sided,fills-only"
     );
 }
+
+#[test]
+fn instances_keep_their_look_when_the_style_they_chose_is_deleted() {
+    let file = file();
+    for case in file["detached"].as_array().expect("cases") {
+        let why = case["why"].as_str().expect("why");
+        let mut raw = file["document"].clone();
+        let push = |list: &mut Value, item: &Value| {
+            list.as_array_mut().expect("list").push(item.clone());
+        };
+        for component in case["components"].as_array().expect("components") {
+            push(&mut raw["components"], component);
+        }
+        push(&mut raw["styles"], &case["style"]);
+        let page = &mut raw["manifest"]["pages"][0];
+        for node in case["nodes"].as_array().expect("nodes") {
+            push(&mut page["nodes"], node);
+            push(&mut page["ordered_root_ids"], &node["id"]);
+        }
+        let mut store = DocumentStore::new(from_json(&raw.to_string()).expect(why)).expect(why);
+        let style = case["style"]["id"].as_str().expect("id");
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision,
+                idempotency_key: None,
+                operations: operations(&json!([
+                    { "kind": "DeleteStyle", "id": style, "detach": true }
+                ])),
+            })
+            .expect(why);
+        let after = written(&store.current);
+        let given = |list: &str, id: &Value| {
+            case[list]
+                .as_array()
+                .expect("list")
+                .iter()
+                .any(|item| item["id"] == *id)
+        };
+        let lets: serde_json::Map<String, Value> = after["components"]
+            .as_array()
+            .expect("components")
+            .iter()
+            .filter(|item| given("components", &item["id"]))
+            .map(|item| {
+                let id = item["id"].as_str().expect("id").to_string();
+                (id, item["overrides_whitelist"].clone())
+            })
+            .collect();
+        let overrides: serde_json::Map<String, Value> = after["manifest"]["pages"][0]["nodes"]
+            .as_array()
+            .expect("nodes")
+            .iter()
+            .filter(|item| given("nodes", &item["id"]))
+            .map(|item| {
+                let id = item["id"].as_str().expect("id").to_string();
+                (id, item["overrides"].clone())
+            })
+            .collect();
+        assert_eq!(
+            json!({ "lets": lets, "overrides": overrides }),
+            plain(case["after"].clone()),
+            "{why}"
+        );
+    }
+}

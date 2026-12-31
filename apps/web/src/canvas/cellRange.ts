@@ -1,8 +1,9 @@
 // V5-W02, 0.5.0: where a cell is written. One rule for a drop and for an arrow alike, for the
 // cell only: everything else in a batch goes to the base, as before this card.
 //
-// The range chosen in the inspector wins. Else the range of the shown width, but only when the
-// layer already has its own `grid_cell` there (what is seen is stored there). Else the base.
+// What is written must be what is seen: the range of the shown width takes the cell when it is the one
+// chosen in the inspector, or when the layer already has its own `grid_cell` there. Else the base. A chosen
+// range that is not the one shown gets nothing: the layer would stand still and another width would change unseen.
 import type { Document, Node } from "@layouthero/core";
 
 export function cellRangeFor(input: {
@@ -16,8 +17,8 @@ export function cellRangeFor(input: {
 }): string | null {
   const ranges = input.document.manifest.breakpoints ?? [];
   const exists = (id: string | null | undefined): id is string => id !== null && id !== undefined && ranges.some((range) => range.id.value === id);
-  if (exists(input.chosenRangeId)) return input.chosenRangeId;
   if (exists(input.shownRangeId)) {
+    if (input.chosenRangeId === input.shownRangeId) return input.shownRangeId;
     const own = input.node.width_overrides?.some(
       (override) => override.range_ids.some((id) => id.value === input.shownRangeId) && override.set.grid_cell !== undefined,
     );

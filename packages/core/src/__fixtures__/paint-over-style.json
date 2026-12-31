@@ -1,0 +1,259 @@
+{
+ "document": {
+  "manifest": {
+   "format_version": 1,
+   "document_id": "doc",
+   "project_id": "proj",
+   "title": "t",
+   "created_at": "0",
+   "updated_at": "0",
+   "active_branch": null,
+   "revision": 1,
+   "pages": [
+    {
+     "id": "page",
+     "name": "Page 1",
+     "ordered_root_ids": [
+      "copy"
+     ],
+     "nodes": [
+      {
+       "id": "copy",
+       "kind": "instance",
+       "name": "copy",
+       "parent_id": null,
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 50,
+        "height": 50,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": "none",
+       "asset_ref": null,
+       "component_ref": "card",
+       "overrides": {
+        "box.paint": {
+         "kind": "solid",
+         "r": 0,
+         "g": 0,
+         "b": 250,
+         "a": 255
+        },
+        "flat.paint": {
+         "solid": {
+          "r": 0,
+          "g": 0,
+          "b": 250,
+          "a": 255
+         }
+        }
+       },
+       "semantic_role": null
+      }
+     ]
+    }
+   ]
+  },
+  "tokens": [],
+  "styles": [
+   {
+    "id": "brand",
+    "name": "Brand",
+    "kind": "appearance",
+    "fills": [
+     {
+      "id": "f",
+      "visible": true,
+      "opacity": 1,
+      "blend": "normal",
+      "paint": {
+       "kind": "solid",
+       "color": {
+        "r": 200,
+        "g": 0,
+        "b": 0,
+        "a": 255
+       }
+      }
+     }
+    ]
+   }
+  ],
+  "components": [
+   {
+    "id": "card",
+    "name": "card",
+    "root_node_id": "root",
+    "overrides_whitelist": [
+     "box.paint",
+     "flat.paint"
+    ],
+    "nodes": [
+     {
+      "id": "root",
+      "kind": "frame",
+      "name": "root",
+      "parent_id": null,
+      "children": [
+       "box",
+       "flat"
+      ],
+      "visible": true,
+      "locked": false,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 50,
+       "height": 50,
+       "rotation": 0
+      },
+      "layout": "none",
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "max": [
+       10000,
+       10000
+      ],
+      "paint": {
+       "solid": {
+        "r": 200,
+        "g": 0,
+        "b": 0,
+        "a": 255
+       }
+      },
+      "asset_ref": null,
+      "component_ref": null,
+      "overrides": {},
+      "semantic_role": null
+     },
+     {
+      "id": "box",
+      "kind": "rect",
+      "name": "box",
+      "parent_id": "root",
+      "children": [],
+      "visible": true,
+      "locked": false,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 50,
+       "height": 50,
+       "rotation": 0
+      },
+      "layout": "none",
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "max": [
+       10000,
+       10000
+      ],
+      "paint": {
+       "solid": {
+        "r": 200,
+        "g": 0,
+        "b": 0,
+        "a": 255
+       }
+      },
+      "asset_ref": null,
+      "component_ref": null,
+      "overrides": {},
+      "semantic_role": null,
+      "style": "brand"
+     },
+     {
+      "id": "flat",
+      "kind": "rect",
+      "name": "flat",
+      "parent_id": "root",
+      "children": [],
+      "visible": true,
+      "locked": false,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 50,
+       "height": 50,
+       "rotation": 0
+      },
+      "layout": "none",
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "max": [
+       10000,
+       10000
+      ],
+      "paint": {
+       "solid": {
+        "r": 200,
+        "g": 0,
+        "b": 0,
+        "a": 255
+       }
+      },
+      "asset_ref": null,
+      "component_ref": null,
+      "overrides": {},
+      "semantic_role": null,
+      "surface": {
+       "fills": [
+        {
+         "id": "g",
+         "visible": true,
+         "opacity": 1,
+         "blend": "normal",
+         "paint": {
+          "kind": "solid",
+          "color": {
+           "r": 0,
+           "g": 200,
+           "b": 0,
+           "a": 255
+          }
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  ]
+ }
+}

@@ -1,5 +1,6 @@
 import * as React from "react";
 import type { ApplyResult, CommandResult, Document, PreviewResult } from "@layouthero/core";
+import type { SceneBox } from "./types.ts";
 import { EditorDialog } from "../editor/EditorDialog.tsx";
 import { useI18n } from "../i18n/index.ts";
 import { layerLabel } from "../i18n/shownName.ts";
@@ -17,6 +18,8 @@ export interface FindReplaceDialogProps {
   document: Document;
   pageId: string;
   selection: readonly string[];
+  /** The boxes of the canvas: they say which width range a screen that fills the view is drawn with. */
+  sceneNodes?: readonly SceneBox[] | null | undefined;
   onCommand: (batch: CanvasBatch) => CommandResult<ApplyResult>;
   onPreview?: (batch: CanvasBatch) => CommandResult<PreviewResult>;
   onClose: () => void;
@@ -26,6 +29,7 @@ export interface FindReplaceDialogProps {
 }
 
 export const FindReplaceDialog: React.FC<FindReplaceDialogProps> = ({
+  sceneNodes,
   open,
   document,
   pageId,
@@ -67,11 +71,12 @@ export const FindReplaceDialog: React.FC<FindReplaceDialogProps> = ({
         replacement,
         scope,
         selection,
+        sceneNodes,
         fields,
         caseSensitive,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [document, pageId, query, replacement, scope, selection, includeNames, includeText, caseSensitive],
+    [document, pageId, query, replacement, scope, selection, sceneNodes, includeNames, includeText, caseSensitive],
   );
 
   const apply = () => {
@@ -82,6 +87,7 @@ export const FindReplaceDialog: React.FC<FindReplaceDialogProps> = ({
       replacement,
       scope,
       selection,
+      sceneNodes,
       fields,
       caseSensitive,
       expectedRevision: plan.revision,

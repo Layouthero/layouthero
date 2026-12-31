@@ -3,12 +3,12 @@
 
 import * as React from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { STYLE_KINDS, duplicateStyle, renameStyleFolder, styleFolders, stylePlaces, type Document, type Node, type SavedStyle, type StyleFolderEntry, type StyleKind } from "@layouthero/core";
+import { STYLE_KINDS, duplicateStyle, renameStyleFolder, styleFolders, stylePlaces, overrideProperty, type Document, type Node, type SavedStyle, type StyleFolderEntry, type StyleKind } from "@layouthero/core";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
 import { Button } from "../components/Button.tsx";
 import { Menu } from "../components/Menu.tsx";
 import { useI18n } from "../i18n/index.ts";
-import { layerWords } from "../i18n/shownName.ts";
+import { layerWord, shortList } from "../i18n/shownName.ts";
 import { styleFrom } from "./styleEdits.ts";
 import type { TokenCommandResult } from "./tokenCommand.ts";
 
@@ -186,6 +186,27 @@ function StyleEntry({ entry, prefix, handlers }: { entry: StyleFolderEntry; pref
     : <StyleRowEntry style={entry.style} handlers={handlers} />;
 }
 
+/**
+ * The copies of components that show one of `styles` and will not keep its corners: a copy holds one radius for a
+ * layer, so corners that differ from each other, or are smoothed, cannot go along, and no radius takes away the
+ * smoothing of the layer's own corners. A style without corners changes none.
+ */
+export function cornersLost(document: Document, styles: readonly SavedStyle[]): Node[] {
+  const given = new Map(styles.flatMap((style) => (style.corners ? [[style.id.value, style.corners] as const] : [])));
+  if (given.size === 0) return [];
+  const layers = new Map(document.components.flatMap((component) => component.nodes).map((node) => [node.id.value, node]));
+  const lost = (styleId: unknown, layerId: string | undefined): boolean => {
+    const corners = given.get(styleId as string);
+    const layer = layers.get(layerId ?? "");
+    if (!corners || !layer || layer.kind === "text" || layer.kind === "ellipse") return false;
+    return Boolean(corners.smooth || layer.surface?.corners?.smooth) || corners.radii.some((radius) => radius !== corners.radii[0]);
+  };
+  return [...document.manifest.pages, ...document.components].flatMap((holder) => holder.nodes.filter((node) => node.kind === "instance" && (
+    lost(node.style, document.components.find((item) => item.id.value === node.component_ref?.value)?.root_node_id.value)
+    || Object.entries(node.overrides).some(([key, value]) => overrideProperty(key) === "style" && lost(value, key.split("/").at(-1)!.split(".")[0]))
+  )));
+}
+
 export function StyleList({ document, pageId, selectedNode, run, onShowLayers }: StyleListProps) {
   const { t, tCount } = useI18n();
   const [renaming, setRenaming] = React.useState<{ id: string; name: string } | null>(null);
@@ -248,6 +269,7 @@ export function StyleList({ document, pageId, selectedNode, run, onShowLayers }:
 
   const gone = styles.find((style) => style.id.value === deleting) ?? null;
   const used = gone ? stylePlaces(document, gone.id.value) : [];
+  const squared = cornersLost(document, gone ? [gone] : []);
   const here = used.filter((node) => document.manifest.pages.some((page) => page.id.value === pageId && page.nodes.some((item) => item.id.value === node.id.value))).map((node) => node.id.value);
 
   const folderStyles = deletingFolder
@@ -259,6 +281,7 @@ export function StyleList({ document, pageId, selectedNode, run, onShowLayers }:
       })
     : [];
   const folderUsed = [...new Map(folderStyles.flatMap((style) => stylePlaces(document, style.id.value)).map((node) => [node.id.value, node])).values()];
+  const folderSquared = cornersLost(document, folderStyles);
   const folderHere = folderUsed.filter((node) => document.manifest.pages.some((page) => page.id.value === pageId && page.nodes.some((item) => item.id.value === node.id.value))).map((node) => node.id.value);
 
   const handlersFor = (kind: StyleKind): EntryHandlers => ({
@@ -343,10 +366,11 @@ export function StyleList({ document, pageId, selectedNode, run, onShowLayers }:
         }
       >
         {used.length > 0 ? (
-          <p>{t("styles.deleteUsed", { layers: layerWords(used.slice(0, 8)) + (used.length > 8 ? "…" : "") })}</p>
+          <p>{t(squared.length > 0 ? "styles.deleteUsedSome" : "styles.deleteUsed", { layers: shortList(used.map((layer) => layerWord(layer.name))) })}</p>
         ) : (
           <p>{t("styles.deleteFree")}</p>
         )}
+        {squared.length > 0 ? <p>{t("styles.deleteCorners", { layers: shortList(squared.map((layer) => layerWord(layer.name))) })}</p> : null}
         {here.length > 0 && onShowLayers ? (
           <button type="button" className="lh-inspector-button" onClick={() => {
             setDeleting(null);
@@ -374,10 +398,11 @@ export function StyleList({ document, pageId, selectedNode, run, onShowLayers }:
       >
         <p>{tCount("styles.deleteFolderCount", folderStyles.length)}</p>
         {folderUsed.length > 0 ? (
-          <p>{t("styles.deleteFolderUsed", { layers: layerWords(folderUsed.slice(0, 8)) + (folderUsed.length > 8 ? "…" : "") })}</p>
+          <p>{t(folderSquared.length > 0 ? "styles.deleteFolderUsedSome" : "styles.deleteFolderUsed", { layers: shortList(folderUsed.map((layer) => layerWord(layer.name))) })}</p>
         ) : (
           <p>{t("styles.deleteFolderFree")}</p>
         )}
+        {folderSquared.length > 0 ? <p>{t("styles.deleteCorners", { layers: shortList(folderSquared.map((layer) => layerWord(layer.name))) })}</p> : null}
         {folderHere.length > 0 && onShowLayers ? (
           <button type="button" className="lh-inspector-button" onClick={() => {
             setDeletingFolder(null);

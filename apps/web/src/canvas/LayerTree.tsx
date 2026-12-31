@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useSaid } from "../components/saidAt.ts";
 import { ChevronsDownUp, ChevronsUpDown, CircleHelp, ListFilter, Plus, Search } from "lucide-react";
-import { boundTokenId, type ApplyResult, type CommandResult, type Document, type Page, type PreviewResult } from "@layouthero/core";
+import { boundTokenId, mainLayerHidden, withHiddenCopies, type ApplyResult, type CommandResult, type Document, type Page, type PreviewResult } from "@layouthero/core";
 import { Button } from "../components/Button.tsx";
 import { ContextMenu, type MenuItem } from "../components/Menu.tsx";
 import { useStateOf } from "../components/useStateOf.ts";
@@ -55,6 +55,7 @@ import {
 } from "./selection.ts";
 import { byId } from "./byId.ts";
 import { flagToggle, leftOutText, splitChangeable, splitHideable, withLeftOut } from "./changeable.ts";
+import { shownPage } from "./drawnRange.ts";
 import { hiddenInFocus, type Focus } from "./focus.ts";
 import { SmartSelectionContext } from "./useSmartSelection.ts";
 import { FocusBanner } from "./FocusBanner.tsx";
@@ -262,6 +263,9 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
     [componentSource, pageId],
   );
   const page = document.manifest.pages.find((item) => item.id.value === pageId) ?? null;
+  // The list says what the canvas shows: where a screen's width range hides or locks out a layer, so does its row.
+  const rangeScene = document.manifest.breakpoints?.length && page?.nodes.some((node) => node.width_overrides?.length) ? sceneNodes : null;
+  const asShown = React.useMemo(() => (page ? shownPage(document, page, rangeScene) : null), [document, page, rangeScene]);
   const baseId = React.useId();
   const filterInputRef = React.useRef<HTMLInputElement>(null);
   const treeRef = React.useRef<HTMLDivElement>(null);
@@ -358,8 +362,8 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
   // node, its parent object and the parent's own verdict are all unchanged.
   const previousBlocksRef = React.useRef<Map<string, BlockEntry>>(new Map());
   const rows = React.useMemo<Row[]>(() => {
-    if (!page) return [];
-    const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
+    if (!page || !asShown) return [];
+    const byId = new Map(asShown.nodes.map((node) => [node.id.value, node]));
     const previousBlocks = previousBlocksRef.current;
     const blocks = new Map<string, BlockEntry>();
     const blockOf = (id: string): BlockEntry => {
@@ -389,7 +393,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
       const needle = normalizeLayerName(filterText);
       included = new Set<string>();
       matched = new Set<string>();
-      for (const node of page.nodes) {
+      for (const node of asShown.nodes) {
         if (hidden?.has(node.id.value)) continue;
         if (!normalizeLayerName(node.name).includes(needle)) continue;
         if (kinds.size > 0 && !kindsOfLayer(node, sources?.has(node.id.value) ?? false).some((kind) => kinds.has(kind))) continue;
@@ -423,7 +427,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
         level,
         expandable: includableChildren.length > 0,
         locked: node.locked,
-        hidden: !node.visible,
+        hidden: !node.visible || mainLayerHidden(document, node),
         hiddenBy: node.visible ? null : (document.tokens.find((token) => token.id.value === boundTokenId(node, "visible")?.value)?.name ?? null),
         modes: modeNames(document.token_collections, node.modes),
         stackOrder: node.stack_order ?? null,
@@ -457,7 +461,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
     previousRowsRef.current = kept;
     previousBlocksRef.current = blocks;
     return stable;
-  }, [page, expanded, filterActive, filterText, kinds, hidden, sources, slots, document.token_collections]);
+  }, [page, asShown, expanded, filterActive, filterText, kinds, hidden, sources, slots, document.token_collections]);
 
   const foundActiveIndex = activeId ? rows.findIndex((row) => row.id === activeId) : -1;
   const activeIndex = foundActiveIndex >= 0 ? foundActiveIndex : 0;
@@ -749,8 +753,8 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
       }
       const node = page.nodes.find((item) => item.id.value === row.id);
       if (!node) return;
-      const nextValue = field === "locked" ? !node.locked : !node.visible;
-      const built = setFlagCommand({ document, pageId, ids: [row.id], field, value: nextValue });
+      const nextValue = field === "locked" ? !node.locked : row.hidden;
+      const built = setFlagCommand({ document, pageId, ids: [row.id], field, value: nextValue, sceneNodes });
       if (!built.ok) {
         report(built.message);
         return;
@@ -892,6 +896,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
         document,
         pageId,
         selection: ids,
+        sceneNodes,
         memory: duplicateMemoryRef.current,
       });
       if (!built.ok) {
@@ -934,11 +939,11 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
       if (!page || ids.length === 0) return;
       const wanted = topmostIds(page, ids);
       // With several rows the locked and hidden ones stay; one row alone is refused with its reason.
-      const split = wanted.length > 1 ? splitChangeable(page, wanted) : { ids: wanted, leftOut: [] };
+      const split = wanted.length > 1 ? splitChangeable(asShown!, wanted) : { ids: wanted, leftOut: [] };
       const targets = split.ids;
       if (targets.length === 0) return report(leftOutText(locale, split.leftOut.length));
       for (const id of targets) {
-        const block = selectionBlock(page, id);
+        const block = selectionBlock(asShown!, id);
         if (!block.ok) {
           report(t("layers.deleteBlocked", { reason: describeSelectionBlock(page, id, block.reason) }));
           return;
@@ -975,9 +980,9 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
     (ids: readonly string[], field: "locked" | "visible", value: boolean, name: string) => {
       if (!page) return;
       // Hiding leaves locked layers as they are; lock, unlock and show exist to change them.
-      const split = field === "visible" && !value ? splitHideable(page, ids) : { ids, leftOut: [] };
+      const split = field === "visible" && !value ? splitHideable(asShown!, ids) : { ids, leftOut: [] };
       if (split.ids.length === 0) return report(leftOutText(locale, split.leftOut.length));
-      const built = setFlagCommand({ document, pageId, ids: split.ids, field, value });
+      const built = setFlagCommand({ document, pageId, ids: split.ids, field, value, sceneNodes });
       if (!built.ok) {
         report(built.message);
         return;
@@ -1077,7 +1082,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
           },
         });
       for (const move of ["front", "forward", "backward", "back"] as const) {
-        run(`stack-${move}`, `command.stack.${move}`, () => stackCommand({ document, pageId, selection: ids, move }), move === "front");
+        run(`stack-${move}`, `command.stack.${move}`, () => stackCommand({ document, pageId, selection: ids, move, sceneNodes }), move === "front");
       }
       run("group", "command.group", () => groupSelectionCommand({ document, pageId, selection: ids, sceneNodes }), true);
       run("frame-selection", "command.frameSelection", () => groupSelectionCommand({ document, pageId, selection: ids, sceneNodes, into: "frame" }));
@@ -1172,7 +1177,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
       }
       // Figma rule: one decision for the whole selection. Any visible layer -> hide all, otherwise show all;
       // any unlocked layer -> lock all, otherwise unlock all. A single row is the same rule over one node.
-      const anyVisible = page ? !flagToggle(page, ids, "visible").value : !row.hidden;
+      const anyVisible = page ? !flagToggle(shownPage(document, withHiddenCopies(document).manifest.pages.find((item) => item.id.value === pageId)!, sceneNodes), ids, "visible").value : !row.hidden;
       const anyUnlocked = targets.some((node) => (node ? !node.locked : !row.locked));
       items.push({
         id: "visibility",

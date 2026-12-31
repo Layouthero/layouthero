@@ -324,8 +324,21 @@ pub(crate) fn move_to_page(
                 }
             }
             node.parent_id = None;
-            // A pin needs a parent.
+            // A pin needs a parent, and a fill a layout, at every width. What else a range says stays with it.
             node.placement = None;
+            for entry in &mut node.width_overrides {
+                entry.set.placement = None;
+                if let Some(modes) = &mut entry.set.size_mode {
+                    if modes.0 == SizeMode::Fill {
+                        modes.0 = SizeMode::Fixed;
+                    }
+                    if modes.1 == SizeMode::Fill {
+                        modes.1 = SizeMode::Fixed;
+                    }
+                }
+            }
+            node.width_overrides
+                .retain(|entry| entry.set != Default::default());
         }
     }
     for section in &mut page.sections {

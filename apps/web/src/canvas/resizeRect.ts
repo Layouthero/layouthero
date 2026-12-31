@@ -95,6 +95,32 @@ export function withProportions(initial: Rect, snapped: SnapResult, handle: Snap
   };
 }
 
+/**
+ * `rect` held at the smallest and largest size of the layer. What the drag from `initial` kept in place, the opposite
+ * side or corner or the centre, stays there. `proportions`: both sides stop together.
+ */
+export function heldAtLimits(initial: Rect, rect: Rect, rotation: number, limits: { min: readonly [number, number]; max: readonly [number, number] }, proportions: boolean): Rect {
+  const from = [initial.width, initial.height] as const;
+  const to = [rect.width, rect.height] as const;
+  const hold = (value: number, axis: 0 | 1) => Math.min(Math.max(value, limits.min[axis]), limits.max[axis]);
+  // A side that the drag did not change is not made another size here.
+  let held = ([0, 1] as const).map((axis) => (to[axis] === from[axis] ? to[axis] : hold(to[axis], axis)));
+  if (held[0] === to[0] && held[1] === to[1]) return rect;
+  if (proportions && from[0] > 0 && from[1] > 0) {
+    const least = Math.max(limits.min[0] / from[0], limits.min[1] / from[1]);
+    const most = Math.min(limits.max[0] / from[0], limits.max[1] / from[1]);
+    if (least <= most) {
+      const scale = Math.min(Math.max(to[0] / from[0], least), most);
+      held = [roundCoord(from[0] * scale), roundCoord(from[1] * scale)];
+    }
+  }
+  const [was, is] = [centreOf(initial), centreOf(rect)];
+  const way = turnPoint({ x: is.x - was.x, y: is.y - was.y }, { x: 0, y: 0 }, -rotation);
+  const share = ([0, 1] as const).map((axis) => (to[axis] === from[axis] ? 1 : (held[axis]! - from[axis]) / (to[axis] - from[axis])));
+  const centre = turnPoint({ x: way.x * share[0]!, y: way.y * share[1]! }, { x: 0, y: 0 }, rotation);
+  return { x: roundCoord(was.x + centre.x - held[0]! / 2), y: roundCoord(was.y + centre.y - held[1]! / 2), width: held[0]!, height: held[1]! };
+}
+
 /** The same change of size on the other side too, so the centre of the layer stays where it was (Alt). */
 export function resizedFromCentre(initial: Rect, resized: Rect): Rect {
   const width = Math.max(1, 2 * resized.width - initial.width);

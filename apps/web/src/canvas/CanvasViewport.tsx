@@ -11,9 +11,9 @@ import { ariaShortcut, buildEditorCommands, defaultShortcutFor, formatShortcut, 
 import { createKeyDispatcher } from "../editor/keyDispatch.ts";
 import { eventToCombo, ownCommandsFor, resolveBinding } from "../editor/keymap.ts";
 import { getKeymapSnapshot, useKeymap } from "../preferences.ts";
-import { DEFAULT_ICON_SIZE, iconLayer, type IconDrawing, type TextLanguage, textLanguageOf } from "@layouthero/core";
+import { withHiddenCopies, DEFAULT_ICON_SIZE, iconLayer, type IconDrawing, type TextLanguage, textLanguageOf } from "@layouthero/core";
 import type { ApplyResult, ClipboardPagePlace, CommandResult, CornerRadii, Document, Node, Operation, Page, PreviewResult, TextBody } from "@layouthero/core";
-import { activeRange, CommandError, PINNED_FONT_ID, componentsInUse, effectiveArtworkTheme, resolveNodeCorners, resolveNodeTypography, runsOf,
+import { CommandError, PINNED_FONT_ID, componentsInUse, effectiveArtworkTheme, resolveNodeCorners, resolveNodeTypography, runsOf,
   carryListItems,
   listItemsOf,
   nodeForRange,
@@ -77,8 +77,10 @@ import { draggedRadius, hasCorners, radiiWith, roundingHandles, type Corner } fr
 import { buildRadiiCommand, DEFAULT_CORNERS } from "./surfaceEdit.ts";
 import { onFontKept, unionBounds } from "@layouthero/renderer";
 import { withFittedGroups } from "./groupFit.ts";
-import { resizeLayers } from "./keyResize.ts";
+import { canvasEdits } from "./drawnRange.ts";
+import { limitsOf, resizeLayers } from "./keyResize.ts";
 import { createKeyStep } from "./keyStep.ts";
+import { sceneBoxes } from "./shownGeometry.ts";
 import { nudgeLayers, type KeyMoveResult } from "./nudge.ts";
 import { frameToShow, jumpCamera, readingOrder } from "./frameOrder.ts";
 import { useZoomTool } from "./zoomTool.tsx";
@@ -103,7 +105,7 @@ import {
   type MarqueeMode,
   type SelectBlockReason,
 } from "./selection.ts";
-import { computeResizedRect, drawnRect, resizedFromCentre, resizeTurnedRect, roundCoord, withProportions } from "./resizeRect.ts";
+import { computeResizedRect, drawnRect, heldAtLimits, resizedFromCentre, resizeTurnedRect, roundCoord, withProportions } from "./resizeRect.ts";
 import {
   snapMoveRect,
   snapPoint,
@@ -159,6 +161,7 @@ import { byId } from "./byId.ts";
 import { focusPage, hiddenInFocus, type Focus } from "./focus.ts";
 import { FocusBanner } from "./FocusBanner.tsx";
 import { leftOutText, splitChangeable, flagToggle, withLeftOut } from "./changeable.ts";
+import { shownPage } from "./drawnRange.ts";
 import { movedBoxes } from "./movedBoxes.ts";
 import { collectVisibleBaselineGrids } from "./baselineGrid.ts";
 import {
@@ -701,14 +704,12 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 }) => {
   const { dir, locale, t } = useI18n();
   const page = document.manifest.pages.find((item) => item.id.value === pageId) ?? null;
-  // V5-F11: "Show only selection". `seen` is the page as far as it can be pointed at and listed; edits and commands
-  // still work on the page as it is.
+  // V5-F11: "Show only selection". `seen` (below) is the page as far as it can be pointed at and listed; edits and
+  // commands still work on the page as it is.
   const focused = focus && page && focus.pageId === pageId ? focus : null;
   const hidden = React.useMemo(() => (focused && page ? hiddenInFocus(page, focused) : null), [focused, page]);
-  const seen = React.useMemo(
-    () => (hidden && page ? { ...page, nodes: page.nodes.map((node) => (hidden.has(node.id.value) ? { ...node, visible: false } : node)) } : page),
-    [hidden, page],
-  );
+  // A copy whose main layer is hidden is not shown, though it says it is itself.
+  const shown = React.useMemo(() => withHiddenCopies(document).manifest.pages.find((item) => item.id.value === pageId) ?? null, [document, pageId]);
   const viewRef = React.useRef<HTMLDivElement>(null);
   const bitmapRef = React.useRef<HTMLCanvasElement>(null);
   const deviceRef = React.useRef<RenderDevice | null>(null);
@@ -941,6 +942,27 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     activeScene ??
     (sceneState?.pageId === pageId && sceneState.pixelPreviewScale === pixelPreviewScale ? sceneState.scene : null);
   const sceneNodes = activeScene?.nodes ?? null;
+  // Each screen is drawn with the width range that fits it, so what a layer is (hidden, locked out by a hidden
+  // frame, a row, a pin) is asked of the page as shown, and written to the page as it is.
+  const ranged = Boolean(document.manifest.breakpoints?.length && page?.nodes.some((node) => node.width_overrides?.length));
+  const rangeScene = ranged ? (shownScene?.nodes ?? null) : null;
+  const asShown = React.useMemo(() => (page ? shownPage(document, page, rangeScene) : null), [document, page, rangeScene]);
+  const drawnPage = React.useMemo(() => {
+    if (!shown || !page) return shown;
+    let next = shown;
+    if (ranged) {
+      // A copy whose main layer is hidden stays hidden, whatever its own range says.
+      const own = new Map(page.nodes.map((node) => [node.id.value, node.visible]));
+      const off = new Set(shown.nodes.filter((node) => !node.visible && own.get(node.id.value)).map((node) => node.id.value));
+      next = shownPage(document, shown, rangeScene);
+      if (off.size > 0) next = { ...next, nodes: next.nodes.map((node) => (off.has(node.id.value) ? { ...node, visible: false } : node)) };
+    }
+    return next;
+  }, [document, page, ranged, rangeScene, shown]);
+  const seen = React.useMemo(
+    () => (hidden && drawnPage ? { ...drawnPage, nodes: drawnPage.nodes.map((node) => (hidden.has(node.id.value) ? { ...node, visible: false } : node)) } : drawnPage),
+    [drawnPage, hidden],
+  );
   const imageLayers = React.useMemo(
     () => (seen && sceneNodes ? collectImageLayers(seen, sceneNodes) : []),
     [sceneNodes, seen],
@@ -1035,7 +1057,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   }, [activeScene, document, effectivePreviewWidth, sceneState, wire]);
 
   React.useEffect(() => {
-    onSceneChange?.(activeScene?.nodes ?? null);
+    onSceneChange?.(activeScene ? sceneBoxes(activeScene) : null);
   }, [activeScene, onSceneChange]);
 
   React.useEffect(() => {
@@ -1167,7 +1189,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         report(t("viewport.report.editOnlyText"));
         return;
       }
-      const block = selectionBlock(page, nodeId);
+      const block = selectionBlock(asShown!, nodeId);
       if (!block.ok) {
         report(describeSelectionBlock(page, nodeId, block.reason));
         return;
@@ -1251,7 +1273,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       ) {
         return { ok: true, message: t("viewport.report.noTextChanges", { name: node.name }) };
       }
-      const block = selectionBlock(home, session.nodeId);
+      const block = selectionBlock(shownPage(document, home, activeSceneRef.current?.nodes), session.nodeId);
       if (!block.ok) {
         return { ok: false, gone: false, message: describeSelectionBlock(home, session.nodeId, block.reason) };
       }
@@ -2387,6 +2409,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       document,
       pageId,
       selection,
+      sceneNodes: shownScene?.nodes,
       memory: duplicateMemoryRef.current,
     });
     if (!built.ok) {
@@ -2538,7 +2561,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     return Number.isFinite(rotation) ? rotation : 0;
   };
 
-  const selectionFree = selection.every((id) => selectionBlockIn(byId(page.nodes), id).ok);
+  const selectionFree = selection.every((id) => selectionBlockIn(byId(asShown!.nodes), id).ok);
   const selectionBoxes: Array<{ id: string; rect: Rect; interactive: boolean; rotation: number }> = [];
   for (const id of loading ? [] : selection) {
     const rect = boxForNode(id);
@@ -2689,7 +2712,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     if (selection.length !== 1 || !page || !shownScene || pathEdit.editingId !== null || networkEdit.editingId !== null) return null;
     const id = selection[0]!;
     const box = shownScene.nodes.find((node) => node.id === id);
-    if (!box || !selectionBlock(page, id).ok) return null;
+    if (!box || !selectionBlock(asShown!, id).ok) return null;
     const at = uprightPoint(box, world.x, world.y);
     const axes = sidesAt({ x: at.x - box.x, y: at.y - box.y }, box, camera.zoom);
     if (!axes) return null;
@@ -2708,7 +2731,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       report(t("fitFill.one"));
       return;
     }
-    const built = fitOrFill({ document, pageId, id, how, axes, sceneNodes: activeScene?.nodes ?? null });
+    const built = fitOrFill({ document, pageId, id, how, axes, sceneNodes: activeScene?.nodes ?? null, chosenRangeId: chosenRangeId ?? null });
     if (!built.ok) {
       report(built.message);
       return;
@@ -3012,7 +3035,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     let drop = gesture.drop;
     if (!drop || drop.document !== document || drop.nodes !== nodes) {
       const chosen = topmostIds(page, gesture.nodeIds);
-      const free = splitChangeable(page, chosen).ids;
+      const free = splitChangeable(asShown!, chosen).ids;
       const tops = free.length > 0 ? free : chosen;
       const box = boundsForIds(page, nodes, tops);
       if (!box) return null;
@@ -3088,7 +3111,6 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       at,
       floating: floating && drop.loose ? "always" : floating,
       grids: shownScene?.grids,
-      shownRangeId: document.manifest.breakpoints ? (activeRange(document.manifest.breakpoints, effectivePreviewWidth)?.id.value ?? null) : null,
       chosenRangeId: chosenRangeId ?? null,
       ...(gesture.lastAltKey ? { finder: drop.copying, copyOf: drop.copyOf } : { finder: drop.moving }),
     });
@@ -3102,7 +3124,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     const moved = new Map<string, Rect>();
     const wanted = new Set([gesture.nodeId, ...gesture.nodeIds, ...selection]);
     for (const id of wanted) {
-      if (!selectionBlockIn(byId(page.nodes), id).ok) continue;
+      if (!selectionBlockIn(byId(asShown!.nodes), id).ok) continue;
       const box = outcome.drop.nodes.find((node) => node.id === id) ?? page.nodes.find((node) => node.id.value === id)?.geometry;
       if (box) moved.set(id, { x: box.x + dx, y: box.y + dy, width: box.width, height: box.height });
     }
@@ -3193,6 +3215,13 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   type ResizeGesture = Extract<PointerGesture, { kind: "resize" }>;
   type TurnGesture = Extract<PointerGesture, { kind: "turn" }>;
 
+  /** The edits of a resize: a layer with a size of its own in the width range it is drawn with gets the new one there. */
+  const resized = (targets: ReadonlyMap<string, Rect>): Operation[] => {
+    const nodes = activeScene?.nodes ?? null;
+    const edits = canvasEdits(document, page, nodes, chosenRangeId);
+    return edits.send(resizeOperations(edits.page, nodes, targets));
+  };
+
   const resizeOutcome = (gesture: ResizeGesture): { rect: Rect; targets: Map<string, Rect>; guides: SnapGuide[] } => {
     const at = gesture.lastWorld ?? gesture.startWorld;
     const override = Boolean(gesture.lastSnapOverride);
@@ -3204,11 +3233,12 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     const picture = one && byId(page.nodes).get(firstId)?.kind === "image";
     const square = Boolean(gesture.lastShiftKey) !== picture;
     const placed = (rect: Rect) => (gesture.lastAltKey ? resizedFromCentre(gesture.initialRect, rect) : rect);
-    const outcome = (rect: Rect, guides: SnapGuide[]) => ({
-      rect,
-      guides,
-      targets: one ? new Map([[firstId, rect]]) : new Map([...gesture.boxes].map(([id, box]) => [id, scaledRect(box, gesture.initialRect, rect)])),
-    });
+    const outcome = (asked: Rect, reached: SnapGuide[]) => {
+      const node = one ? canvasEdits(document, page, activeScene?.nodes ?? null).page.nodes.find((item) => item.id.value === firstId) : undefined;
+      const rect = node ? heldAtLimits(gesture.initialRect, asked, first.rotation, limitsOf(document, node), square && gesture.handle.length === 2) : asked;
+      // A side that a limit stops does not reach the line it was drawn to.
+      return { rect, guides: rect === asked ? reached : [], targets: one ? new Map([[firstId, rect]]) : new Map([...gesture.boxes].map(([id, box]) => [id, scaledRect(box, gesture.initialRect, rect)])) };
+    };
     if (one && first.rotation % 360 !== 0) {
       // The sides are not level, so the upright guides of the other layers do not apply.
       return outcome(placed(resizeTurnedRect(gesture.initialRect, first.rotation, gesture.handle, dx, dy, square, pixelSnapEnabledRef.current && !override)), []);
@@ -3243,7 +3273,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     setSnapGuides(guides);
     setSnapGaps(guides.length > 0 ? guideGaps(rect, guides, canvasSnapTargets(document, seen!, activeScene?.nodes ?? null, [...gesture.boxes.keys()], snapHelps())) : []);
     const nodes = activeScene?.nodes ?? null;
-    const operations = resizeOperations(page, nodes, targets);
+    const operations = resized(targets);
     showLive(withFittedGroups(document, { expected_revision: document.manifest.revision, operations }, nodes).operations);
   };
 
@@ -3289,7 +3319,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     boxes.size === 1 ? (byId(page.nodes).get([...boxes.keys()][0]!)?.name ?? "") : pluralLayers(boxes.size);
 
   const commitResize = (gesture: ResizeGesture): boolean =>
-    commitHandled(resizeOperations(page, activeScene?.nodes ?? null, resizeOutcome(gesture).targets), (revision) =>
+    commitHandled(resized(resizeOutcome(gesture).targets), (revision) =>
       t("viewport.report.geometry", { action: t("viewport.action.resized"), name: handledName(gesture.boxes), revision }),
     );
 
@@ -3639,9 +3669,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   };
 
   const toggleFlag = (field: "locked" | "visible") => {
-    const { value, ...split } = flagToggle(page, selection, field);
+    const { value, ...split } = flagToggle(seen!, selection, field);
     if (split.ids.length === 0) return split.leftOut.length > 0 ? report(leftOutText(locale, split.leftOut.length)) : undefined;
-    const built = setFlagCommand({ document, pageId, ids: split.ids, field, value });
+    const built = setFlagCommand({ document, pageId, ids: split.ids, field, value, sceneNodes: shownScene?.nodes });
     // Nothing to change is no step to undo.
     if (built.ok && built.batch.operations.length === 0) return;
     const applied = built.ok ? onCommand(built.batch) : null;
@@ -3655,7 +3685,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   };
 
   const stackSelection = (move: StackMove) => {
-    if (page) runHierarchy(stackCommand({ document, pageId, selection, move }));
+    if (page) runHierarchy(stackCommand({ document, pageId, selection, move, sceneNodes: shownScene?.nodes }));
   };
 
   const arrangeSelection = (asked: ArrangeAction) => {
@@ -3681,7 +3711,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     if (!page || selection.length === 0) return;
     const wanted = topmostIds(page, selection);
     // With several layers the locked and hidden ones stay; one layer alone is refused by the command itself.
-    const split = wanted.length > 1 ? splitChangeable(page, wanted) : { ids: wanted, leftOut: [] };
+    const split = wanted.length > 1 ? splitChangeable(asShown!, wanted) : { ids: wanted, leftOut: [] };
     const targets = split.ids;
     if (targets.length === 0) return split.leftOut.length > 0 ? report(leftOutText(locale, split.leftOut.length)) : undefined;
     const batch: CanvasBatch = {
@@ -4002,7 +4032,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
   const insertIcon: CanvasActions["insertIcon"] = (drawing, at) => {
     const size = { width: DEFAULT_ICON_SIZE, height: DEFAULT_ICON_SIZE };
-    const spot = at ? spotAt(finderFor(), size, at.x, at.y) : freeSpot({ page, sceneNodes: shownScene?.nodes ?? null, view: worldInSight(), selection, size });
+    const spot = at ? spotAt(finderFor(), size, at.x, at.y) : freeSpot({ page: asShown!, sceneNodes: shownScene?.nodes ?? null, view: worldInSight(), selection, size });
     const { x, y } = centreOf(spot.rect);
     const node = iconLayer({ drawing, x: 0, y: 0, color: iconInk(colourAt(document, page, shownScene?.nodes ?? [], x, y)) });
     return insertAt({ expected_revision: document.manifest.revision, operations: [{ kind: "CreateNode", node, page_id: page.id }] }, node.name, spot);
@@ -4019,7 +4049,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       return null;
     }
     const size = { width: 24, height: 32 };
-    const spot = freeSpot({ page, sceneNodes: shownScene?.nodes ?? null, view: worldInSight(), selection, size });
+    const spot = freeSpot({ page: asShown!, sceneNodes: shownScene?.nodes ?? null, view: worldInSight(), selection, size });
     const node = newSymbolNode(choice, 0, 0);
     return insertAt({ expected_revision: document.manifest.revision, operations: [{ kind: "CreateNode", node, page_id: page.id }] }, node.name, spot);
   };
@@ -4219,9 +4249,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       expected += 1;
     }
     firstDigitRef.current = null;
-    const split = splitChangeable(page, selection);
+    const split = splitChangeable(asShown!, selection);
     // With none that can be changed the command names the reason.
-    const built = opacityCommand(base, pageId, split.ids.length > 0 ? split.ids : selection, { set: key.percent });
+    const built = opacityCommand(base, pageId, split.ids.length > 0 ? split.ids : selection, { set: key.percent }, shownScene?.nodes);
     if (!built.ok) {
       report(built.message);
       return true;
@@ -4243,9 +4273,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
   const swapPaint = () => {
     if (!page || selection.length === 0 || editLocked) return;
-    const split = splitChangeable(page, selection);
+    const split = splitChangeable(asShown!, selection);
     if (split.ids.length === 0) {
-      const block = selectionBlock(page, split.leftOut[0]!);
+      const block = selectionBlock(asShown!, split.leftOut[0]!);
       if (!block.ok) report(describeSelectionBlock(page, split.leftOut[0]!, block.reason));
       return;
     }
@@ -4267,12 +4297,12 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   };
   const nudgeSelection = (dx: number, dy: number, held = false) => {
     if (!page || selection.length === 0 || (dx === 0 && dy === 0)) return;
-    sendKeyEdit("move", held, nudgeLayers({ document, page, selection, dx, dy, locale, chosenRangeId: chosenRangeId ?? null, shownWidth: effectivePreviewWidth }));
+    sendKeyEdit("move", held, nudgeLayers({ document, page, selection, dx, dy, locale, chosenRangeId: chosenRangeId ?? null, sceneNodes: shownScene?.nodes ?? null }));
   };
   const resizeSelection = (dw: number, dh: number, held = false) => {
     if (!page || selection.length === 0 || (dw === 0 && dh === 0)) return;
     // The picture on the screen, also while the next one is being drawn.
-    sendKeyEdit("resize", held, resizeLayers({ document, page, sceneNodes: shownScene?.nodes ?? null, selection, dw, dh, locale }));
+    sendKeyEdit("resize", held, resizeLayers({ document, page, sceneNodes: shownScene?.nodes ?? null, selection, dw, dh, locale, chosenRangeId: chosenRangeId ?? null }));
   };
 
   // UX09 fallback dispatcher for a viewport mounted WITHOUT editor chrome (same registry).
@@ -4394,7 +4424,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     },
     pastePlace: (request) => {
       const nodes = shownScene?.nodes ?? [];
-      const place = pastePlace({ ...request, page, sceneNodes: nodes, view: worldInSight(), selection });
+      const place = pastePlace({ ...request, page: shownPage(document, page, nodes), sceneNodes: nodes, view: worldInSight(), selection });
       const { x, y } = centreOf(place.bounds);
       return { ...place, ink: newLayerPaint("text", colourAt(document, page, nodes, x, y), false) };
     },
@@ -4489,11 +4519,12 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       return t("viewport.selection.none", { count });
     }
     if (selection.length === 1) {
-      const node = page.nodes.find((item) => item.id.value === selection[0]);
+      // Said as it is drawn: the width range can hide the layer or give it another size.
+      const node = drawnPage?.nodes.find((item) => item.id.value === selection[0]);
       if (!node) return t("viewport.selection.gone");
       const flags = [
         node.locked ? t("viewport.selection.locked") : null,
-        !node.visible ? t("viewport.selection.hidden") : null,
+        node.visible === false ? t("viewport.selection.hidden") : null,
       ]
         .filter(Boolean)
         .join(", ");
@@ -4504,7 +4535,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       .map((id) => layerWord(byId(page.nodes).get(id)?.name ?? id));
     const suffix = selection.length > 5 ? t("viewport.selection.more", { count: selection.length - 5 }) : "";
     return t("viewport.selection.many", { count: selection.length, names: `${names.join(", ")}${suffix}` });
-  }, [page, selection, t]);
+  }, [drawnPage, page, selection, t]);
 
   const glyphNote = activeScene ? <MissingGlyphNotice page={page} diagnostics={activeScene.diagnostics} onShow={showLayer} document={document} onDrawEmoji={onDrawEmoji} onDrawCjk={onDrawCjk} /> : null;
   const zoomItem = (id: string, label: string, onSelect: () => void, more?: Partial<ZoomMenuItem>): ZoomMenuItem => ({ id, label, shortcut: bindingText(id), onSelect, ...more });
@@ -5267,7 +5298,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           {refusedText ? (
             <RefusedTextNotice
               refused={refusedText}
-              canReopen={refusedText.session.pageId === pageId && (refusedText.session.create !== undefined || selectionBlock(page, refusedText.session.nodeId).ok)}
+              canReopen={refusedText.session.pageId === pageId && (refusedText.session.create !== undefined || selectionBlock(asShown!, refusedText.session.nodeId).ok)}
               onReopen={() => {
                 setRefusedText(null);
                 if (!refusedText.session.create) {

@@ -86,6 +86,12 @@ interface RequirementTitleInputProps {
   onCommit: (title: string) => void;
 }
 
+/**
+ * True once the plan is being left. The browser's "back" takes a field away without a blur, so a field that is
+ * still being typed into keeps its words then.
+ */
+const PlanLeftContext = React.createContext<React.RefObject<boolean> | null>(null);
+
 // Draft-while-typing, commit on blur/Enter, Escape reverts: one brief version per committed edit.
 const RequirementTitleInput: React.FC<RequirementTitleInputProps> = ({ id, testId, committed, onCommit }) => {
   const [draft, setDraft] = useState(committed);
@@ -100,6 +106,16 @@ const RequirementTitleInput: React.FC<RequirementTitleInputProps> = ({ id, testI
   const commit = (value: string) => {
     if (value !== committed) onCommit(value);
   };
+  const left = React.useContext(PlanLeftContext);
+  const flush = React.useRef(() => {});
+  flush.current = () => commit(draft);
+  React.useEffect(
+    () => () => {
+      // Only then: a field that goes because its entry was removed has nothing left to write to.
+      if (left?.current) flush.current();
+    },
+    [left],
+  );
   return (
     <input
       id={id}
@@ -109,6 +125,8 @@ const RequirementTitleInput: React.FC<RequirementTitleInputProps> = ({ id, testI
       onChange={(event) => setDraft(event.currentTarget.value)}
       onBlur={(event) => commit(event.currentTarget.value)}
       onKeyDown={(event) => {
+        // Enter and Escape that only end a composed character, as in Japanese, belong to the input method.
+        if (event.nativeEvent.isComposing || event.keyCode === 229) return;
         if (event.key === "Enter") {
           event.preventDefault();
           commit(event.currentTarget.value);
@@ -224,7 +242,7 @@ const PlanEditor: React.FC<PlanEditorProps> = ({ session, initial }) => {
   const drawSmall = React.useCallback((frameId: string) => drawFrame(frameId, { maxScale: 1 }), [drawFrame]);
   const { projectId: routeProjectId } = useParams();
   const location = useLocation();
-  const [brief, setBrief] = useState<BriefDocument>(initial.brief);
+  const [brief, setBriefState] = useState<BriefDocument>(initial.brief);
   const [saveError, setSaveError] = useState<StorageError | null>(null);
   // What is durably stored. The version label shows this, never the unsaved edit, so it cannot
   // claim "Brief version: 2" before the write has committed (a reload right then would lose it).
@@ -293,6 +311,18 @@ const PlanEditor: React.FC<PlanEditorProps> = ({ session, initial }) => {
     if (brief === initialBriefRef.current) return;
     persist(brief);
   }, [brief, persist]);
+  // An effect of the plan is taken down before those of its fields: what they still hold goes straight to storage.
+  const left = React.useRef(false);
+  React.useEffect(() => {
+    left.current = false;
+    return () => {
+      left.current = true;
+    };
+  }, []);
+  const setBrief = React.useCallback(
+    (next: BriefDocument) => (left.current ? persist(next) : setBriefState(next)),
+    [persist],
+  );
   // A brief write that has not committed yet: closing the tab now would lose it, so ask first.
   React.useEffect(() => {
     if (pendingWrites <= 0 && !saveError) return;
@@ -405,7 +435,8 @@ const PlanEditor: React.FC<PlanEditorProps> = ({ session, initial }) => {
    * has an existing frame is left alone, so a retry never makes a second frame.
    */
   const createFrameFromRequirement = (requirementId: string) => {
-    if (!project || readOnly) return;
+    // A plan that can no longer be saved would leave the new frame with no link to it.
+    if (!project || readOnly || briefConflict) return;
     const requirement = brief.requirements.find((entry) => entry.id === requirementId);
     if (!requirement) return;
     const current = snapshotView(project.commands.getSnapshot());
@@ -523,9 +554,11 @@ const PlanEditor: React.FC<PlanEditorProps> = ({ session, initial }) => {
     setNewAudienceName("");
     setNewAudienceJobs("");
   };
+  // A choice in a form may be of an entry that was removed since; the first one that is there counts then.
+  const chosenPersona = brief.audience.some((entry) => entry.id === newScenarioPersona) ? newScenarioPersona : (brief.audience[0]?.id ?? "");
   const submitScenario = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const personaId = newScenarioPersona || brief.audience[0]?.id || "";
+    const personaId = chosenPersona;
     if (!newScenarioTitle.trim() || !personaId) return;
     setBrief(addScenario(brief, { personaId, title: newScenarioTitle.trim() }));
     setNewScenarioTitle("");
@@ -541,11 +574,15 @@ const PlanEditor: React.FC<PlanEditorProps> = ({ session, initial }) => {
     setNewDecisionRationale("");
   };
 
+  const stillState = (id: string) => (stateOptions.some((entry) => entry.id === id) ? id : (stateOptions[0]?.id ?? ""));
+  const chosenFrom = stillState(newActionFrom);
+  const chosenTo = stillState(newActionTo);
+  const chosenRequirement = brief.requirements.some((entry) => entry.id === newActionRequirement) ? newActionRequirement : (brief.requirements[0]?.id ?? "");
   const submitAction = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const from = newActionFrom || stateOptions[0]?.id || "";
-    const to = newActionTo || stateOptions[0]?.id || "";
-    const requirementId = newActionRequirement || brief.requirements[0]?.id || "";
+    const from = chosenFrom;
+    const to = chosenTo;
+    const requirementId = chosenRequirement;
     if (!from || !to || !requirementId) return;
     setBrief(
       addAction(brief, {
@@ -564,6 +601,7 @@ const PlanEditor: React.FC<PlanEditorProps> = ({ session, initial }) => {
   // In an empty plan no place says anything about its part: the two parts that are not drawn yet lead to where they start.
   const starts = (missing: boolean, at: string) => (!missing ? {} : blank && !readOnly ? { at } : { off: t("plan.nav.off") });
   return (
+    <PlanLeftContext.Provider value={left}>
     <StageLayout
       name="plan"
       title={t("plan.title")}
@@ -820,6 +858,7 @@ const PlanEditor: React.FC<PlanEditorProps> = ({ session, initial }) => {
                       size="compact"
                       id={`create-frame-${domKey(requirement.id)}`}
                       data-testid={`create-frame-${requirement.id}`}
+                      disabled={briefConflict}
                       aria-label={t("plan.createFrameAria", { id: briefNumber(requirement.id), title: requirement.title })}
                       onClick={() => createFrameFromRequirement(requirement.id)}
                     >
@@ -948,7 +987,7 @@ const PlanEditor: React.FC<PlanEditorProps> = ({ session, initial }) => {
                     id={actionFromId}
                     className="lh-inspector-input"
                     data-testid="action-from"
-                    value={newActionFrom || stateOptions[0]?.id || ""}
+                    value={chosenFrom}
                     onChange={(event) => setNewActionFrom(event.currentTarget.value)}
                   >
                     {stateOptions.map((state) => (
@@ -964,7 +1003,7 @@ const PlanEditor: React.FC<PlanEditorProps> = ({ session, initial }) => {
                     id={actionToId}
                     className="lh-inspector-input"
                     data-testid="action-to"
-                    value={newActionTo || stateOptions[0]?.id || ""}
+                    value={chosenTo}
                     onChange={(event) => setNewActionTo(event.currentTarget.value)}
                   >
                     {stateOptions.map((state) => (
@@ -990,7 +1029,7 @@ const PlanEditor: React.FC<PlanEditorProps> = ({ session, initial }) => {
                     id={actionRequirementId}
                     className="lh-inspector-input"
                     data-testid="action-requirement"
-                    value={newActionRequirement || brief.requirements[0]?.id || ""}
+                    value={chosenRequirement}
                     onChange={(event) => setNewActionRequirement(event.currentTarget.value)}
                   >
                     {brief.requirements.map((requirement) => (
@@ -1116,7 +1155,7 @@ const PlanEditor: React.FC<PlanEditorProps> = ({ session, initial }) => {
             <AddForm title={t("plan.addScenario")} startOpen={brief.scenarios.length === 0} onSubmit={submitScenario}>
               <div className="lh-inspector-field">
                 <label htmlFor={scenarioPersonaId}>{t("plan.scenarioAudience")}</label>
-                <select id={scenarioPersonaId} className="lh-inspector-input" data-testid="scenario-new-persona" value={newScenarioPersona || brief.audience[0]?.id || ""} onChange={(event) => setNewScenarioPersona(event.currentTarget.value)}>
+                <select id={scenarioPersonaId} className="lh-inspector-input" data-testid="scenario-new-persona" value={chosenPersona} onChange={(event) => setNewScenarioPersona(event.currentTarget.value)}>
                   {brief.audience.map((entry) => (
                     <option key={entry.id} value={entry.id}>{entry.name}</option>
                   ))}
@@ -1195,5 +1234,6 @@ const PlanEditor: React.FC<PlanEditorProps> = ({ session, initial }) => {
         </p>
       )}
     </StageLayout>
+    </PlanLeftContext.Provider>
   );
 };

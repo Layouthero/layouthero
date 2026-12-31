@@ -182,7 +182,8 @@ function expand(document: Document, instance: Node, content: readonly Node[], re
         locked: instance.locked,
         semantic_role: instance.semantic_role ?? layer.semantic_role,
         parent_id: instance.parent_id,
-        visible: instance.visible,
+        // A hidden main layer hides the copy.
+        visible: instance.visible && item.node.visible,
         placement: instance.placement,
         grid_span: instance.grid_span,
         grid_cell: instance.grid_cell,
@@ -208,8 +209,10 @@ function expand(document: Document, instance: Node, content: readonly Node[], re
       if (opacity !== undefined) layer.opacity = opacity;
       // And mixes it, when the instance says which way.
       if (instance.surface?.on_content) layer.surface = instanceSurface(instance, layer);
-      // A hidden template root draws nothing, but the instance still takes its space.
-      if (!item.node.visible) Object.assign(layer, { paint: { kind: "none" }, token_bindings: placedBindings({ ...item.node, token_bindings: null }, instance), surface: null, text: null, children: [] });
+      // What no width shows is left out of the file: a hidden copy has nothing to tell.
+      if (!item.node.visible && !layer.width_overrides?.some((entry) => entry.set.visible === true)) {
+        Object.assign(layer, { paint: { kind: "none" }, token_bindings: placedBindings({ ...item.node, token_bindings: null }, instance), surface: null, text: null, children: [] });
+      }
     } else if (layer.kind === "instance" && expandNested(document, component, instance, resolved, template, layer, nestedContent(resolved, item.node, ids), state)) {
       continue; // The nested component's root took the place of the instance layer.
     }
@@ -235,7 +238,8 @@ function expandNested(
 ): boolean {
   const own = placed.component_ref?.value;
   if (!own) return false;
-  const overrides = nestedValues(owner, templateId, own, outer.overrides, outerResolved.overridden_keys, document.tokens, document.components);
+  const overrides = nestedValues(owner, templateId, own, outer.overrides, outerResolved.overridden_keys, document.tokens, document.components,
+    outerResolved.resolved_nodes.find((item) => item.template_node_id.value === templateId)?.node);
   let instance: Node = { ...placed, overrides };
   let held = content;
   const switched = state.width && instanceForWidth(document, state.width.sets, instance, state.width.range, content);

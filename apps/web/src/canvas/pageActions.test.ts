@@ -20,10 +20,20 @@ describe("duplicatePageCommand", () => {
     const built = duplicatePageCommand({ document, pageId: "p-a" });
     if (!built.ok) throw new Error(built.message);
     expect(built.name).toBe("Home – kopia");
-    expect(built.broken).toEqual(["„gone” → „Next”"]);
+    // The link starts at a layer that is not on the page: it is said in words, never by its id.
+    expect(built.broken).toEqual(["„usunięta warstwa” → „Next”"]);
     const pages = run(document, built.batch).getDocument().manifest.pages;
     expect(pages.map((page) => page.name)).toEqual(["Home", "Home – kopia", "Other", "Empty"]);
     expect(pages[1]!.id.value).toBe(built.pageId);
+  });
+
+  it("says in words that the screen a link leads to is gone, and that a layer has no name", () => {
+    const document = load();
+    const page = document.manifest.pages[0]!;
+    page.nodes.find((node) => node.id.value === "start")!.name = "";
+    page.prototype!.links = [{ id: id("l3"), source_node_id: id("start"), trigger: "click", target_frame_id: id("away") }];
+    const built = duplicatePageCommand({ document, pageId: "p-a" });
+    expect(built.ok && built.broken).toEqual(["„warstwa bez nazwy” → „usunięta ramka”"]);
   });
 
   it("numbers a second copy and keeps a long name within the limit", () => {

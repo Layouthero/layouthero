@@ -30,7 +30,7 @@ describe("a detached instance with a private layer, over MCP", () => {
     expect(made.ok).toBe(true);
     const call = async (name: string, args: Record<string, unknown>) => {
       const raw = await server.handleRequest(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }));
-      return JSON.parse((JSON.parse(raw!) as { result: { content: { text: string }[] } }).result.content[0]!.text) as { proposal_id: string; status: string; changed_ids: unknown[] };
+      return JSON.parse((JSON.parse(raw!) as { result: { content: { text: string }[] } }).result.content[0]!.text) as { proposal_id: string; status: string; changed_ids: unknown[]; diff?: { added_ids: unknown[] } };
     };
 
     const proposal = await call("propose", { operations: [{ kind: "DetachInstance", instance_id: parseId("inst") }] });
@@ -38,6 +38,9 @@ describe("a detached instance with a private layer, over MCP", () => {
     expect(applied.status).toBe("applied");
     const nodes = store.getDocument().manifest.pages[0]!.nodes;
     const idOf = (name: string) => nodes.find((node) => node.name === name)!.id.value;
+    const added = JSON.stringify(proposal.diff!.added_ids);
+    expect(added).toContain(JSON.stringify(idOf("open")));
+    expect(added).not.toContain(JSON.stringify(idOf("secret")));
     const said = JSON.stringify(applied.changed_ids);
     expect(said).toContain(JSON.stringify(idOf("open")));
     expect(said).not.toContain(JSON.stringify(idOf("secret")));

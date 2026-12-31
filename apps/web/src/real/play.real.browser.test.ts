@@ -284,7 +284,7 @@ describe("the prototype preview on the real path", () => {
       await shot(page, "play-overlay-named");
     }));
 
-  it("P1-B-12: a link to a deleted frame is told, and leaving returns to the same view of the canvas", { timeout: 120_000 }, () =>
+  it("P1-B-12: a link removed with its frame is told, and leaving returns to the same view of the canvas", { timeout: 120_000 }, () =>
     inContext(async (page) => {
       const id = await importFile(page, app.base, await pack(withLinks(documentOf("Broken", [[
         frame("Home", [0, 0, 390, 700], RED),
@@ -294,7 +294,7 @@ describe("the prototype preview on the real path", () => {
       await select(page, "Gone");
       await page.keyboard.press("Delete");
       await until(() => layerNames(page), (names) => !names.some((name) => name.includes("Gone")), "Gone is deleted");
-      await page.getByTestId("editor-notice").getByText("1 link leads nowhere now.").waitFor();
+      await page.getByTestId("editor-notice").getByText("1 link removed with it.").waitFor();
       await saved(page);
       const links = (await storedProject(page, id)).document.manifest.pages[0] as unknown as { prototype?: { links: unknown[] } };
       await canvasOf(page).hover();

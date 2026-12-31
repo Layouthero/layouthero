@@ -3,12 +3,14 @@
  * corner stays where it is, along the layer's own sides when it is turned. It writes what a handle writes, so a
  * side that hugged or filled becomes fixed. Each chosen layer is resized by itself.
  */
-import { MAX_COORDINATE, type AxisAnchor, type Document, type Node, type Operation, type Page, type Placement } from "@layouthero/core";
+import { boundNode, effectiveArtworkTheme, MAX_COORDINATE, type AxisAnchor, type Document, type Node, type Operation, type Page, type Placement } from "@layouthero/core";
 import { formatLocaleNumber } from "../i18n/format.ts";
 import { translateNow, type Locale, type MessageKey } from "../i18n/index.ts";
 import { leftOutText } from "./changeable.ts";
 import type { KeyMoveResult } from "./nudge.ts";
 import { releasePercent } from "./percentByHand.ts";
+import { canvasEdits } from "./drawnRange.ts";
+import { anchorAfter } from "./pinsByHand.ts";
 import { sizeOperation } from "./scaleLayers.ts";
 import { describeSelectionBlock, selectionBlock, topmostIds } from "./selection.ts";
 import { isLaidOut } from "./shownGeometry.ts";
@@ -25,20 +27,6 @@ const REFUSED: Record<Refusal, readonly [MessageKey, MessageKey]> = {
   max: ["resizeKeys.max.width", "resizeKeys.max.height"],
   min: ["resizeKeys.min.width", "resizeKeys.min.height"],
 };
-
-/** The anchors after the left (or top) edge moved by `shift` and the side grew by `by`. */
-function anchorAfter(anchor: AxisAnchor, shift: number, by: number): AxisAnchor {
-  switch (anchor.kind) {
-    case "start":
-      return { kind: "start", offset: round(anchor.offset + shift) };
-    case "end":
-      return { kind: "end", offset: round(anchor.offset - shift - by) };
-    case "center":
-      return { kind: "center", offset: round(anchor.offset + shift + by / 2) };
-    case "stretch":
-      return { kind: "stretch", start: round(anchor.start + shift), end: round(anchor.end - shift - by) };
-  }
-}
 
 const anchorValues = (anchor: AxisAnchor) => (anchor.kind === "stretch" ? [anchor.start, anchor.end] : [anchor.offset]);
 
@@ -63,6 +51,12 @@ function sourceOf(document: Document, node: Node): Node | undefined {
   return template?.nodes.find((item) => item.id.value === template.root_node_id.value);
 }
 
+/** The smallest and largest size that hold for a layer, with the variables that give them. */
+export function limitsOf(document: Document, node: Node): Pick<Node, "min" | "max"> {
+  const { min, max } = boundNode(document, sourceOf(document, node) ?? node, effectiveArtworkTheme(document));
+  return { min, max: [Math.max(max[0], min[0]), Math.max(max[1], min[1])] };
+}
+
 function modeOf(node: Node, source: Node | undefined, axis: 0 | 1) {
   const own = node.size_mode[axis];
   const base = source?.size_mode[axis];
@@ -76,7 +70,7 @@ function modeOf(node: Node, source: Node | undefined, axis: 0 | 1) {
  */
 function sizeNow(document: Document, page: Page, node: Node, scene: ReadonlyMap<string, Box>): Shown {
   const source = sourceOf(document, node);
-  const bounds = source ?? node;
+  const bounds = limitsOf(document, node);
   const parent = node.parent_id ? page.nodes.find((item) => item.id.value === node.parent_id!.value) : undefined;
   const pins: Shown["pins"] = [null, null];
   const side = (axis: 0 | 1): number => {
@@ -100,6 +94,7 @@ function sized(document: Document, page: Page, node: Node, shown: Shown, delta: 
   const before = [round(shown.width), round(shown.height)] as const;
   const after: [number, number] = [before[0], before[1]];
   const fixed: (0 | 1)[] = [];
+  const bounds = limitsOf(document, node);
   let refusal: Sized["refusal"] = null;
   for (const axis of [0, 1] as const) {
     const by = delta[axis];
@@ -109,7 +104,6 @@ function sized(document: Document, page: Page, node: Node, shown: Shown, delta: 
       refusal ??= { why: "component", axis };
       continue;
     }
-    const bounds = source ?? node;
     const next = round(Math.min(Math.max(before[axis] + by, bounds.min[axis], 1), bounds.max[axis]));
     // A side already at a limit, or under 1 px like that of a line, does not change the wrong way.
     if (by > 0 ? next <= before[axis] : next >= before[axis]) {
@@ -166,8 +160,10 @@ export function resizeLayers(input: {
   dw: number;
   dh: number;
   locale: Locale;
+  chosenRangeId?: string | null;
 }): KeyMoveResult {
-  const { document, page, dw, dh, locale } = input;
+  const { document, dw, dh, locale } = input;
+  const { page, send } = canvasEdits(document, input.page, input.sceneNodes, input.chosenRangeId);
   const scene = new Map((input.sceneNodes ?? []).map((box) => [box.id, box]));
   const targets = topmostIds(page, [...input.selection]);
   const operations: Operation[] = [];
@@ -212,5 +208,5 @@ export function resizeLayers(input: {
   }
   if (refused.length > 0) parts.push(translateNow("resizeKeys.refused", { count: refused.length }));
   if (leftOut) parts.push(leftOut);
-  return { batch: { expected_revision: document.manifest.revision, operations }, message: parts.join(" ") };
+  return { batch: { expected_revision: document.manifest.revision, operations: send(operations) }, message: parts.join(" ") };
 }

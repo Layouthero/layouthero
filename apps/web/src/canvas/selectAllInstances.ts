@@ -3,6 +3,7 @@
 // cannot be selected and are counted. Hidden and locked layers follow selectionBlock (0.4.9).
 import type { Document, Page } from "@layouthero/core";
 import { selectionBlock } from "./selection.ts";
+import { shownPage } from "./drawnRange.ts";
 
 export interface InstancePage {
   pageId: string;
@@ -22,12 +23,13 @@ export interface AllInstances {
   inside: number;
 }
 
-function onPage(page: Page, componentId: string): { ids: string[]; blocked: number } {
+function onPage(document: Document, page: Page, componentId: string): { ids: string[]; blocked: number } {
   const ids: string[] = [];
   let blocked = 0;
+  const shown = shownPage(document, page);
   for (const node of page.nodes) {
     if (node.kind !== "instance" || node.component_ref?.value !== componentId) continue;
-    if (selectionBlock(page, node.id.value).ok) ids.push(node.id.value);
+    if (selectionBlock(shown, node.id.value).ok) ids.push(node.id.value);
     else blocked++;
   }
   return { ids, blocked };
@@ -38,7 +40,7 @@ export function selectAllInstances(document: Document, componentId: string, curr
   let blocked = 0;
   const other: InstancePage[] = [];
   for (const page of document.manifest.pages) {
-    const found = onPage(page, componentId);
+    const found = onPage(document, page, componentId);
     if (page.id.value === currentPageId) {
       here = found.ids;
       blocked = found.blocked;

@@ -22,6 +22,8 @@ import {
 import type { ComponentPatch, MigrationFieldMapEntry } from "@layouthero/core";
 import { PINNED_FONT_ID, validateComponentDeprecation } from "@layouthero/core";
 import { selectionBlockIn } from "./selection.ts";
+import { shownPage } from "./drawnRange.ts";
+import type { SceneBox } from "./types.ts";
 import { byId } from "./byId.ts";
 import type { CanvasBatch } from "./types.ts";
 import { storedDocumentOf } from "./boundValues.ts";
@@ -354,19 +356,20 @@ export function detachInstanceCommand(input: {
 }
 
 /** The selected instances that have a side of their own, locked layers left out. */
-export function ownSizeInstances(document: Document, pageId: string, nodeIds: readonly string[]): Node[] {
+export function ownSizeInstances(document: Document, pageId: string, nodeIds: readonly string[], sceneNodes?: readonly SceneBox[] | null): Node[] {
   const page = storedDocumentOf(document).manifest.pages.find((item) => item.id.value === pageId);
   if (!page) return [];
   const nodes = byId(page.nodes);
+  const shown = byId(shownPage(document, page, sceneNodes).nodes);
   return nodeIds.flatMap((id) => {
     const node = nodes.get(id);
-    return node?.kind === "instance" && node.own_size?.some(Boolean) && selectionBlockIn(nodes, id).ok ? [node] : [];
+    return node?.kind === "instance" && node.own_size?.some(Boolean) && selectionBlockIn(shown, id).ok ? [node] : [];
   });
 }
 
 /** The sides that are own over the selected instances, or null when none has one. */
-export function ownSidesOfSelection(document: Document, pageId: string, nodeIds: readonly string[]): [boolean, boolean] | null {
-  const instances = ownSizeInstances(document, pageId, nodeIds);
+export function ownSidesOfSelection(document: Document, pageId: string, nodeIds: readonly string[], sceneNodes?: readonly SceneBox[] | null): [boolean, boolean] | null {
+  const instances = ownSizeInstances(document, pageId, nodeIds, sceneNodes);
   if (instances.length === 0) return null;
   return [instances.some((node) => node.own_size?.[0]), instances.some((node) => node.own_size?.[1])];
 }
@@ -376,8 +379,10 @@ export function resetOwnSizeCommand(input: {
   document: Document;
   pageId: string;
   nodeIds: readonly string[];
+  /** The boxes of the canvas: they say which width range a screen that fills the view is drawn with. */
+  sceneNodes?: readonly SceneBox[] | null | undefined;
 }): ComponentCommandResult {
-  const instances = ownSizeInstances(input.document, input.pageId, input.nodeIds);
+  const instances = ownSizeInstances(input.document, input.pageId, input.nodeIds, input.sceneNodes);
   return {
     ok: true,
     batch: batch(input.document, instances.map((node) => ({ kind: "UpdateNode" as const, id: node.id, patch: { own_size: null } as const }))),

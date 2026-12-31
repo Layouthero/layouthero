@@ -2,6 +2,7 @@
  * P1-B-05, P1-B-06: where a new layer goes and which colour it gets, for everything that makes one on the canvas:
  * the drawing tools, the pen, an inserted component and an inserted picture.
  */
+import { shownPage } from "./drawnRange.ts";
 import { DEFAULT_ICON_COLOR, contrastRatio, effectiveArtworkTheme, resolveNodePaint, seenInPlace, type ColorValue, type Document, type Node, type Page, type Paint } from "@layouthero/core";
 import { deepHitStack } from "./deepSelect.ts";
 import { dropFinder, drawnBoxes, type DropFinder, type PageLine } from "./dropTarget.ts";
@@ -56,7 +57,7 @@ export function putInFrame(batch: CanvasBatch, page: Page, sceneNodes: readonly 
 /** The colour that shows at a point of the page; null when it is a picture, a gradient or the bare canvas. */
 export function colourAt(document: Document, page: Page, sceneNodes: readonly SceneBox[], x: number, y: number): ColorValue | null {
   const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
-  for (const { id } of deepHitStack(page, sceneNodes, x, y)) {
+  for (const { id } of deepHitStack(shownPage(document, page, sceneNodes), sceneNodes, x, y)) {
     const colour = colourOf(document, byId.get(id)!);
     if (colour === "none") continue;
     return colour;

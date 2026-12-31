@@ -18,6 +18,7 @@ import {
   type Node,
   type PrototypeLinkInput,
 } from "./index";
+import { withoutLayer } from "./danglingFixture";
 
 function makeNode(id: string, kind: Node["kind"], parent: string | null, children: string[] = []): Node {
   return {
@@ -183,16 +184,12 @@ describe("close_overlay target follows the layer", () => {
     expect(parseDocumentJson(toJson(store.getDocument())).ok).toBe(true);
   });
 
-  it("deleting the overlay frame reports dangling links and keeps them", () => {
-    const store = overlayStore();
-    expect(store.applyBatch({
-      expected_revision: store.getDocument().manifest.revision,
-      operations: [{ kind: "DeleteNode", id: parseId("modal") }],
-    }).ok).toBe(true);
-    const page = store.getDocument().manifest.pages[0]!;
+  it("a file whose overlay frame is gone reports dangling links and keeps them", () => {
+    const old = withoutLayer(overlayStore().getDocument(), "modal");
+    const page = old.manifest.pages[0]!;
     expect(page.prototype?.links).toHaveLength(2);
     const codes = prototypeDiagnostics(page).filter((d) => d.code !== "no_start_frame").map((d) => [d.code, d.linkId]);
     expect(codes).toEqual([["dangling_target", "open"], ["dangling_source", "close"], ["dangling_target", "close"]]);
-    expect(parseDocumentJson(toJson(store.getDocument())).ok).toBe(true);
+    expect(parseDocumentJson(toJson(old)).ok).toBe(true);
   });
 });

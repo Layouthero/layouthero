@@ -63,7 +63,7 @@ function setup(layers: Node[], gridRotation = 0, breakpoints?: Array<{ id: { val
     ids: string[],
     from: [number, number],
     to: [number, number],
-    how: { copy?: boolean; floating?: boolean | "always"; shownRangeId?: string | null; chosenRangeId?: string | null; grids?: readonly RendererGrid[] } = {},
+    how: { copy?: boolean; floating?: boolean | "always"; chosenRangeId?: string | null; grids?: readonly RendererGrid[] } = {},
   ) => {
     const document = store.getDocument();
     const nodes = boxes(gridRotation);
@@ -82,7 +82,6 @@ function setup(layers: Node[], gridRotation = 0, breakpoints?: Array<{ id: { val
       at: { x: to[0], y: to[1] },
       floating: how.floating,
       grids: how.grids ?? [lines],
-      ...(how.shownRangeId !== undefined ? { shownRangeId: how.shownRangeId } : {}),
       ...(how.chosenRangeId !== undefined ? { chosenRangeId: how.chosenRangeId } : {}),
       ...(how.copy ? { copyOf: copyIds(page(), tops, () => "copy-1") } : {}),
     });
@@ -309,7 +308,7 @@ describe("a drop on an empty cell", () => {
     const layers = board();
     layers[5]!.width_overrides = [{ range_ids: [{ value: "phone" }], set: { grid_cell: { rows: 2 } } }];
     const { byId, drop } = setup(layers, 0, [{ id: { value: "phone" }, name: "Phone", min_width: 0, max_width: 500 }]);
-    const result = drop(["Loose"], [820, 120], [440, 210], { shownRangeId: "phone" });
+    const result = drop(["Loose"], [820, 120], [440, 210]);
     expect(result.batch.operations).toContainEqual({
       kind: "SetWidthOverride",
       id: { value: "Loose" },
@@ -339,7 +338,7 @@ describe("a drop on an empty cell", () => {
 
   it("a shown range without its own cell writes the base, with no width override", () => {
     const { byId, drop } = setup(board(), 0, [{ id: { value: "phone" }, name: "Phone", min_width: 0, max_width: 500 }]);
-    const result = drop(["Loose"], [820, 120], [440, 210], { shownRangeId: "phone" });
+    const result = drop(["Loose"], [820, 120], [440, 210]);
     expect(result.batch.operations).toContainEqual({ kind: "SetGridCell", id: { value: "Loose" }, grid_cell: { column: 3, row: 2 } });
     expect(result.batch.operations.some((op) => op.kind === "SetWidthOverride")).toBe(false);
     expect(byId("Loose").grid_cell).toEqual({ column: 3, row: 2 });
@@ -372,7 +371,6 @@ describe("a drop on an empty cell", () => {
       to: finder.frameAt(330, 120),
       finder,
       at: { x: 330, y: 120 },
-      shownRangeId: "phone",
     });
     expect(result.ok).toBe(true);
     if (result.ok) {
@@ -384,7 +382,7 @@ describe("a drop on an empty cell", () => {
     const ranged = board();
     ranged[0]!.width_overrides = [{ range_ids: [{ value: "phone" }], set: { layout: { ...gridLayout, columns: 1 } } }];
     const { outcome } = setup(ranged, 0, [{ id: { value: "phone" }, name: "Phone", min_width: 0, max_width: 500 }]);
-    const plain = outcome(["Loose"], [820, 120], [440, 210], { shownRangeId: "phone" });
+    const plain = outcome(["Loose"], [820, 120], [440, 210]);
     expect(plain.ok).toBe(true);
     if (plain.ok) {
       expect(plain.cell).toBeNull();

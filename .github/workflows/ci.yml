@@ -137,6 +137,9 @@ jobs:
         src/real/codeEdit.real.browser.test.ts
         src/canvas/codeEdit/parse.test.ts
         src/canvas/arrangeWidth.wasm.test.ts
+        src/canvas/deleteTruth.wasm.test.ts
+        src/canvas/undoTruth.wasm.test.ts
+        src/real/arrangeWidth.real.browser.test.ts
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

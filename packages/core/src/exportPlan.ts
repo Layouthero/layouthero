@@ -2,7 +2,7 @@
 // of the pages, with its name. Drawing them is the export package's work; here nothing is drawn and nothing changes.
 import { exportNames } from "./exportName";
 import { exportRowsOf, rowSettings, type ExportRow } from "./exportSettings";
-import { resolveInstance } from "./components";
+import { mainLayerHidden } from "./components";
 import { documentInUse } from "./library";
 import type { PictureRequest, PictureSource } from "./pictureExport";
 import type { Document, ExportArea, Node, Page } from "./index";
@@ -45,13 +45,6 @@ export function rowRequest(pageId: string, source: PictureSource, row: ExportRow
   return { request: { page_id: pageId, source, ...settings }, prefix, suffix };
 }
 
-/** An instance that shows nothing because its component, a variant or an override hides the root. */
-function hiddenWithin(document: Document, node: Node): boolean {
-  if (node.kind !== "instance") return false;
-  // The root of the component comes first.
-  return resolveInstance(document, node).resolved_nodes[0]?.node.visible === false;
-}
-
 /** The layers of a page with rows of their own or of their component, in the order of the layer tree. */
 function layersWithRows(document: Document, page: Page): { node: Node; rows: readonly ExportRow[]; shown: boolean }[] {
   const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
@@ -63,7 +56,7 @@ function layersWithRows(document: Document, page: Page): { node: Node; rows: rea
     seen.add(id);
     const visible = shown && node.visible;
     const rows = exportRowsOf(document, node);
-    if (rows.length > 0) found.push({ node, rows, shown: visible && !hiddenWithin(document, node) });
+    if (rows.length > 0) found.push({ node, rows, shown: visible && !mainLayerHidden(document, node) });
     for (const child of node.children) walk(child.value, visible);
   };
   for (const root of page.ordered_root_ids) walk(root.value, true);

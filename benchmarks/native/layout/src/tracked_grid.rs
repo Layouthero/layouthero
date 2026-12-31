@@ -193,7 +193,7 @@ impl LayoutEngine {
             })
             .collect();
         let mut natural = vec![0.0_f32; children.len()];
-        let asked: Vec<Contribution> = children
+        let mut asked: Vec<Contribution> = children
             .iter()
             .zip(&cells)
             .enumerate()
@@ -228,9 +228,9 @@ impl LayoutEngine {
                 }
             })
             .collect();
-        let (rows, content) = match height {
+        let size_rows = |asked: &[Contribution]| match height {
             Some(room) => {
-                let rows = size_tracks(&row_kinds, &asked, row_gap, Space::Definite(room));
+                let rows = size_tracks(&row_kinds, asked, row_gap, Space::Definite(room));
                 let content = total(&rows, row_gap);
                 (rows, content)
             }
@@ -239,9 +239,28 @@ impl LayoutEngine {
                 let (top, _, bottom, _) = padding_of(&node);
                 let padding = top + bottom;
                 let limits = ((min - padding).max(0.0), (max - padding).max(0.0));
-                size_open_tracks(&row_kinds, &asked, row_gap, limits)
+                size_open_tracks(&row_kinds, asked, row_gap, limits)
             }
         };
+        // A percent of rows that nothing gives a height is of a height nobody knows: it keeps its own.
+        let areas: Vec<(usize, usize)> = cells.iter().map(|cell| (cell.row, cell.rows)).collect();
+        let sized = |row: usize| {
+            row_kinds
+                .get(row)
+                .is_some_and(|kind| !matches!(kind, Track::Hug))
+        };
+        let unknown = self.percents_of_nothing(node, &areas, &widths, sized);
+        for (index, child) in children.iter().enumerate() {
+            if unknown[index] {
+                natural[index] = self.own_height(child, widths[index]);
+                let (margin_top, _, margin_bottom, _) = margin_of(child);
+                let asks = natural[index] + margin_top + margin_bottom;
+                asked[index].minimum = asks;
+                asked[index].min_content = asks;
+                asked[index].max_content = asks;
+            }
+        }
+        let (rows, content) = size_rows(&asked);
         let items = children
             .iter()
             .zip(&cells)
@@ -252,7 +271,9 @@ impl LayoutEngine {
                 let (_, _, min_height, max_height) = axis_bounds(child);
                 let (top, _, bottom, _) = padding_of(&child);
                 let room = area(&rows, row_gap, cell.row, cell.rows).1;
-                let height = if let Some(percent) = self.cell_percent(node, child, false) {
+                let height = if unknown[index] {
+                    natural[index]
+                } else if let Some(percent) = self.cell_percent(node, child, false) {
                     clamp_f32(room * percent / 100.0, min_height, max_height).max(top + bottom)
                 } else if fills || whole[index].1 {
                     let (margin_top, _, margin_bottom, _) = margin_of(child);

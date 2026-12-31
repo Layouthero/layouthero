@@ -6,7 +6,7 @@ import { layerKindText } from "../i18n/layerKind.ts";
 import { ALargeSmall, AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalJustifyCenter, AlignHorizontalJustifyEnd, AlignHorizontalJustifyStart, AlignHorizontalSpaceAround, AlignHorizontalSpaceBetween, AlignStartHorizontal, AlignStartVertical, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, AlignVerticalSpaceAround, AlignVerticalSpaceBetween, ArrowDown, ArrowDownToLine, ArrowRight, ArrowUp, ArrowUpToLine, Columns3, Rows3, Eye, EyeOff, LayoutGrid, Lock, LockOpen, Minus, MoveHorizontal, MoveVertical, SquareDashed, SquareRoundCorner, StretchVertical, Trash2, Unlink, WrapText, Copy } from "lucide-react";
 import { formatLocaleNumber } from "../i18n/format.ts";
 import { LocaleNumberInput, numberDraft } from "../components/LocaleNumberInput.tsx";
-import {
+import { mainLayerHidden,
   MAX_FRAME_LAYOUT_GRIDS,
   MAX_SQUARE_GRID_SIZE,
   MIN_SQUARE_GRID_SIZE,
@@ -30,7 +30,6 @@ import {
   resolveNodeTypography,
   resolveToken,
   setLayoutItemBatch,
-  paddingWithStrokeRoom,
   alignContentField,
   reverseField,
   stackingField,
@@ -65,7 +64,9 @@ import { DEFAULT_TEXT_FONT_SIZE } from "./frameCommand.ts";
 import {
   deleteNodeCommand,
   fixedSide,
+  typedPinnedOperations,
   moveNodeOrderCommand,
+  setFlagCommand,
   setLayoutCommand,
   setStyleCommand,
   updateNodeCommand,
@@ -122,6 +123,7 @@ import { ProjectFontNotice } from "./ProjectFontNotice.tsx";
 import { OpacityField } from "./OpacityField.tsx";
 import { TextCompositionInspector } from "./TextCompositionInspector.tsx";
 import { layersOfSelection, selectionBlock, topmostIds } from "./selection.ts";
+import { shownPage } from "./drawnRange.ts";
 import { ownSidesOfSelection, resetOwnSizeCommand } from "./componentCommand.ts";
 import { nextLayoutGridId, validateLayoutGridForFrame } from "./layoutGrid.ts";
 import { GridCard, GRID_KINDS, NewFrameGrids, type GridKind } from "./GridFields.tsx";
@@ -145,7 +147,7 @@ import { numberProblem } from "../components/numberProblem.ts";
 import { useStateOf } from "../components/useStateOf.ts";
 import { GeometryNumberField, SpacingNumberField } from "./GeometryNumberField.tsx";
 import { isLaidOut, shownGeometry, sizedAs } from "./shownGeometry.ts";
-import { percentGives, percentThatKeeps } from "./percentByHand.ts";
+import { percentGives, percentRoom, percentThatKeeps } from "./percentByHand.ts";
 import type { Asset } from "../components/AssetPanel.tsx";
 import { GifInspector } from "./GifInspector.tsx";
 
@@ -212,15 +214,6 @@ function isImeComposingEvent(
 
 /** New layers get this as their largest size; from here up it is no limit a person set. */
 const NO_LIMIT = 10_000;
-
-/** The room a percent of the parent takes its share of: the drawn size of the basis minus the padding it really holds, stroke room included. */
-function contentRoom(node: LayerNode, axis: 0 | 1, drawn?: readonly SceneBox[] | null): number {
-  const size = drawn?.find((box) => box.id === node.id.value);
-  const width = size ? size.width : node.geometry.width;
-  const height = size ? size.height : node.geometry.height;
-  const pad = paddingWithStrokeRoom(node.layout, node);
-  return Math.max(0, (axis === 0 ? width : height) - (axis === 0 ? pad.left + pad.right : pad.top + pad.bottom));
-}
 
 /** What the form for a new grid starts with, for each kind. */
 const NEW_GRID: Record<GridKind, { count: string; margin: string; gutter: string; size: string }> = {
@@ -345,7 +338,9 @@ const InspectorBody: React.FC<InspectorPanelProps & Pick<WidthTargetProps, "rang
   );
 
   const node = nodeId && page ? page.nodes.find((item) => item.id.value === nodeId) ?? null : null;
-  const block = node && nodeId && page ? selectionBlock(page, nodeId) : null;
+  const asShown = page ? shownPage(document, page, sizeNodes) : null;
+  const shownNode = node ? asShown?.nodes.find((item) => item.id.value === node.id.value) ?? node : null;
+  const block = node && nodeId && asShown ? selectionBlock(asShown, nodeId) : null;
   const editable = Boolean(block?.ok);
   const isShapely = node
     ? node.kind === "frame" || node.kind === "rect" || node.kind === "ellipse" || node.kind === "text"
@@ -556,6 +551,9 @@ const InspectorBody: React.FC<InspectorPanelProps & Pick<WidthTargetProps, "rang
 
   const commitGeometry = React.useCallback(
     (field: keyof Geometry, value: number): boolean => {
+      if (node!.placement && field !== "rotation") {
+        return apply({ ok: true, batch: { expected_revision: document.manifest.revision, operations: typedPinnedOperations(page!, node!, projectedNodes, field, () => value) } });
+      }
       const built = updateNodeCommand({
         document,
         pageId,
@@ -576,13 +574,18 @@ const InspectorBody: React.FC<InspectorPanelProps & Pick<WidthTargetProps, "rang
       }
       return apply(built);
     },
-    [apply, document, node, nodeId, pageId],
+    [apply, document, node, nodeId, page, pageId, projectedNodes],
   );
 
   // UX08: scrub preview runs the engine dry-run (no history, no document change).
   const previewGeometry = React.useCallback(
     (field: keyof Geometry, value: number | null): void => {
       if (value === null || !onPreview || !node || !nodeId) return;
+      if (node.placement && field !== "rotation") {
+        const operations = typedPinnedOperations(page!, node, projectedNodes, field, () => value);
+        if (operations.length > 0) onPreview({ expected_revision: document.manifest.revision, operations });
+        return;
+      }
       const built = updateNodeCommand({
         document,
         pageId,
@@ -591,16 +594,16 @@ const InspectorBody: React.FC<InspectorPanelProps & Pick<WidthTargetProps, "rang
       });
       if (built.ok && built.batch.operations.length > 0) onPreview(built.batch);
     },
-    [document, node, nodeId, onPreview, pageId],
+    [document, node, nodeId, onPreview, page, pageId, projectedNodes],
   );
 
   /** A gap or padding that a token says is let go by `withHandDetach`, where every edit passes, after the width range. */
   const commitLayout = React.useCallback(
     (nextLayout: Layout): boolean => {
       if (!nodeId || !editable) return false;
-      return apply(setLayoutCommand({ document, pageId, id: nodeId, layout: nextLayout }));
+      return apply(setLayoutCommand({ document, pageId, id: nodeId, layout: nextLayout, drawn: sizeNodes, ranged: Boolean(rangeBoxes) }));
     },
-    [apply, document, editable, nodeId, pageId],
+    [apply, document, editable, nodeId, pageId, rangeBoxes, sizeNodes],
   );
 
   /** The gap and padding as they are drawn, where a token may say otherwise than the layer. */
@@ -958,10 +961,10 @@ const InspectorBody: React.FC<InspectorPanelProps & Pick<WidthTargetProps, "rang
   );
 
   const setBoolean = React.useCallback(
-    (patch: { locked?: boolean; visible?: boolean }) => {
-      apply(updateNodeCommand({ document, pageId, id: nodeId!, patch }));
+    (field: "locked" | "visible", value: boolean) => {
+      apply(setFlagCommand({ document, pageId, ids: [nodeId!], field, value, sceneNodes: sizeNodes }));
     },
-    [apply, document, pageId, nodeId],
+    [apply, document, pageId, nodeId, sizeNodes],
   );
 
   const reorder = React.useCallback(
@@ -1036,7 +1039,7 @@ const InspectorBody: React.FC<InspectorPanelProps & Pick<WidthTargetProps, "rang
           onPreview={onPreview}
           onStatus={onStatus}
           // Several layers have no one block of their own: the variants wait when one of the layers is held.
-          lead={<VariantLayersSection selection={selection} disabled={!page || !selection.every((id) => selectionBlock(page, id).ok)} />}
+          lead={<VariantLayersSection selection={selection} disabled={!page || !selection.every((id) => selectionBlock(asShown!, id).ok)} />}
           arrange={
             onArrange ? (fields) => (
               <ArrangeControls
@@ -1094,6 +1097,8 @@ const InspectorBody: React.FC<InspectorPanelProps & Pick<WidthTargetProps, "rang
   const resolvedRadius = node ? resolveNodeRadius(document, node, artworkTheme) : null;
   const hex = toHex(resolvedPaint);
   const disabled = !editable;
+  // Also hidden while the main layer of a copy is.
+  const hiddenNow = !shownNode!.visible || mainLayerHidden(document, node);
   const textDirty = draftText !== lastCommittedTextRef.current;
 
   const colorTokens = document.tokens.filter((t) => t.kind.kind === "color");
@@ -1218,7 +1223,7 @@ const InspectorBody: React.FC<InspectorPanelProps & Pick<WidthTargetProps, "rang
   );
   // A side of the instance's own size: the button takes it back, and the hint says what a size that
   // nothing inside follows is for. A locked layer shows neither.
-  const ownSides = node.kind === "instance" ? ownSidesOfSelection(document, pageId, [nodeId!]) : null;
+  const ownSides = node.kind === "instance" ? ownSidesOfSelection(document, pageId, [nodeId!], sizeNodes) : null;
   const ownSizeStatic =
     ownSides !== null && source?.layout.kind === "none" &&
     !source.children.some((childId) => template?.nodes.some((child) => child.id.value === childId.value && child.placement));
@@ -1249,7 +1254,7 @@ const InspectorBody: React.FC<InspectorPanelProps & Pick<WidthTargetProps, "rang
             title={t(ownSides[0] && ownSides[1] ? "inspector.resetSizeBoth" : ownSides[0] ? "inspector.resetSizeWidth" : "inspector.resetSizeHeight")}
             aria-label={t("inspector.resetSize")}
             onClick={() => {
-              if (apply(resetOwnSizeCommand({ document, pageId, nodeIds: [nodeId!] }))) reportInfo(t("inspector.resetSizeDone"));
+              if (apply(resetOwnSizeCommand({ sceneNodes: sizeNodes, document, pageId, nodeIds: [nodeId!] }))) reportInfo(t("inspector.resetSizeDone"));
             }}
           >
             {t("inspector.resetSize")}
@@ -1264,7 +1269,10 @@ const InspectorBody: React.FC<InspectorPanelProps & Pick<WidthTargetProps, "rang
                 while (current?.parent_id) current = page?.nodes.find((item) => item.id.value === current!.parent_id!.value) ?? current;
                 return current;
               })();
-              const contentSize = (basis: LayerNode | undefined) => (basis ? contentRoom(basis, axis, sizeNodes) : null);
+              const contentSize = (of: SizeRelOf) => {
+                const basis = of === "parent" ? parent : mainFrame;
+                return basis ? percentRoom(document, page, node, basis, of, axis, sizeNodes) : null;
+              };
               const percentField = rel ? (
                 <div className="lh-size-percent">
                   <div className="lh-inspector-field" data-short="%" title={t("sizeRel.percent")}>
@@ -1283,7 +1291,7 @@ const InspectorBody: React.FC<InspectorPanelProps & Pick<WidthTargetProps, "rang
                     onRevert={() => setStatus(null)}
                   />
                   </div>
-                  <p className="lh-inspector-hint">{t("sizeRel.pixels", { pixels: String(Math.round((rel.percent / 100) * (contentSize(rel.of === "parent" ? parent ?? undefined : mainFrame) ?? 0))) })}</p>
+                  <p className="lh-inspector-hint">{t("sizeRel.pixels", { pixels: String(Math.round((rel.percent / 100) * (contentSize(rel.of) ?? 0))) })}</p>
                 </div>
               ) : null;
               return (
@@ -1300,7 +1308,7 @@ const InspectorBody: React.FC<InspectorPanelProps & Pick<WidthTargetProps, "rang
                         if (value.startsWith("percent-")) {
                           const of: SizeRelOf = value === "percent-parent" ? "parent" : "main_frame";
                           const side = axis === 0 ? "width" : "height";
-                          const room = contentSize(of === "parent" ? parent ?? undefined : mainFrame);
+                          const room = contentSize(of);
                           setSizeRelAxis(axis, of, rel?.of === of ? rel.percent : page ? percentThatKeeps(shownGeometry(page, node, sizeNodes)[side], room) : 50);
                         } else {
                           setSizeModeAxis(axis, value as SizeMode);
@@ -1331,7 +1339,7 @@ const InspectorBody: React.FC<InspectorPanelProps & Pick<WidthTargetProps, "rang
           const siblings = parent.children.flatMap((childId) => page?.nodes.find((item) => item.id.value === childId.value) ?? []);
           const percents = siblings.flatMap((sibling) => { const rel = sibling.size_rel?.[mainAxis === 0 ? "width" : "height"]; return rel?.of === "parent" ? [rel.percent] : []; });
           if (percents.length < 2) return null;
-          const room = contentRoom(parent, mainAxis, sizeNodes);
+          const room = percentRoom(document, page, parent, parent, "parent", mainAxis, sizeNodes);
           const used = (percents.reduce((sum, percent) => sum + percent, 0) / 100) * room + (percents.length - 1) * parent.layout.gap;
           return used > room ? <p className="lh-inspector-hint" data-testid="size-rel-overflow">{t("sizeRel.overflow")}</p> : null;
         })() : null}
@@ -1584,13 +1592,13 @@ const InspectorBody: React.FC<InspectorPanelProps & Pick<WidthTargetProps, "rang
         aria-disabled={disabled || undefined}
       />
       <label className="lh-inspector-flag" title={t("inspector.locked")} data-on={node.locked || undefined}>
-        <input type="checkbox" checked={node.locked} onChange={() => setBoolean({ locked: !node.locked })} disabled={disabled} />
+        <input type="checkbox" checked={node.locked} onChange={() => setBoolean("locked", !node.locked)} disabled={disabled} />
         {node.locked ? <Lock size={15} aria-hidden="true" /> : <LockOpen size={15} aria-hidden="true" />}
         <span className="lh-sr-only">{t("inspector.locked")}</span>
       </label>
-      <label className="lh-inspector-flag" title={t("inspector.hidden")} data-on={!node.visible || undefined}>
-        <input type="checkbox" checked={!node.visible} onChange={() => setBoolean({ visible: !node.visible })} disabled={disabled} />
-        {node.visible ? <Eye size={15} aria-hidden="true" /> : <EyeOff size={15} aria-hidden="true" />}
+      <label className="lh-inspector-flag" title={t("inspector.hidden")} data-on={hiddenNow || undefined}>
+        <input type="checkbox" checked={hiddenNow} onChange={() => setBoolean("visible", hiddenNow)} disabled={disabled} />
+        {hiddenNow ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
         <span className="lh-sr-only">{t("inspector.hidden")}</span>
       </label>
       <button type="button" className="lh-inspector-button lh-inspector-button--icon lh-inspector-remove" title={t("inspector.removeLayer")} disabled={disabled} onClick={remove}>
@@ -1644,6 +1652,7 @@ const InspectorBody: React.FC<InspectorPanelProps & Pick<WidthTargetProps, "rang
         <InspectorSection id="text" title={t("inspector.heading.text")} open>
           <ProjectFontNotice node={node} diagnostics={rendererDiagnostics} />
           <TextParagraphFields
+            sceneNodes={sizeNodes}
             key={`${nodeId}-paragraph`}
             document={document}
             pageId={pageId}
@@ -1867,10 +1876,10 @@ const InspectorBody: React.FC<InspectorPanelProps & Pick<WidthTargetProps, "rang
         </>
       )}
       <LayoutItemInspector document={document} nodes={[node]} disabled={disabled} apply={apply} onInvalid={reportError} onInfo={reportInfo} />
-      <SelectionValuesSection document={document} pageId={pageId} selection={selection} onCommand={onCommand} onPreview={onPreview} onStatus={onStatus} onSelectionChange={onSelectionChange} />
+      <SelectionValuesSection document={document} pageId={pageId} selection={selection} sceneNodes={sizeNodes} onCommand={onCommand} onPreview={onPreview} onStatus={onStatus} onSelectionChange={onSelectionChange} />
       <IconSection document={document} nodes={[node]} disabled={disabled} apply={(batch) => apply({ ok: true, batch })} onError={reportError} onInfo={reportInfo} withColor={false} />
       <InspectorSection id="appearance" title={t("inspector.heading.appearance")} open>
-        <OpacityField document={document} pageId={pageId} nodes={[node]} disabled={disabled} apply={apply} onError={reportError} />
+        <OpacityField document={document} pageId={pageId} sceneNodes={sizeNodes} nodes={[node]} disabled={disabled} apply={apply} onError={reportError} />
         {node.kind === "frame" ? <ClipContentField document={document} frames={[node]} disabled={disabled} apply={apply} /> : null}
       </InspectorSection>
       {isShapely && (node.kind === "frame" || node.kind === "group" || node.layout.kind !== "none") ? (

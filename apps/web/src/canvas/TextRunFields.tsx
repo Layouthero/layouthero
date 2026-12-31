@@ -4,6 +4,8 @@ import { charLength, effectiveArtworkTheme, linkError, resolveNodeTypography, ru
 import { Italic, Strikethrough, Subscript, Superscript, Underline } from "lucide-react";
 import { useI18n } from "../i18n/index.ts";
 import { describeSelectionBlock, selectionBlock } from "./selection.ts";
+import { shownPage } from "./drawnRange.ts";
+import type { SceneBox } from "./types.ts";
 import { formatRefusal, selectionLook, toggleFormat, type DraftFaces, type TextDraft } from "./textDraft.ts";
 import type { NodeCommandResult } from "./nodeCommand.ts";
 
@@ -12,10 +14,12 @@ export const TextRunFields: React.FC<{
   pageId: string;
   /** Text layers only. */
   nodes: readonly Node[];
+  /** The boxes of the canvas: they say which width range a screen that fills the view is drawn with. */
+  sceneNodes?: readonly SceneBox[] | null | undefined;
   disabled: boolean;
   apply: (built: NodeCommandResult, label: string) => boolean;
   onError: (message: string) => void;
-}> = ({ document, pageId, nodes, disabled, apply, onError }) => {
+}> = ({ document, pageId, nodes, sceneNodes, disabled, apply, onError }) => {
   const { t } = useI18n();
   const [address, setAddress] = React.useState<string | null>(null);
   const theme = effectiveArtworkTheme(document);
@@ -36,7 +40,7 @@ export const TextRunFields: React.FC<{
     const page = document.manifest.pages.find((item) => item.id.value === pageId);
     const operations: Operation[] = [];
     for (const item of texts) {
-      const block = page ? selectionBlock(page, item.node.id.value) : undefined;
+      const block = page ? selectionBlock(shownPage(document, page, sceneNodes), item.node.id.value) : undefined;
       if (page && block && !block.ok) return onError(describeSelectionBlock(page, item.node.id.value, block.reason));
       const format = change(item);
       const why = formatRefusal(item.draft, item.all, format, item.faces);

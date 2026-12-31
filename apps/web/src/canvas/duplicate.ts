@@ -2,6 +2,7 @@ import { createId, MAX_COORDINATE, parseId, pointToCopies, withUsableText, type 
 import { ChildOrder, shiftPlacement } from "./hierarchyCommand.ts";
 import { paintOrder, selectionBlock, topmostIds } from "./selection.ts";
 import { isLaidOut } from "./shownGeometry.ts";
+import { shownPage } from "./drawnRange.ts";
 import { turnedBounds, turnPoint } from "./turnedBox.ts";
 import type { CanvasBatch, SceneBox } from "./types.ts";
 import { translateNow } from "../i18n/index.ts";
@@ -90,6 +91,26 @@ export function copySubtree(byId: ReadonlyMap<string, Node>, id: string, idOf: (
   return copies;
 }
 
+/**
+ * Moves the top layer of a copy. It stands beside its original at every width: X and Y are shared by them all, and
+ * the pins move with it in the base and in each range that has pins of its own.
+ */
+export function shiftCopy(top: Node, dx: number, dy: number): void {
+  const round = (value: number) => Math.round(value * 10000) / 10000 + 0;
+  top.geometry = { ...top.geometry, x: round(top.geometry.x + dx), y: round(top.geometry.y + dy) };
+  if (top.placement) top.placement = shiftPlacement(top.placement, dx, dy);
+  if (top.width_overrides) {
+    top.width_overrides = top.width_overrides.map((own) => (own.set.placement ? { ...own, set: { ...own.set, placement: shiftPlacement(own.set.placement, dx, dy) } } : own));
+  }
+}
+
+/** Whether a layer stands within the coordinates a design may have, by its numbers and by the pins of every width. */
+export function withinCoordinates(node: Node): boolean {
+  const pins = [node.placement, ...(node.width_overrides ?? []).map(({ set }) => set.placement)].filter((one) => one != null);
+  const values = pins.flatMap(({ x, y }) => [x, y].flatMap((anchor) => (anchor.kind === "stretch" ? [anchor.start, anchor.end] : [anchor.offset])));
+  return [node.geometry.x, node.geometry.y, ...values].every((value) => Math.abs(value) <= MAX_COORDINATE);
+}
+
 /** One new id for each layer that is copied, and none for the rest; asked twice, the answer is the same. */
 export function copyIds(page: Page, ids: readonly string[], makeId: () => string = () => createId().value): (sourceId: string) => string | undefined {
   const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
@@ -117,6 +138,8 @@ export function duplicateSelectionCommand(input: {
   makeId?: () => string;
   /** Explicit move of the copies (bypasses the remembered/default offset). */
   offset?: DuplicateOffset;
+  /** The boxes of the canvas: they say which width range each screen is drawn with. */
+  sceneNodes?: readonly SceneBox[] | null;
 }): DuplicateCommandResult {
   const page = findPage(input.document, input.pageId);
   if (!page) return { ok: false, message: translateNow("cmd.duplicate.pageIsNotInThis", { pageId: input.pageId }) };
@@ -125,8 +148,9 @@ export function duplicateSelectionCommand(input: {
   const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
   const sources = topmostIds(page, [...new Set(input.selection)].filter((id) => byId.has(id)));
   if (sources.length === 0) return { ok: false, message: translateNow("cmd.duplicate.selectedLayersAreNotOn") };
+  const shown = shownPage(input.document, page, input.sceneNodes);
   for (const id of sources) {
-    const block = selectionBlock(page, id);
+    const block = selectionBlock(shown, id);
     if (!block.ok) return { ok: false, message: translateNow("cmd.duplicate.cannotBeDuplicated", { name: byId.get(id)!.name, reason: block.reason }) };
   }
 
@@ -144,14 +168,8 @@ export function duplicateSelectionCommand(input: {
   for (const id of [...sources].sort((a, b) => order.indexOf(a) - order.indexOf(b))) {
     const copies = copySubtree(byId, id, idOf);
     const top = copies[0]!;
-    const x = top.geometry.x + offset.x;
-    const y = top.geometry.y + offset.y;
-    if (Math.abs(x) > MAX_COORDINATE || Math.abs(y) > MAX_COORDINATE) {
-      return { ok: false, message: translateNow("cmd.duplicate.copyPositionExceedsTheCoordinate") };
-    }
-    top.geometry = { ...top.geometry, x, y };
-    // A pinned layer is drawn from its pins, so the copy moves with them, not under the original.
-    if (top.placement) top.placement = shiftPlacement(top.placement, offset.x, offset.y);
+    shiftCopy(top, offset.x, offset.y);
+    if (!withinCoordinates(top)) return { ok: false, message: translateNow("cmd.duplicate.copyPositionExceedsTheCoordinate") };
     for (const node of copies) operations.push({ kind: "CreateNode", node, page_id: parseId(input.pageId) });
     const parentId = top.parent_id?.value ?? null;
     const before = places.after(id, parentId, new Set());
@@ -207,15 +225,15 @@ export function repeatCommand(input: {
   }
   if (columns * rows < 2) return { ok: false, message: translateNow("repeat.one") };
   if (columns * rows - 1 > REPEAT_LIMIT) return { ok: false, message: translateNow("repeat.tooMany", { limit: REPEAT_LIMIT }) };
-  const block = selectionBlock(page, input.id);
+  const shown = shownPage(input.document, page, input.sceneNodes);
+  const block = selectionBlock(shown, input.id);
   if (!block.ok) return { ok: false, message: translateNow("cmd.duplicate.cannotBeDuplicated", { name: source.name, reason: block.reason }) };
-  if (isLaidOut(page, source)) return { ok: false, message: translateNow("repeat.placedByLayout") };
+  if (isLaidOut(shown, shown.nodes.find((node) => node.id.value === input.id)!)) return { ok: false, message: translateNow("repeat.placedByLayout") };
 
   // The step of the grid is what the layer covers on the page, and the gap; a turned parent counts in its own axes.
   const scene = new Map((input.sceneNodes ?? []).map((box) => [box.id, box]));
   const covered = turnedBounds(scene.get(input.id) ?? source.geometry);
   const turn = (source.parent_id && scene.get(source.parent_id.value)?.rotation) || 0;
-  const round = (value: number) => Math.round(value * 10000) / 10000;
   const [across, down] = [repeatStep(covered.width, gap, Boolean(input.whole)), repeatStep(covered.height, gap, Boolean(input.whole))];
   const places = new ChildOrder(page);
   const parentId = source.parent_id?.value ?? null;
@@ -229,10 +247,8 @@ export function repeatCommand(input: {
       const idOf = copyIds(page, [input.id], input.makeId);
       const copies = copySubtree(byId, input.id, idOf);
       const top = copies[0]!;
-      const [x, y] = [round(top.geometry.x + by.x), round(top.geometry.y + by.y)];
-      if (Math.abs(x) > MAX_COORDINATE || Math.abs(y) > MAX_COORDINATE) return { ok: false, message: translateNow("cmd.duplicate.copyPositionExceedsTheCoordinate") };
-      top.geometry = { ...top.geometry, x, y };
-      if (top.placement) top.placement = shiftPlacement(top.placement, by.x, by.y);
+      shiftCopy(top, by.x, by.y);
+      if (!withinCoordinates(top)) return { ok: false, message: translateNow("cmd.duplicate.copyPositionExceedsTheCoordinate") };
       for (const node of copies) operations.push({ kind: "CreateNode", node, page_id: parseId(input.pageId) });
       const before = places.after(above, parentId, new Set());
       places.listOf(parentId).push(top.id.value);

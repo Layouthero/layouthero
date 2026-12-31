@@ -130,15 +130,17 @@ function pinned(placement: Placement, was: Geometry, is: Geometry): Placement {
  * Where the copied layers lay to each other. Layers of one frame are measured in it: a turn of that frame is not theirs,
  * and the frame that takes them may give them its own. Layers from several places are measured on the page.
  */
-function arrangement(layers: ReplaceInput["layers"]): ReadonlyArray<{ x: number; y: number }> {
+function arrangement(layers: ReplaceInput["layers"]): ReadonlyArray<{ x: number; y: number; width: number; height: number }> {
   const frame = layers[0]?.drawn?.parent;
   const together = frame && layers.every(({ drawn }) => JSON.stringify(drawn?.parent) === JSON.stringify(frame));
+  // The size a layer was drawn with, not the number it stored: a layout sizes its children, so the stored
+  // geometry of a fill child is only a placeholder.
   return layers.map(({ geometry, drawn }) => (!drawn ? geometry : together ? inBox(frame, drawn.box) : drawn.box));
 }
 
 /** The copy where the target was. `offset` is its place among the copied layers. */
-function inPlaceOf(copy: Node, target: Node, parent: Node | undefined, offset: { x: number; y: number }, alone: boolean, gone: ReadonlyMap<string, string>): Node {
-  const geometry = { ...copy.geometry, x: round(target.geometry.x + offset.x), y: round(target.geometry.y + offset.y) };
+function inPlaceOf(copy: Node, target: Node, parent: Node | undefined, offset: { x: number; y: number }, alone: boolean, gone: ReadonlyMap<string, string>, drawn?: { width: number; height: number }): Node {
+  const geometry = { ...copy.geometry, x: round(target.geometry.x + offset.x), y: round(target.geometry.y + offset.y), ...(drawn ? { width: round(drawn.width), height: round(drawn.height) } : {}) };
   const next: Node = { ...copy, parent_id: target.parent_id, geometry, locked: false };
   delete next.placement;
   delete next.grid_span;
@@ -174,9 +176,9 @@ export function planReplace({ page, targets, operations, rootIds, layers, newId 
   const boxes = arrangement(layers);
   const corner = { x: Math.min(...boxes.map((box) => box.x)), y: Math.min(...boxes.map((box) => box.y)) };
   const copiesOf = new Map(targets.map((target, index) => [target, rootIds.slice(index * each, (index + 1) * each)]));
-  const places = new Map<string, { target: Node; offset: { x: number; y: number } }>();
+  const places = new Map<string, { target: Node; offset: { x: number; y: number }; drawn: { width: number; height: number } }>();
   for (const [target, copies] of copiesOf) {
-    copies.forEach((id, index) => places.set(id, { target: nodes.get(target)!, offset: { x: boxes[index]!.x - corner.x, y: boxes[index]!.y - corner.y } }));
+    copies.forEach((id, index) => places.set(id, { target: nodes.get(target)!, offset: { x: boxes[index]!.x - corner.x, y: boxes[index]!.y - corner.y }, drawn: { width: boxes[index]!.width, height: boxes[index]!.height } }));
   }
 
   const gone = replacedBy(page, targets);
@@ -195,7 +197,7 @@ export function planReplace({ page, targets, operations, rootIds, layers, newId 
     }
     const parent = place.target.parent_id ? nodes.get(place.target.parent_id.value) : undefined;
     made.set(operation.node.id.value, operation.node);
-    created.push({ ...operation, node: inPlaceOf(operation.node, place.target, parent, place.offset, each === 1, gone) });
+    created.push({ ...operation, node: inPlaceOf(operation.node, place.target, parent, place.offset, each === 1, gone, place.drawn) });
   }
 
   // Each copy goes to the place of its target among the others.

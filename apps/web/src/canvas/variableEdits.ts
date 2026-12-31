@@ -15,6 +15,7 @@ import {
   scopeAllows,
   scopeOfBinding,
 } from "@layouthero/core";
+import { storedDocumentOf } from "./boundValues.ts";
 import { bindNodeTokenCommand, type TokenCommandResult } from "./tokenCommand.ts";
 import { layerWord, pageWord } from "../i18n/shownName.ts";
 
@@ -188,7 +189,8 @@ function layerIndex(document: Document): LayerIndex {
 
 /** The layers that show the token, directly or through a token that takes its value from it. Each once. */
 export function layersUsing(document: Document, tokenId: string): LayerUse[] {
-  const { named, aliases } = layerIndex(document);
+  // As stored: a saved style hides the token of a layer it covers from the document that is shown.
+  const { named, aliases } = layerIndex(storedDocumentOf(document));
   const chain = new Set([tokenId]);
   const uses = new Map<string, LayerUse>();
   for (const id of chain) {

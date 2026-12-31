@@ -99,4 +99,22 @@ describe("change once on the source", () => {
     const title = (store.getDocument() as Document).components[0]!.nodes.find((node) => node.name === "Title")!;
     expect(title.geometry.x).toBe(30);
   });
+
+  it("says that copies still use a layer that was removed, in the person's language", () => {
+    const { document, componentId, instanceId } = cardFromLayers();
+    const store = createFollowingStore({ document });
+    const title = document.components.find((item) => item.id.value === componentId)!.nodes.find((node) => node.name === "Title")!;
+    const own = store.applyBatch({
+      expected_revision: store.getDocument().manifest.revision,
+      operations: [{ kind: "SetOverride", instance_id: { value: instanceId }, key: `${title.id.value}.paint`, value: { kind: "solid", r: 1, g: 2, b: 3, a: 255 } }],
+    });
+    expect(own).toMatchObject({ ok: true });
+    const gone = store.applyBatch({ expected_revision: store.getDocument().manifest.revision, operations: [{ kind: "DeleteNode", id: { value: "title" } }] });
+    expect(gone).toMatchObject({ ok: true });
+    expect(store.followWaiting.map((item) => item.reason.split(":")[0])).toEqual(["in-use"]);
+    const view = mount(store, "card");
+    expect(view.container.textContent).toContain("Waiting: instances still use something you removed. “Update component” lists what would be lost.");
+    act(() => setLocale("pl"));
+    expect(view.container.textContent).toContain("Czeka: instancje nadal korzystają z czegoś, co usunięto. „Zaktualizuj komponent” pokaże, co przepadnie.");
+  });
 });

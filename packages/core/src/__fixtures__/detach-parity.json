@@ -1599,5 +1599,754 @@
     }
    }
   }
+ },
+ "shown": {
+  "document": {
+   "manifest": {
+    "format_version": 1,
+    "document_id": "doc",
+    "project_id": "proj",
+    "title": "t",
+    "created_at": "0",
+    "updated_at": "0",
+    "active_branch": null,
+    "revision": 1,
+    "pages": [
+     {
+      "id": "page",
+      "name": "Page 1",
+      "ordered_root_ids": [
+       "plain",
+       "off-by-value",
+       "off-in-component",
+       "on-by-value",
+       "off-on-layer",
+       "with-content",
+       "off-keeps-space",
+       "variable-off-on-layer",
+       "off-at-narrow"
+      ],
+      "nodes": [
+       {
+        "id": "plain",
+        "kind": "instance",
+        "name": "plain",
+        "parent_id": null,
+        "children": [],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 50,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": "none",
+        "asset_ref": null,
+        "component_ref": "on",
+        "overrides": {},
+        "semantic_role": null
+       },
+       {
+        "id": "off-by-value",
+        "kind": "instance",
+        "name": "off-by-value",
+        "parent_id": null,
+        "children": [],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 50,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": "none",
+        "asset_ref": null,
+        "component_ref": "on",
+        "overrides": {
+         "visible": false
+        },
+        "semantic_role": null
+       },
+       {
+        "id": "off-in-component",
+        "kind": "instance",
+        "name": "off-in-component",
+        "parent_id": null,
+        "children": [],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 50,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": "none",
+        "asset_ref": null,
+        "component_ref": "off",
+        "overrides": {},
+        "semantic_role": null
+       },
+       {
+        "id": "on-by-value",
+        "kind": "instance",
+        "name": "on-by-value",
+        "parent_id": null,
+        "children": [],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 50,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": "none",
+        "asset_ref": null,
+        "component_ref": "off",
+        "overrides": {
+         "visible": true
+        },
+        "semantic_role": null
+       },
+       {
+        "id": "off-on-layer",
+        "kind": "instance",
+        "name": "off-on-layer",
+        "parent_id": null,
+        "children": [],
+        "visible": false,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 50,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": "none",
+        "asset_ref": null,
+        "component_ref": "on",
+        "overrides": {
+         "visible": true
+        },
+        "semantic_role": null
+       },
+       {
+        "id": "with-content",
+        "kind": "instance",
+        "name": "with-content",
+        "parent_id": null,
+        "children": [],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 50,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": "none",
+        "asset_ref": null,
+        "component_ref": "shell",
+        "overrides": {
+         "visible": false
+        },
+        "semantic_role": null
+       },
+       {
+        "id": "off-keeps-space",
+        "kind": "instance",
+        "name": "off-keeps-space",
+        "parent_id": null,
+        "children": [],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 50,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": "none",
+        "asset_ref": null,
+        "component_ref": "kept",
+        "overrides": {},
+        "semantic_role": null
+       },
+       {
+        "id": "variable-off-on-layer",
+        "kind": "instance",
+        "name": "variable-off-on-layer",
+        "parent_id": null,
+        "children": [],
+        "visible": false,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 50,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": "none",
+        "asset_ref": null,
+        "component_ref": "bound",
+        "overrides": {},
+        "semantic_role": null
+       },
+       {
+        "id": "off-at-narrow",
+        "kind": "instance",
+        "name": "off-at-narrow",
+        "parent_id": null,
+        "children": [],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 50,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": "none",
+        "asset_ref": null,
+        "component_ref": "ranged",
+        "overrides": {},
+        "semantic_role": null
+       }
+      ]
+     }
+    ],
+    "breakpoints": [
+     {
+      "id": "narrow",
+      "name": "Narrow",
+      "min_width": 0,
+      "max_width": 500
+     }
+    ]
+   },
+   "tokens": [
+    {
+     "id": "t-on",
+     "name": "on",
+     "kind": "boolean",
+     "value": true,
+     "alias": null
+    }
+   ],
+   "components": [
+    {
+     "id": "on",
+     "name": "on",
+     "root_node_id": "on-root",
+     "overrides_whitelist": [
+      "visible"
+     ],
+     "nodes": [
+      {
+       "id": "on-root",
+       "kind": "frame",
+       "name": "on-root",
+       "parent_id": null,
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 50,
+        "height": 50,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": {
+        "solid": {
+         "r": 200,
+         "g": 0,
+         "b": 0,
+         "a": 255
+        }
+       },
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null
+      }
+     ]
+    },
+    {
+     "id": "off",
+     "name": "off",
+     "root_node_id": "off-root",
+     "overrides_whitelist": [
+      "visible"
+     ],
+     "nodes": [
+      {
+       "id": "off-root",
+       "kind": "frame",
+       "name": "off-root",
+       "parent_id": null,
+       "children": [],
+       "visible": false,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 50,
+        "height": 50,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": {
+        "solid": {
+         "r": 200,
+         "g": 0,
+         "b": 0,
+         "a": 255
+        }
+       },
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null
+      }
+     ]
+    },
+    {
+     "id": "shell",
+     "name": "shell",
+     "root_node_id": "shell-root",
+     "overrides_whitelist": [
+      "visible"
+     ],
+     "nodes": [
+      {
+       "id": "shell-root",
+       "kind": "frame",
+       "name": "shell-root",
+       "parent_id": null,
+       "children": [
+        "kid"
+       ],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 50,
+        "height": 50,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": {
+        "solid": {
+         "r": 200,
+         "g": 0,
+         "b": 0,
+         "a": 255
+        }
+       },
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null
+      },
+      {
+       "id": "kid",
+       "kind": "rect",
+       "name": "kid",
+       "parent_id": "shell-root",
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 50,
+        "height": 50,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": {
+        "solid": {
+         "r": 200,
+         "g": 0,
+         "b": 0,
+         "a": 255
+        }
+       },
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null
+      }
+     ]
+    },
+    {
+     "id": "kept",
+     "name": "kept",
+     "root_node_id": "kept-root",
+     "overrides_whitelist": [
+      "visible"
+     ],
+     "nodes": [
+      {
+       "id": "kept-root",
+       "kind": "frame",
+       "name": "on-root",
+       "parent_id": null,
+       "children": [],
+       "visible": false,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 50,
+        "height": 50,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": {
+        "solid": {
+         "r": 200,
+         "g": 0,
+         "b": 0,
+         "a": 255
+        }
+       },
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null,
+       "keeps_space": true
+      }
+     ]
+    },
+    {
+     "id": "bound",
+     "name": "bound",
+     "root_node_id": "bound-root",
+     "overrides_whitelist": [
+      "visible"
+     ],
+     "nodes": [
+      {
+       "id": "bound-root",
+       "kind": "frame",
+       "name": "on-root",
+       "parent_id": null,
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 50,
+        "height": 50,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": {
+        "solid": {
+         "r": 200,
+         "g": 0,
+         "b": 0,
+         "a": 255
+        }
+       },
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null,
+       "token_bindings": {
+        "visible": "t-on"
+       }
+      }
+     ]
+    },
+    {
+     "id": "ranged",
+     "name": "ranged",
+     "root_node_id": "ranged-root",
+     "overrides_whitelist": [
+      "visible"
+     ],
+     "nodes": [
+      {
+       "id": "ranged-root",
+       "kind": "frame",
+       "name": "on-root",
+       "parent_id": null,
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 50,
+        "height": 50,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": {
+        "solid": {
+         "r": 200,
+         "g": 0,
+         "b": 0,
+         "a": 255
+        }
+       },
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null,
+       "width_overrides": [
+        {
+         "range_ids": [
+          "narrow"
+         ],
+         "set": {
+          "visible": false
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "expected": {
+   "plain": true,
+   "off-by-value": false,
+   "off-in-component": false,
+   "on-by-value": true,
+   "off-on-layer": false,
+   "with-content": false,
+   "off-keeps-space": false,
+   "variable-off-on-layer": false,
+   "off-at-narrow": true
+  },
+  "keeps_space": [
+   "off-keeps-space"
+  ],
+  "no_variable": [
+   "variable-off-on-layer"
+  ],
+  "hidden_at": {
+   "off-at-narrow": "narrow"
+  }
  }
 }

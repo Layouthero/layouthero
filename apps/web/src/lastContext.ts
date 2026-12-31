@@ -1,6 +1,7 @@
 import type { Document } from "@layouthero/core";
 import { safeStorageGet, safeStorageSet } from "./preferences";
 import { selectionBlock } from "./canvas/selection.ts";
+import { shownPage } from "./canvas/drawnRange.ts";
 
 /**
  * UX02: per-device, per-document "last context" (stage, page, camera, selection IDs).
@@ -181,7 +182,8 @@ export function restorableSelection(
   if (!record || record.pageId !== pageId || !record.selection) return [];
   const page = document.manifest.pages.find((entry) => entry.id.value === pageId);
   if (!page) return [];
-  return record.selection.filter((id) => selectionBlock(page, id).ok);
+  const shown = shownPage(document, page);
+  return record.selection.filter((id) => selectionBlock(shown, id).ok);
 }
 
 /** Design stage link target: the remembered page when present, else the first-page alias. */

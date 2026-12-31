@@ -15,9 +15,10 @@ import {
   propertyValueIssue,
   tokenValueId,
 } from "./componentProperties";
+import { canonicalJson } from "./index";
 import { componentWordsIssue } from "./componentDescription";
 import { isRestingValue, ownRuleChoices, siblingsOf } from "./componentSets";
-import { componentsInUse, setsForValues } from "./library";
+import { componentsInUse, documentInUse, setsForValues } from "./library";
 import { contentBySlot, hasSlotIds, slotAddIssue, slotDefinitionIssue, slotIndexOf, slotMarks, slotPlacement, type SlotMarks } from "./slots";
 import {
   MAX_COORDINATE,
@@ -61,6 +62,7 @@ import {
   type TokenBindingProperty,
   type TokenBindings,
   type TypographyValue,
+  valueTokenRefs,
 } from "./tokens";
 import { instanceModes, modesAt, standingIn } from "./modes";
 import { boundNode, type ResolvedValues } from "./variables";
@@ -744,14 +746,22 @@ const STYLE_COVERS = ["paint", "radius", "surface.fills", "surface.strokes", "su
 const EFFECT_STYLE_COVERS = ["surface.shadows", "surface.blur", "surface.more_blur"];
 
 /**
- * An own value on a field that a saved style of the layer covers: the layer stops naming the style, keeps its present
- * values for the other fields, and shows the own value.
+ * An own value is seen. On a field that a saved style of the layer covers, the layer stops naming the style, keeps its
+ * present values for the other fields, and shows the own value. A color takes the place of the fills, its own or the
+ * style's, which would be drawn over it.
  */
 function ownValuesOverStyles(document: Document, layer: Node, own: readonly { propName: string; value: unknown }[]): void {
   const fields: StyleField[] = [];
   if (layer.style && own.some((item) => STYLE_COVERS.includes(item.propName))) fields.push("style");
   if (layer.effect_style && own.some((item) => EFFECT_STYLE_COVERS.includes(item.propName))) fields.push("effect_style");
-  if (fields.length === 0) return;
+  if (fields.length > 0) detachForOwnValues(document, layer, own, fields);
+  if (own.some((item) => item.propName === "paint") && !own.some((item) => item.propName === "surface.fills") && layer.surface?.fills) {
+    delete layer.surface.fills;
+    dropEmptySurface(layer);
+  }
+}
+
+function detachForOwnValues(document: Document, layer: Node, own: readonly { propName: string; value: unknown }[], fields: StyleField[]): void {
   const patch = detachedStylePatch(document, layer, fields);
   if (patch.style === null) delete layer.style;
   if (patch.effect_style === null) delete layer.effect_style;
@@ -772,6 +782,8 @@ function ownValuesOverStyles(document: Document, layer: Node, own: readonly { pr
   }
 }
 
+const isCopyColor = (layer: Node, propName: string): boolean => layer.kind === "instance" && (propName === "paint" || propName === "token_bindings.fill");
+
 /**
  * Writes values an instance holds as its own into the layer of the component, so that the component then shows what the
  * instance showed: a value wins over the variable of its field and over the saved style that covers it. Says for each
@@ -783,12 +795,17 @@ export function writeOwnValues(document: Document, layer: Node, values: readonly
   let next = deepClone(layer);
   const taken = values.map(({ propName, value }) => {
     if (propName === "radius" || propName === "typography") return false;
+    // The color of a copy that stands inside is a value it holds: its layer draws nothing of its own.
+    if (isCopyColor(layer, propName)) return validatePropertyValue(propName, value, document.tokens).ok;
     const tried = deepClone(next);
     if (!applyPropertyToNode(tried, propName, deepClone(value)).ok) return false;
     next = tried;
     return true;
   });
-  const own = values.filter((_, index) => taken[index]);
+  const own = values.filter(({ propName }, index) => taken[index] && !isCopyColor(layer, propName));
+  for (const [index, { propName, value }] of values.entries()) {
+    if (taken[index] && isCopyColor(layer, propName)) layer.overrides = { ...layer.overrides, [propName]: deepClone(value) };
+  }
   dropBindings(next, own.flatMap(({ propName, value }): TokenBindingProperty[] => (propName === "paint" ? ["fill"] : bindingsReplacedBy(propName, value))));
   ownValuesOverStyles(document, next, own.filter(({ propName }) => propName !== "style" && propName !== "effect_style"));
   const written = next as unknown as Record<string, unknown>;
@@ -1671,14 +1688,37 @@ export function nestedValues(
   outer: Record<string, unknown>,
   accepted: readonly string[],
   tokens: readonly Token[],
-  components: readonly Component[]
+  components: readonly Component[],
+  placed?: Node
 ): Record<string, unknown> {
   const layer = owner.nodes.find((n) => n.id.value === templateId);
   const values = deepClone(layer?.overrides ?? {});
   const swappable = swapPropertyOf(owner, templateId) !== undefined;
   const prefix = `${templateId}/`;
+  const shown = componentById(components, chosen ?? layer?.component_ref?.value);
+  // The main layer has two spellings, and a value given later must not lose to the other one.
+  const set = (key: string, value: unknown) => {
+    const root = `${shown?.root_node_id.value}.`;
+    const bare = key.startsWith(root) ? key.slice(root.length) : key;
+    if (bare === "paint" || bare === "token_bindings.fill") {
+      delete values[bare];
+      delete values[root + bare];
+    }
+    values[key] = deepClone(value);
+  };
+  // A color the outer copy gives the nested copy itself is the color of its main layer, where its component lets a
+  // copy say one. A color stored on the layer and never changed stays without effect, as it always was.
+  if (placed && layer && shown) {
+    const give = (key: string, value: unknown) => {
+      if (validateOverrideEntry(shown, key, value, tokens, components, values).ok) set(key, value);
+    };
+    const said = (suffix: string) => accepted.includes(`${templateId}.${suffix}`) && outer[`${templateId}.${suffix}`] !== undefined;
+    if (placed.paint.kind !== "none" && (said("paint") || canonicalJson(placed.paint) !== canonicalJson(layer.paint))) give("paint", placed.paint);
+    const fill = placed.token_bindings?.fill?.value;
+    if (fill && (said("token_bindings.fill") || fill !== layer.token_bindings?.fill?.value)) give("token_bindings.fill", fill);
+  }
   for (const [key, value] of Object.entries(outer)) {
-    if (key.startsWith(prefix) && (swappable || accepted.includes(key))) values[key.slice(prefix.length)] = deepClone(value);
+    if (key.startsWith(prefix) && (swappable || accepted.includes(key))) set(key.slice(prefix.length), value);
   }
   const own = componentById(components, layer?.component_ref?.value);
   const other = componentById(components, chosen);
@@ -2013,11 +2053,7 @@ export function componentUsage(document: Document, componentId: Id): ComponentUs
 }
 
 function collectTokenIdsFromProps(props: Record<string, unknown>, out: Set<string>): void {
-  for (const [k, v] of Object.entries(props)) {
-    // A binding, or the value a property takes from a variable.
-    const named = k === "token_bindings" || k.includes("token_bindings.") || (isPlainObject(v) && Object.keys(v).length === 1);
-    if (named && isPlainObject(v) && typeof v.token_id === "string") out.add(v.token_id);
-  }
+  for (const ref of valueTokenRefs(props)) out.add(ref.tokenId);
 }
 
 export function documentDependencyGraph(document: Document): DocumentDependencyGraph {
@@ -2610,6 +2646,56 @@ export function seenInPlace(document: Document, node: Node, place: Node | Page):
   return seenLayer(document, standingIn(document, node, place));
 }
 
+/**
+ * Whether the main layer of a copy is hidden, by its component, a value of the copy, a variant or a variable. The copy
+ * is then not shown, whatever its own layer says. A width range is not asked about: that is `width_overrides`.
+ */
+export function mainLayerHidden(document: Document, instance: Node, theme: ArtworkTheme = effectiveArtworkTheme(document)): boolean {
+  if (instance.kind !== "instance" || !instance.component_ref) return false;
+  const used = documentInUse(document);
+  const component = used.components.find((item) => item.id.value === instance.component_ref!.value);
+  const root = component?.nodes?.find((item) => item.id.value === component.root_node_id.value);
+  if (!component || !root) return false;
+  // Nothing can hide it: no need to resolve the copy. The layer tree asks this of every copy.
+  if (root.kind !== "instance" && root.visible && !root.token_bindings?.visible && !component.variants?.length && !component.properties?.length &&
+    !Object.keys(instance.overrides ?? {}).some((key) => key === "visible" || key.endsWith(".visible"))) return false;
+  const shown = resolveInstance(used, instance, theme).resolved_nodes.find((item) => item.template_node_id.value === component.root_node_id.value);
+  return shown !== undefined && !shown.node.visible;
+}
+
+/**
+ * The document as those judge it who read `visible` of the layers as they stand: a copy whose main layer is hidden
+ * is hidden, always or at the widths where it is. Without such a copy it is the same object. Only for reading.
+ */
+export function withHiddenCopies(document: Document): Document {
+  const used = documentInUse(document);
+  const roots = new Map(used.components.map((component) => [component.id.value, component.nodes?.find((node) => node.id.value === component.root_node_id.value)]));
+  const theme = effectiveArtworkTheme(document);
+  let changed = false;
+  const judged = (node: Node): Node => {
+    const root = node.kind === "instance" && node.component_ref ? roots.get(node.component_ref.value) : undefined;
+    if (!root) return node;
+    const ranged = root.width_overrides?.some((entry) => entry.set.visible !== undefined);
+    if (mainLayerHidden(document, node, theme) && !ranged) {
+      if (!node.visible && !node.width_overrides?.some((entry) => entry.set.visible === true)) return node;
+      changed = true;
+      return { ...node, visible: false, ...(node.width_overrides ? { width_overrides: node.width_overrides.map((entry) => ({ ...entry, set: withoutShown(entry.set) })) } : {}) };
+    }
+    if (!ranged) return node;
+    const own = root.width_overrides!.flatMap((entry) => (entry.set.visible === undefined ? [] : [{ ...entry, set: { visible: entry.set.visible } }]));
+    const visible = !mainLayerHidden(document, node, theme);
+    changed = true;
+    return { ...node, visible: node.visible && visible, width_overrides: instanceRootOverrides({ width_overrides: own, visible }, node) };
+  };
+  const pages = document.manifest.pages.map((page) => ({ ...page, nodes: page.nodes.map(judged) }));
+  return changed ? { ...document, manifest: { ...document.manifest, pages } } : document;
+}
+
+const withoutShown = <T extends { visible?: boolean | null }>(set: T): T => {
+  const { visible: _visible, ...rest } = set;
+  return rest as T;
+};
+
 export function diagnoseDocumentComponents(document: Document): ComponentDiagnostic[] {
   const diagnostics: ComponentDiagnostic[] = [];
   const theme = effectiveArtworkTheme(document);
@@ -2890,7 +2976,9 @@ function collectNestedForComponent(
   pathPrefix: Id[],
   syntheticPrefix: string,
   theme: ArtworkTheme,
-  visitedComponentIds: ReadonlySet<string>
+  visitedComponentIds: ReadonlySet<string>,
+  /** The layers of the parent as its copy shows them. */
+  shownByParent: readonly ResolvedInstanceNode[]
 ): ResolvedNestedInstance[] {
   const out: ResolvedNestedInstance[] = [];
   for (const node of parentComponent.nodes) {
@@ -2903,7 +2991,8 @@ function collectNestedForComponent(
       parentOverrides,
       Object.keys(parentOverrides),
       document.tokens,
-      document.components
+      document.components,
+      shownByParent.find((item) => item.template_node_id.value === node.id.value)?.node
     );
     const swapped = deepClone(node);
     const next = componentById(document.components, chosen);
@@ -2942,7 +3031,8 @@ function collectNestedForComponent(
             path,
             syntheticId,
             theme,
-            nextVisited
+            nextVisited,
+            resolved.resolved_nodes
           );
         }
         out.push({
@@ -3021,7 +3111,8 @@ export function resolveNestedInstances(
     [],
     instanceNode.id.value,
     theme,
-    new Set([component.id.value])
+    new Set([component.id.value]),
+    resolveInstance(document, instanceNode, theme).resolved_nodes
   );
   return {
     instance_id: { value: instanceNode.id.value },
@@ -3449,7 +3540,8 @@ export function buildDetachedSubtree(
         instanceNode.overrides,
         resolved.overridden_keys,
         document.tokens,
-        document.components
+        document.components,
+        item.node
       );
     } else {
       keepOwnLook(document, concrete, theme);
@@ -3478,7 +3570,9 @@ export function buildDetachedSubtree(
       // An instance that is itself content of a slot leaves its place to the layer that replaces it.
       if (instanceNode.slot === undefined) delete concrete.slot;
       else concrete.slot = instanceNode.slot;
-      concrete.visible = instanceNode.visible;
+      // A hidden main layer hides the copy, so the layer that takes its place is hidden too.
+      const mainShown = concrete.visible;
+      concrete.visible = instanceNode.visible && mainShown;
       concrete.locked = instanceNode.locked;
       concrete.geometry = deepClone(instanceNode.geometry);
       // As large as it was seen: a side that filled or was its own keeps the instance's mode.
@@ -3494,7 +3588,7 @@ export function buildDetachedSubtree(
       else delete concrete.grid_span;
       if (instanceNode.grid_cell) concrete.grid_cell = deepClone(instanceNode.grid_cell);
       else delete concrete.grid_cell;
-      const ranged = instanceRootOverrides(concrete, instanceNode);
+      const ranged = instanceRootOverrides({ width_overrides: concrete.width_overrides, visible: mainShown }, instanceNode);
       if (ranged) concrete.width_overrides = ranged;
       else delete concrete.width_overrides;
       delete concrete.own_size;
@@ -3522,6 +3616,14 @@ export function buildDetachedSubtree(
       else if (faded) concrete.token_bindings = { ...(concrete.token_bindings ?? {}), opacity: { value: faded.value } };
       // The instance's own rows count before those of its component.
       if (instanceNode.export_settings?.length) concrete.export_settings = deepClone(instanceNode.export_settings);
+      // A variable must not show what is hidden: neither the component's on a copy that is switched off, nor the
+      // copy's own where the main layer is hidden for good.
+      const variable = concrete.token_bindings?.visible?.value;
+      const ofCopy = instanceNode.token_bindings?.visible?.value;
+      if (variable && ((!instanceNode.visible && variable !== ofCopy) || (!mainShown && variable === ofCopy))) {
+        const { visible: _shown, ...rest } = concrete.token_bindings!;
+        concrete.token_bindings = rest;
+      }
       detachedRoot = concrete;
     } else {
       const newId = idMap.get(item.template_node_id.value);

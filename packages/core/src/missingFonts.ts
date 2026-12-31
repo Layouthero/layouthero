@@ -2,9 +2,9 @@
 // where it is used, and the operations that write another family in its place, as one batch. Published library
 // releases stay as they are.
 
-import { DocumentStore, createOwnerActor, type Operation } from "./commands";
+import { DocumentStore, createOwnerActor, type Operation, type TokenPatch } from "./commands";
 import { findComponentProperty, parsePropertyPath, resolveInstance, resolveNestedOverridePath } from "./components";
-import type { Component, Document, Id, Node, TextBody, Token } from "./index";
+import type { Component, Document, Id, ModeValue, Node, TextBody, Token } from "./index";
 import { lettersMissing, type FontLetters } from "./fontFile";
 import { parseProjectFace, projectFace, projectFaceOfId, type ProjectFont } from "./projectFonts";
 import { baseFace, charLength, italicFamily, normalizeRuns, runFace, runsOf, type StyledRange } from "./textRuns";
@@ -12,6 +12,7 @@ import { BUNDLED_FACES, allFamilies, bundledFace, drawnFace, isInter, styleFamil
 import { resolveNodeTypography, type ArtworkTheme, type TypographyValue } from "./tokens";
 import { familyFace } from "./variableRanges";
 import { boundNode } from "./variables";
+import { canonicalJson } from "./index";
 
 /** Where a missing name stands: what a person would open to see it. */
 export type FontUseKind =
@@ -242,47 +243,60 @@ function typefaceTokens(document: Document): Set<string> {
   };
   walk(document.manifest.pages);
   walk(document.components);
-  for (const id of [...found]) {
-    let token = document.tokens.find((entry) => entry.id.value === id);
-    for (let hops = 0; token?.alias && hops < document.tokens.length; hops += 1) {
-      const next = token.alias.value;
-      found.add(next);
-      token = document.tokens.find((entry) => entry.id.value === next);
-    }
+  // A set also walks what is added to it while it is walked: the tokens referred to, also from a mode.
+  for (const id of found) {
+    const token = document.tokens.find((entry) => entry.id.value === id);
+    if (token?.alias) found.add(token.alias.value);
+    for (const entry of Object.values(token?.mode_values ?? {})) if (entry.alias) found.add(entry.alias);
   }
   return found;
 }
 
-/** The value of a token and of its modes with the missing names swapped; null: nothing changed. */
-function swapToken(walk: Walk, token: Token, bound: () => Set<string>): { value?: unknown; modes?: Token["modes"] } | null {
+/** The value of a token, of its themes and of its modes with the missing names swapped; null: nothing changed. */
+function swapToken(walk: Walk, token: Token, bound: () => Set<string>): Pick<TokenPatch, "value" | "modes" | "mode_values"> | null {
   const style = token.kind.kind === "typography";
   if (!style && token.kind.kind !== "font_family") {
     // A text variable holds a typeface only where a layer is bound to it for one. That is a walk over every layer, so
     // it is asked for only when the variable names a font that is not there.
-    const names = [token.value, ...Object.values(token.modes ?? {})].some((value) => typeof value === "string" && familyMissing(value, walk.fonts));
+    const inModes = Object.values(token.mode_values ?? {}).flatMap((entry) => [entry.value, ...Object.values(entry.modes ?? {})]);
+    const names = [token.value, ...Object.values(token.modes ?? {}), ...inModes].some((value) => typeof value === "string" && familyMissing(value, walk.fonts));
     if (token.kind.kind !== "text" || !names || !bound().has(token.id.value)) return null;
   }
-  // An alias shows the value of the token it names.
-  if (token.alias) return null;
   const place: Place = { kind: style ? "style" : "variable", id: token.id.value, name: token.name };
   const one = (value: unknown): unknown => {
     if (style) return swapStyle(walk, value, place);
     if (typeof value !== "string" || !familyMissing(value, walk.fonts)) return null;
     return walk.swap(value, "family", place);
   };
-  const patch: { value?: unknown; modes?: Token["modes"] } = {};
-  const value = one(token.value);
-  if (value !== null) patch.value = value;
-  const modes: Record<string, unknown> = { ...token.modes };
-  let changed = false;
-  for (const [mode, entry] of Object.entries(modes)) {
-    const next = one(entry);
-    if (next === null) continue;
-    modes[mode] = next;
-    changed = true;
+  /** The values of the two themes with the names swapped; null: nothing changed. */
+  const themes = (held: object | null | undefined): Record<string, unknown> | null => {
+    const out: Record<string, unknown> = { ...held };
+    let changed = false;
+    for (const [theme, entry] of Object.entries(out)) {
+      const next = one(entry);
+      if (next === null) continue;
+      out[theme] = next;
+      changed = true;
+    }
+    return changed ? out : null;
+  };
+  const patch: Pick<TokenPatch, "value" | "modes" | "mode_values"> = {};
+  // An alias shows the value of the token it names. What it holds in a mode of its own is its own.
+  if (!token.alias) {
+    const value = one(token.value);
+    if (value !== null) patch.value = value;
+    const modes = themes(token.modes);
+    if (modes) patch.modes = modes;
   }
-  if (changed) patch.modes = modes;
-  return patch.value === undefined && !changed ? null : patch;
+  const inModes: Record<string, ModeValue> = { ...token.mode_values };
+  for (const [mode, entry] of Object.entries(inModes)) {
+    const value = entry.alias ? null : one(entry.value);
+    const modes = themes(entry.modes);
+    if (value === null && !modes) continue;
+    inModes[mode] = { ...entry, ...(value !== null ? { value } : {}), ...(modes ? { modes } : {}) };
+    patch.mode_values = inModes;
+  }
+  return Object.keys(patch).length > 0 ? patch : null;
 }
 
 /** The ids of the layers that are locked, or lie in a locked one. */
@@ -508,9 +522,15 @@ function applied(document: Document, operations: Operation[]): Document | string
 }
 
 /** The batch that writes the chosen families in the place of the missing names, and what it changes. */
-export function planFontReplacement(document: Document, choices: readonly FontChoice[], unseen?: UnseenLayer): FontPlanResult {
-  const families = allFamilies(document.fonts);
-  const missing = new Set(missingFonts(document, unseen).map((font) => nameKey(font.name)));
+export function planFontReplacement(
+  document: Document,
+  choices: readonly FontChoice[],
+  unseen?: UnseenLayer,
+  read?: (document: Document) => Document,
+): FontPlanResult {
+  const reading = read?.(document) ?? document;
+  const families = allFamilies(reading.fonts);
+  const missing = new Set(missingFonts(reading, unseen).map((font) => nameKey(font.name)));
   const to = new Map<string, string>();
   for (const choice of choices) {
     const family = families.find((name) => name.toLowerCase() === choice.family.trim().toLowerCase());
@@ -519,12 +539,12 @@ export function planFontReplacement(document: Document, choices: readonly FontCh
     to.set(nameKey(choice.from), family);
   }
   const kept: KeptUse[] = [];
-  const { operations, upright } = walkDocument(document, (found, what, place) => {
+  const replace = (trackKept: boolean): Swap => (found, what, place) => {
     const family = to.get(nameKey(found));
     if (family === undefined) return null;
     if (place.fixed) {
       const name = place.layer === undefined ? place.name : `${place.name} / ${place.layer}`;
-      if (!kept.some((use) => use.kind === place.kind && use.id === place.id && use.name === name)) {
+      if (trackKept && !kept.some((use) => use.kind === place.kind && use.id === place.id && use.name === name)) {
         kept.push({ kind: place.kind, id: place.id, name, from: found, reason: place.fixed });
       }
       return null;
@@ -532,10 +552,20 @@ export function planFontReplacement(document: Document, choices: readonly FontCh
     const as = written(family, found, document.fonts);
     if (what === "face") return as.face(found);
     return place.kind === "style" ? as.style() : as.family();
-  }, unseen);
+  };
+  const { operations, upright } = walkDocument(reading, replace(true), unseen);
+  if (read && operations.length > 0) {
+    // The full design validates the batch. A patch assembled from the reading
+    // must not overwrite fields it omitted, or carry them back in its payload.
+    const whole = new Set(walkDocument(document, replace(false), unseen).operations.map(canonicalJson));
+    if (operations.some((operation) => !whole.has(canonicalJson(operation)))) {
+      return { ok: false, error: "This font change would rewrite values on a withheld layer." };
+    }
+  }
   const after = operations.length > 0 ? applied(document, operations) : document;
   if (typeof after === "string") return { ok: false, error: after };
-  return { ok: true, plan: { operations, kept, uprightRanges: upright, ...compare(document, after, new Set(to.values()), unseen) } };
+  const shownAfter = after === document ? reading : read?.(after) ?? after;
+  return { ok: true, plan: { operations, kept, uprightRanges: upright, ...compare(reading, shownAfter, new Set(to.values()), unseen) } };
 }
 
 const BUNDLED_REGULAR = BUNDLED_FACES.filter((face) => face.weight === 400).map((face) => face.id);

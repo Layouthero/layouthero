@@ -1,7 +1,9 @@
 import { takesPlaceInFlow, type Document, type Layout, type Operation } from "@layouthero/core";
+import { percentRoom, percentThatKeeps } from "./percentByHand.ts";
 import { translateNow } from "../i18n/index.ts";
 import { batchOf, findPage, groupSelectionCommand, hasAutoLayout, makeWorld, parentRect, worldRect, type HierarchyResult } from "./hierarchyCommand.ts";
 import { describeSelectionBlock, selectionBlock, topmostIds } from "./selection.ts";
+import { shownPage } from "./drawnRange.ts";
 import { rectInParent } from "./turnedBox.ts";
 import type { Rect, SceneBox } from "./types.ts";
 
@@ -47,6 +49,10 @@ export function layoutLike(rects: readonly Rect[], frame: { width: number; heigh
   return { order, layout: { kind: row ? "row" : "column", gap: middleGap === undefined ? DEFAULT_GAP : room(middleGap), padding, align } };
 }
 
+/** The `SetLayout` operations that keep what is drawn: the percents follow, at every width of the screen. */
+const keeping = new WeakSet<Operation>();
+export const keepsPercents = (operation: Operation): boolean => keeping.has(operation);
+
 /** Auto layout for the selection: a selected frame gets one that fits its layers, other layers go into a new frame with one. */
 export function autoLayoutCommand(input: {
   document: Document;
@@ -61,12 +67,15 @@ export function autoLayoutCommand(input: {
   const tops = topmostIds(page, [...new Set(input.selection)]);
   const frame = tops.length === 1 ? world.byId.get(tops[0]!) : undefined;
   if (frame?.kind !== "frame" || frame.children.length === 0) return groupSelectionCommand({ ...input, into: layoutLike });
-  if (hasAutoLayout(frame)) return { ok: false, message: translateNow("cmd.layout.already", { name: frame.name }) };
-  const block = selectionBlock(page, frame.id.value);
+  const shown = shownPage(input.document, page, input.sceneNodes);
+  const seen = new Map(shown.nodes.map((node) => [node.id.value, node]));
+  if (hasAutoLayout(frame) || hasAutoLayout(seen.get(frame.id.value)!)) return { ok: false, message: translateNow("cmd.layout.already", { name: frame.name }) };
+  const block = selectionBlock(shown, frame.id.value);
   if (!block.ok) return { ok: false, message: describeSelectionBlock(page, frame.id.value, block.reason) };
 
   // Pinned layers, and hidden ones that do not keep their space, have no place in the row; they stay in front of or behind the others.
-  const placed = frame.children.map((id) => world.byId.get(id.value)!).filter(takesPlaceInFlow);
+  // Which ones these are is asked of the page as it is shown.
+  const placed = frame.children.filter((id) => takesPlaceInFlow(seen.get(id.value)!)).map((id) => world.byId.get(id.value)!);
   if (placed.length === 0) return { ok: false, message: translateNow("cmd.layout.nothing", { name: frame.name }) };
   const locked = placed.find((node) => node.locked);
   if (locked) return { ok: false, message: translateNow("cmd.layout.childLocked", { name: frame.name, child: locked.name }) };
@@ -76,7 +85,23 @@ export function autoLayoutCommand(input: {
   if (order.some((at, place) => at !== place)) {
     for (const at of order) operations.push({ kind: "MoveNode", id: placed[at]!.id, parent_id: frame.id });
   }
-  operations.push({ kind: "SetLayout", id: frame.id, layout });
+  const set: Operation = { kind: "SetLayout", id: frame.id, layout };
+  keeping.add(set);
+  operations.push(set);
+  // A percent was of the whole frame and is of the room inside the padding from now on: the number follows the size.
+  for (const node of placed) {
+    let rel = node.size_rel;
+    for (const [axis, side] of (["width", "height"] as const).entries()) {
+      const own = node.size_rel?.[side];
+      // A percent of the main frame changes only where this frame is the main one.
+      if (!own || (own.of === "main_frame" && frame.parent_id)) continue;
+      const basis = { ...frame, layout };
+      const room = percentRoom(input.document, page, node, basis, own.of, axis as 0 | 1, input.sceneNodes);
+      const percent = percentThatKeeps(worldRect(world, node.id.value)[side], room);
+      if (Math.abs(percent - own.percent) > 0.0001) rel = { ...rel, [side]: { ...own, percent } };
+    }
+    if (rel !== node.size_rel) operations.push({ kind: "SetLayoutItem", id: node.id, set: { size_rel: rel! } });
+  }
   return {
     ok: true,
     batch: batchOf(input.document, operations),

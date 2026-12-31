@@ -1,0 +1,715 @@
+{
+ "document": {
+  "components": [
+   {
+    "id": "cmp-1",
+    "name": "Box",
+    "nodes": [
+     {
+      "asset_ref": null,
+      "children": [
+       "tpl-slot"
+      ],
+      "component_ref": null,
+      "geometry": {
+       "height": 120,
+       "rotation": 0,
+       "width": 120,
+       "x": 0,
+       "y": 0
+      },
+      "id": "tpl-root",
+      "kind": "frame",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "tpl-root",
+      "overrides": {},
+      "paint": "none",
+      "parent_id": null,
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     },
+     {
+      "asset_ref": null,
+      "children": [],
+      "component_ref": null,
+      "geometry": {
+       "height": 100,
+       "rotation": 0,
+       "width": 100,
+       "x": 0,
+       "y": 0
+      },
+      "id": "tpl-slot",
+      "kind": "frame",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "tpl-slot",
+      "overrides": {},
+      "paint": "none",
+      "parent_id": "tpl-root",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     }
+    ],
+    "overrides_whitelist": [],
+    "root_node_id": "tpl-root",
+    "slots": [
+     {
+      "allowed_kinds": [
+       "rect"
+      ],
+      "name": "content",
+      "node_id": "tpl-slot"
+     }
+    ]
+   }
+  ],
+  "manifest": {
+   "active_branch": null,
+   "created_at": "2026-12-26T00:00:00Z",
+   "document_id": "doc-links",
+   "format_version": 1,
+   "pages": [
+    {
+     "id": "p",
+     "name": "P",
+     "nodes": [
+      {
+       "asset_ref": null,
+       "children": [
+        "group",
+        "box",
+        "toggle",
+        "inst"
+       ],
+       "component_ref": null,
+       "geometry": {
+        "height": 50,
+        "rotation": 0,
+        "width": 50,
+        "x": 0,
+        "y": 0
+       },
+       "id": "home",
+       "kind": "frame",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "home",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": null,
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [
+        "button"
+       ],
+       "component_ref": null,
+       "geometry": {
+        "height": 50,
+        "rotation": 0,
+        "width": 50,
+        "x": 0,
+        "y": 0
+       },
+       "id": "group",
+       "kind": "group",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "group",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": "home",
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": null,
+       "geometry": {
+        "height": 50,
+        "rotation": 0,
+        "width": 50,
+        "x": 0,
+        "y": 0
+       },
+       "id": "button",
+       "kind": "rect",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "button",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": "group",
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": null,
+       "geometry": {
+        "height": 50,
+        "rotation": 0,
+        "width": 50,
+        "x": 0,
+        "y": 0
+       },
+       "id": "box",
+       "kind": "rect",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "box",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": "home",
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": null,
+       "geometry": {
+        "height": 50,
+        "rotation": 0,
+        "width": 50,
+        "x": 0,
+        "y": 0
+       },
+       "id": "toggle",
+       "kind": "rect",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "toggle",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": "home",
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [
+        "fill"
+       ],
+       "component_ref": "cmp-1",
+       "geometry": {
+        "height": 120,
+        "rotation": 0,
+        "width": 120,
+        "x": 200,
+        "y": 30
+       },
+       "id": "inst",
+       "kind": "instance",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "inst",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": "home",
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": null,
+       "geometry": {
+        "height": 20,
+        "rotation": 0,
+        "width": 20,
+        "x": 0,
+        "y": 0
+       },
+       "id": "fill",
+       "kind": "rect",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "fill",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": "inst",
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [
+        "back"
+       ],
+       "component_ref": null,
+       "geometry": {
+        "height": 50,
+        "rotation": 0,
+        "width": 50,
+        "x": 100,
+        "y": 0
+       },
+       "id": "detail",
+       "kind": "frame",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "detail",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": null,
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": null,
+       "geometry": {
+        "height": 50,
+        "rotation": 0,
+        "width": 50,
+        "x": 0,
+        "y": 0
+       },
+       "id": "back",
+       "kind": "rect",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "back",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": "detail",
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": null,
+       "geometry": {
+        "height": 50,
+        "rotation": 0,
+        "width": 50,
+        "x": 200,
+        "y": 0
+       },
+       "id": "end",
+       "kind": "frame",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "end",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": null,
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": null,
+       "geometry": {
+        "height": 50,
+        "rotation": 0,
+        "width": 50,
+        "x": 300,
+        "y": 0
+       },
+       "id": "loose",
+       "kind": "rect",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "loose",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": null,
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      }
+     ],
+     "ordered_root_ids": [
+      "home",
+      "detail",
+      "end",
+      "loose"
+     ],
+     "prototype": {
+      "start_frame_id": "detail",
+      "links": [
+       {
+        "id": "l-go",
+        "source_node_id": "button",
+        "trigger": "click",
+        "target_frame_id": "detail"
+       },
+       {
+        "id": "l-back",
+        "source_node_id": "back",
+        "trigger": "click",
+        "target_frame_id": "home"
+       },
+       {
+        "id": "l-other",
+        "source_node_id": "box",
+        "trigger": "click",
+        "target_frame_id": "end"
+       },
+       {
+        "id": "l-var",
+        "source_node_id": "toggle",
+        "trigger": "click",
+        "target_frame_id": "home",
+        "action": "set_variant",
+        "variant_change": {
+         "instance_node_id": "inst",
+         "values": {
+          "state": "on"
+         }
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "project_id": "proj-move",
+   "required_features": [
+    "guides.1",
+    "page.canvas.1"
+   ],
+   "revision": 1,
+   "title": "move",
+   "updated_at": "2026-12-26T00:00:00Z"
+  },
+  "tokens": []
+ },
+ "cases": [
+  {
+   "name": "the links that end on and start inside a removed frame go, and so does the start screen",
+   "operations": [
+    {
+     "kind": "DeleteNode",
+     "id": {
+      "value": "detail"
+     }
+    }
+   ],
+   "start": null,
+   "links": [
+    "l-other",
+    "l-var"
+   ]
+  },
+  {
+   "name": "a link goes with the group around its layer",
+   "operations": [
+    {
+     "kind": "DeleteNode",
+     "id": {
+      "value": "group"
+     }
+    }
+   ],
+   "start": "detail",
+   "links": [
+    "l-back",
+    "l-other",
+    "l-var"
+   ]
+  },
+  {
+   "name": "a link that changes a removed instance goes",
+   "operations": [
+    {
+     "kind": "DeleteNode",
+     "id": {
+      "value": "inst"
+     }
+    }
+   ],
+   "start": "detail",
+   "links": [
+    "l-go",
+    "l-back",
+    "l-other"
+   ]
+  },
+  {
+   "name": "a layer without a link takes none",
+   "operations": [
+    {
+     "kind": "DeleteNode",
+     "id": {
+      "value": "loose"
+     }
+    }
+   ],
+   "start": "detail",
+   "links": [
+    "l-go",
+    "l-back",
+    "l-other",
+    "l-var"
+   ]
+  },
+  {
+   "name": "a command that removes a link already gone with its layer is accepted",
+   "operations": [
+    {
+     "kind": "DeleteNode",
+     "id": {
+      "value": "detail"
+     }
+    },
+    {
+     "kind": "DeletePrototypeLink",
+     "page_id": {
+      "value": "p"
+     },
+     "id": {
+      "value": "l-go"
+     }
+    }
+   ],
+   "start": null,
+   "links": [
+    "l-other",
+    "l-var"
+   ]
+  },
+  {
+   "name": "a link is removed by name once only",
+   "operations": [
+    {
+     "kind": "DeletePrototypeLink",
+     "page_id": {
+      "value": "p"
+     },
+     "id": {
+      "value": "l-go"
+     }
+    },
+    {
+     "kind": "DeletePrototypeLink",
+     "page_id": {
+      "value": "p"
+     },
+     "id": {
+      "value": "l-go"
+     }
+    }
+   ],
+   "error": "l-go"
+  },
+  {
+   "name": "the id of a removed link is not used again in the same step",
+   "operations": [
+    {
+     "kind": "DeleteNode",
+     "id": {
+      "value": "detail"
+     }
+    },
+    {
+     "kind": "CreatePrototypeLink",
+     "page_id": {
+      "value": "p"
+     },
+     "id": {
+      "value": "l-go"
+     },
+     "source_node_id": {
+      "value": "button"
+     },
+     "trigger": "click",
+     "target_frame_id": {
+      "value": "end"
+     }
+    }
+   ],
+   "error": "l-go"
+  },
+  {
+   "name": "with every end removed nothing of the prototype is left",
+   "operations": [
+    {
+     "kind": "DeleteNode",
+     "id": {
+      "value": "home"
+     }
+    },
+    {
+     "kind": "DeleteNode",
+     "id": {
+      "value": "detail"
+     }
+    },
+    {
+     "kind": "DeleteNode",
+     "id": {
+      "value": "end"
+     }
+    }
+   ],
+   "start": null,
+   "links": []
+  }
+ ]
+}

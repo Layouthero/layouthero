@@ -10,6 +10,7 @@ import {
   lookValueUses,
   packArchive,
   parseId,
+  resolveInstance,
   sha256HexSync,
   tokenUsage,
   type Document,
@@ -149,22 +150,38 @@ describe("places that look inside values", () => {
 });
 
 describe("corners in a style named by a value", () => {
-  const corners = { radii: [8, 8, 8, 8] as [number, number, number, number], smooth: 0.5, proportion_lock: true };
-  it("detaching writes the style's corners as a covered value", () => {
-    const doc = makeDocument({ "box.style": "look" });
-    doc.styles![0]!.corners = corners;
+  // A copy holds one `radius` for a layer. A `surface.corners` value of its own is read by nothing.
+  const rounded = (smooth: number) => ({ radii: [8, 8, 8, 8] as [number, number, number, number], smooth, proportion_lock: true });
+  const detach = (doc: Document) => {
     const store = new DocumentStore({ document: doc });
     const result = store.applyBatch({ expected_revision: store.getRevision(), operations: [{ kind: "DeleteStyle", id: parseId("look"), detach: true }] });
     expect(result.ok ? "" : result.error.message).toBe("");
-    expect(store.getDocument().manifest.pages[0]!.nodes[0]!.overrides["box.surface.corners"]).toEqual(corners);
+    const after = store.getDocument();
+    const instance = after.manifest.pages[0]!.nodes[0]!;
+    const resolved = resolveInstance(after, instance);
+    expect(resolved.diagnostics).toEqual([]);
+    return { overrides: instance.overrides, box: resolved.resolved_nodes.find((item) => item.template_node_id.value === "box")! };
+  };
+
+  it("detaching writes the style's corners as the one radius a copy holds", () => {
+    const doc = makeDocument({ "box.style": "look" });
+    doc.styles![0]!.corners = rounded(0);
+    const { overrides } = detach(doc);
+    expect(overrides["box.radius"]).toBe(8);
+    expect(Object.keys(overrides)).not.toContain("box.surface.corners");
   });
 
-  it("detaching writes no corners where the style has none, but takes the layer's own away", () => {
+  it("detaching writes no corners that a copy cannot hold", () => {
     const doc = makeDocument({ "box.style": "look" });
-    doc.components[0]!.nodes[1]!.surface = { corners };
-    const store = new DocumentStore({ document: doc });
-    const result = store.applyBatch({ expected_revision: store.getRevision(), operations: [{ kind: "DeleteStyle", id: parseId("look"), detach: true }] });
-    expect(result.ok ? "" : result.error.message).toBe("");
-    expect(store.getDocument().manifest.pages[0]!.nodes[0]!.overrides["box.surface.corners"]).toBeNull();
+    doc.styles![0]!.corners = rounded(0.5);
+    expect(Object.keys(detach(doc).overrides).filter((key) => /radius|corners/.test(key))).toEqual([]);
+  });
+
+  it.each([0, 0.5])("detaching keeps the layer's own corners (smoothing %s) under a style that has none", (smooth) => {
+    const doc = makeDocument({ "box.style": "look" });
+    doc.components[0]!.nodes[1]!.surface = { corners: rounded(smooth) };
+    const { overrides, box } = detach(doc);
+    expect(Object.keys(overrides).filter((key) => /radius|corners/.test(key))).toEqual([]);
+    expect(box.node.surface?.corners).toEqual(rounded(smooth));
   });
 });

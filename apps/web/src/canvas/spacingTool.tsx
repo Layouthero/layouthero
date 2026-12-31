@@ -1,6 +1,7 @@
 // V5-F08, 0.4.7: the handles for spacing on the canvas: the gap and padding of a chosen auto layout,
 // and the gaps and places of three or more evenly spaced layers. One drag is one step; Escape leaves nothing.
 import * as React from "react";
+import { shownPage } from "./drawnRange.ts";
 import { activeRange, effectiveArtworkTheme, isAnchored, placeAsk, placeItems, resolveNodeLayout, takesPlaceInFlow, type CommandResult, type ApplyResult, type Document, type Layout, type Node, type Operation, type Page } from "@layouthero/core";
 import { useI18n } from "../i18n/index.ts";
 import { layerWord } from "../i18n/shownName.ts";
@@ -102,12 +103,15 @@ type KeyLike = { key: string; preventDefault: () => void; stopPropagation: () =>
 /** The chosen auto layout with its handles, or the chosen layers when they stand evenly. */
 function subjectOf(document: Document, page: Page, selection: readonly string[], sceneNodes: readonly SceneBox[], zoom: number, grids: readonly RendererGrid[] | undefined): Subject | null {
   const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
+  // Whether a layer is hidden or pinned is what the canvas shows.
+  const shown = shownPage(document, page, sceneNodes);
+  const shownById = new Map(shown.nodes.map((node) => [node.id.value, node]));
   const scene = new Map(sceneNodes.map((box) => [box.id, box]));
   const inInstance = (node: Node): boolean => node.kind === "instance" || (node.parent_id ? inInstance(byId.get(node.parent_id.value)!) : false);
   if (selection.length === 1) {
     const node = byId.get(selection[0]!);
     const box = scene.get(selection[0]!);
-    if (!node || !box || !node.visible || node.layout.kind === "none" || inInstance(node) || !selectionBlock(page, node.id.value).ok) return null;
+    if (!node || !box || !shownById.get(node.id.value)!.visible || node.layout.kind === "none" || inInstance(node) || !selectionBlock(shown, node.id.value).ok) return null;
     if (Math.min(box.width, box.height) * zoom < SMALLEST_FRAME_PX) return null;
     // The canvas edits the base values: where the drawn width range has an auto layout of its own, a handle would
     // change a number that nobody sees.
@@ -137,9 +141,10 @@ function subjectOf(document: Document, page: Page, selection: readonly string[],
     const id = node.id.value;
     const box = scene.get(id);
     const parent = node.parent_id ? byId.get(node.parent_id.value) : undefined;
-    if (!box || !node.visible || (parent && parent.layout.kind !== "none") || isAnchored(node) || (inInstance(node) && node.kind !== "instance")) return null;
+    const now = shownById.get(id)!;
+    if (!box || !now.visible || (parent && shownById.get(parent.id.value)!.layout.kind !== "none") || isAnchored(now) || (inInstance(node) && node.kind !== "instance")) return null;
     boxes.push({ id, ...turnedBounds(box) });
-    if (!selectionBlockIn(byId, id).ok) stays.add(id);
+    if (!selectionBlockIn(shownById, id).ok) stays.add(id);
   }
   if (boxes.some((box) => Math.min(box.width, box.height) * zoom < SMALLEST_LAYER_PX)) return null;
   const even = evenOf(boxes);
@@ -152,7 +157,8 @@ function subjectOf(document: Document, page: Page, selection: readonly string[],
   return { kind: "even", even, boxes, stays, locked };
 }
 
-function repeatableOf(page: Page, selection: readonly string[], sceneNodes: readonly SceneBox[], zoom: number): Repeatable | null {
+function repeatableOf(document: Document, base: Page, selection: readonly string[], sceneNodes: readonly SceneBox[], zoom: number): Repeatable | null {
+  const page = shownPage(document, base, sceneNodes);
   const node = selection.length === 1 ? page.nodes.find((item) => item.id.value === selection[0]) : undefined;
   const box = node ? sceneNodes.find((item) => item.id === node.id.value) : undefined;
   if (!node || !box || !node.visible || isLaidOut(page, node) || !selectionBlock(page, node.id.value).ok) return null;
@@ -203,7 +209,7 @@ export function useSpacingTool(options: SpacingToolOptions) {
     [options.shown, document, page, selection, sceneNodes, zoom, options.grids],
   );
   const repeatable = React.useMemo(
-    () => (options.shown && page && sceneNodes ? repeatableOf(page, selection, sceneNodes, zoom) : null),
+    () => (options.shown && page && sceneNodes ? repeatableOf(document, page, selection, sceneNodes, zoom) : null),
     [options.shown, page, selection, sceneNodes, zoom],
   );
   const dragRef = React.useRef<Drag | null>(null);

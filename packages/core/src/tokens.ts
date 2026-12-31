@@ -1303,9 +1303,7 @@ export function contrastRatio(fg: ColorValue, bg: ColorValue): number {
 
 /** Whether a variant of a component sets the token on one of its layers. */
 export function variantUsesToken(component: Component, tokenId: Id): boolean {
-  return (component.variants ?? []).some((variant) => Object.entries(variant.properties).some(
-    ([key, value]) => key.includes("token_bindings.") && (value as { token_id?: unknown } | null)?.token_id === tokenId.value,
-  ));
+  return (component.variants ?? []).some((variant) => valueTokenRefs(variant.properties).some((ref) => ref.tokenId === tokenId.value));
 }
 
 /**
@@ -1344,15 +1342,15 @@ export function tokenAliasTargets(token: Token): string[] {
 /** One place of a layer that names a token. */
 export type NodeTokenRef = { tokenId: string } & Pick<TokenNodeBindingRef, "property" | "variant_axis" | "override_key" | "baseline_grid" | "item">;
 
-export function nodeTokenRefs(node: Node, tokens: readonly Token[] = []): NodeTokenRef[] {
+/**
+ * The places of a map of values keyed as overrides are (`token_bindings.width`, `label.surface.fills`) that name a
+ * token. What an instance changed and what a variant of a component sets are such maps: every reader of the tokens
+ * in one of them asks here, so that no kind of value is left out of one of them.
+ */
+export function valueTokenRefs(values: Readonly<Record<string, unknown>>, tokens: readonly Token[] = []): NodeTokenRef[] {
   const refs: NodeTokenRef[] = [];
-  for (const property of TOKEN_BINDING_PROPERTIES) {
-    const tokenId = node.token_bindings?.[property]?.value;
-    if (tokenId !== undefined) refs.push({ tokenId, property });
-  }
-  // An instance keeps what it changed: `token_bindings.width`, `label.token_bindings.fill`.
-  // A look value of an instance: the tokens of its items, as of a layer's own surface.
-  for (const [key, value] of Object.entries(node.overrides)) {
+  // A look value: the tokens of its items, as of a layer's own surface.
+  for (const [key, value] of Object.entries(values)) {
     const property = overrideProperty(key);
     const list = (["surface.fills", "surface.strokes", "surface.shadows"] as const).find((name) => name === property);
     if (!list || !Array.isArray(value)) continue;
@@ -1361,7 +1359,7 @@ export function nodeTokenRefs(node: Node, tokens: readonly Token[] = []): NodeTo
       refs.push({ tokenId: use.token_id, property: use.property === "width" ? "width" : "fill", item, override_key: key });
     }
   }
-  for (const [key, value] of Object.entries(node.overrides)) {
+  for (const [key, value] of Object.entries(values)) {
     if (!isPlainObject(value) || typeof value.token_id !== "string") continue;
     // A value of a property names no slot: a yes/no variable shows a layer, any other gives its words.
     const property = key.includes("token_bindings.")
@@ -1371,6 +1369,16 @@ export function nodeTokenRefs(node: Node, tokens: readonly Token[] = []): NodeTo
         : "characters";
     if (isTokenBindingProperty(property)) refs.push({ tokenId: value.token_id, property, override_key: key });
   }
+  return refs;
+}
+
+export function nodeTokenRefs(node: Node, tokens: readonly Token[] = []): NodeTokenRef[] {
+  const refs: NodeTokenRef[] = [];
+  for (const property of TOKEN_BINDING_PROPERTIES) {
+    const tokenId = node.token_bindings?.[property]?.value;
+    if (tokenId !== undefined) refs.push({ tokenId, property });
+  }
+  refs.push(...valueTokenRefs(node.overrides, tokens));
   for (const [axis, tokenId] of Object.entries(node.variant_tokens ?? {})) {
     refs.push({ tokenId, property: "variant", variant_axis: axis });
   }

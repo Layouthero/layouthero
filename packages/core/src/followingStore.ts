@@ -43,7 +43,13 @@ export function followingStoreClass(): FollowingStoreClass {
       const result = super.applyBatch({ ...batch, operations: followed.batch }, actorOverride, approvalOverride, beforeCommit);
       if (result.ok && key !== null) this.sent.set(key, { asked: JSON.stringify(batch.operations), operations: followed.batch });
       if (result.ok) return { ok: true, value: { ...result.value, operations: followed.batch } };
-      return super.applyBatch(batch, actorOverride, approvalOverride, beforeCommit);
+      const alone = super.applyBatch(batch, actorOverride, approvalOverride, beforeCommit);
+      // The edit landed without the updates: every component that was to follow says why it waits.
+      if (alone.ok && !result.ok) {
+        const refused = followed.batch.slice(batch.operations.length).flatMap((op) => (op.kind === "UpdateComponent" ? [{ component: op.id, reason: `refused: ${result.error.message}` }] : []));
+        this.followWaiting = [...followed.waiting, ...refused];
+      }
+      return alone;
     }
   } as FollowingStoreClass;
   return cached;

@@ -19,6 +19,7 @@ import {
   type Operation,
   type PrototypeLinkInput,
 } from "./index";
+import { withoutLayer } from "./danglingFixture";
 
 function makeNode(id: string, kind: Node["kind"], parent: string | null, children: string[] = []): Node {
   return {
@@ -223,7 +224,12 @@ describe("a broken variant_change is a diagnostic, not a load error", () => {
     expect(codes(store.getDocument())).toEqual([]);
   };
 
-  it("instance delete", () => broken({ kind: "DeleteNode", id: parseId("sw") }, "variant_instance_missing"));
+  it("an instance gone from an older file", () => {
+    const old = withoutLayer(stateStore().getDocument(), "sw");
+    expect(codes(old)).toContain("variant_instance_missing");
+    const parsed = parseDocumentJson(toJson(old));
+    expect(parsed.ok).toBe(true);
+  });
 
   it("component swap", () =>
     broken(

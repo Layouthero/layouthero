@@ -132,5 +132,37 @@ pub fn instance_root_overrides(template: &Node, instance: &Node) -> Vec<WidthOve
     for entry in &instance.width_overrides {
         set_override_values(&mut merged, &entry.range_ids, &entry.set);
     }
+    shown_where_both_are(&mut merged, template, instance);
     merged
+}
+
+/// At a width the copy is shown when its own layer and the main layer of the component both are.
+fn shown_where_both_are(merged: &mut Vec<WidthOverride>, template: &Node, instance: &Node) {
+    let said = |node: &Node, range: &Id| {
+        node.width_overrides
+            .iter()
+            .filter(|entry| entry.range_ids.contains(range))
+            .find_map(|entry| entry.set.visible)
+            .unwrap_or(node.visible)
+    };
+    let ranges: Vec<Id> = template
+        .width_overrides
+        .iter()
+        .chain(&instance.width_overrides)
+        .filter(|entry| entry.set.visible.is_some())
+        .flat_map(|entry| entry.range_ids.clone())
+        .collect();
+    for range in ranges {
+        let shown = said(template, &range) && said(instance, &range);
+        let one = std::slice::from_ref(&range);
+        if shown == (template.visible && instance.visible) {
+            clear_override_values(merged, one, Some(&["visible".to_string()]));
+        } else {
+            let set = WidthOverrideSet {
+                visible: Some(shown),
+                ..WidthOverrideSet::default()
+            };
+            set_override_values(merged, one, &set);
+        }
+    }
 }

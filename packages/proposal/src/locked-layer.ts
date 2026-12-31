@@ -26,5 +26,25 @@ export function lockedLayer(before: Document, after: Document, operations: reado
     const changed = locked.find((node) => canonicalJson(made.find((entry) => entry.id.value === node.id.value) ?? null) !== canonicalJson(node));
     if (changed) return refusal(changed);
   }
+  return lockedLinkLost(before, after);
+}
+
+/**
+ * A link of a locked layer, or of a layer inside one, that the commands take with another layer: removing the frame
+ * a link opens removes the link.
+ */
+function lockedLinkLost(before: Document, after: Document): string | null {
+  const left = new Set(after.manifest.pages.flatMap((page) => (page.prototype?.links ?? []).map((link) => link.id.value)));
+  for (const page of before.manifest.pages) {
+    const layers = new Map(page.nodes.map((node) => [node.id.value, node]));
+    for (const link of page.prototype?.links ?? []) {
+      if (left.has(link.id.value)) continue;
+      const seen = new Set<string>();
+      for (let node = layers.get(link.source_node_id.value); node && !seen.has(node.id.value); node = node.parent_id ? layers.get(node.parent_id.value) : undefined) {
+        if (node.locked) return refusal(node);
+        seen.add(node.id.value);
+      }
+    }
+  }
   return null;
 }

@@ -25,7 +25,7 @@ function makeRect(idValue: string, overrides: Partial<Node> = {}): Node {
 }
 
 describe("DeleteNode and prototype links", () => {
-  it("keeps the link when the target is deleted, and undo brings the layer back", () => {
+  it("removes the link with its target, and undo brings both back", () => {
     const source = makeRect("src", { name: "Go" });
     const target = makeRect("dst", { kind: "frame", name: "Destination" });
     const page: Page = {
@@ -62,7 +62,7 @@ describe("DeleteNode and prototype links", () => {
     expect(deleted.ok).toBe(true);
     const afterDelete = store.getDocument().manifest.pages[0]!;
     expect(afterDelete.nodes.map((n) => n.id.value)).toEqual(["src"]);
-    expect(afterDelete.prototype?.links).toHaveLength(1);
+    expect(afterDelete.prototype).toBeUndefined();
 
     const undone = store.undo();
     expect(undone.ok).toBe(true);

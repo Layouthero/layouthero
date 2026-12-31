@@ -39,7 +39,8 @@ export interface PlayHotspot {
   /** Name of the target frame; null when it no longer exists. */
   targetName: string | null;
   /** Set for `set_variant`. */
-  variant: { instanceId: string; instanceName: string; values: PrototypeVariantChange["values"] } | null;
+  /** `instanceName` is null when the instance is no longer on the page. */
+  variant: { instanceId: string; instanceName: string | null; values: PrototypeVariantChange["values"] } | null;
   /** Why a `set_variant` link cannot be applied. */
   problem: VariantChangeProblem | null;
   transition: PrototypeTransition | null;
@@ -94,7 +95,7 @@ export function hotspotsForFrame(
       targetFrameId: link.target_frame_id.value,
       targetName: target ? target.name : null,
       variant: change
-        ? { instanceId, instanceName: byId.get(instanceId)?.name ?? instanceId, values: change.values }
+        ? { instanceId, instanceName: byId.get(instanceId)?.name ?? null, values: change.values }
         : null,
       problem,
       transition: link.transition ?? null,
@@ -125,8 +126,9 @@ export function documentHasOverlayLinks(document: Document): boolean {
 export interface PlayDiagnostic {
   code: PrototypeDiagnosticCode;
   linkId: string | null;
-  /** Name of the link's source layer (or the id when it is gone). */
-  layer: string;
+  pageId: string;
+  /** Name of the link's source layer; null when the layer is gone. Empty for a problem of no layer. */
+  layer: string | null;
 }
 
 /**
@@ -144,11 +146,12 @@ export function playDiagnostics(document: Document): PlayDiagnostic[] {
     for (const diagnostic of prototypeDiagnostics(page, document.components)) {
       if (diagnostic.code === "no_start_frame") continue;
       if (diagnostic.code === "dangling_start_frame") danglingStart = true;
-      const layer = page.nodes.find((node) => node.id.value === diagnostic.nodeId)?.name ?? diagnostic.nodeId ?? "";
-      out.push({ code: diagnostic.code, linkId: diagnostic.linkId ?? null, layer });
+      const source = page.nodes.find((node) => node.id.value === diagnostic.nodeId);
+      const layer = source ? source.name : diagnostic.nodeId ? null : "";
+      out.push({ code: diagnostic.code, linkId: diagnostic.linkId ?? null, pageId: page.id.value, layer });
     }
   }
-  if (!hasStart && !danglingStart && hasFrame) out.unshift({ code: "no_start_frame", linkId: null, layer: "" });
+  if (!hasStart && !danglingStart && hasFrame) out.unshift({ code: "no_start_frame", linkId: null, pageId: "", layer: "" });
   return out;
 }
 

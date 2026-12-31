@@ -101,6 +101,7 @@ import {
   type ComponentProperty,
   slotComponent,
   validateVariantSelection,
+  overrideKeyAllowed,
   resolveNestedOverridePath,
   chosenComponentId,
   levelValues,
@@ -1875,32 +1876,55 @@ function computePreviewDiff(prev: Document, next: Document): PreviewDiff {
 
 /** An instance value that names a deleted style becomes the covered values of that style.
  * A value the instance already has for one of the covered keys wins. A field the style does not
- * have but the component's layer does is written empty, so the layer's own value does not come back. */
-function detachInstanceStyleValue(doc: Document, node: Node, key: string, style: SavedStyle): void {
+ * have but the component's layer does is written empty, so the layer's own value does not come back.
+ * Gives what the component has to let instances change so that the written values count: a component that
+ * lets a copy choose a style only would ignore them.
+ * `onInstance` is for a style put on the instance itself: it is drawn on the component's main layer whatever the
+ * component lets a copy change, and covers the values the instance holds there, so it replaces them. */
+function detachInstanceStyleValue(doc: Document, node: Node, key: string, style: SavedStyle, onInstance = false): { component: Component; key: string }[] {
   const segments = key.split("/");
   const final = segments[segments.length - 1]!;
   const dot = final.indexOf(".");
   const templateId = final.slice(0, dot);
   const property = final.slice(dot + 1);
   let targetComponent = node.component_ref ? doc.components.find((item) => item.id.value === node.component_ref!.value) : undefined;
+  // Whether the instance shows the style now: a value that nothing reads must not start to count.
+  let seen = targetComponent !== undefined && (onInstance || overrideKeyAllowed(targetComponent, key, property));
   if (segments.length > 1 && targetComponent) {
     const resolved = resolveNestedOverridePath(targetComponent, key, doc.components, node.overrides);
+    seen = resolved.ok;
     if (resolved.ok) targetComponent = resolved.targetComponent;
   }
   const layer = targetComponent?.nodes.find((item) => item.id.value === templateId);
   const fields = property === "style" ? ["fills", "strokes", "corners"] : ["shadows", "blur", "more_blur"];
+  const written: string[] = [];
+  const write = (name: string, value: unknown): void => {
+    const destKey = key.slice(0, key.length - final.length) + `${templateId}.${name}`;
+    if (!onInstance && Object.prototype.hasOwnProperty.call(node.overrides, destKey)) return;
+    node.overrides[destKey] = value;
+    written.push(name);
+  };
   for (const field of fields) {
-    const destKey = key.slice(0, key.length - final.length) + `${templateId}.surface.${field}`;
-    if (Object.prototype.hasOwnProperty.call(node.overrides, destKey)) continue;
     const styleValue = (style as unknown as Record<string, unknown>)[field];
-    if (styleValue !== undefined) node.overrides[destKey] = deepClone(styleValue);
-    else if (field === "blur" || field === "corners") {
-      if (layer?.surface?.[field]) node.overrides[destKey] = null;
+    if (field === "corners") {
+      // A style without corners leaves the layer's own, and a text or an ellipse takes none. An instance holds one
+      // radius for a layer, so only corners that are all alike and not smoothed.
+      const corners = layer?.kind === "text" || layer?.kind === "ellipse" ? undefined : style.corners;
+      const radius = corners?.radii[0];
+      if (radius !== undefined && corners!.radii.every((item) => item === radius) && !corners!.smooth && !layer?.surface?.corners?.smooth) write("radius", radius);
+    } else if (styleValue !== undefined) write(`surface.${field}`, deepClone(styleValue));
+    else if (field === "blur") {
+      if (layer?.surface?.blur) write("surface.blur", null);
     } else if ((layer?.surface?.[field as "fills" | "strokes" | "shadows" | "more_blur"]?.length ?? 0) > 0) {
-      node.overrides[destKey] = [];
+      write(`surface.${field}`, []);
     }
   }
-  delete node.overrides[key];
+  if (!onInstance) delete node.overrides[key];
+  if (!seen || !targetComponent) return [];
+  const component = targetComponent;
+  return written
+    .filter((name) => !overrideKeyAllowed(component, `${templateId}.${name}`, name))
+    .map((name) => ({ component, key: `${templateId}.${name}` }));
 }
 
 function collectTargetIds(operations: Operation[]): Id[] {
@@ -2274,6 +2298,23 @@ export function previewPushOverrides(document: Document, instanceId: Id, keys?: 
   };
 }
 
+
+/** Links a layer removal took with it in this batch, by page id and then link id, so a link id on
+ * another page and a layer id that merely spells the same are not confused with them. */
+type BatchUnlinked = Map<string, Set<string>>;
+
+function noteUnlinked(batchUnlinked: BatchUnlinked, pageId: string, linkId: string): void {
+  let links = batchUnlinked.get(pageId);
+  if (!links) batchUnlinked.set(pageId, (links = new Set()));
+  links.add(linkId);
+}
+
+function takeUnlinked(batchUnlinked: BatchUnlinked, pageId: string, linkId: string): boolean {
+  const links = batchUnlinked.get(pageId);
+  if (!links?.delete(linkId)) return false;
+  if (links.size === 0) batchUnlinked.delete(pageId);
+  return true;
+}
 
 export class DocumentStore {
   private currentDoc: Document;
@@ -3113,7 +3154,8 @@ export class DocumentStore {
     const next: Document = { ...doc, manifest: { ...doc.manifest, pages } };
     const changedIds: Id[] = [];
     const batchDeleted = new Set<string>();
-    const refused = withPlaces(next, operations, () => operations.some((op) => this.applyOperation(next, op, changedIds, batchDeleted) !== null));
+    const batchUnlinked: BatchUnlinked = new Map();
+    const refused = withPlaces(next, operations, () => operations.some((op) => this.applyOperation(next, op, changedIds, batchDeleted, batchUnlinked) !== null));
     if (refused) return null;
 
     let bytes = this.currentWireBytes();
@@ -3135,10 +3177,11 @@ export class DocumentStore {
     const next = deepClone(this.currentDoc);
     const changedIds: Id[] = [];
     const batchDeleted = new Set(this.deletedIds);
+    const batchUnlinked: BatchUnlinked = new Map();
 
     const opErr = withPlaces(next, operations, () => {
       for (const op of operations) {
-        const refused = this.applyOperation(next, op, changedIds, batchDeleted);
+        const refused = this.applyOperation(next, op, changedIds, batchDeleted, batchUnlinked);
         if (refused) return refused;
       }
       return null;
@@ -3208,7 +3251,8 @@ export class DocumentStore {
     doc: Document,
     op: Operation,
     changedIds: Id[],
-    batchDeleted: Set<string>
+    batchDeleted: Set<string>,
+    batchUnlinked: BatchUnlinked
   ): CommandError | null {
     const textIssue = textOperationIssue(doc, op) ?? opacityOperationIssue(doc, op);
     if (textIssue) {
@@ -3798,6 +3842,7 @@ export class DocumentStore {
           });
         }
         const idx = page.prototype?.links.findIndex((item) => item.id.value === op.id.value) ?? -1;
+        if (idx < 0 && takeUnlinked(batchUnlinked, op.page_id.value, op.id.value)) return null;
         if (idx < 0) {
           return commandError("NODE_NOT_FOUND", `Prototype link ${op.id.value} not found`, {
             id: op.id.value,
@@ -4004,17 +4049,34 @@ export class DocumentStore {
               node_ids: layers.map((node) => node.id.value),
             });
           }
+          const lets: { component: Component; key: string }[] = [];
+          const detached = new Set<Node>();
           for (const node of layers) {
             const fields = (["style", "effect_style"] as const).filter((field) => node[field] === op.id.value);
             applyNodePatchFields(node, detachedStylePatch(doc, node, fields));
+            const main = node.kind === "instance" ? doc.components.find((item) => item.id.value === node.component_ref?.value)?.root_node_id.value : undefined;
+            for (const field of main === undefined ? [] : fields) {
+              lets.push(...detachInstanceStyleValue(doc, node, `${main}.${field}`, styles[index]!, true));
+              detached.add(node);
+            }
             // An instance's own look names the style in a value: the value is replaced by the
             // covered values of the style, so the layer keeps how it looks.
             for (const [key, value] of Object.entries(node.overrides)) {
               const property = overrideProperty(key);
               if ((property === "style" || property === "effect_style") && value === op.id.value) {
-                detachInstanceStyleValue(doc, node, key, styles[index]!);
+                lets.push(...detachInstanceStyleValue(doc, node, key, styles[index]!));
+                detached.add(node);
               }
             }
+          }
+          // The component lets copies change what the style gave them, unless that would wake a value another copy
+          // holds under the same key and that nothing reads today.
+          const holders = [...doc.manifest.pages, ...doc.components].flatMap((holder) => holder.nodes);
+          for (const { component, key } of lets) {
+            if (component.overrides_whitelist.includes(key)) continue;
+            if (holders.some((node) => !detached.has(node) && node.component_ref?.value === component.id.value && key in node.overrides)) continue;
+            component.overrides_whitelist.push(key);
+            changedIds.push(deepClone(component.id));
           }
           styles.splice(index, 1);
         }
@@ -4279,7 +4341,7 @@ export class DocumentStore {
         const lockErr = ensureUnlocked(doc, loc, op.id);
         if (lockErr) return lockErr;
 
-        return removeSubtree(doc, loc, op.id, changedIds, batchDeleted);
+        return removeSubtree(doc, loc, op.id, changedIds, batchDeleted, batchUnlinked);
       }
       case "SetLayout": {
         const loc = findNodeContainer(doc, op.id);
@@ -4923,7 +4985,7 @@ export class DocumentStore {
           if (propertiesErr) return propertiesErr;
         }
         if (before) {
-          const slotsErr = settleSlots(doc, before, op.confirm === true, op.keep_content === true, changedIds, batchDeleted);
+          const slotsErr = settleSlots(doc, before, op.confirm === true, op.keep_content === true, changedIds, batchDeleted, batchUnlinked);
           if (slotsErr) return slotsErr;
         }
         changedIds.push(deepClone(op.id));
@@ -5738,7 +5800,7 @@ function collectAncestorChain(doc: Document, startId: Id): Id[] {
 }
 
 /** Takes a layer and all layers in it away; refused when one of them is locked. */
-function removeSubtree(doc: Document, loc: ContainerLoc, id: Id, changedIds: Id[], batchDeleted: Set<string>): CommandError | null {
+function removeSubtree(doc: Document, loc: ContainerLoc, id: Id, changedIds: Id[], batchDeleted: Set<string>, batchUnlinked: BatchUnlinked): CommandError | null {
   const subtreeIds = collectSubtreeIds(doc, loc, id);
   for (const subId of subtreeIds) {
     const subNode = findNodeInContainer(doc, loc, subId);
@@ -5763,6 +5825,7 @@ function removeSubtree(doc: Document, loc: ContainerLoc, id: Id, changedIds: Id[
         sec.frame_ids = sec.frame_ids.filter((id) => !subtreeSet.has(id.value));
       }
     }
+    unlinkRemoved(targetPage, subtreeSet, batchDeleted, batchUnlinked);
   } else {
     doc.components[loc.index]!.nodes = doc.components[loc.index]!.nodes.filter(
       (n) => !subtreeSet.has(n.id.value)
@@ -5774,6 +5837,29 @@ function removeSubtree(doc: Document, loc: ContainerLoc, id: Id, changedIds: Id[
     changedIds.push(deepClone(deletedId));
   }
   return null;
+}
+
+/**
+ * No link is left without an end: the ones that start at, open or change a removed layer go with it,
+ * and so does a start screen. A later command of the same step that removes such a link finds it done.
+ */
+function unlinkRemoved(page: Page, removed: ReadonlySet<string>, batchDeleted: Set<string>, batchUnlinked: BatchUnlinked): void {
+  const prototype = page.prototype;
+  if (!prototype) return;
+  const kept = prototype.links.filter((link) => {
+    const lost = removed.has(link.source_node_id.value) || removed.has(link.target_frame_id.value) ||
+      (link.variant_change !== undefined && removed.has(link.variant_change.instance_node_id.value));
+    if (lost) {
+      batchDeleted.add(link.id.value);
+      noteUnlinked(batchUnlinked, page.id.value, link.id.value);
+    }
+    return !lost;
+  });
+  const startGone = prototype.start_frame_id !== undefined && removed.has(prototype.start_frame_id.value);
+  if (!startGone && kept.length === prototype.links.length) return;
+  prototype.links = kept;
+  if (startGone) delete prototype.start_frame_id;
+  normalizePagePrototype(page);
 }
 
 /** Whether a key is locked. `paint` and `<main layer>.paint` are one key, so a lock on one holds for both. */
@@ -6012,7 +6098,8 @@ function settleSlots(
   confirmed: boolean,
   keep: boolean,
   changedIds: Id[],
-  batchDeleted: Set<string>
+  batchDeleted: Set<string>,
+  batchUnlinked: BatchUnlinked
 ): CommandError | null {
   const settled = planSlotSettle(doc, before, confirmed, keep);
   if (!settled.ok) return commandError("VALIDATION", settled.message, settled.details);
@@ -6037,7 +6124,7 @@ function settleSlots(
       // It may be in a layer that went already.
       const at = findNodeContainer(doc, layer.id);
       if (!at) continue;
-      const removeErr = removeSubtree(doc, at, layer.id, changedIds, batchDeleted);
+      const removeErr = removeSubtree(doc, at, layer.id, changedIds, batchDeleted, batchUnlinked);
       if (removeErr) return removeErr;
     }
   }

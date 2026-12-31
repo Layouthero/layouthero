@@ -6,10 +6,14 @@ use std::collections::BTreeSet;
 
 use serde_json::Value;
 
-/// The property a key ends in: after the last `/`, after the first `.` (the layer id).
+/// The property a key ends in: after the last `/`, after the first `.` (the layer id). The main layer
+/// may be named without its id: a look key such as `surface.fills` is its own property.
 #[must_use]
 pub fn override_property(key: &str) -> &str {
     let last = key.rsplit('/').next().unwrap_or(key);
+    if LOOK_PROPERTIES.contains(&last) {
+        return last;
+    }
     match last.find('.') {
         Some(dot) => &last[dot + 1..],
         None => last,

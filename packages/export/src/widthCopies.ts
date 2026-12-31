@@ -3,6 +3,7 @@
 // differ, a second time: its copy stands beside it, each is shown in its own ranges, and the copy's ids carry the
 // range. Only below a frame that fills the width, which is where the values of a range are written at all.
 import {
+  percentsOfNothing,
   controlsOfInstance,
   documentInUse,
   instanceForWidth,
@@ -190,11 +191,46 @@ function withCopy(page: Page, used: Document, sets: ComponentSet[], candidate: C
   return { page: { ...page, nodes, ordered_root_ids: beside(page.ordered_root_ids) }, ids, rootId };
 }
 
+/** `size_rel` without its height; `null` when nothing is left of it. */
+const withoutHeight = (rel: NonNullable<Node["size_rel"]>): Node["size_rel"] | null => (rel.width ? { width: rel.width } : null);
+
+/** A percent of rows nothing gives a height is left out, for every width: the layer is written with its own height. */
+function withKnownPercents(expansion: ExportExpansion): ExportExpansion {
+  const ranges = expansion.document.manifest.breakpoints ?? [];
+  const asks = (rel: Node["size_rel"]): boolean => rel?.height?.of === "parent";
+  let changed = false;
+  const pages = expansion.document.manifest.pages.map((page) => {
+    if (!page.nodes.some((node) => asks(node.size_rel) || node.width_overrides?.some(({ set }) => asks(set.size_rel ?? undefined)))) return page;
+    const unknown = percentsOfNothing(page.nodes);
+    const inRanges = ranges.map((range) => ({ id: range.id, unknown: percentsOfNothing(page.nodes.map((node) => nodeForRange(node, range.id.value))) }));
+    if (unknown.size === 0 && inRanges.every((range) => range.unknown.size === 0)) return page;
+    changed = true;
+    return {
+      ...page,
+      nodes: page.nodes.map((node) => {
+        const id = node.id.value;
+        const base = unknown.has(id) ? withoutHeight(node.size_rel!) : (node.size_rel ?? null);
+        let overrides = node.width_overrides;
+        for (const range of inRanges) {
+          const form = nodeForRange(node, range.id.value).size_rel ?? null;
+          const wanted = range.unknown.has(id) ? withoutHeight(form!) : form;
+          // Written only where the range would else take the wrong one from the usual values.
+          if (wanted !== form || (unknown.has(id) && form === (node.size_rel ?? null))) overrides = setOverrideValues(overrides, [range.id], { size_rel: wanted ?? null });
+        }
+        if (overrides === node.width_overrides && !unknown.has(id)) return node;
+        const { size_rel: _rel, width_overrides: _overrides, ...bare } = node;
+        return { ...bare, ...(base ? { size_rel: base } : {}), ...(overrides ? { width_overrides: overrides } : {}) };
+      }),
+    };
+  });
+  return changed ? { ...expansion, document: { ...expansion.document, manifest: { ...expansion.document.manifest, pages } } } : expansion;
+}
+
 /** `source` expanded as the exports write it: the usual variants, and what the ranges need beside them. */
 export function expandForExport(source: Document): ExportExpansion {
   const found = candidates(source);
   const alternatives = new Map<string, Map<string, Node>>();
-  if (found.length === 0) return { ...expandInstances(source, { range: null }), source, choice: { range: null }, alternatives };
+  if (found.length === 0) return withKnownPercents({ ...expandInstances(source, { range: null }), source, choice: { range: null }, alternatives });
   const used = documentInUse(source);
   const sets = widthSets(used);
   const rangeNames = new Map((source.manifest.breakpoints ?? []).map((range) => [range.id.value, range.name]));
@@ -248,5 +284,5 @@ export function expandForExport(source: Document): ExportExpansion {
         suggestion: "Set the width of the root frame to Fill.",
       }))]
     : expanded.diagnostics;
-  return { ...expanded, diagnostics, source: augmented, choice, alternatives };
+  return withKnownPercents({ ...expanded, diagnostics, source: augmented, choice, alternatives });
 }
