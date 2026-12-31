@@ -40,6 +40,7 @@ import { assetDataUrl } from "../canvas/assetLayers.ts";
 import type { CanvasActions } from "../canvas/CanvasViewport.tsx";
 import { byId } from "../canvas/byId.ts";
 import { leftOutText, splitChangeable } from "../canvas/changeable.ts";
+import { shownPage } from "../canvas/drawnRange.ts";
 import { unionBounds } from "../canvas/camera.ts";
 import { chosenFrames, chosenParent, putPasted, type PastePlace } from "../canvas/pastePlace.ts";
 import { planReplace, replaceFacts, type ReplaceRisk } from "../canvas/pasteReplace.ts";
@@ -475,9 +476,9 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
       const layers = payload.subtrees.map(({ root, page_place }) => ({ geometry: root.geometry, drawn: page_place }));
       const mode = pasteOptions.mode === "in-place" ? ("same" as const) : ("kept" as const);
       // Where it goes: in place of layers, into each of several chosen frames, or to one place.
-      const replaced = pasteOptions.replace && page ? splitChangeable(page, topmostIds(page, [...pasteOptions.replace])) : null;
+      const replaced = pasteOptions.replace && page ? splitChangeable(shownPage(opts.document, page), topmostIds(page, [...pasteOptions.replace])) : null;
       const several = !replaced && pasteOptions.parentId === undefined && page ? chosenFrames(page, opts.selection, sources) : null;
-      const into = several && page ? { ...splitChangeable(page, several.frames), instances: several.instances } : null;
+      const into = several && page ? { ...splitChangeable(shownPage(opts.document, page), several.frames), instances: several.instances } : null;
       const places = replaced ?? into;
       if (places && places.ids.length === 0) {
         opts.notify(leftOutText(getLocaleSnapshot(), places.leftOut.length));
@@ -692,7 +693,7 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
       });
       // Several things from one clipboard lie in a row of steps, so that each one can be taken.
       const several = target ? chosenFrames(target, opts.selection, []) : null;
-      const into = several && target ? { ...splitChangeable(target, several.frames), instances: several.instances } : null;
+      const into = several && target ? { ...splitChangeable(shownPage(opts.document, target), several.frames), instances: several.instances } : null;
       if (into && into.ids.length === 0) {
         opts.notify(leftOutText(getLocaleSnapshot(), into.leftOut.length));
         return;
@@ -853,7 +854,7 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
     if (!canEdit || !page) return;
     const ids = topmostIds(page, selection);
     if (ids.length === 0) return notify(tr("clip.selectToCut"));
-    const indexed = byId(page.nodes);
+    const indexed = byId(shownPage(before!, page).nodes);
     for (const id of ids) {
       const block = selectionBlockIn(indexed, id);
       if (!block.ok) return notify(describeSelectionBlock(page, id, block.reason), "error");
@@ -1015,7 +1016,7 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
     const opts = latest.current;
     const page = opts.document && opts.pageId ? pageOf(opts.document, opts.pageId) : undefined;
     if (!opts.document || !page) return null;
-    const { ids } = splitChangeable(page, topmostIds(page, opts.selection));
+    const { ids } = splitChangeable(shownPage(opts.document, page), topmostIds(page, opts.selection));
     if (ids.length === 0) return null;
     const { layers, inside, links } = replaceFacts(opts.document, page, ids);
     const facts = [

@@ -13,6 +13,7 @@ import {
   resolveNodeLayout,
   runsOf,
   storedValues,
+  styledNode,
   itemTokenUses,
   surfaceSlots,
   type Document,
@@ -323,6 +324,12 @@ function withoutStyleValues(document: Document, node: Node, seen: Node, patch: N
   // What the batch says about a style itself stays as it says.
   if (keys.length === 0 || patch.style !== undefined || patch.effect_style !== undefined) return patch;
   const out: NodePatch = { ...patch };
+  // A patch with all the tokens of the layer was built without those a style covers: they were not seen there.
+  if (patch.token_bindings) {
+    const shown = styledNode(document, node).token_bindings ?? {};
+    const hidden = Object.entries(node.token_bindings ?? {}).filter(([property]) => !(property in shown));
+    out.token_bindings = { ...Object.fromEntries(hidden), ...patch.token_bindings };
+  }
   if (by.fills) {
     if (patch.paint !== undefined && same(patch.paint, seen.paint)) out.paint = node.paint;
     if (patch.fill_color_opacity !== undefined) out.fill_color_opacity = node.fill_color_opacity ?? null;
@@ -361,6 +368,9 @@ export interface HandDetach {
 }
 
 export function withHandDetach(document: Document, batch: CanvasBatch): HandDetach {
+  // Deleting a token writes its values into what the layers store, also under a saved style: nothing there was
+  // set by hand, so no style and no other token comes off.
+  if (batch.operations.some((operation) => operation.kind === "DeleteToken")) return { batch, detached: [], styles: [] };
   const nodes = new Map<string, Node>();
   for (const owner of [...document.manifest.pages, ...document.components]) {
     for (const node of owner.nodes) if (node.token_bindings || node.style || node.effect_style || itemTokenUses(node.surface).length > 0) nodes.set(node.id.value, node);

@@ -4,6 +4,7 @@ import { useStateOf } from "../components/useStateOf.ts";
 import { withHandDetach } from "../canvas/handDetach.ts";
 import { withOwnSize } from "../canvas/ownSizeByHand.ts";
 import { withReleasedPercents } from "../canvas/percentByHand.ts";
+import { useRangeKeeper } from "../canvas/useRangeKeeper.ts";
 import * as React from "react";
 import { assetDataUrl } from "../canvas/assetLayers.ts";
 import { primeProjectFontMetrics } from "../canvas/textParagraphCommand.ts";
@@ -11,10 +12,10 @@ import { layerKindText } from "../i18n/layerKind.ts";
 import { createPortal } from "react-dom";
 import { Circle, Columns3, Command, Crop, Ellipsis, Eye, Frame, Hand, Layers, LibraryBig, Monitor, MonitorSmartphone, MousePointer2, PanelLeftOpen, PanelRightOpen, PenTool, SlidersHorizontal, Slash, Smartphone, Sparkles, Square, SquarePlus, Type, ZoomIn } from "lucide-react";
 import { getLocaleSnapshot, translateCount, translateNow, useI18n } from "../i18n/index.ts";
-import { linksMadeDangling } from "../canvas/danglingLinks.ts";
+import { linksRemovedBy } from "../canvas/removedLinks.ts";
 import { commandErrorText, localizeCommandResult } from "../i18n/commandErrors.ts";
 import { storageErrorMessage } from "../i18n/storageErrors.ts";
-import {
+import { withHiddenCopies,
   effectiveArtworkTheme,
   type ApplyResult,
   type CommandResult,
@@ -137,6 +138,7 @@ import { insideInstance } from "../canvas/insideInstance.ts";
 import { COMPONENT_COMMAND } from "../editor/commandIcons.tsx";
 import { useSelectionSurface } from "../canvas/useSelectionSurface.ts";
 import { flagToggle } from "../canvas/changeable.ts";
+import { shownPage } from "../canvas/drawnRange.ts";
 import { useFocusView } from "../canvas/useFocusView.ts";
 import { SmartSelectionContext, useSmartSelection } from "../canvas/useSmartSelection.ts";
 import type { EditorSession } from "../editor/useEditorSession.ts";
@@ -386,6 +388,9 @@ export const Design: React.FC<DesignProps> = ({
   const shownStatus = canvasStatus && (storedDocument?.manifest.revision ?? 0) <= canvasStatus.revision ? canvasStatus.text : "";
   /** True while a field shows an edit that is not let go yet: its commands are only drawn (see LiveEditContext). */
   const onlyShown = React.useRef(false);
+  /** The files of the pictures, for the engine that keeps sizes at every width; filled where they are known. */
+  const keeperUrls = React.useRef<Readonly<Record<string, string>>>({});
+  const rangeKeeper = useRangeKeeper(loadRenderer, storedDocument, keeperUrls);
   const onCommand = React.useMemo(
     () =>
       onEdit &&
@@ -395,17 +400,20 @@ export const Design: React.FC<DesignProps> = ({
         const hand = stored ? withHandDetach(stored, fitted) : { batch: fitted, detached: [], styles: [] };
         const edit = stored ? { ...hand, batch: withOwnSize(stored, withReleasedPercents(stored, hand.batch)) } : hand;
         if (!onlyShown.current) {
-          // Deleting leaves prototype links in the page; say when they now lead nowhere.
+          // Deleting a layer removes the prototype links that start or end there; say how many.
           const deletedIds = edit.batch.operations.filter((op) => op.kind === "DeleteNode").map((op) => op.id.value);
-          const dangling = deletedIds.length > 0 && before
-            ? linksMadeDangling(before, before.manifest.pages.find((p) => deletedIds.some((id) => p.nodes.some((n) => n.id.value === id)))?.id.value ?? "", deletedIds)
+          const byName = new Set(edit.batch.operations.flatMap((op) => (op.kind === "DeletePrototypeLink" ? [op.id.value] : [])));
+          const unlinked = deletedIds.length > 0 && before
+            ? linksRemovedBy(before, before.manifest.pages.find((p) => deletedIds.some((id) => p.nodes.some((n) => n.id.value === id)))?.id.value ?? "", deletedIds, byName)
             : null;
-          const result = onEdit(edit.batch);
+          const refused = stored ? rangeKeeper.refusal(stored, edit.batch.operations) : null;
+          const result = refused ? { ok: false as const, error: refused } : onEdit(stored ? rangeKeeper.keep(stored, edit.batch, nodes) : edit.batch);
           if (result.ok) liveRevision.current = result.value.revision;
-          if (result.ok && dangling) {
-            notifyAsset.current?.(translateCount(getLocaleSnapshot(), "links.dangling", dangling.count), "info", {
-              label: translateNow("links.dangling.show"),
-              onAction: () => setSelection([dangling.firstSourceId]),
+          if (result.ok && unlinked) {
+            const source = unlinked.firstSourceId;
+            notifyAsset.current?.(translateCount(getLocaleSnapshot(), "links.removed", unlinked.count), "info", source === null ? undefined : {
+              label: translateNow("links.removed.show"),
+              onAction: () => setSelection([source]),
             });
             return result;
           }
@@ -420,21 +428,34 @@ export const Design: React.FC<DesignProps> = ({
         canvasActions.current?.live(edit.batch.operations);
         return { ok: true, value: { revision, changed_ids: [], undo_ref: null } };
       }),
-    [onEdit],
+    [onEdit, rangeKeeper],
   );
   /** What a proposal becomes here, for its pictures and for Apply alike. The boxes on the canvas are of the document as it is now. */
   const fitProposal = React.useCallback<FitOperations>((base, operations) => {
     const { storedDocument: stored, projectedNodes: nodes } = fitGroups.current;
-    return withFittedGroups(base, { expected_revision: base.manifest.revision, operations: [...operations] }, base === stored ? nodes : null).operations;
-  }, []);
-  const onProposal = React.useMemo(
+    const drawn = base === stored ? nodes : null;
+    const fitted = withFittedGroups(base, { expected_revision: base.manifest.revision, operations: [...operations] }, drawn).operations;
+    return rangeKeeper.keepProposal(base, fitted, drawn);
+  }, [rangeKeeper]);
+  /** A batch that is written as it stands, unless it waits for the engine that keeps sizes at every width. */
+  const onApply = React.useMemo(
     () =>
       onEdit &&
       ((batch: CanvasBatch): CommandResult<ApplyResult> => {
         const { storedDocument: stored } = fitGroups.current;
-        return onEdit(stored ? { ...batch, operations: [...fitProposal(stored, batch.operations)] } : batch);
+        const refused = stored ? rangeKeeper.refusal(stored, batch.operations) : null;
+        return refused ? { ok: false, error: refused } : onEdit(batch);
       }),
-    [fitProposal, onEdit],
+    [onEdit, rangeKeeper],
+  );
+  const onProposal = React.useMemo(
+    () =>
+      onApply &&
+      ((batch: CanvasBatch): CommandResult<ApplyResult> => {
+        const { storedDocument: stored } = fitGroups.current;
+        return onApply(stored ? { ...batch, operations: [...fitProposal(stored, batch.operations)] } : batch);
+      }),
+    [fitProposal, onApply],
   );
   const onPreview = React.useMemo(
     () =>
@@ -598,6 +619,7 @@ export const Design: React.FC<DesignProps> = ({
     for (const asset of assets) urls[asset.sha256] = asset.url;
     return urls;
   }, [assets]);
+  keeperUrls.current = assetUrls;
 
   /**
    * Gives the layer another picture from the computer. With `fit` the new one keeps its own proportions inside the
@@ -1375,7 +1397,8 @@ export const Design: React.FC<DesignProps> = ({
 
   // The same answer as `toggleFlag` of the canvas gives: one shown or unlocked layer is enough to hide or lock all.
   const selectionFlags = React.useMemo(() => {
-    const page = document?.manifest.pages.find((item) => item.id.value === pageId);
+    const own = document && withHiddenCopies(document).manifest.pages.find((item) => item.id.value === pageId);
+    const page = document && own && shownPage(document, own, projectedNodes);
     const next = (field: "locked" | "visible") => (page ? flagToggle(page, selection, field) : null);
     const [shown, lock] = [next("visible"), next("locked")];
     // Nothing chosen reads as shown and unlocked.
@@ -1958,7 +1981,7 @@ export const Design: React.FC<DesignProps> = ({
             selection={selection}
             assetUrls={assetUrls}
             canEdit={canEdit}
-            onCommand={onEdit}
+            onCommand={onApply}
             fit={fitProposal}
             onUndo={editor?.undo ? () => editor.undo() : undefined}
             onClose={closeAiAssist}
@@ -2524,6 +2547,7 @@ export const Design: React.FC<DesignProps> = ({
       {canEdit && document && pageId ? (
         <>
           <BatchRenameDialog
+            sceneNodes={projectedNodes}
             open={renameOpen}
             document={document}
             pageId={pageId}
@@ -2572,6 +2596,7 @@ export const Design: React.FC<DesignProps> = ({
             }}
           />
           <FindReplaceDialog
+            sceneNodes={projectedNodes}
             open={findOpen}
             document={document}
             pageId={pageId}

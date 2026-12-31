@@ -2054,8 +2054,11 @@ pub fn swap_layer(layer: &mut Node, next: &Component, components: &[Component]) 
 /// The values a nested layer of `owner` has on the component chosen for it: those of the layer, with
 /// those the outer instance gives by path on top (`accepted` of them). On another component than the
 /// layer's own, a value stays where it fits, one of a property with the same name and kind moves to
-/// that property, and the rest waits.
+/// that property, and the rest waits. `placed` is the layer as the outer instance shows it: a color
+/// it has there, from a value or a variant of the outer copy, is the color of the nested copy's main
+/// layer.
 #[must_use]
+#[allow(clippy::too_many_arguments)]
 pub fn nested_values(
     owner: &Component,
     template_id: &Id,
@@ -2064,16 +2067,74 @@ pub fn nested_values(
     accepted: &[String],
     tokens: &[Token],
     components: &[Component],
+    placed: Option<&Node>,
 ) -> BTreeMap<String, Value> {
     let layer = owner.nodes.iter().find(|node| &node.id == template_id);
     let mut values = layer.map(|node| node.overrides.clone()).unwrap_or_default();
     let swappable = swap_property_of(owner, template_id.as_str()).is_some();
     let prefix = format!("{template_id}/");
+    let shown = component_by_id(
+        components,
+        chosen.or_else(|| {
+            layer
+                .and_then(|node| node.component_ref.as_ref())
+                .map(Id::as_str)
+        }),
+    );
+    // The main layer has two spellings, and a value given later must not lose to the other one.
+    let set = |values: &mut BTreeMap<String, Value>, key: &str, value: Value| {
+        if let Some(component) = shown {
+            let root = format!("{}.", component.root_node_id);
+            let bare = key.strip_prefix(&root).unwrap_or(key);
+            if bare == "paint" || bare == "token_bindings.fill" {
+                values.remove(bare);
+                values.remove(&format!("{root}{bare}"));
+            }
+        }
+        values.insert(key.to_string(), value);
+    };
+    // A color the outer copy gives the nested copy itself is the color of its main layer, where its
+    // component lets a copy say one. A color stored on the layer and never changed stays without
+    // effect, as it always was.
+    let said = |suffix: &str| {
+        let key = format!("{template_id}.{suffix}");
+        accepted.contains(&key) && outer.contains_key(&key)
+    };
+    if let (Some(placed), Some(layer), Some(component)) = (placed, layer, shown) {
+        let mut give = |key: &str, value: Value| {
+            if validate_override_entry_with_components(
+                components, component, key, &value, tokens, &values, None,
+            )
+            .is_ok()
+            {
+                set(&mut values, key, value);
+            }
+        };
+        if placed.paint != Paint::None
+            && (said("paint") || placed.paint != layer.paint)
+            && let Ok(value) = serde_json::to_value(&placed.paint)
+        {
+            give("paint", value);
+        }
+        if let Some(token) = placed
+            .token_bindings
+            .as_ref()
+            .and_then(|bound| bound.fill.as_ref())
+            && (said("token_bindings.fill")
+                || Some(token)
+                    != layer
+                        .token_bindings
+                        .as_ref()
+                        .and_then(|bound| bound.fill.as_ref()))
+        {
+            give("token_bindings.fill", Value::String(token.to_string()));
+        }
+    }
     for (key, value) in outer {
         if let Some(rest) = key.strip_prefix(&prefix)
             && (swappable || accepted.contains(key))
         {
-            values.insert(rest.to_string(), value.clone());
+            set(&mut values, rest, value.clone());
         }
     }
     let own = component_by_id(
@@ -2516,17 +2577,6 @@ pub fn component_usage(document: &Document, component_id: &Id) -> ComponentUsage
     usage
 }
 
-fn collect_token_ids_from_properties(props: &BTreeMap<String, Value>, out: &mut BTreeSet<String>) {
-    for (k, v) in props {
-        // A binding, or the value a property takes from a variable.
-        if (k == "token_bindings" || k.contains("token_bindings.") || token_value_id(v).is_some())
-            && let Some(tid) = v.get("token_id").and_then(Value::as_str)
-        {
-            out.insert(tid.to_string());
-        }
-    }
-}
-
 /// Build the dependency graph across tokens, components, and instances.
 #[must_use]
 pub fn document_dependency_graph(document: &Document) -> DocumentDependencyGraph {
@@ -2544,10 +2594,15 @@ pub fn document_dependency_graph(document: &Document) -> DocumentDependencyGraph
                     tset.insert(tid.as_str().to_string());
                 }
             }
+            let items = node
+                .surface
+                .iter()
+                .flat_map(crate::surface_tokens::item_token_uses);
+            tset.extend(items.map(|used| used.token_id));
         }
         if let Some(variants) = &comp.variants {
             for v in variants {
-                collect_token_ids_from_properties(&v.properties, &mut tset);
+                tset.extend(crate::value_token_ids(&v.properties));
             }
         }
         for tid in &tset {
@@ -2574,7 +2629,7 @@ pub fn document_dependency_graph(document: &Document) -> DocumentDependencyGraph
                     .get(comp_id.as_str())
                     .cloned()
                     .unwrap_or_default();
-                collect_token_ids_from_properties(&node.overrides, &mut inst_tokens);
+                inst_tokens.extend(crate::value_token_ids(&node.overrides));
                 if let Some(tb) = &node.token_bindings {
                     for (_, tid) in tb.ids() {
                         inst_tokens.insert(tid.as_str().to_string());
@@ -3024,8 +3079,9 @@ const STYLE_COVERS: [&str; 8] = [
 ];
 const EFFECT_STYLE_COVERS: [&str; 3] = ["surface.shadows", "surface.blur", "surface.more_blur"];
 
-/// An own value on a field that a saved style of the layer covers: the layer stops naming the
-/// style, keeps its present values for the other fields, and shows the own value.
+/// An own value is seen. On a field that a saved style of the layer covers, the layer stops naming
+/// the style, keeps its present values for the other fields, and shows the own value. A color takes
+/// the place of the fills, its own or the style's, which would be drawn over it.
 fn own_values_over_styles(document: &Document, node: &mut Node, own: &[(String, Value)]) {
     use crate::styles::StyleField;
     let has = |covers: &[&str]| own.iter().any(|(prop, _)| covers.contains(&prop.as_str()));
@@ -3036,19 +3092,31 @@ fn own_values_over_styles(document: &Document, node: &mut Node, own: &[(String, 
     if node.effect_style.is_some() && has(&EFFECT_STYLE_COVERS) {
         fields.push(StyleField::EffectStyle);
     }
-    if fields.is_empty() {
-        return;
-    }
-    crate::styles::detach_styles(document, node, &fields);
-    for (prop, value) in own {
-        let covered = (fields.contains(&StyleField::Style)
-            && STYLE_COVERS.contains(&prop.as_str()))
-            || (fields.contains(&StyleField::EffectStyle)
-                && EFFECT_STYLE_COVERS.contains(&prop.as_str()));
-        if covered {
-            let _ = apply_property_to_node(node, prop, value);
+    if !fields.is_empty() {
+        crate::styles::detach_styles(document, node, &fields);
+        for (prop, value) in own {
+            let covered = (fields.contains(&StyleField::Style)
+                && STYLE_COVERS.contains(&prop.as_str()))
+                || (fields.contains(&StyleField::EffectStyle)
+                    && EFFECT_STYLE_COVERS.contains(&prop.as_str()));
+            if covered {
+                let _ = apply_property_to_node(node, prop, value);
+            }
         }
     }
+    let sets = |name: &str| own.iter().any(|(prop, _)| prop == name);
+    if sets("paint")
+        && !sets("surface.fills")
+        && let Some(surface) = node.surface.as_mut()
+        && surface.fills.is_some()
+    {
+        surface.fills = None;
+        drop_empty_surface(node);
+    }
+}
+
+fn is_copy_color(layer: &Node, prop: &str) -> bool {
+    layer.kind == NodeKind::Instance && (prop == "paint" || prop == "token_bindings.fill")
 }
 
 /// Writes values an instance holds as its own into the layer of the component, so that the
@@ -3063,11 +3131,21 @@ pub fn write_own_values(
 ) -> Vec<bool> {
     let mut next = layer.clone();
     let mut own = Vec::new();
+    let mut held = Vec::new();
     let taken = values
         .iter()
         .map(|(prop, value)| {
             if matches!(prop.as_str(), "radius" | "typography") {
                 return false;
+            }
+            // The color of a copy that stands inside is a value it holds: its layer draws nothing
+            // of its own.
+            if is_copy_color(layer, prop) {
+                if validate_property_value(prop, value, &document.tokens, true).is_err() {
+                    return false;
+                }
+                held.push((prop.clone(), value.clone()));
+                return true;
             }
             let mut tried = next.clone();
             if apply_property_to_node(&mut tried, prop, value).is_err() {
@@ -3092,6 +3170,7 @@ pub fn write_own_values(
     own.retain(|(prop, _)| prop != "style" && prop != "effect_style");
     own_values_over_styles(document, &mut next, &own);
     next.overrides = std::mem::take(&mut layer.overrides);
+    next.overrides.extend(held);
     *layer = next;
     taken
 }
@@ -3811,6 +3890,7 @@ pub fn build_detached_subtree(
                 &resolved.overridden_keys,
                 &document.tokens,
                 &document.components,
+                Some(&concrete),
             );
         } else {
             keep_own_look(&mut concrete, item.effective_radius);
@@ -3845,7 +3925,9 @@ pub fn build_detached_subtree(
             // An instance that is itself content of a slot leaves its place to the layer that
             // replaces it.
             concrete.slot.clone_from(&instance_node.slot);
-            concrete.visible = instance_node.visible;
+            // A hidden main layer hides the copy, so the layer that takes its place is hidden too.
+            let main_shown = concrete.visible;
+            concrete.visible = instance_node.visible && main_shown;
             concrete.locked = instance_node.locked;
             concrete.geometry = instance_node.geometry;
             // As large as it was seen: a side that filled or was its own keeps the instance's mode.
@@ -3857,7 +3939,9 @@ pub fn build_detached_subtree(
             concrete.placement.clone_from(&instance_node.placement);
             concrete.grid_span.clone_from(&instance_node.grid_span);
             concrete.grid_cell.clone_from(&instance_node.grid_cell);
-            concrete.width_overrides = instance_root_overrides(&concrete, instance_node);
+            let mut main = concrete.clone();
+            main.visible = main_shown;
+            concrete.width_overrides = instance_root_overrides(&main, instance_node);
             concrete.own_size = None;
             // What is private stays private, whichever of the two said so.
             if !matches!(
@@ -3936,6 +4020,19 @@ pub fn build_detached_subtree(
                     .clone_from(&instance_node.export_settings);
             }
             concrete.surface = crate::instance_surface(instance_node, &concrete);
+            // A variable must not show what is hidden: neither the component's on a copy that is
+            // switched off, nor the copy's own where the main layer is hidden for good.
+            let of_copy = instance_node
+                .token_bindings
+                .as_ref()
+                .and_then(|own| own.visible.clone());
+            if let Some(bindings) = concrete.token_bindings.as_mut()
+                && let Some(variable) = bindings.visible.clone()
+                && ((!instance_node.visible && Some(&variable) != of_copy.as_ref())
+                    || (!main_shown && Some(&variable) == of_copy.as_ref()))
+            {
+                bindings.visible = None;
+            }
             detached_root = Some(concrete);
         } else {
             let new_id = id_map

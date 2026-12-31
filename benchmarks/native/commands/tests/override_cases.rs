@@ -317,6 +317,7 @@ fn value_cases() {
                 &resolved.overridden_keys,
                 &doc.tokens,
                 &doc.components,
+                None,
             );
             let mut synthetic = inner_template.clone();
             synthetic.id = Id::parse("synthetic-inner").unwrap();
@@ -578,6 +579,7 @@ fn scenarios() {
                     &resolved.overridden_keys,
                     &doc.tokens,
                     &doc.components,
+                    None,
                 );
                 assert_eq!(
                     values.get("inner-alt-box.surface.fills"),

@@ -185,6 +185,13 @@ describe("auto-layout export: children flow in their parent", () => {
     expect(css["lh-p"]).toContain("position: absolute;");
   });
 
+  it("a Fill side in a `none` frame is the stored size, as the engine draws it; a root still fills", () => {
+    const css = rules(family({ kind: "none" }, [["a", ["fill", "fill"]]], { size_mode: ["fill", "fixed"] }));
+    expect(css["lh-a"]).toContain("width: 100px;");
+    expect(css["lh-a"]).toContain("height: 40px;");
+    expect(css["lh-p"]).toContain("width: 100%;");
+  });
+
   it("padding is inside the box (border-box), margins and UA padding are reset: once for the page, not in each rule", () => {
     const document = family(row, [["a", ["fixed", "fixed"]]]);
     const css = exportHtml(document, { format: "html" }).files.find((file) => file.path.endsWith(".css"))!.content;

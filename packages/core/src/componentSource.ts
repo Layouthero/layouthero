@@ -23,6 +23,7 @@ import { restsFor, siblingsOf } from "./componentSets";
 import { planSlotContent } from "./slots";
 import { propertyKey, propertyTargets, targetIssue } from "./componentProperties";
 import { withUsableText } from "./textParagraph";
+import { clearOverrideValues } from "./widthOverrides";
 
 const MAX_ID = 128;
 /** More than one, because a layer of an earlier copy can still be in use somewhere else. */
@@ -141,17 +142,38 @@ function layersIn(page: Pick<Page, "nodes">, root: Node, byId: ReadonlyMap<strin
 
 /** Copies of `layers`, the root first, with other ids and links that follow them. */
 function renamed(layers: readonly Node[], ids: ReadonlyMap<string, string>): Node[] {
-  return layers.map((layer, index) => ({
-    ...copyOf(layer),
-    id: { value: ids.get(layer.id.value)! },
-    parent_id: index === 0 ? null : { value: ids.get(layer.parent_id!.value)! },
-    children: layer.children.flatMap(({ value }) => (ids.has(value) ? [{ value: ids.get(value)! }] : [])),
-  }));
+  return layers.map((layer, index) => {
+    const copy = copyOf(layer);
+    // A mask or a boolean shape names its layers by id: those follow the rename too.
+    if (copy.surface?.mask && ids.has(copy.surface.mask.mask_id)) {
+      copy.surface = { ...copy.surface, mask: { ...copy.surface.mask, mask_id: ids.get(copy.surface.mask.mask_id)! } };
+    }
+    if (copy.surface?.boolean) {
+      copy.surface = { ...copy.surface, boolean: { ...copy.surface.boolean, argument_ids: copy.surface.boolean.argument_ids.map((arg) => ids.get(arg) ?? arg) } };
+    }
+    return {
+      ...copy,
+      id: { value: ids.get(layer.id.value)! },
+      parent_id: index === 0 ? null : { value: ids.get(layer.parent_id!.value)! },
+      children: layer.children.flatMap(({ value }) => (ids.has(value) ? [{ value: ids.get(value)! }] : [])),
+    };
+  });
+}
+
+/** What the frame around a layer says of its place. The root of a component has no frame around it. */
+const OF_THE_PLACE = ["placement", "grid_span", "grid_cell"] as const;
+
+/** `layer` without its place, at any width. */
+function withoutPlace(layer: Node): Node {
+  const { placement: _placement, grid_span: _span, grid_cell: _cell, width_overrides, ...rest } = layer;
+  const overrides = clearOverrideValues(width_overrides, (width_overrides ?? []).flatMap(({ range_ids }) => range_ids), OF_THE_PLACE);
+  return { ...rest, ...(overrides ? { width_overrides: overrides } : {}) };
 }
 
 /** Page layers as the layers of a component: a nested instance stays one, every other layer is plain. */
 function asComponentLayers(layers: readonly Node[], ids: ReadonlyMap<string, string>): Node[] {
-  return renamed(layers, ids).map((layer, index) => {
+  return renamed(layers, ids).map((copy, index) => {
+    const layer = index === 0 ? withoutPlace(copy) : copy;
     if (layer.kind !== "instance") {
       layer.component_ref = null;
       layer.overrides = {};
@@ -263,7 +285,7 @@ export function componentLayersFromSource(component: Component, source: Componen
   // A side that was fixed until now has just stored the size it is seen with.
   const own = (side: 0 | 1) => root.size_mode[side] === "fixed" || before.size_mode[side] === "fixed";
   withSizeSeen(root, before.geometry, [own(0), own(1)]);
-  for (const key of ["placement", "grid_span", "grid_cell"] as const) {
+  for (const key of OF_THE_PLACE) {
     if (before[key] == null) delete root[key];
     else Object.assign(root, { [key]: copyOf(before[key]) });
   }

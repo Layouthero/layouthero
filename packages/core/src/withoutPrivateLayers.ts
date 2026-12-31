@@ -11,6 +11,7 @@ import {
 } from "./components";
 import { dropResting, orphanedResting, ownsKey, siblingsOf, type ComponentSet } from "./componentSets";
 import { documentInUse, setsForValues } from "./library";
+import { tokenAliasTargets } from "./tokens";
 import { withheldLayerIds } from "./withheld";
 
 export interface LeftOutLayer {
@@ -182,7 +183,8 @@ function emptyComponent(taken: ReadonlySet<string>): Component {
 function boundVariables(document: Pick<Document, "manifest" | "components">, written: boolean): Set<string> {
   const found = new Set<string>();
   const add = (value: unknown): void => {
-    const id = typeof value === "string" ? value : (value as { value?: unknown } | null | undefined)?.value;
+    const record = value as { value?: unknown; token_id?: unknown } | null | undefined;
+    const id = typeof value === "string" ? value : typeof record?.value === "string" ? record.value : record?.token_id;
     if (typeof id === "string") found.add(id);
   };
   const bindings = (value: Record<string, unknown> | null | undefined): void => {
@@ -197,6 +199,14 @@ function boundVariables(document: Pick<Document, "manifest" | "components">, wri
     }
     if (!written) for (const id of Object.values(node.variant_tokens ?? {})) add(id);
   }
+  for (const component of document.components) {
+    for (const variant of component.variants ?? []) {
+      for (const [key, value] of Object.entries(variant.properties)) {
+        if (key.endsWith("token_bindings.characters")) add(value);
+        else if (key.endsWith("token_bindings")) bindings(value as Record<string, unknown>);
+      }
+    }
+  }
   return found;
 }
 
@@ -208,8 +218,7 @@ function withAliased(tokens: readonly Token[], ids: ReadonlySet<string>): Set<st
   for (const id of out) {
     const token = byId.get(id);
     if (!token) continue;
-    if (token.alias) out.add(token.alias.value);
-    for (const mode of Object.values(token.mode_values ?? {})) if (mode.alias) out.add(mode.alias);
+    for (const target of tokenAliasTargets(token)) out.add(target);
   }
   return out;
 }
@@ -371,10 +380,10 @@ export function withoutPrivateLayers(document: Document): PublicDocument {
       ordered_root_ids: page.ordered_root_ids.filter((id) => !left.has(id.value)),
     };
     if (page.sections) {
-      kept.sections = page.sections.map((section) => ({
-        ...section,
-        frame_ids: section.frame_ids.filter((id) => !left.has(id.value)),
-      }));
+      kept.sections = page.sections.flatMap((section) => {
+        const frame_ids = section.frame_ids.filter((id) => !left.has(id.value));
+        return section.frame_ids.length > 0 && frame_ids.length === 0 ? [] : [{ ...section, frame_ids }];
+      });
     }
     if (page.prototype) {
       const { start_frame_id, links } = page.prototype;

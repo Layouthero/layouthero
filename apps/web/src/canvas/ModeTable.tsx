@@ -7,6 +7,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
 import { Button } from "../components/Button.tsx";
 import { Menu } from "../components/Menu.tsx";
 import { useI18n } from "../i18n/index.ts";
+import { shortList } from "../i18n/shownName.ts";
 import { hexCode } from "./TokenRow.tsx";
 import { ModeCellEditor } from "./ModeCellEditor.tsx";
 import { inheritsFrom, namingMode, writeCell, type CellInput } from "./modeCell.ts";
@@ -255,7 +256,7 @@ export function ModeTable({ document, collectionId, pageId, run, onClose, onShow
       {used ? (
         <div className="lh-mode-ask" role="alert">
           <p>{t("tokens.modes.deleteAsk", { name: deletingName })}</p>
-          {used.names.length > 0 ? <p>{t("tokens.modes.deleteUsed", { layers: used.names.slice(0, 8).join(", ") + (used.names.length > 8 ? "…" : "") })}</p> : null}
+          {used.names.length > 0 ? <p>{t("tokens.modes.deleteUsed", { layers: shortList(used.names) })}</p> : null}
           <div className="lh-inspector-actions">
             {used.here.length > 0 && onShowLayers ? (
               <button type="button" className="lh-inspector-button" onClick={() => {

@@ -1,4 +1,5 @@
 import * as React from "react";
+import type { SceneBox } from "./types.ts";
 import {
   MAX_COORDINATE,
   MAX_LINE_LIMIT,
@@ -169,6 +170,8 @@ const FontFields: React.FC<{
       >
         {weight === "mixed" ? mixed : null}
         {weight === null ? <option value="missing" disabled /> : null}
+        {/* A variable file has weights between the named ones. */}
+        {typeof weight === "number" && !weights.some((face) => face.weight === weight) ? <option value={weight}>{weight}</option> : null}
         {weights.map((face) => (
           <option key={face.id} value={face.weight}>
             {face.style}
@@ -348,13 +351,15 @@ export const TextParagraphFields: React.FC<{
   pageId: string;
   /** Text layers only. */
   nodes: readonly Node[];
+  /** The boxes of the canvas: they say which width range a screen that fills the view is drawn with. */
+  sceneNodes?: readonly SceneBox[] | null | undefined;
   disabled: boolean;
   /** Runs the change; `label` names the field for a message. False when it was refused. */
   apply: (built: NodeCommandResult, label: string) => boolean;
   onError: (message: string) => void;
   /** The size of the text, beside the height of its lines. Without it the size of all the layers together. */
   sizeField?: React.ReactNode;
-}> = ({ document, pageId, nodes, disabled, apply, onError, sizeField }) => {
+}> = ({ document, pageId, nodes, sceneNodes, disabled, apply, onError, sizeField }) => {
   const { t } = useI18n();
   const idPrefix = React.useId();
   const align = common(nodes.map((node) => (textJustified(node.text) ? "justify" : (textAlignOf(node.text) ?? "auto"))));
@@ -377,7 +382,7 @@ export const TextParagraphFields: React.FC<{
   );
 
   const run = (change: TextParagraphChange, label: string): boolean =>
-    apply(updateNodesTextCommand({ document, pageId, ids: nodes.map((node) => node.id.value), change }), label);
+    apply(updateNodesTextCommand({ document, pageId, ids: nodes.map((node) => node.id.value), change, sceneNodes }), label);
 
   const alignLabel = t("inspector.textAlign");
   const heightLabel = t("inspector.lineHeight");
@@ -474,7 +479,7 @@ export const TextParagraphFields: React.FC<{
       />
       <ParagraphMore key={nodes.map((node) => node.id.value).join(" ")} nodes={nodes} disabled={disabled} run={run} onError={onError} />
       {/* One layer has its letters styled on the canvas. */}
-      {nodes.length > 1 ? <TextRunFields document={document} pageId={pageId} nodes={nodes} disabled={disabled} apply={apply} onError={onError} /> : null}
+      {nodes.length > 1 ? <TextRunFields document={document} pageId={pageId} nodes={nodes} sceneNodes={sceneNodes} disabled={disabled} apply={apply} onError={onError} /> : null}
       {rangeStyled ? (
         <p className="lh-inspector-hint" data-testid="width-text-style">{t("ranges.text.style", { name: range!.name })}</p>
       ) : null}

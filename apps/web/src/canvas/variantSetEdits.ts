@@ -36,6 +36,7 @@ import {
 } from "@layouthero/core";
 import type { SourceOf } from "./componentSourceCommand.ts";
 import { selectionBlock } from "./selection.ts";
+import { shownPage } from "./drawnRange.ts";
 
 /** Room between two variants that are put side by side, and between them and what was there before. */
 export const VARIANT_GAP = 48;
@@ -559,7 +560,7 @@ export function variantLayers(document: Document, pageId: string, nodeId: string
           continue;
         }
         found += 1;
-        const block = selectionBlock(page, id);
+        const block = selectionBlock(shownPage(document, page), id);
         if (!block.ok) note(block.reason === "locked" || block.reason === "locked-ancestor" ? "locked" : "hidden");
         else {
           ids.push(id);

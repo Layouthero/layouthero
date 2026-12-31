@@ -1046,7 +1046,7 @@ probe("inspectCode", () =>
       press("Kopiuj CSS");
       await waitFor(() => check(copied.length > 0, "the rule is on the clipboard"));
       openDeliverPart("export");
-      click(within(screen.getByTestId("export-file-css")).getByRole("button"));
+      click(within(screen.getAllByTestId("export-file-css")[0]!).getByRole("button"));
       check((await files.text()).includes(copied.trim()), "the same rule is in the exported file");
       effect("file", "", copied);
       return { entry: "/p/:id/deliver, code of a layer", change: "CSS of the layer Photo copied", output: `${copied.split("\n")[0]} is the same text as in the exported CSS file` };
@@ -1209,13 +1209,13 @@ probe("exportDiagnostics", () =>
       stage.show("/deliver");
       const list = await screen.findByTestId("export-files", {}, { timeout: 5000 });
       openDeliverPart("export");
-      click(within(screen.getByTestId("export-file-css")).getByRole("button"));
+      click(within(screen.getAllByTestId("export-file-css")[0]!).getByRole("button"));
       const first = await files.text();
       act(() => void stage.commands.applyBatch({ expected_revision: 1, operations: [paint(stage.nodes()[0]!.id.value, 10)] }));
       click(screen.getByTestId("deliver-generate-export"));
       await waitFor(() => check(/wersja 2/.test(screen.getByTestId("deliver-status").textContent ?? ""), "files of revision 2"));
       openDeliverPart("export");
-      click(within(screen.getByTestId("export-file-css")).getByRole("button"));
+      click(within(screen.getAllByTestId("export-file-css")[0]!).getByRole("button"));
       const second = await files.text();
       check(second.includes("rgb(10,60,90)"), "the new color is in the file");
       effect("file", first, second);

@@ -158,11 +158,13 @@ const writes = (written: string, value: number): boolean => /^-?[\d.]+(px)?$/.te
 
 /**
  * Whether gap and padding of this layer are written as before 0.3.0: a spacing token on `gap` or `padding`
- * and no new spacing key. Such a layer keeps the declarations it had.
+ * and no new spacing key. Such a layer keeps the declarations it had. A wrap or a grid has a gap between its rows of
+ * its own, which one `gap` for both directions would take away.
  */
 export function writtenAsBefore(node: Node, key: "gap" | "padding", document: Document): boolean {
   const id = node.token_bindings?.[key];
   if (!id || document.tokens.find((token) => token.id.value === id.value)?.kind.kind !== "spacing") return false;
+  if (key === "gap" && "row_gap" in node.layout) return false;
   const added: readonly TokenBindingProperty[] = key === "gap" ? ["row_gap"] : SIDES.map((side) => `padding_${side}` as const);
   return added.every((property) => !boundTokenId(node, property));
 }

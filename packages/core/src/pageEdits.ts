@@ -249,8 +249,15 @@ export function moveToPage(document: Document, op: OperationMoveNodeToPage): Pag
       const parent = byId.get(node.parent_id.value);
       if (parent) parent.children = parent.children.filter((child) => child.value !== node.id.value);
       node.parent_id = null;
-      // A pin needs a parent.
+      // A pin needs a parent, and a fill a layout, at every width. What else a range says stays with it.
       delete node.placement;
+      const kept = (node.width_overrides ?? []).flatMap(({ range_ids, set }) => {
+        const { placement: _placement, ...rest } = set;
+        if (rest.size_mode) rest.size_mode = [rest.size_mode[0] === "fill" ? "fixed" : rest.size_mode[0], rest.size_mode[1] === "fill" ? "fixed" : rest.size_mode[1]];
+        return Object.keys(rest).length > 0 ? [{ range_ids, set: rest }] : [];
+      });
+      if (kept.length > 0) node.width_overrides = kept;
+      else delete node.width_overrides;
     }
   });
 

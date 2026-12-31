@@ -27,6 +27,8 @@ import { useStateOf } from "../components/useStateOf.ts";
 import { commandErrorText } from "../i18n/commandErrors.ts";
 import { refusalText } from "./selectionValuesRefusals.ts";
 import { selectionBlock } from "./selection.ts";
+import { shownPage } from "./drawnRange.ts";
+import type { SceneBox } from "./types.ts";
 
 /** The order the groups stand in: the order of the core, kind by kind. */
 export const VALUE_KIND_ORDER: readonly ValueKind[] = ["color", "font", "text_size", "corner", "gap", "padding", "order"];
@@ -79,6 +81,8 @@ export interface SelectionValuesSectionProps {
   document: Document;
   pageId: string;
   selection: readonly string[];
+  /** The boxes of the canvas: they say which width range a screen that fills the view is drawn with. */
+  sceneNodes?: readonly SceneBox[] | null | undefined;
   onCommand: (batch: CanvasBatch) => CommandResult<ApplyResult>;
   onPreview?: ((batch: CanvasBatch) => CommandResult<PreviewResult>) | undefined;
   onSelectionChange?: ((ids: string[]) => void) | undefined;
@@ -150,6 +154,7 @@ const FontValueEditor: React.FC<{
         value={String(pending.weight)}
         onChange={(event) => apply({ ...pending, weight: Number(event.currentTarget.value) })}
       >
+        {weights.some((face) => face.weight === pending.weight) ? null : <option value={pending.weight}>{pending.weight}</option>}
         {weights.map((face) => (
           <option key={face.id} value={face.weight}>
             {face.style}
@@ -287,10 +292,11 @@ const ValueEditor: React.FC<{
  * kind. The values are read only while the part is open, in one `useMemo` on the document, the page
  * and the selection, so moving a layer does not read them for each frame.
  */
-export const SelectionValuesSection: React.FC<SelectionValuesSectionProps> = ({ document, pageId, selection, onCommand, onPreview, onSelectionChange, onStatus }) => {
+export const SelectionValuesSection: React.FC<SelectionValuesSectionProps> = ({ document, pageId, selection, sceneNodes, onCommand, onPreview, onSelectionChange, onStatus }) => {
   const { t, tCount } = useI18n();
   const idPrefix = React.useId();
   const page = document.manifest.pages.find((item) => item.id.value === pageId);
+  const asShown = page && shownPage(document, page, sceneNodes);
   const selectionKey = `${pageId}|${[...new Set(selection)].join("|")}`;
   const uniqueIds = React.useMemo(() => [...new Set(selection)], [selection]);
   const request = React.useContext(SelectionValuesRequestContext);
@@ -513,9 +519,9 @@ export const SelectionValuesSection: React.FC<SelectionValuesSectionProps> = ({ 
                             <button
                               type="button"
                               className="lh-selection-values-count"
-                              disabled={selectableLayers(page, row).length === 0}
+                              disabled={selectableLayers(asShown, row).length === 0}
                               aria-label={`${t("selectionValues.selectPlaces", { value: label })}: ${tCount("selectionValues.places", row.uses.length)}`}
-                              onClick={() => onSelectionChange?.(selectableLayers(page, row))}
+                              onClick={() => onSelectionChange?.(selectableLayers(asShown, row))}
                             >
                               {tCount("selectionValues.places", row.uses.length)}
                             </button>

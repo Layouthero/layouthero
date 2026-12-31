@@ -77,13 +77,11 @@ export function buildFontTools(store: DocumentStore, propose: McpTool, letters: 
         const choices = choicesOf(args.replacements);
         const document = store.getDocument() as Document;
         const withheld = withholding(document, options);
-        // Planned twice: what is said comes from the design as the agent may read it, what is changed from the whole.
-        const planned = planFontReplacement(withheld.document, choices, withheld.has);
-        if (!planned.ok) throw new Error(planned.error);
-        const whole = planFontReplacement(document, choices, withheld.has);
-        if (!whole.ok) throw new Error(withheld.refusal(whole.error));
-        const { changedLayers, kept, uprightRanges } = planned.plan;
-        const operations = withheld.planned(whole.plan.operations);
+        const planned = planFontReplacement(document, choices, withheld.has, (snapshot) =>
+          snapshot === document ? withheld.document : withholding(snapshot, options).document,
+        );
+        if (!planned.ok) throw new Error(withheld.refusal(planned.error));
+        const { changedLayers, kept, uprightRanges, operations } = planned.plan;
         if (operations.length === 0) throw new Error("NOTHING_TO_REPLACE: every place that uses it is a locked layer or a property default");
         // The variants of a component are written as a whole list, which may name a layer the agent does not see.
         if (withheld.disguise(operations)) throw new Error(WITHHELD_REFUSAL);

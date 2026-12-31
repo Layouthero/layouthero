@@ -35,6 +35,7 @@ import {
 } from "./nodeCommand.ts";
 import { describeSelectionBlock, selectionBlock, type SelectBlockReason } from "./selection.ts";
 import { splitChangeable, withLeftOut } from "./changeable.ts";
+import { shownPage } from "./drawnRange.ts";
 import { MultiTextContent } from "./MultiTextContent.tsx";
 import { SmartSelectionContext } from "./useSmartSelection.ts";
 import { TextParagraphFields } from "./TextParagraphFields.tsx";
@@ -92,16 +93,17 @@ const FIELD_LABEL_KEYS = {
 
 const SHORT = { x: "X", y: "Y", width: "W", height: "H" } as const;
 
-function resolveSelection(page: Page | undefined, ids: readonly string[]): MultiSelectionState {
+/** `shown` is the page as the canvas shows it: it answers what is held; the nodes handed on are those of `page`. */
+function resolveSelection(page: Page | undefined, shown: Page | undefined, ids: readonly string[]): MultiSelectionState {
   const none = { nodes: [], blocked: null, leftOut: 0 };
-  if (!page) return { ...none, missingId: ids[0] ?? null };
+  if (!page || !shown) return { ...none, missingId: ids[0] ?? null };
   const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
   const missingId = ids.find((id) => !byId.has(id));
   if (missingId !== undefined) return { ...none, missingId };
-  const split = splitChangeable(page, ids);
+  const split = splitChangeable(shown, ids);
   if (split.ids.length > 0) return { ...none, nodes: split.ids.map((id) => byId.get(id)!), missingId: null, leftOut: split.leftOut.length };
   const [id] = split.leftOut;
-  const block = id === undefined ? null : selectionBlock(page, id);
+  const block = id === undefined ? null : selectionBlock(shown, id);
   return {
     ...none,
     nodes: ids.map((item) => byId.get(item)!),
@@ -137,8 +139,8 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
   }, [selectionKey]);
 
   const { nodes, missingId, blocked, leftOut } = React.useMemo(
-    () => resolveSelection(page, uniqueIds),
-    [page, uniqueIds],
+    () => resolveSelection(page, page && shownPage(document, page, projectedNodes), uniqueIds),
+    [document, page, projectedNodes, uniqueIds],
   );
   // What every edit here changes: locked and hidden layers stay as they are.
   const editIds = React.useMemo(() => nodes.map((node) => node.id.value), [nodes]);
@@ -213,7 +215,7 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
   const commitField = (field: MultiGeometryField, value: number): boolean => {
     if (fieldStates[field].fixed || !page) return false;
     return applyBuilt(
-      updateNodesGeometryCommand({ document, pageId, ids: editIds, field, value }),
+      updateNodesGeometryCommand({ document, pageId, ids: editIds, field, value, sceneNodes: projectedNodes }),
       t(FIELD_LABEL_KEYS[field]),
       field,
     );
@@ -223,7 +225,7 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
   const stepField = (field: MultiGeometryField, delta: number): boolean => {
     if (fieldStates[field].fixed || !page) return false;
     return applyBuilt(
-      updateNodesGeometryCommand({ document, pageId, ids: editIds, field, delta, shown: (node) => shownGeometry(page, node, projectedNodes)[field] }),
+      updateNodesGeometryCommand({ document, pageId, ids: editIds, field, delta, shown: (node) => shownGeometry(page, node, projectedNodes)[field], sceneNodes: projectedNodes }),
       t(FIELD_LABEL_KEYS[field]),
       field,
     );
@@ -255,7 +257,7 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
   const hasLayoutConstraint = supportsGeometry
     ? MULTI_GEOMETRY_FIELDS.some((field) => fieldStates[field].layoutReason !== null)
     : false;
-  const ownSides = ownSidesOfSelection(document, pageId, selection);
+  const ownSides = ownSidesOfSelection(document, pageId, selection, projectedNodes);
   const statusId = `${idPrefix}-multi-status`;
 
   const geometry = supportsGeometry ? (
@@ -324,7 +326,7 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
           title={t(ownSides[0] && ownSides[1] ? "inspector.resetSizeBoth" : ownSides[0] ? "inspector.resetSizeWidth" : "inspector.resetSizeHeight")}
           aria-label={t("inspector.resetSize")}
           onClick={() => {
-            if (applyBuilt(resetOwnSizeCommand({ document, pageId, nodeIds: selection }), t("inspector.resetSize"))) reportInfo(t("inspector.resetSizeDone"));
+            if (applyBuilt(resetOwnSizeCommand({ sceneNodes: projectedNodes, document, pageId, nodeIds: selection }), t("inspector.resetSize"))) reportInfo(t("inspector.resetSizeDone"));
           }}
         >
           {t("inspector.resetSize")}
@@ -368,7 +370,7 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
         <p className="lh-inspector-hint">{t("multi.noCommon")}</p>
       ) : null}
       {lead}
-      <SelectionValuesSection document={document} pageId={pageId} selection={selection} onCommand={onCommand} onPreview={onPreview} onStatus={onStatus} onSelectionChange={onSelectionChange} />
+      <SelectionValuesSection document={document} pageId={pageId} selection={selection} sceneNodes={projectedNodes} onCommand={onCommand} onPreview={onPreview} onStatus={onStatus} onSelectionChange={onSelectionChange} />
       {supportsGeometry || arrange ? (
         <InspectorSection id="position" title={t("inspector.geometryGroup")} open>
           {arrange ? arrange(geometry) : geometry}
@@ -381,6 +383,7 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
         <InspectorSection id="text" title={t("inspector.heading.text")} open note={some(texts.length)}>
           {texts.length === nodes.length ? <MultiTextContent key={`words ${selectionKey}`} document={document} nodes={texts} idPrefix={idPrefix} apply={applyBuilt} /> : null}
           <TextParagraphFields
+            sceneNodes={projectedNodes}
             key={selectionKey}
             document={document}
             pageId={pageId}
@@ -394,6 +397,7 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
       {usable ? (
         <InspectorSection id="appearance" title={t("inspector.heading.appearance")} open>
           <OpacityField
+            sceneNodes={projectedNodes}
             document={document}
             pageId={pageId}
             nodes={nodes}

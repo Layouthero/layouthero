@@ -6,6 +6,7 @@
 import type { Document, Geometry, Node, Operation, Page } from "@layouthero/core";
 import { unionBounds } from "@layouthero/renderer";
 import { groupContentOperations, stretchesContent } from "./scaleLayers.ts";
+import { throughLocks } from "./throughLocks.ts";
 import { centreOf, turnPoint, turnedBounds } from "./turnedBox.ts";
 import type { CanvasBatch, SceneBox } from "./types.ts";
 
@@ -114,7 +115,8 @@ export function withFittedGroups(document: Document, batch: CanvasBatch, sceneNo
 
   const update = (id: string, geometry: Geometry) => {
     after.set(id, { geometry });
-    operations.push({ kind: "UpdateNode", id: { value: id }, patch: { geometry } });
+    // A locked layer in a group whose corner moves gets the numbers that keep it where it is on the page.
+    operations.push(...throughLocks(after.get(id)!, [{ kind: "UpdateNode", id: { value: id }, patch: { geometry } }]));
   };
   /** The deepest groups first: their size counts in the groups around them. */
   const depth = (id: string): number => {

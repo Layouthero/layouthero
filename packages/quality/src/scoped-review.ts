@@ -11,6 +11,7 @@ import { pauseNow, throwIfAborted, type AsyncAuditControls } from "./asyncWork";
 import {
   buildEntries,
   computeIncrementalFingerprints,
+  isCheckedWhole,
   type AuditedIssue,
   type IncrementalAuditFingerprints,
 } from "./incremental-audit";
@@ -192,8 +193,11 @@ function mergeRerunScope(
   fingerprint: string | null,
   issues: QualityIssue[],
 ): ScopedReviewState {
-  const fresh = buildEntries(issues, fp).filter((entry) => entry.scope_key === key);
-  const kept = state.entries.filter((entry) => entry.scope_key !== key);
+  // One finding for every place of its cause: it belongs to several scopes at once, so the new one replaces the old
+  // one whichever scope was asked for. A scope that is gone was not checked at all.
+  const whole = (entry: AuditedIssue) => fingerprint !== null && isCheckedWhole(entry.issue);
+  const fresh = buildEntries(issues, fp).filter((entry) => entry.scope_key === key || whole(entry));
+  const kept = state.entries.filter((entry) => entry.scope_key !== key && !whole(entry));
   const entries = [...kept, ...fresh];
   const scopes = { ...state.scopes };
   if (fingerprint === null) delete scopes[key];

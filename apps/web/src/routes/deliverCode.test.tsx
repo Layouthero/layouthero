@@ -51,7 +51,7 @@ describe("D40 Deliver code inspection", () => {
     const built = await buildExportBundle(project.commands.getDocument(), project.session);
     if (!built.ok) throw new Error("export failed");
     const codeFiles = built.value.files.filter((file) => ["html", "css", "tsx"].includes(file.kind));
-    expect(codeFiles).toHaveLength(3);
+    expect(codeFiles).toHaveLength(4);
 
     await renderDeliver(project);
     const tabs = screen.getAllByRole("tab");
@@ -64,6 +64,7 @@ describe("D40 Deliver code inspection", () => {
         .join("\n");
       expect(shown).toBe(file.text);
     }
+    fireEvent.click(screen.getByTestId("code-tab-tsx"));
     expect(screen.getByTestId("code-viewer").querySelectorAll("[data-color=word], [data-color=tag]").length).toBeGreaterThan(5);
     expect(screen.getByTestId("code-scroll").tagName).toBe("DIV");
     expect(screen.getByTestId("code-scroll")).toHaveAttribute("tabindex", "0");
@@ -83,7 +84,7 @@ describe("D40 Deliver code inspection", () => {
 
   it("is keyboard accessible: roving tabs with arrows/Home/End and a focusable scroll region", async () => {
     await renderDeliver(makeProject());
-    const [first, second, third] = screen.getAllByRole("tab");
+    const [first, second, , last] = screen.getAllByRole("tab");
     expect(first).toHaveAttribute("aria-selected", "true");
     expect(first).toHaveAttribute("tabindex", "0");
     expect(second).toHaveAttribute("tabindex", "-1");
@@ -92,12 +93,12 @@ describe("D40 Deliver code inspection", () => {
     expect(second).toHaveFocus();
     expect(second).toHaveAttribute("aria-selected", "true");
     fireEvent.keyDown(second!, { key: "End" });
-    expect(third).toHaveFocus();
-    fireEvent.keyDown(third!, { key: "ArrowRight" });
+    expect(last).toHaveFocus();
+    fireEvent.keyDown(last!, { key: "ArrowRight" });
     expect(first).toHaveFocus();
     fireEvent.keyDown(first!, { key: "ArrowLeft" });
-    expect(third).toHaveFocus();
-    fireEvent.keyDown(third!, { key: "Home" });
+    expect(last).toHaveFocus();
+    fireEvent.keyDown(last!, { key: "Home" });
     expect(first).toHaveFocus();
     expect(screen.getByRole("region", { name: /Kod pliku/ })).toHaveAttribute("tabindex", "0");
     expect(screen.getByRole("button", { name: "Kopiuj kod" })).toBeInTheDocument();
@@ -179,7 +180,7 @@ describe("D40 Deliver code inspection", () => {
     stubClipboard(writeText);
     const project = makeProject(80);
     await renderDeliver(project);
-    fireEvent.click(screen.getByTestId("code-tab-css"));
+    fireEvent.click(screen.getByRole("tab", { name: "index.css" }));
     const viewer = screen.getByTestId("code-viewer");
     const built = await buildExportBundle(project.commands.getDocument(), project.session);
     if (!built.ok) throw new Error("export failed");
@@ -207,7 +208,7 @@ describe("D40 Deliver code inspection", () => {
 
   it("'Show all' is a real button that reveals every line", async () => {
     await renderDeliver(makeProject(80));
-    fireEvent.click(screen.getByTestId("code-tab-css"));
+    fireEvent.click(screen.getByRole("tab", { name: "index.css" }));
     const button = within(screen.getByTestId("code-viewer")).getByRole("button", { name: /Pokaż całość/ });
     fireEvent.click(button);
     expect(screen.queryByTestId("code-capped")).not.toBeInTheDocument();

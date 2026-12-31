@@ -1307,17 +1307,6 @@ enum Container {
     Component(usize),
 }
 
-/// Whether a variant of a component sets the token on one of its layers.
-fn variant_uses_token(component: &lh_core::Component, token_id: &Id) -> bool {
-    component.variants.iter().flatten().any(|variant| {
-        variant.properties.iter().any(|(key, value)| {
-            key.contains("token_bindings.")
-                && value.get("token_id").and_then(serde_json::Value::as_str)
-                    == Some(token_id.as_str())
-        })
-    })
-}
-
 /// Where published releases use a token. A release never changes, so nothing there can be
 /// detached.
 fn released_token_places(document: &lh_core::Document, token_id: &Id) -> Vec<String> {
@@ -1347,7 +1336,7 @@ fn released_token_places(document: &lh_core::Document, token_id: &Id) -> Vec<Str
             }
         }
         for component in &release.components {
-            if variant_uses_token(component, token_id) {
+            if lh_core::variant_uses_token(component, token_id) {
                 layers.push(format!("{} (variant)", component.name));
             }
         }
@@ -1396,7 +1385,7 @@ fn token_places(document: &lh_core::Document, token_id: &Id) -> Vec<String> {
         ));
     }
     for component in &document.components {
-        if variant_uses_token(component, token_id) {
+        if lh_core::variant_uses_token(component, token_id) {
             add(format!("{} (variant)", component.name));
         }
     }
@@ -2809,9 +2798,16 @@ impl DocumentStore {
         let mut next = self.current.clone();
         let mut changed_ids: Vec<Id> = Vec::new();
         let mut batch_deleted: HashSet<String> = self.deleted_ids.clone();
+        let mut batch_unlinked: BatchUnlinked = HashMap::new();
 
         for op in operations {
-            self.apply_operation(&mut next, op, &mut changed_ids, &mut batch_deleted)?;
+            self.apply_operation(
+                &mut next,
+                op,
+                &mut changed_ids,
+                &mut batch_deleted,
+                &mut batch_unlinked,
+            )?;
         }
 
         for page in &mut next.manifest.pages {
@@ -2844,6 +2840,7 @@ impl DocumentStore {
         op: &Operation,
         changed_ids: &mut Vec<Id>,
         batch_deleted: &mut HashSet<String>,
+        batch_unlinked: &mut BatchUnlinked,
     ) -> CommandResult<()> {
         refuse_unusable_text(doc, op)?;
         match op {
@@ -2924,7 +2921,7 @@ impl DocumentStore {
                 Ok(())
             }
             Operation::DeleteStyle { id, detach } => {
-                delete_style(doc, id, *detach)?;
+                changed_ids.extend(delete_style(doc, id, *detach)?);
                 changed_ids.push(id.clone());
                 Ok(())
             }
@@ -3366,7 +3363,14 @@ impl DocumentStore {
                     ));
                 }
                 ensure_unlocked(doc, container, id)?;
-                remove_subtree(doc, container, id, changed_ids, batch_deleted)
+                remove_subtree(
+                    doc,
+                    container,
+                    id,
+                    changed_ids,
+                    batch_deleted,
+                    batch_unlinked,
+                )
             }
             Operation::SetLayout { id, layout } => {
                 let container = find_node_container(doc, id)
@@ -4156,6 +4160,7 @@ impl DocumentStore {
                         *keep_content,
                         changed_ids,
                         batch_deleted,
+                        batch_unlinked,
                     )?;
                 }
                 changed_ids.push(id.clone());
@@ -4980,14 +4985,20 @@ fn update_style(doc: &mut lh_core::Document, id: &Id, patch: &StylePatch) -> Com
 /// An instance value that names a deleted style becomes the covered values of that style.
 /// A value the instance already has for one of the covered keys wins. A field the style does not
 /// have but the component's layer does is written empty, so the layer's own value does not come back.
+/// Gives what the component has to let instances change so that the written values count: a component
+/// that lets a copy choose a style only would ignore them.
+/// `on_instance` is for a style put on the instance itself: it is drawn on the component's main layer
+/// whatever the component lets a copy change, and covers the values the instance holds there, so it
+/// replaces them.
 fn detach_instance_style_value(
     doc: &lh_core::Document,
     node: &mut lh_core::Node,
     key: &str,
     style: &lh_core::styles::SavedStyle,
-) {
+    on_instance: bool,
+) -> Vec<(Id, String)> {
     let Some((head, property)) = key.rsplit_once('.') else {
-        return;
+        return Vec::new();
     };
     let template_id = head.rsplit('/').next().unwrap_or(head);
     let prefix = &head[..head.len() - template_id.len()];
@@ -4995,11 +5006,16 @@ fn detach_instance_style_value(
         .component_ref
         .as_ref()
         .and_then(|component_id| doc.components.iter().find(|item| &item.id == component_id));
+    // Whether the instance shows the style now: a value that nothing reads must not start to count.
+    let mut seen = target.is_some_and(|component| {
+        on_instance || lh_core::components::override_key_allowed(component, key, property)
+    });
     if key.contains('/') {
         if let Some(component) = target {
-            if let Some((found, _)) =
-                lh_core::nested_override_target(&doc.components, component, key, &node.overrides)
-            {
+            let found =
+                lh_core::nested_override_target(&doc.components, component, key, &node.overrides);
+            seen = found.is_some();
+            if let Some((found, _)) = found {
                 target = Some(found);
             }
         }
@@ -5037,10 +5053,6 @@ fn detach_instance_style_value(
                 .more_blur
                 .as_ref()
                 .map(|items| serde_json::to_value(items).ok()),
-            "corners" => style
-                .corners
-                .as_ref()
-                .map(|item| serde_json::to_value(item).ok()),
             _ => None,
         }
         .flatten()
@@ -5068,21 +5080,44 @@ fn detach_instance_style_value(
                 .more_blur
                 .as_ref()
                 .is_some_and(|items| !items.is_empty()),
-            "corners" => surface.corners.is_some(),
             _ => false,
         }
     };
-    for field in fields {
-        let dest = format!("{prefix}{template_id}.surface.{field}");
-        if node.overrides.contains_key(&dest) {
-            continue;
-        }
-        if let Some(value) = style_value(field) {
+    let mut written = Vec::new();
+    let mut write = |name: String, value: serde_json::Value| {
+        let dest = format!("{prefix}{template_id}.{name}");
+        if on_instance || !node.overrides.contains_key(&dest) {
             node.overrides.insert(dest, value);
+            written.push(name);
+        }
+    };
+    for field in fields {
+        if *field == "corners" {
+            // A style without corners leaves the layer's own, and a text or an ellipse takes none.
+            // An instance holds one radius for a layer, so only corners that are all alike and not
+            // smoothed.
+            if layer.is_some_and(|layer| matches!(layer.kind, NodeKind::Text | NodeKind::Ellipse)) {
+                continue;
+            }
+            let own = layer
+                .and_then(|layer| layer.surface.as_ref())
+                .and_then(|surface| surface.corners.as_ref());
+            let Some(corners) = &style.corners else {
+                continue;
+            };
+            let radii = corners.radii;
+            if radii.iter().all(|item| *item == radii[0])
+                && corners.smooth == 0.0
+                && own.is_none_or(|own| own.smooth == 0.0)
+            {
+                write("radius".to_string(), serde_json::json!(radii[0]));
+            }
+        } else if let Some(value) = style_value(field) {
+            write(format!("surface.{field}"), value);
         } else if surface_has(field) {
-            node.overrides.insert(
-                dest,
-                if *field == "blur" || *field == "corners" {
+            write(
+                format!("surface.{field}"),
+                if *field == "blur" {
                     serde_json::Value::Null
                 } else {
                     serde_json::Value::Array(Vec::new())
@@ -5090,14 +5125,27 @@ fn detach_instance_style_value(
             );
         }
     }
-    node.overrides.remove(key);
+    if !on_instance {
+        node.overrides.remove(key);
+    }
+    let Some(component) = target.filter(|_| seen) else {
+        return Vec::new();
+    };
+    written
+        .into_iter()
+        .filter(|name| {
+            let local = format!("{template_id}.{name}");
+            !lh_core::components::override_key_allowed(component, &local, name)
+        })
+        .map(|name| (component.id.clone(), format!("{template_id}.{name}")))
+        .collect()
 }
 
 fn detach_instance_style_values(
     doc: &lh_core::Document,
     node: &mut lh_core::Node,
     style: &lh_core::styles::SavedStyle,
-) {
+) -> Vec<(Id, String)> {
     let named: Vec<String> = node
         .overrides
         .iter()
@@ -5109,12 +5157,14 @@ fn detach_instance_style_values(
         })
         .map(|(key, _)| key.clone())
         .collect();
-    for key in named {
-        detach_instance_style_value(doc, node, &key, style);
-    }
+    named
+        .into_iter()
+        .flat_map(|key| detach_instance_style_value(doc, node, &key, style, false))
+        .collect()
 }
 
-fn delete_style(doc: &mut lh_core::Document, id: &Id, detach: bool) -> CommandResult<()> {
+/// Deletes a saved style; gives the components that now let copies change what it gave them.
+fn delete_style(doc: &mut lh_core::Document, id: &Id, detach: bool) -> CommandResult<Vec<Id>> {
     let at = style_at(doc, id)?;
     let named = |node: &Node| {
         node.style.as_deref() == Some(id.as_str())
@@ -5158,6 +5208,8 @@ fn delete_style(doc: &mut lh_core::Document, id: &Id, detach: bool) -> CommandRe
         .components
         .iter_mut()
         .flat_map(|component| &mut component.nodes);
+    let mut lets: Vec<(Id, String)> = Vec::new();
+    let mut detached: Vec<Id> = Vec::new();
     for node in pages.chain(components).filter(|node| named(node)) {
         let fields: Vec<StyleField> = [
             (&node.style, StyleField::Style),
@@ -5168,12 +5220,68 @@ fn delete_style(doc: &mut lh_core::Document, id: &Id, detach: bool) -> CommandRe
         .map(|(_, field)| field)
         .collect();
         detach_styles(&seen, node, &fields);
+        let main = node
+            .component_ref
+            .as_ref()
+            .filter(|_| node.kind == NodeKind::Instance)
+            .and_then(|component_id| seen.components.iter().find(|item| &item.id == component_id))
+            .map(|component| component.root_node_id.clone());
+        if let Some(main) = main {
+            for field in &fields {
+                let name = match field {
+                    StyleField::Style => "style",
+                    StyleField::EffectStyle => "effect_style",
+                };
+                let key = format!("{}.{name}", main.as_str());
+                lets.extend(detach_instance_style_value(
+                    &seen,
+                    node,
+                    &key,
+                    &seen.styles[at],
+                    true,
+                ));
+                detached.push(node.id.clone());
+            }
+        }
         // An instance's look values name the style in a value: the value is replaced by the
         // covered values of the style, so the layer keeps how it looks.
-        detach_instance_style_values(&seen, node, &seen.styles[at]);
+        let needed = detach_instance_style_values(&seen, node, &seen.styles[at]);
+        if !needed.is_empty() {
+            lets.extend(needed);
+        }
+        detached.push(node.id.clone());
     }
     doc.styles.remove(at);
-    Ok(())
+    // The component lets copies change what the style gave them, unless that would wake a value
+    // another copy holds under the same key and that nothing reads today.
+    let mut changed = Vec::new();
+    for (component_id, key) in lets {
+        let woken = doc
+            .manifest
+            .pages
+            .iter()
+            .flat_map(|page| &page.nodes)
+            .chain(doc.components.iter().flat_map(|component| &component.nodes))
+            .any(|node| {
+                !detached.contains(&node.id)
+                    && node.component_ref.as_ref() == Some(&component_id)
+                    && node.overrides.contains_key(&key)
+            });
+        if woken {
+            continue;
+        }
+        if let Some(component) = doc
+            .components
+            .iter_mut()
+            .find(|item| item.id == component_id)
+        {
+            if !component.overrides_whitelist.contains(&key) {
+                component.overrides_whitelist.push(key);
+                changed.push(component_id);
+            }
+        }
+    }
+    Ok(changed)
 }
 
 /// The values of the modes a token has after a patch; `None`: they stay as they are.
@@ -5952,6 +6060,17 @@ fn collect_target_ids(operations: &[Operation]) -> Vec<Id> {
         .collect()
 }
 
+/// Links a layer removal took with it in this batch, by page id and then link id, apart from the ids
+/// that are used up: a layer may be named like a link. Read by `DeletePrototypeLink`, from 0.6.0.
+type BatchUnlinked = HashMap<String, HashSet<String>>;
+
+fn note_unlinked(batch_unlinked: &mut BatchUnlinked, page_id: &str, link_id: &str) {
+    batch_unlinked
+        .entry(page_id.to_string())
+        .or_default()
+        .insert(link_id.to_string());
+}
+
 /// Takes a layer and all layers in it away; refused when one of them is locked.
 fn remove_subtree(
     doc: &mut lh_core::Document,
@@ -5959,6 +6078,7 @@ fn remove_subtree(
     id: &Id,
     changed_ids: &mut Vec<Id>,
     batch_deleted: &mut HashSet<String>,
+    batch_unlinked: &mut BatchUnlinked,
 ) -> CommandResult<()> {
     let subtree_ids = collect_subtree_ids(doc, container, id);
     for sub_id in &subtree_ids {
@@ -5979,6 +6099,12 @@ fn remove_subtree(
             let gone: std::collections::HashSet<&str> =
                 subtree_set.iter().map(String::as_str).collect();
             leave_sections(&mut doc.manifest.pages[p_idx], &gone);
+            unlink_removed(
+                &mut doc.manifest.pages[p_idx],
+                &gone,
+                batch_deleted,
+                batch_unlinked,
+            );
         }
         Container::Component(c_idx) => {
             doc.components[c_idx]
@@ -5991,6 +6117,54 @@ fn remove_subtree(
         changed_ids.push(deleted_id);
     }
     Ok(())
+}
+
+/// A page without a start and without links keeps the bytes of a page that never had either.
+fn drop_empty_prototype(page: &mut lh_core::Page) {
+    if page
+        .prototype
+        .as_ref()
+        .is_some_and(|p| p.start_frame_id.is_none() && p.links.is_empty())
+    {
+        page.prototype = None;
+    }
+}
+
+/// No link is left without an end: the ones that start at, open or change a removed layer go with it,
+/// and so does a start screen. A later command of the same step that removes such a link finds it done.
+fn unlink_removed(
+    page: &mut lh_core::Page,
+    removed: &HashSet<&str>,
+    batch_deleted: &mut HashSet<String>,
+    batch_unlinked: &mut BatchUnlinked,
+) {
+    let Some(prototype) = page.prototype.as_mut() else {
+        return;
+    };
+    let links_before = prototype.links.len();
+    prototype.links.retain(|link| {
+        let lost = removed.contains(link.source_node_id.as_str())
+            || removed.contains(link.target_frame_id.as_str())
+            || link
+                .variant_change
+                .as_ref()
+                .is_some_and(|change| removed.contains(change.instance_node_id.as_str()));
+        if lost {
+            batch_deleted.insert(link.id.as_str().to_string());
+            note_unlinked(batch_unlinked, page.id.as_str(), link.id.as_str());
+        }
+        !lost
+    });
+    let start_gone = prototype
+        .start_frame_id
+        .as_ref()
+        .is_some_and(|start| removed.contains(start.as_str()));
+    if start_gone {
+        prototype.start_frame_id = None;
+    }
+    if start_gone || prototype.links.len() != links_before {
+        drop_empty_prototype(page);
+    }
 }
 
 /// Where the content of each instance goes on the component it moves to.
@@ -6076,6 +6250,7 @@ fn settle_slots(
     keep: bool,
     changed_ids: &mut Vec<Id>,
     batch_deleted: &mut HashSet<String>,
+    batch_unlinked: &mut BatchUnlinked,
 ) -> CommandResult<()> {
     let places = plan_slot_settle(doc, before, confirmed, keep).map_err(invalid_command)?;
     for place in places {
@@ -6105,7 +6280,7 @@ fn settle_slots(
         for layer in gone {
             // It may be in a layer that went already.
             if let Some(at) = find_node_container(doc, layer) {
-                remove_subtree(doc, at, layer, changed_ids, batch_deleted)?;
+                remove_subtree(doc, at, layer, changed_ids, batch_deleted, batch_unlinked)?;
             }
         }
     }

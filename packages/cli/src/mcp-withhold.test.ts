@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { DocumentStore, parseId, FORMAT_VERSION, type Document, type Operation } from "@layouthero/core";
+import { DocumentStore, parseId, FORMAT_VERSION, type Document, type Node, type Operation } from "@layouthero/core";
 import { buildMcpServeServer } from "./index";
 
 interface Layer {
@@ -319,4 +319,245 @@ describe("mcp serve leaves withheld layers out", () => {
     expect(inside.error).toBeUndefined();
     toldNone(inside.text, [...SECRETS_OF_HIDDEN, ...SECRETS_OF_PRIVATE]);
   });
+});
+
+it("counts and names only visible dependencies after a proposal", async () => {
+  const document = makeDoc() as unknown as Document;
+  const page = document.manifest.pages[0]!;
+  const root = document.components[0]!.nodes[0]!;
+  document.components.push({
+    id: parseId("zz-component"), name: "Quokka hidden dependency", root_node_id: parseId("zz-root"),
+    nodes: [{ ...root, id: parseId("zz-root"), children: [] }], overrides_whitelist: [],
+  });
+  const concealed = page.nodes.find((node) => node.id.value === "zz-private-child")!;
+  concealed.kind = "instance";
+  concealed.component_ref = parseId("zz-component");
+  delete concealed.text;
+  const served = await serve(false, document);
+  const inspect = await call(served, "inspect");
+  expect(inspect.data.component_count).toBe(1);
+  expect(inspect.data.components.map((component: { id: string }) => component.id)).toEqual(["cmp-1"]);
+  const proposal = await call(served, "propose", { operations: [
+    { kind: "CreateInstance", id: parseId("new-part"), component_id: parseId("cmp-1"), page_id: page.id },
+  ] });
+  expect(proposal.error).toBeUndefined();
+  expect(proposal.data.diff.dependency_counts).toEqual({ "cmp-1": 1 });
+  expect(proposal.text).not.toContain("zz-component");
+});
+
+it.each(["hidden.note", "hidden/note"])("does not name the hidden boolean operand %s", async (id) => {
+  const document = colouredDoc() as unknown as Document;
+  const page = document.manifest.pages[0]!;
+  const [board, open, old] = page.nodes;
+  const hidden = { ...old!, id: parseId(id), visible: false, semantic_role: null };
+  board!.kind = "group";
+  board!.children = [open!.id, hidden.id];
+  board!.surface = { boolean: { op: "union", argument_ids: [open!.id.value, id] } };
+  page.nodes = [board!, open!, hidden];
+  const answer = await call(await serve(false, document), "inspect");
+  expect(answer.error).toBeUndefined();
+  expect(answer.text).not.toContain(id);
+});
+
+it("refuses a layout without padding in the proposal reply", async () => {
+  const served = await serve();
+  const answer = await call(served, "propose", { operations: [
+    { kind: "SetLayout", id: parseId("board"), layout: { kind: "column", gap: 8, align: "start" } },
+  ] });
+  expect(answer.error).toContain("layout.padding");
+  expect(served.store.getRevision()).toBe(1);
+});
+
+it("lists both screens even when 200 child layers are between them", async () => {
+  const document = colouredDoc() as unknown as Document;
+  const page = document.manifest.pages[0]!;
+  const board = page.nodes[0]!;
+  const children = Array.from({ length: 200 }, (_, i) => layer({ id: `child-${i}`, name: `Child ${i}`, parent: "board" }));
+  const screens = Array.from({ length: 1 }, (_, i) => ({
+    ...layer({ id: `screen-${i}`, name: `Screen ${i}` }), kind: "frame",
+  }));
+  board.children = children.map((item) => item.id);
+  page.nodes = [board, ...children, ...screens] as unknown as Node[];
+  page.ordered_root_ids = [board, ...screens].map((item) => item.id);
+  const result = await call(await serve(false, document), "inspect");
+  expect(result.error).toBeUndefined();
+  expect(result.data.truncated).toBe(true);
+  expect(result.data.pages[0].root_ids).toEqual(page.ordered_root_ids.map((id) => id.value));
+  expect(result.data.pages[0].nodes).toContainEqual(expect.objectContaining({ id: screens.at(-1)!.id.value, name: screens.at(-1)!.name }));
+});
+
+it("says that an existing surface was omitted", async () => {
+  const document = colouredDoc() as unknown as Document;
+  const visible = document.manifest.pages[0]!.nodes[1]!;
+  visible.surface = { fills: [{ id: "paint", visible: true, opacity: 1, blend: "normal", paint: { kind: "solid", color: { r: 0, g: 100, b: 200, a: 255 } } }] };
+  const answer = await call(await serve(false, document), "inspect");
+  expect(answer.error).toBeUndefined();
+  expect(answer.data.pages[0].nodes).toContainEqual(expect.objectContaining({ id: "open", surface_omitted: true }));
+  expect(answer.data.pages[0].nodes.find((entry: { id: string }) => entry.id === "board")).not.toHaveProperty("surface_omitted");
+});
+
+it.each(["zz-hidden", "text"])("accepts a new layer name and text that spell the hidden id %s", async (hiddenId) => {
+  const document = colouredDoc() as unknown as Document;
+  const page = document.manifest.pages[0]!;
+  const hidden = page.nodes[2]!;
+  page.nodes[0]!.children[1] = hidden.id = parseId(hiddenId);
+  hidden.visible = false;
+  const served = await serve(false, document);
+  const title = layer({ id: "new-title", name: hiddenId, characters: hiddenId });
+  const reply = await call(served, "propose", { operations: [{ kind: "CreateNode", page_id: page.id, node: title }] });
+  expect(reply.error).toBeUndefined();
+  expect(reply.data.diff.added_ids).toEqual([{ value: "new-title" }]);
+});
+
+it.each(["source", "ancestor"])("refuses unsupported prototype link changes when the %s is locked", async (locked) => {
+  const document = colouredDoc() as unknown as Document;
+  const page = document.manifest.pages[0]!;
+  const [board, source] = page.nodes;
+  (locked === "ancestor" ? board : source)!.locked = true;
+  const link = { source_node_id: source!.id, target_frame_id: board!.id, trigger: "click" as const };
+  page.prototype = { links: [{ ...link, id: parseId("link-old") }] };
+  const served = await serve(false, document);
+  const responses = await Promise.all([
+    call(served, "propose", { operations: [{ kind: "CreatePrototypeLink", id: parseId("link-new"), page_id: page.id, ...link }] }),
+    call(served, "propose", { operations: [{ kind: "DeletePrototypeLink", id: parseId("link-old"), page_id: page.id }] }),
+  ]);
+  expect(responses.map((reply) => reply.error)).toEqual([
+    expect.stringMatching(/UNKNOWN_COMMAND: Command kind "CreatePrototypeLink"/),
+    expect.stringMatching(/UNKNOWN_COMMAND: Command kind "DeletePrototypeLink"/),
+  ]);
+  expect(served.store.getRevision()).toBe(1);
+});
+
+it("reports visible instance and slot values while withholding hidden and private template parts", async () => {
+  const document = makeDoc() as unknown as Document;
+  const page = document.manifest.pages[0]!;
+  const component = document.components[0]!;
+  const template = component.nodes[0]!;
+  const hidden = { ...component.nodes[1]!, id: parseId("hidden-template"), name: "Hidden template", visible: false, semantic_role: null };
+  template.children.push(hidden.id);
+  component.nodes.push(hidden);
+  component.slots = [{ name: "content", node_id: template.id, allowed_kinds: ["rect"] }];
+  const openColor = { r: 111, g: 71, b: 19, a: 255 };
+  const slotColor = { r: 16, g: 97, b: 203, a: 255 };
+  const instance = {
+    ...layer({ id: "open-instance", name: "Open instance" }), kind: "instance", component_ref: component.id,
+    children: [parseId("slot-fill")], paint: { kind: "solid", ...openColor },
+  } as unknown as Node;
+  const slot = {
+    ...layer({ id: "slot-fill", name: "Slot fill", parent: "open-instance" }), paint: { kind: "solid", ...slotColor }, slot: "content",
+  } as unknown as Node;
+  page.nodes.push(instance, slot);
+  page.ordered_root_ids.push(instance.id);
+  const served = await serve(false, document);
+  const values = await call(served, "values", { page_id: page.id.value, ids: [instance.id.value] });
+  const inspected = await call(served, "inspect", { values_of: [instance.id.value] });
+  expect(values.error).toBeUndefined();
+  expect(inspected.error).toBeUndefined();
+  expect(values.data.rows).toEqual(expect.arrayContaining([
+    expect.objectContaining({ value: openColor }),
+    expect.objectContaining({ value: slotColor }),
+  ]));
+  expect(inspected.data.selection_values).toMatchObject({
+    layers_read: 2,
+    values: expect.arrayContaining([expect.objectContaining({ color: openColor }), expect.objectContaining({ color: slotColor })]),
+  });
+  for (const answer of [values, inspected]) toldNone(answer.text, ["hidden-template", "Hidden template", ...SECRETS_OF_PRIVATE]);
+});
+
+it.each(["boolean", "mask"])("keeps visible values when a %s refers to a withheld layer", async (kind) => {
+  const document = colouredDoc() as unknown as Document;
+  const page = document.manifest.pages[0]!;
+  const [board, open, hidden] = page.nodes;
+  board!.children = [open!.id, hidden!.id];
+  page.nodes = [board!, open!, hidden!];
+  const color = { r: 10, g: 60, b: 220, a: 255 };
+  open!.paint = { kind: "solid", ...color };
+  if (kind === "boolean") {
+    board!.kind = "group";
+    board!.surface = { boolean: { op: "union", argument_ids: [open!.id.value, hidden!.id.value] } };
+  } else {
+    open!.surface = { mask: { kind: "alpha", mask_id: hidden!.id.value } };
+  }
+  const served = await serve(false, document);
+  const values = await call(served, "values", { page_id: page.id.value, ids: [board!.id.value] });
+  const inspect = await call(served, "inspect", { values_of: [board!.id.value] });
+  expect(values.error).toBeUndefined();
+  expect(inspect.error).toBeUndefined();
+  expect(values.data.rows).toContainEqual(expect.objectContaining({ value: color, uses: [expect.objectContaining({ layer: "open" })] }));
+  expect(inspect.data.selection_values.values).toContainEqual(expect.objectContaining({ color, layer_ids: ["open"] }));
+  for (const answer of [values, inspect]) toldNone(answer.text, [hidden!.id.value, hidden!.name]);
+});
+
+it("keeps the dependency count empty after the last visible instance is removed", async () => {
+  const served = await serve();
+  const page = served.store.getDocument().manifest.pages[0]!;
+  const make = await call(served, "propose", { operations: [
+    { kind: "CreateInstance", id: parseId("only-instance"), component_id: parseId("cmp-1"), page_id: page.id },
+  ] });
+  expect(make.error).toBeUndefined();
+  const approval = served.approvals.createApproval(1, make.data.operations_digest);
+  expect((await call(served, "apply", { proposal_id: make.data.proposal_id, actor_id: "x", approval_id: approval.id })).error).toBeUndefined();
+  const remove = await call(served, "propose", { operations: [{ kind: "DeleteNode", id: parseId("only-instance") }] });
+  expect(remove.error).toBeUndefined();
+  expect(remove.data.diff.dependency_counts).toBeUndefined();
+});
+
+it("can propose a public font replacement while private siblings stay withheld", async () => {
+  const served = await serve();
+  const proposed = await call(served, "replace_fonts", { replacements: [{ from: "Open Fallback", family: "Inter" }] });
+  expect(proposed.error).toBeUndefined();
+  expect(proposed.data.changed_layers).toBe(1);
+  toldNone(proposed.text, [...SECRETS_OF_PRIVATE, ...SECRETS_OF_HIDDEN]);
+  const approval = served.approvals.createApproval(1, proposed.data.operations_digest);
+  const applied = await call(served, "apply", { proposal_id: proposed.data.proposal_id, actor_id: "x", approval_id: approval.id });
+  expect(applied.error).toBeUndefined();
+  const title = served.store.getDocument().manifest.pages[0]!.nodes.find((entry) => entry.id.value === "title");
+  expect(title?.text).toMatchObject({ font_id: "inter-regular-4.0" });
+});
+
+it("does not offer a color change for a fill an instance gives only to a part it hides", async () => {
+  const doc = colouredDoc() as unknown as Document;
+  const page = doc.manifest.pages[0]!;
+  const root = { ...page.nodes[0]!, id: parseId("tile-root"), children: [parseId("detail")] };
+  const detail = { ...page.nodes[1]!, id: parseId("detail"), parent_id: root.id, paint: { kind: "none" as const } };
+  doc.components.push({ id: parseId("tile"), name: "Tile", root_node_id: root.id, nodes: [root, detail], overrides_whitelist: ["detail.visible", "detail.paint"] });
+  const placed = {
+    ...layer({ id: "tile-instance", name: "Tile" }), kind: "instance", component_ref: parseId("tile"),
+    overrides: { "detail.visible": false, "detail.paint": { kind: "solid", r: 17, g: 34, b: 51, a: 255 } },
+  } as unknown as Node;
+  page.nodes.push(placed);
+  page.ordered_root_ids.push(placed.id);
+  const served = await serve(false, doc);
+  const answer = await call(served, "change_color", { from: "#112233", to: "#000000" });
+  expect(answer.error).toBeUndefined();
+  expect(answer.data).toMatchObject({ place_count: 0, proposed: false });
+  expect(answer.data.operations_digest).toBeUndefined();
+});
+
+it("answers for a variable used only by a private layer as for a missing variable", async () => {
+  const document = colouredDoc() as unknown as Document;
+  const privateNode = document.manifest.pages[0]!.nodes[2]!;
+  privateNode.token_bindings = { fill: document.tokens[0]!.id };
+  const served = await serve(false, document);
+  const rename = (id: string) => ({ operations: [{ kind: "UpdateToken", id: parseId(id), patch: { name: "Changed name" } }] });
+  const withheld = await call(served, "propose", rename("t-brand"));
+  const absent = await call(served, "propose", rename("no-such-token"));
+  expect(absent.error).toBeDefined();
+  expect(withheld.error).toBe(absent.error!.replaceAll("no-such-token", "t-brand"));
+});
+
+it("does not count public words spelling a private-only variable id as a use", async () => {
+  const document = colouredDoc() as unknown as Document;
+  const [_, open, concealed] = document.manifest.pages[0]!.nodes;
+  const token = document.tokens[0]!;
+  concealed!.token_bindings = { fill: token.id };
+  open!.kind = "text";
+  open!.text = { characters: token.id.value, font_size: 12, font_id: "inter-regular-4.0" };
+  const served = await serve(false, document);
+  const inspect = await call(served, "inspect");
+  expect(inspect.error).toBeUndefined();
+  expect(inspect.data.token_count).toBe(0);
+  const change = await call(served, "change_color", { from: "#c81e28", to: "#000000" });
+  expect(change.error).toBeUndefined();
+  expect(change.data.variables).toEqual([]);
 });

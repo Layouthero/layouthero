@@ -1,8 +1,8 @@
 // One proposal from a list of operations: what `propose` does with an agent's commands, and the tools that plan
 // their own commands (documentWide.ts) do with those. Nothing changes until a person approves and `apply` runs.
-import { canonicalJson, type DocumentStore, type Operation } from "@layouthero/core";
+import { canonicalJson, componentUsage, type DocumentStore, type Operation } from "@layouthero/core";
 import type { ProposalEngine } from "@layouthero/proposal";
-import { addsId, withholding, WITHHELD_REFUSAL, type Withholding } from "./withhold";
+import { addsId, withholding, withholdingFor, WITHHELD_REFUSAL, type Withholding } from "./withhold";
 import { unheld } from "./unheld";
 import type { BuildDefaultToolsOptions } from "./types";
 
@@ -29,7 +29,7 @@ export function proposeOperations(
     previewSizeEstimate: ops.length,
   };
   const base = store.getDocument();
-  const withheld = withholding(base, options);
+  const withheld = withholdingFor(store, options);
   const lacking = options.files ? unheld(ops, base, options.files(), withheld) : null;
   if (lacking) throw new Error(lacking);
   // Naming a withheld layer is answered as naming one that does not exist: the core is asked about such a one.
@@ -49,28 +49,31 @@ export function proposeOperations(
   if (!result.ok) throw new Error(withheld.refusal(result.error.message));
   const { warnings, ...diff } = result.value.diff;
   const told = mayBeSaid(warnings, withheld);
-  // A copy of a page holds copies of withheld layers under new ids: those are not named either.
-  const after = ops.some((op) => op.kind === "DuplicatePage") ? engine.previewOperations(base, ops) : null;
-  const added = after?.ok ? withholding(after.value.document, options).visible(diff.added_ids) : diff.added_ids;
+  // Detaching and copying can give withheld layers new ids. Dependency counts describe the resulting document.
+  const preview = diff.added_ids.length > 0 || diff.dependency_counts ? engine.previewOperations(base, ops) : null;
+  const after = preview?.ok ? withholding(preview.value.document, options) : null;
+  const visible = (ids: Parameters<Withholding["visible"]>[0]) => withheld.visible(after ? after.visible(ids) : ids);
+  const dependencyCounts: Record<string, number> = {};
+  if (diff.dependency_counts && preview?.ok && after) {
+    for (const component of after.document.components) {
+      const id = component.id.value;
+      if (!Object.hasOwn(diff.dependency_counts, id)) continue;
+      const count = visible(componentUsage(preview.value.document, component.id).instance_ids).length;
+      if (count > 0) dependencyCounts[id] = count;
+    }
+  }
   return {
     proposal_id: result.value.id,
     base_revision: result.value.base_revision,
     status: result.value.status,
     diff: {
       ...diff,
-      added_ids: withheld.visible(added),
+      added_ids: visible(diff.added_ids),
       removed_ids: withheld.visible(diff.removed_ids),
-      modified_ids: withheld.visible(diff.modified_ids),
-      ...(diff.affected_instance_ids ? { affected_instance_ids: withheld.visible(diff.affected_instance_ids) } : {}),
-      affected_frame_ids: withheld.visible(diff.affected_frame_ids),
-      // A component whose own root is withheld is not named here either.
-      ...(diff.dependency_counts
-        ? {
-            dependency_counts: Object.fromEntries(
-              Object.entries(diff.dependency_counts).filter(([id]) => base.components.every((c) => c.id.value !== id || !withheld.has(c.root_node_id.value))),
-            ),
-          }
-        : {}),
+      modified_ids: visible(diff.modified_ids),
+      ...(diff.affected_instance_ids ? { affected_instance_ids: visible(diff.affected_instance_ids) } : {}),
+      affected_frame_ids: visible(diff.affected_frame_ids),
+      ...(diff.dependency_counts ? { dependency_counts: dependencyCounts } : {}),
       ...told,
     },
     ...told,

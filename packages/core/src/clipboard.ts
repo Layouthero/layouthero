@@ -28,7 +28,7 @@ import { componentAtPath, slotComponent, swapValues, validateOverrideEntry } fro
 import { applySlotKeys } from "./slotCommands";
 import { followSlots } from "./slots";
 import { componentSetsIssue, matchLayer, ownRuleChoices, ownsKey, restsFor, setComponents, setOfComponent, siblingsOf, type ComponentSet, type ComponentSetMember } from "./componentSets";
-import { findProperty, propertyKey, tokenValueId } from "./componentProperties";
+import { findProperty, propertyKey } from "./componentProperties";
 import type { Operation } from "./commands";
 import { fitCollections, fitStyles, leanedOnCollections, modeAliases, namedStyles, pointModeValues, sameOrCopy, styleTokenIds } from "./clipboardLibrary";
 import { modeListShapeError } from "./modes";
@@ -189,8 +189,22 @@ function remapVariantTokens(node: Node, tokenIds: Readonly<Record<string, string
   if (node.variant_tokens) node.variant_tokens = Object.fromEntries(Object.entries(node.variant_tokens).map(([axis, id]) => [axis, tokenIds[id] ?? id]));
 }
 
+/** The text style a frame's line grid takes its step from. */
+const lineGridToken = (node: Node): string | undefined => node.baseline_grid?.typography_token_id?.value;
+
+function remapLineGridToken(node: Node, tokenIds: Readonly<Record<string, string>>): void {
+  const id = lineGridToken(node);
+  if (id !== undefined) node.baseline_grid = { ...node.baseline_grid!, typography_token_id: { value: tokenIds[id] ?? id } };
+}
+
+/** The values the variants inside a component hold, one list of keys for each variant. */
+const variantValues = (components: readonly Component[]): Record<string, unknown>[] =>
+  components.flatMap((component) => (component.variants ?? []).map((variant) => variant.properties ?? {}));
+
 function collectTokenDependencyIds(nodes: readonly Node[], out: Set<string>): void {
   for (const node of nodes) {
+    const grid = lineGridToken(node);
+    if (grid !== undefined) out.add(grid);
     for (const id of itemTokenIds(node.surface)) out.add(id);
     for (const id of Object.values(node.variant_tokens ?? {})) out.add(id);
     if (!node.token_bindings) continue;
@@ -324,6 +338,12 @@ function remapComponentReferences(
       if (slot.preferred.length === 0) delete slot.preferred;
     }
   }
+  // The replacement of a deprecated component is only named, so it does not travel: one that is not there is let go.
+  const replacement = cloned.deprecation?.replacement_id?.value;
+  if (cloned.deprecation && replacement !== undefined) {
+    const known = (componentIdMap[replacement] !== undefined || there(replacement)) && component(replacement) !== cloned.id.value;
+    cloned.deprecation = { ...cloned.deprecation, replacement_id: known ? { value: component(replacement) } : null };
+  }
   if (cloned.nested_properties) {
     cloned.nested_properties = cloned.nested_properties.map((path) => {
       const segments = path.split("/");
@@ -455,6 +475,8 @@ export function serializeClipboard(
       }
       for (const id of itemTokenIds(cloned.surface)) usedTokenIds.add(id);
       for (const id of Object.values(cloned.variant_tokens ?? {})) usedTokenIds.add(id);
+      const grid = lineGridToken(cloned);
+      if (grid !== undefined) usedTokenIds.add(grid);
       for (const child of original.children) collect(child.value, false);
     };
     collect(rootId, true);
@@ -537,10 +559,7 @@ export function serializeClipboard(
     components.push(deepClone(component));
     pendingComponents.push(...variantsWith(id));
     collectTokenDependencyIds(component.nodes, usedTokenIds);
-    for (const value of (component.variants ?? []).flatMap((variant) => Object.values(variant.properties ?? {}))) {
-      const id = tokenValueId(value);
-      if (id) usedTokenIds.add(id);
-    }
+    for (const values of variantValues([component])) for (const id of instanceValueUses(values).tokens) usedTokenIds.add(id);
     for (const node of component.nodes) {
       if (node.component_ref) pendingComponents.push(node.component_ref.value);
       pendingComponents.push(...namedByValues(node));
@@ -569,13 +588,14 @@ export function serializeClipboard(
   }
 
   const copiedNodes = [...subtrees.flatMap((subtree) => subtree.nodes), ...components.flatMap((component) => component.nodes)];
-  const styles = namedStyles(document, copiedNodes);
+  const styles = namedStyles(document, copiedNodes, variantValues(components));
   for (const id of styleTokenIds(styles)) usedTokenIds.add(id);
   // Pictures of fills and strokes, of layers, components and their styles. One that is not at hand does not stop the copy.
   const pictureHashes = new Set(pictureRefs([subtrees, components, styles]));
   for (const node of copiedNodes) {
     for (const hash of instanceValueUses(node.overrides).assets) pictureHashes.add(hash);
   }
+  for (const values of variantValues(components)) for (const hash of instanceValueUses(values).assets) pictureHashes.add(hash);
   for (const hash of [...pictureHashes].sort()) {
     const entry = manifestAssets[hash];
     if (entry) assets[hash] ??= deepClone(entry);
@@ -1111,6 +1131,7 @@ function remapComponentDefinition(
   tokenIdMap: Record<string, string>,
   place: (node: Node) => void,
   layerIds: LayerIds,
+  styleIdMap: Record<string, string> = {},
 ): Component {
   const nodeIdMap: Record<string, string> = {};
   layerIds[component.id.value] = nodeIdMap;
@@ -1130,6 +1151,7 @@ function remapComponentDefinition(
     }
     remapItemTokens(cloned.surface, (id) => tokenIdMap[id] ?? id);
     remapVariantTokens(cloned, tokenIdMap);
+    remapLineGridToken(cloned, tokenIdMap);
     place(cloned);
     pointToCopies(cloned, (id) => nodeIdMap[id]);
     return cloned;
@@ -1141,6 +1163,7 @@ function remapComponentDefinition(
     root_node_id: { value: nodeIdMap[component.root_node_id.value] ?? component.root_node_id.value },
     nodes,
     overrides_whitelist: rewriteComponentKeys(component.overrides_whitelist, nodeIdMap),
+    ...(component.locked_overrides ? { locked_overrides: rewriteComponentKeys(component.locked_overrides, nodeIdMap) } : {}),
   };
   for (const slot of cloned.slots ?? []) slot.node_id = { value: nodeIdMap[slot.node_id.value] ?? slot.node_id.value };
   if (component.variants) {
@@ -1148,8 +1171,10 @@ function remapComponentDefinition(
       ...deepClone(variant),
       properties: Object.fromEntries(
         Object.entries(variant.properties ?? {}).map(([key, value]) => {
-          const token = tokenValueId(value);
-          const next = token ? { token_id: tokenIdMap[token] ?? token } : deepClone(value);
+          const look = overrideProperty(key);
+          const next = (look === "style" || look === "effect_style") && typeof value === "string"
+            ? styleIdMap[value] ?? value
+            : remapValue(value, tokenIdMap, styleIdMap);
           const dot = key.indexOf(".");
           if (dot <= 0) return [key, next];
           const prefix = key.slice(0, dot);
@@ -1421,6 +1446,11 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
       if (id) node[field] = id;
       else delete node[field];
     }
+    // A copy made by an older version does not bring the text style of the line grid: the grid stays, with its own step.
+    const grid = lineGridToken(node);
+    if (grid !== undefined && !tokenById.has(grid) && !tokensToCreate.some((entry) => entry.targetId.value === grid)) {
+      node.baseline_grid = { ...node.baseline_grid!, typography_token_id: null };
+    }
   };
 
   // --- Component resolution ----------------------------------------------------
@@ -1462,7 +1492,7 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
         const targetComponentId = nextFreshId();
         const name = uniqueName(`${component.name} (${labels.copy})`, componentNames);
         componentNames.add(name);
-        const cloned = remapComponentDefinition(component, targetComponentId, name, nextFreshId, tokenIdMap, place, layerIds);
+        const cloned = remapComponentDefinition(component, targetComponentId, name, nextFreshId, tokenIdMap, place, layerIds, styleIdMap);
         for (const node of cloned.nodes) keepKnownRanges(node, document);
         componentIdMap[component.id.value] = targetComponentId.value;
         copies.push({ cloned, original: component });
@@ -1484,7 +1514,7 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
     reserved.add(targetComponentId.value);
     const name = uniqueName(component.name, componentNames);
     componentNames.add(name);
-    const cloned = remapComponentDefinition(component, targetComponentId, name, nextFreshId, tokenIdMap, place, layerIds);
+    const cloned = remapComponentDefinition(component, targetComponentId, name, nextFreshId, tokenIdMap, place, layerIds, styleIdMap);
     for (const node of cloned.nodes) keepKnownRanges(node, document);
     componentIdMap[component.id.value] = targetComponentId.value;
     copies.push({ cloned, original: component });
@@ -1600,6 +1630,7 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
         }
         remapItemTokens(node.surface, (id) => tokenIdMap[id] ?? id);
         remapVariantTokens(node, tokenIdMap);
+        remapLineGridToken(node, tokenIdMap);
         place(node);
         const lost = itemTokenIds(node.surface).find((id) => !document.tokens.some((token) => token.id.value === id) && !tokensToCreate.some((entry) => entry.targetId.value === id));
         if (lost !== undefined) {

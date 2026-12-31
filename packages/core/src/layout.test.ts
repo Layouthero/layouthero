@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { parseId, type Document, type Node, type Page, type Layout, type StrokeLayer } from "./index";
-import { analyzeNodeLayoutDiagnostics, validateLayoutInput } from "./layout";
+import { analyzeNodeLayoutDiagnostics, rangeOfRoot, validateLayoutInput } from "./layout";
 
 function makeRect(idValue: string, overrides: Partial<Node> = {}): Node {
   return {
@@ -80,6 +80,23 @@ describe("Layout engine bug reproduction — M2-01/C2-01", () => {
       // Fill inside Fill inside Hug should be flagged as FILL_IN_HUG_PARENT transitively
       const hasFillInHug = diags.some((d) => d.code === "FILL_IN_HUG_PARENT");
       expect(hasFillInHug).toBe(true);
+    });
+    it("detects a fill inside a layer that fills a grid column as wide as its content", () => {
+      const found = (kind: "hug" | "auto" | "fr", size: Partial<Node> = { size_mode: ["fill", "fixed"] }) => {
+        const grid = makeRect("grid", {
+          layout: { kind: "grid", columns: 2, gap: 0, row_gap: 0, align: "start", padding: { top: 0, right: 0, bottom: 0, left: 0 }, column_tracks: [{ kind: "fr" }, { kind }] },
+          children: [parseId("first"), parseId("card")],
+          geometry: { x: 0, y: 0, width: 400, height: 40, rotation: 0 },
+        });
+        const first = makeRect("first", { parent_id: parseId("grid") });
+        const card = { ...makeRect("card", { parent_id: parseId("grid"), layout: ROW_LAYOUT, children: [parseId("child")] }), ...size };
+        const child = makeRect("child", { parent_id: parseId("card"), size_mode: ["fill", "fixed"], min: [0, 0], max: [100, 100] });
+        const doc = makeDocument([makePage("p1", [grid, first, card, child], ["grid"])]);
+        return analyzeNodeLayoutDiagnostics(doc, "p1", "child").some((d) => d.code === "FILL_IN_HUG_PARENT");
+      };
+      expect([found("hug"), found("auto"), found("fr")]).toEqual([true, true, false]);
+      expect(found("hug", { size_mode: ["fixed", "fixed"] })).toBe(false);
+      expect(found("hug", { size_mode: ["fixed", "fixed"], size_rel: { width: { percent: 50, of: "parent" } } })).toBe(true);
     });
     it("detects direct fill inside hug parent", () => {
       const parent = makeRect("parent", {
@@ -318,5 +335,24 @@ describe("a layout without padding", () => {
       const layout = { kind: "column", gap: 8, align: "start", padding } as unknown as Layout;
       expect(validateLayoutInput(layout)).toBe("layout.padding must be {top, right, bottom, left}.");
     }
+  });
+});
+
+describe("the range a top frame is drawn with", () => {
+  const ranges = [
+    { id: parseId("phone"), name: "Phone", min_width: 0, max_width: 600 },
+    { id: parseId("wide"), name: "Wide", min_width: 600, max_width: null },
+  ];
+  const frame = (width: number, over: Partial<Node> = {}) => makeRect("root", { kind: "frame", geometry: { x: 0, y: 0, width, height: 100, rotation: 0 }, max: [5000, 5000], ...over });
+
+  it("goes by the stored width of a fixed frame within its limits, whatever was drawn", () => {
+    expect(rangeOfRoot(frame(390), 1440, ranges)?.id.value).toBe("phone");
+    expect(rangeOfRoot(frame(1440, { max: [500, 5000] }), 500, ranges)?.id.value).toBe("phone");
+    expect(rangeOfRoot(frame(390, { min: [800, 0] }), 800, ranges)?.id.value).toBe("wide");
+  });
+
+  it("goes by the drawn width of a frame that fills or hugs", () => {
+    expect(rangeOfRoot(frame(390, { size_mode: ["fill", "fixed"] }), 1440, ranges)?.id.value).toBe("wide");
+    expect(rangeOfRoot(frame(390, { size_mode: ["hug", "fixed"] }), undefined, ranges)?.id.value).toBe("phone");
   });
 });

@@ -582,18 +582,21 @@ async function planned<T>(input: PictureInput, make: (planned: Plan, input: Pict
   if (grey.size > 0 && !renderer.withhold) return failure("This engine cannot leave private layers out of a picture.");
   const drawn = grey.size > 0 ? { ...input, document: withoutEffects(input.document, grey) } : input;
   try {
-    signal?.throwIfAborted();
-    renderer.withhold?.([...grey]);
-    const found = await plan(drawn, grey);
-    if (!found.ok) return found;
-    const made = await make(found, drawn);
-    signal?.throwIfAborted();
-    return made;
+    try {
+      signal?.throwIfAborted();
+      renderer.withhold?.([...grey]);
+      const found = await plan(drawn, grey);
+      if (!found.ok) return found;
+      const made = await make(found, drawn);
+      signal?.throwIfAborted();
+      return made;
+    } finally {
+      if (grey.size > 0) renderer.withhold?.([]);
+    }
   } catch (cause) {
     if (signal?.aborted) return { ok: false, message: "The picture was cancelled.", cancelled: true };
+    if (grey.size > 0) return failure("The engine could not draw this picture with private layers withheld.");
     throw cause;
-  } finally {
-    if (grey.size > 0) renderer.withhold?.([]);
   }
 }
 

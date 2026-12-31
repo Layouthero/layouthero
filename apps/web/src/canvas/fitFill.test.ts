@@ -1,6 +1,6 @@
 // V5-F08, 0.4.7: a side of a layer fitted to its content or filled into its parent.
 import { beforeEach, describe, expect, it } from "vitest";
-import { DocumentStore, type Document, type Node } from "@layouthero/core";
+import { DocumentStore, nodeForRange, parseId, type Document, type Node } from "@layouthero/core";
 import { setLocale } from "../i18n/index.ts";
 import { boxDocument, boxNode } from "../export/layoutBoxes.test.util.ts";
 import { fitOrFill, sidesAt } from "./fitFill.ts";
@@ -54,6 +54,27 @@ describe("fitOrFill", () => {
     const { node } = run([frame, rect("a", "f", at(20, 30, 100, 50)), rect("b", "f", at(160, 90, 60, 60))], "f", "auto");
     expect(node("f").geometry).toEqual(at(120, 130, 200, 120));
     expect([node("a").geometry.x, node("a").geometry.y, node("b").geometry.x, node("b").geometry.y]).toEqual([0, 0, 140, 60]);
+  });
+
+  it("counts a layer as large as it is drawn, not by the size stored under a hug or a percent", () => {
+    const frame = boxNode("f", null, ["a"], { geometry: at(0, 0, 400, 300) });
+    const document = boxDocument([frame, rect("a", "f", at(20, 30, 10, 10), { size_mode: ["hug", "hug"] })]);
+    const built = fitOrFill({ document, pageId: "pg", id: "f", how: "fit", axes: { x: true, y: true }, sceneNodes: [{ id: "f", ...at(0, 0, 400, 300) }, { id: "a", ...at(20, 30, 120, 40) }] });
+    if (!built.ok) throw new Error(built.message);
+    expect(built.batch.operations[0]).toMatchObject({ id: { value: "f" }, patch: { geometry: at(20, 30, 120, 40) } });
+  });
+
+  it("changes the size that is seen: the one of the drawn width range, and the other widths keep theirs", () => {
+    const frame = boxNode("f", null, ["a"], { geometry: at(0, 0, 390, 300), width_overrides: [{ range_ids: [parseId("phone")], set: { size: { width: 350, height: 280 } } }] });
+    const document = boxDocument([frame, rect("a", "f", at(20, 30, 100, 40))]);
+    document.manifest.breakpoints = [{ id: parseId("phone"), name: "Phone", min_width: 0, max_width: 600 }];
+    const store = new DocumentStore({ document });
+    const built = fitOrFill({ document: store.getDocument(), pageId: "pg", id: "f", how: "fit", axes: { x: true, y: true }, sceneNodes: null });
+    if (!built.ok) throw new Error(built.message);
+    expect(store.applyBatch(built.batch).ok).toBe(true);
+    const [after] = store.getDocument().manifest.pages[0]!.nodes;
+    expect(nodeForRange(after!, "phone").geometry).toEqual(at(20, 30, 100, 40));
+    expect(after!.geometry).toEqual(at(20, 30, 390, 300));
   });
 
   it("fills the parent with a layer that holds nothing", () => {

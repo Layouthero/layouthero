@@ -3035,6 +3035,7 @@
     }
    ],
    "error": "loose is masked by back: move them together"
-  }
- ]
+  },
+    {"name": "pins and a fill of a width range do not go to the page, the rest of the range does", "operations": [{"kind": "DefineBreakpoint", "breakpoint": {"id": {"value": "phone"}, "name": "Phone", "min_width": 0, "max_width": 600}}, {"kind": "SetWidthOverride", "id": {"value": "card"}, "range_ids": [{"value": "phone"}], "set": {"placement": {"x": {"kind": "stretch", "start": 10, "end": 10}, "y": {"kind": "start", "offset": 40}}, "size_mode": ["fill", "fixed"], "size": {"width": 70}}}, {"kind": "MoveNodeToPage", "id": {"value": "card"}, "page_id": {"value": "p-b"}, "remove_links": true}], "pages": [{"roots": ["screen1", "screen2", "loose", "pinned", "holder"], "layers": [["screen1", null, 0, 0, 400, 300, "fixed", "fixed"], ["inst", "screen1", 200, 30, 120, 120, "fixed", "fixed"], ["fill", "inst", 0, 0, 20, 20, "fixed", "fixed"], ["screen2", null, 500, 0, 400, 300, "fixed", "fixed"], ["back", "screen2", 10, 10, 40, 20, "fixed", "fixed"], ["loose", null, 0, 400, 50, 50, "fixed", "fixed"], ["pinned", null, 100, 400, 50, 50, "fixed", "fixed"], ["holder", null, 200, 400, 100, 100, "fixed", "fixed"], ["held", "holder", 1, 1, 10, 10, "fixed", "fixed"]], "sections": {"sec": ["screen1", "screen2"]}, "start": "screen1", "links": {"l-back": ["back", "screen1"]}, "id": "p-a"}, {"roots": ["screen3", "card"], "layers": [["screen3", null, 0, 0, 400, 300, "fixed", "fixed"], ["card", null, 440, 30, 100, 80, "fixed", "fixed"], ["label", "card", 5, 5, 50, 20, "fill", "fixed"]], "sections": {}, "start": null, "links": {}, "id": "p-b", "overrides": {"card": [{"range_ids": [{"value": "phone"}], "set": {"size_mode": ["fixed", "fixed"], "size": {"width": 70}}}]}}]}
+  ]
 }

@@ -21,7 +21,17 @@ export function sizedAs(sceneNodes: readonly SceneBox[] | null | undefined, atWi
   const there = byId(atWidth);
   return sceneNodes.map((box) => {
     const other = there.get(box.id);
-    return other ? { ...box, width: other.width, height: other.height } : box;
+    return other ? { ...box, width: other.width, height: other.height, ...(other.slots ? { slots: other.slots } : {}), ...(other.tracks ? { tracks: other.tracks } : {}) } : box;
+  });
+}
+
+/** The boxes of a drawn scene, each grid with its columns and rows. */
+export function sceneBoxes(scene: { nodes: SceneBox[]; grids?: { id: string; columns: [number, number][]; rows: [number, number][] }[] }): SceneBox[] {
+  if (!scene.grids?.length) return scene.nodes;
+  const grids = byId(scene.grids);
+  return scene.nodes.map((box) => {
+    const grid = grids.get(box.id);
+    return grid ? { ...box, tracks: { columns: grid.columns, rows: grid.rows } } : box;
   });
 }
 
@@ -29,13 +39,13 @@ export function sizedAs(sceneNodes: readonly SceneBox[] | null | undefined, atWi
  * The numbers of a layer as the canvas shows them. The document keeps what was typed last, also for a side that hugs or
  * fills and for a layer that an auto layout puts in its place; there the engine has the real ones.
  */
-export function shownGeometry(page: Page, node: Node, sceneNodes: readonly SceneBox[] | null | undefined): Geometry {
+export function shownGeometry(page: Page, node: Node, sceneNodes: readonly SceneBox[] | null | undefined, fine = 100): Geometry {
   const own = node.geometry;
   // By index: with thousands of layers chosen, a search through the list for each one is too slow.
   const boxes = sceneNodes ? byId(sceneNodes) : null;
   const box = boxes?.get(node.id.value);
   if (!box) return own;
-  const pick = (real: number, typed: number) => (Math.abs(real - typed) < 0.01 ? typed : Math.round(real * 100) / 100 + 0);
+  const pick = (real: number, typed: number) => (Math.abs(real - typed) < 0.01 ? typed : Math.round(real * fine) / fine + 0);
   const laidOut = isLaidOut(page, node);
   const placed = laidOut || isAnchored(node);
   const parent = placed ? parentOf(page, node) : undefined;

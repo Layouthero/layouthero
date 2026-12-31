@@ -2,8 +2,6 @@
 import {
   MAX_COORDINATE,
   MAX_GRID_ROWS,
-  activeRange,
-  nodeForRange,
   normalizedGridCell,
   parseId,
   setGridCellBatch,
@@ -19,13 +17,14 @@ import { translateNow, type Locale } from "../i18n/index.ts";
 import { byId } from "./byId.ts";
 import { splitChangeable, withLeftOut } from "./changeable.ts";
 import { cellRangeFor } from "./cellRange.ts";
+import { canvasEdits } from "./drawnRange.ts";
 import { placedByParent } from "./dropTarget.ts";
 import { newlyUnderLocked, underLockedMessage } from "./gridUnderLocked.ts";
 import { shiftPlacement } from "./hierarchyCommand.ts";
 import { updateNodeCommand } from "./nodeCommand.ts";
 import { describeSelectionBlock, selectionBlock, topmostIds } from "./selection.ts";
 import { isLaidOut } from "./shownGeometry.ts";
-import type { CanvasBatch } from "./types.ts";
+import type { CanvasBatch, SceneBox } from "./types.ts";
 
 /** `batch` is null where nothing changes; `message` then says why. */
 export type KeyMoveResult = { batch: CanvasBatch | null; message: string };
@@ -94,26 +93,23 @@ export function nudgeLayers(input: {
   dy: number;
   locale: Locale;
   chosenRangeId?: string | null;
-  shownWidth?: number;
+  sceneNodes?: readonly SceneBox[] | null;
 }): KeyMoveResult {
   const { document, page, locale } = input;
+  // The layers as the canvas shows them: each with the values of the width range it is drawn with.
+  const edits = canvasEdits(document, page, input.sceneNodes, input.chosenRangeId);
+  const shown = byId(edits.page.nodes);
   const [dx, dy] = [round(input.dx), round(input.dy)];
   // V5-F11: locked and hidden layers stay, the others move, and the message counts them.
   const chosen = topmostIds(page, [...input.selection]);
-  const { ids: targets, leftOut: held } = splitChangeable(page, chosen);
+  const { ids: targets, leftOut: held } = splitChangeable(edits.page, chosen);
   if (targets.length === 0) {
-    const block = chosen[0] === undefined ? undefined : selectionBlock(page, chosen[0]);
+    const block = chosen[0] === undefined ? undefined : selectionBlock(edits.page, chosen[0]);
     return nothing(block && !block.ok ? describeSelectionBlock(page, chosen[0]!, block.reason) : "");
   }
-  const rangeId = document.manifest.breakpoints && input.shownWidth !== undefined
-    ? (activeRange(document.manifest.breakpoints, input.shownWidth)?.id.value ?? null)
-    : null;
   const nodes = byId(page.nodes);
   const components = byId(document.components);
-  const shownOf = (id: string) => {
-    const base = nodes.get(id);
-    return base && rangeId ? nodeForRange(base, rangeId) : base;
-  };
+  const shownOf = (id: string) => shown.get(id);
   const operations: Operation[] = [];
   const moved: string[] = [];
   /** Layers whose auto layout gives them their place: an X or Y written there is never read. */
@@ -126,7 +122,7 @@ export function nudgeLayers(input: {
     const parent = node.parent_id ? shownOf(node.parent_id.value) : undefined;
     const decision = nudgeDecision({ node, parent: parent ?? undefined, dx, dy, single: targets.length === 1 });
     if (decision.kind === "cell") {
-      const range = cellRangeFor({ document, node: stored, chosenRangeId: input.chosenRangeId ?? null, shownRangeId: rangeId });
+      const range = cellRangeFor({ document, node: stored, chosenRangeId: input.chosenRangeId ?? null, shownRangeId: edits.drawnOf(id) });
       if (range) operations.push({ kind: "SetWidthOverride", id: { value: decision.id }, range_ids: [{ value: range }], set: { grid_cell: decision.cell } });
       else operations.push(...setGridCellBatch(document, parseId(decision.id), decision.cell).operations);
       const siblings = parent!.children.flatMap((child) => shownOf(child.value) ?? []);
@@ -138,11 +134,11 @@ export function nudgeLayers(input: {
     if (decision.kind === "edge") {
       return nothing(translateNow(`viewport.report.grid${decision.edge === "first-column" ? "FirstColumn" : decision.edge === "last-column" ? "LastColumn" : decision.edge === "first-row" ? "FirstRow" : "LastRow"}`, { name: decision.name }));
     }
-    if (decision.kind === "held" || isLaidOut(page, stored)) {
+    if (decision.kind === "held" || isLaidOut(edits.page, node)) {
       laidOut.push(stored.name);
       continue;
     }
-    if (parent?.kind === "instance" && parent.component_ref && !stored.placement) {
+    if (parent?.kind === "instance" && parent.component_ref && !node.placement) {
       const component = components.get(parent.component_ref.value);
       const slot = stored.slot !== undefined
         ? component?.slots?.find((item) => item.id === stored.slot)
@@ -153,12 +149,13 @@ export function nudgeLayers(input: {
         continue;
       }
     }
-    if (stored.placement) {
+    const pins = node.placement;
+    if (pins) {
       // A pinned layer is where its anchors say, so they are what moves, as with a drag.
-      const placement = shiftPlacement(stored.placement, dx, dy);
+      const placement = shiftPlacement(pins, dx, dy);
       const values = [placement.x, placement.y].flatMap((anchor) => (anchor.kind === "stretch" ? [anchor.start, anchor.end] : [anchor.offset]));
       if (values.some((value) => Math.abs(value) > MAX_COORDINATE)) return nothing(translateNow("cmd.frame.frameGeometryExceedsTheCoordinate"));
-      operations.push({ kind: "SetPlacement", id: { value: id }, placement });
+      operations.push(...edits.send([{ kind: "SetPlacement", id: { value: id }, placement }]));
     } else {
       const built = updateNodeCommand({
         document,

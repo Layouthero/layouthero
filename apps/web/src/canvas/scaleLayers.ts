@@ -2,7 +2,9 @@
 import { isAnchored, type Node, type Operation, type Page } from "@layouthero/core";
 import { normalizeRotation } from "./arrange.ts";
 import { rectInParent, turnPoint, centreOf } from "./turnedBox.ts";
+import { isLaidOut } from "./shownGeometry.ts";
 import { percentGives, releasePercent } from "./percentByHand.ts";
+import { pinnedBox, pinnedOperations, scaledPins } from "./pinsByHand.ts";
 import type { Rect, SceneBox } from "./types.ts";
 
 export type TurnedRect = Rect & { rotation: number };
@@ -92,7 +94,14 @@ function contentOperations(boxes: Boxes, groupId: string, sx: number, sy: number
     const { x, y, rotation } = child.geometry;
     const { width, height } = boxes.scene.get(id) ?? child.geometry;
     const rect = scaledRect({ x, y, width, height, rotation }, { x: 0, y: 0, width: 1, height: 1 }, { x: 0, y: 0, width: sx, height: sy });
-    operations.push(...sizeOperations(child, { width, height }, rect));
+    if (child.placement) {
+      // Only the size: the pins grow with the group, and a side between two of them follows.
+      const size = pinnedOperations(child, { x: 0, y: 0, width, height }, { x: 0, y: 0, width: rect.width, height: rect.height });
+      operations.push(...size.filter((operation) => operation.kind !== "SetPlacement"));
+      operations.push({ kind: "SetPlacement", id: { value: id }, placement: scaledPins(child.placement, sx, sy) });
+    } else {
+      operations.push(...sizeOperations(child, { width, height }, rect));
+    }
     if (stretchesContent(child)) {
       operations.push(...contentOperations(boxes, id, rect.width / Math.max(width, 1e-6), rect.height / Math.max(height, 1e-6)));
     }
@@ -111,7 +120,13 @@ export function resizeOperations(page: Page, sceneNodes: readonly SceneBox[] | n
   for (const [id, rect] of targets) {
     const node = boxes.byId.get(id);
     if (!node) continue;
-    operations.push(...sizeOperations(node, boxes.scene.get(id) ?? node.geometry, inParent(boxes, node, rect)));
+    if (node.placement) {
+      operations.push(...pinnedOperations(node, pinnedBox(page, node, sceneNodes), inParent(boxes, node, rect)));
+      continue;
+    }
+    // A layer that its frame puts in its place is not where X and Y say, so those stay.
+    const { x, y } = isLaidOut(page, node) ? node.geometry : inParent(boxes, node, rect);
+    operations.push(...sizeOperations(node, boxes.scene.get(id) ?? node.geometry, { ...rect, x, y }));
   }
   return operations;
 }

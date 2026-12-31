@@ -43,6 +43,23 @@ describe("variables in the export", () => {
     token("words", "text", 'Say "hi" </style>'), token("off", "boolean", false),
   ];
 
+  it("keeps the gap between the rows of a wrap and a grid when a spacing token gives the gap", () => {
+    const pad = { top: 0, right: 0, bottom: 0, left: 0 };
+    for (const layout of [
+      { kind: "wrap", gap: 12, row_gap: 4, padding: pad, align: "start" },
+      { kind: "grid", columns: 2, gap: 12, row_gap: 0, padding: pad, align: "start" },
+    ] as Node["layout"][]) {
+      const document = doc([node("root", null, ["box"], { layout, token_bindings: bind({ gap: "pad" }) }), node("box", "root", [])], tokens);
+      const gaps = rule(document, "root").filter((line) => /gap:/.test(line));
+      expect(gaps).toEqual(["column-gap: var(--lh-token-pad)", `row-gap: ${(layout as { row_gap: number }).row_gap}px`]);
+      const classes = exportTailwind(document).files.map((file) => file.content).join("\n");
+      expect(classes).toMatch(/gap-x-/);
+      expect(classes).not.toMatch(/[" ]gap-(?!x-|y-)/);
+    }
+    const row = doc([node("root", null, ["box"], { layout: { kind: "row", gap: 12, padding: pad, align: "start" }, token_bindings: bind({ gap: "pad" }) }), node("box", "root", [])], tokens);
+    expect(rule(row, "root").at(-1)).toBe("gap: var(--lh-token-pad)");
+  });
+
   it("writes sizes, spacing, corners and text values as CSS variables", () => {
     const document = doc([
       node("root", null, ["box", "label"], {
@@ -96,12 +113,21 @@ describe("variables in the export", () => {
       id: parseId("k"), name: "K", root_node_id: parseId("k0"),
       nodes: [node("k0", null, [], { token_bindings: bind({ width: "round", visible: "off" }) })], overrides_whitelist: [],
     };
+    const shown = {
+      id: parseId("s"), name: "S", root_node_id: parseId("s0"),
+      nodes: [node("s0", null, [], { token_bindings: bind({ width: "round" }) })], overrides_whitelist: [],
+    };
     const instance = (id: string, over: Partial<Node>) => node(id, "root", [], { kind: "instance", component_ref: parseId("k"), paint: { kind: "none" }, ...over });
-    const document = doc([node("root", null, ["own", "bound"]), instance("own", {}), instance("bound", { token_bindings: bind({ width: "w" }) })], tokens, [component]);
+    const document = doc([node("root", null, ["own", "bound", "seen", "gone"]), instance("own", {}), instance("bound", { token_bindings: bind({ width: "w" }) }),
+      instance("seen", { component_ref: parseId("s") }), instance("gone", { component_ref: parseId("s"), visible: false })], tokens, [component, shown]);
     const out = html(document).text;
     const block = (id: string) => new RegExp(`\\.lh-${id} \\{[^}]*\\}`).exec(out)![0];
     expect(block("own")).toContain("width: 200px");
-    expect(block("own")).not.toContain("display: none");
+    // The main layer of "own" is hidden by a variable, so the copy is hidden too.
+    expect(block("own")).toContain("display: none");
+    expect(block("seen")).toContain("width: 200px");
+    expect(block("seen")).not.toContain("display: none");
+    expect(block("gone")).toContain("display: none");
     expect(block("bound")).toContain("width: calc(var(--lh-token-w) * 1px)");
   });
 

@@ -1,7 +1,6 @@
 // What an agent is told about withheld layers (`withheldLayerIds`): nothing but how many there are. A layer it
 // may not see is left out of lists, and an operation that names one is answered as if there were no such layer.
-import { seenLayer, withheldLayerIds, type Document, type Id, type Node, type Operation, type WithheldOptions } from "@layouthero/core";
-import { privateLibrary, type PrivateLibrary } from "./libraryUse";
+import { privateLibrary, seenLayer, withheldLayerIds, type Document, type DocumentStore, type Id, type Node, type Operation, type PrivateLibrary, type WithheldOptions } from "@layouthero/core";
 
 export const WITHHELD_REFUSAL = "INVALID_OPERATION: this change cannot be made because of a layer that is withheld from you";
 
@@ -60,15 +59,25 @@ export interface Withholding {
   library: PrivateLibrary;
   /** The design without them, for what a tool reads and tells. */
   document: Document;
-  /** A plan made for the whole design, without the changes of those: the answer lists the operations. */
-  planned(operations: readonly Operation[]): Operation[];
+
+}
+
+const readings = new WeakMap<Document, Map<boolean, Withholding>>();
+
+/** A store returns the same immutable snapshot until a commit or restore. */
+export function withholdingFor(store: DocumentStore, options: WithheldOptions = {}): Withholding {
+  const snapshot = store.getSnapshot() as Document;
+  let cache = readings.get(snapshot);
+  if (!cache) readings.set(snapshot, (cache = new Map()));
+  const includeHidden = options.includeHidden === true;
+  let result = cache.get(includeHidden);
+  if (!result) cache.set(includeHidden, (result = withholding(snapshot, { includeHidden })));
+  return result;
 }
 
 export function withholding(document: Document, options: WithheldOptions = {}): Withholding {
   const ids = new Set(withheldLayerIds(document, options));
   // A component whose root layer is withheld is not in `inspect`, so its id is withheld with the root.
-  const hiddenComponents = new Set(document.components.filter((component) => ids.has(component.root_node_id.value)).map((component) => component.id.value));
-  const unseen = (id: string): boolean => ids.has(id) || hiddenComponents.has(id);
   let secrets: string[] | null = null;
   const secretWords = (): string[] => {
     if (secrets) return secrets;
@@ -80,33 +89,34 @@ export function withholding(document: Document, options: WithheldOptions = {}): 
   const mentions = (text: string): boolean => [...ids, ...(ids.size > 0 ? secretWords() : [])].some((part) => text.includes(part) && stands(text, part));
 
   let library: PrivateLibrary | null = null;
-  const quiet = (): PrivateLibrary => (library ??= privateLibrary(document, ids));
+  const quiet = (): PrivateLibrary => (library ??= privateLibrary(document, ids, options.includeHidden === true));
+
+  const unseen = (id: string): boolean => {
+    const { layers, components } = quiet();
+    return ids.has(id) || layers.has(id) || components.has(id);
+  };
 
   return {
     get library() {
       return quiet();
     },
     get document() {
-      const { tokens, styles, components } = quiet();
-      if (tokens.size + styles.size + components.size === 0) return document;
+      const { tokens, styles, components, withoutWrites } = quiet();
+      const members = (collection: Id) => document.tokens.filter((token) => token.collection?.value === collection.value);
+      // A collection that holds only variables nobody may be told of is not told of either; an empty one is.
+      const holdsShown = ({ id }: { id: Id }) => tokens.size === 0 || members(id).length === 0 || members(id).some((token) => !tokens.has(token.id.value));
       const open = <T extends { id: { value: string } }>(list: readonly T[], gone: ReadonlySet<string>) => list.filter((item) => !gone.has(item.id.value));
       return {
-        ...document,
-        tokens: open(document.tokens, tokens),
-        components: open(document.components, components),
-        ...(document.styles ? { styles: open(document.styles, styles) } : {}),
+        ...withoutWrites,
+        tokens: open(withoutWrites.tokens, tokens),
+        components: open(withoutWrites.components, components),
+        ...(withoutWrites.styles ? { styles: open(withoutWrites.styles, styles) } : {}),
+        ...(withoutWrites.token_collections ? { token_collections: withoutWrites.token_collections.filter(holdsShown) } : {}),
       };
-    },
-    planned(operations) {
-      const { tokens, styles, components } = quiet();
-      return operations.filter((operation) => {
-        const id = "id" in operation ? operation.id?.value : undefined;
-        return id === undefined || !(tokens.has(id) || styles.has(id) || components.has(id));
-      });
     },
     has: (id) => ids.has(id),
     notice: ids.size === 0 ? {} : { withheld: `${ids.size} ${ids.size === 1 ? "layer" : "layers"} withheld` },
-    visible: (list) => list.filter((id) => !ids.has(id.value)),
+    visible: (list) => list.filter((id) => !unseen(id.value) && !quiet().tokens.has(id.value) && !quiet().styles.has(id.value)),
     mentions,
     refusal: (message) => (mentions(message) ? WITHHELD_REFUSAL : inWords(message)),
     wouldMove(operations) {
@@ -127,26 +137,39 @@ export function withholding(document: Document, options: WithheldOptions = {}): 
       });
     },
     disguise(operations) {
+      const { tokens, styles, components } = quiet();
+      // A direct edit can reveal or overwrite a withheld library item. Bindings
+      // that use an already-known library id keep their existing behavior.
+      const updates = new Set(operations.flatMap((operation) =>
+        (operation.kind === "UpdateToken" && tokens.has(operation.id.value)) ||
+        (operation.kind === "UpdateStyle" && styles.has(operation.id.value)) ? [operation.id.value] : [],
+      ));
+      const held = (id: string) => unseen(id) || updates.has(id);
       const stand = new Map<string, string>();
       let named: string | null = null;
       const swap = (id: string): string => {
-        if (!unseen(id)) return id;
+        if (!held(id)) return id;
         named ??= id;
         let other = stand.get(id);
         if (!other) stand.set(id, (other = `absent-${crypto.randomUUID()}`));
         return other;
       };
       // A layer is named by an id, by a key such as "<layer>.text", or by a path "<instance>/<layer>/<key>".
-      const text = (value: string): string => (unseen(value) ? swap(value) : value.split(/([./])/).map(swap).join(""));
-      const walk = (value: unknown): unknown => {
+      const text = (value: string): string => (held(value) ? swap(value) : value.split(/([./])/).map(swap).join(""));
+      const walk = (value: unknown, field?: string): unknown => {
         if (typeof value === "string") return text(value);
-        if (Array.isArray(value)) return value.map(walk);
+        if (Array.isArray(value)) return value.map((item) => walk(item));
         if (value === null || typeof value !== "object") return value;
         const record = value as Record<string, unknown>;
-        const read = (key: string) => freeText(key) || (key === "value" && record.kind === "SetOverride" && freeText(record.key));
-        return Object.fromEntries(Object.entries(record).map(([key, item]) => [text(key), typeof item === "string" && read(key) ? item : walk(item)]));
+        const keyedByPath = field === "overrides" || field === "properties";
+        const read = (key: string) => (!keyedByPath && key === "kind") || freeText(key)
+          || (key === "value" && record.kind === "SetOverride" && freeText(record.key));
+        return Object.fromEntries(Object.entries(record).map(([key, item]) => [
+          keyedByPath ? text(key) : key,
+          typeof item === "string" && read(key) ? item : walk(item, key),
+        ]));
       };
-      const replaced = ids.size === 0 ? [] : (walk(operations) as Operation[]);
+      const replaced = ids.size + updates.size + components.size === 0 ? [] : (walk(operations) as Operation[]);
       if (named === null) return null;
       return {
         operations: replaced,
@@ -173,5 +196,6 @@ export function mayTell(issue: AuditIssue, withheld: Withholding): boolean {
   if (issue.nodeId && (withheld.has(issue.nodeId.value) || layers.has(issue.nodeId.value))) return false;
   if (issue.tokenId && tokens.has(issue.tokenId.value)) return false;
   if (!issue.tokenId && issue.nodeIds && issue.nodeIds.length > 0 && issue.nodeIds.every((id) => withheld.has(id.value) || layers.has(id.value))) return false;
+  if ([...tokens, ...withheld.library.styles, ...withheld.library.components].some((id) => stands(issue.message, id))) return false;
   return !withheld.mentions(issue.message);
 }

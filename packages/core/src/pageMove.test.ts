@@ -22,6 +22,7 @@ const state = (page: Page) => ({
   sections: Object.fromEntries((page.sections ?? []).map((s) => [s.id.value, s.frame_ids.map((id) => id.value)])),
   start: page.prototype?.start_frame_id?.value ?? null,
   links: Object.fromEntries((page.prototype?.links ?? []).map((l) => [l.id.value, [l.source_node_id.value, l.target_frame_id.value]])),
+  ...(page.nodes.some((node) => node.width_overrides?.length) ? { overrides: Object.fromEntries(page.nodes.filter((node) => node.width_overrides?.length).map((node) => [node.id.value, node.width_overrides])) } : {}),
 });
 
 const layer = (document: Document, id: string): Node => document.manifest.pages.flatMap((page) => page.nodes).find((node) => node.id.value === id)!;

@@ -58,6 +58,19 @@ describe("a group follows what lies in it", () => {
     expect(store.getDocument().manifest.pages).toEqual(before.manifest.pages);
   });
 
+  it("keeps a locked layer where it is on the page, and locked, when its corner moves", () => {
+    const { store, named, run, place, box, corners } = setup(pair());
+    run({ kind: "UpdateNode", id: { value: "Left" }, patch: { locked: true } });
+    const before = store.getDocument();
+    const left = corners("Left");
+    run(place("Right", { x: -30, y: -20 }));
+    expect(box("Group")).toEqual([70, 80, 110, 120]);
+    expect(corners("Left")).toBe(left);
+    expect(named("Left")!.locked).toBe(true);
+    store.undo();
+    expect(store.getDocument().manifest.pages).toEqual(before.manifest.pages);
+  });
+
   it("shrinks when a layer is deleted or leaves, and goes away with its last layer", () => {
     const { run, box, named } = setup([...pair(), layer("frame", "Frame", [400, 0, 100, 100])]);
     run({ kind: "DeleteNode", id: { value: "Left" } });

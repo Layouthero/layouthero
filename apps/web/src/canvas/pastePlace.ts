@@ -4,6 +4,7 @@
  * middle of it when it is not, so that what was pasted can always be seen.
  */
 import type { ClipboardPagePlace, Geometry, Node, Operation, Page, Paint } from "@layouthero/core";
+import { carryRanges } from "./rangeMove.ts";
 import { unionBounds } from "./camera.ts";
 import { withoutPercent } from "./percentByHand.ts";
 import { dropFinder, drawnBoxes } from "./dropTarget.ts";
@@ -36,6 +37,8 @@ export interface PastePlace {
   keepsPins: boolean;
   /** The parent puts them in order itself. */
   flows: boolean;
+  /** The height of a layer that filled its old parent, where the rows of the new one get theirs from the layers. */
+  heights?: ReadonlyArray<number | undefined>;
   /** The layer that comes right above them; null puts them on top. */
   before: string | null;
   /** The part of the page that shows them. */
@@ -69,6 +72,14 @@ export function chosenFrames(page: Page, selection: readonly string[], sources: 
   return { frames: frames.map((node) => node.id.value), instances };
 }
 
+/** Whether a layer with a height of "fill" may find a row there that has none: it would be drawn 0 px high. */
+function rowsFollowLayers(parent: Node, added: number): boolean {
+  const { layout } = parent;
+  if (layout.kind !== "grid") return layout.kind === "wrap";
+  const tracks = layout.row_tracks ?? [];
+  return tracks.some(({ kind }) => kind === "hug") || parent.children.length + added > tracks.length * layout.columns;
+}
+
 const overlap = (a: Rect, b: Rect): boolean => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 export function pastePlace(input: { page: Page; sceneNodes: readonly SceneBox[] | null; view: Rect; selection: readonly string[] } & PasteRequest): PastePlace {
@@ -89,7 +100,11 @@ export function pastePlace(input: { page: Page; sceneNodes: readonly SceneBox[] 
     // Next to the selected layer; the order in such a frame is what the user sees.
     const last = selection.filter((id) => world.byId.get(id)?.parent_id?.value === parentId).at(-1);
     const before = last === undefined ? null : new ChildOrder(page).after(last, parentId, new Set());
-    return { ...found, geometry: layers.map(({ geometry }) => geometry), keepsPins: true, flows: true, before, bounds: worldRect(world, parentId!) };
+    const heights = rowsFollowLayers(parent, layers.length)
+      ? // A copy next to its source is like it, also in what gives it its height.
+        layers.map(({ drawn }, index) => (world.byId.get(input.sources?.[index] ?? "")?.parent_id?.value === parentId ? undefined : drawn && round(drawn.box.height)))
+      : undefined;
+    return { ...found, geometry: layers.map(({ geometry }) => geometry), keepsPins: true, flows: true, ...(heights ? { heights } : {}), before, bounds: worldRect(world, parentId!) };
   }
 
   const settled = (moved: readonly TurnedBox[]): PastePlace => ({
@@ -132,10 +147,12 @@ export function inBox(parent: TurnedBox, box: TurnedBox): Geometry {
 /** The operations of a paste with the pasted layers in their place. `rootIds` are in the order of the request. */
 export function putPasted(operations: readonly Operation[], page: Page, rootIds: readonly string[], place: PastePlace): Operation[] {
   const at = new Map(rootIds.map((id, index) => [id, place.geometry[index]]));
+  const heights = new Map(rootIds.map((id, index) => [id, place.heights?.[index]]));
+  const parent = page.nodes.find((node) => node.id.value === place.parentId) ?? null;
   const placed = operations.map((operation): Operation => {
     if (operation.kind !== "CreateNode") return operation;
     const geometry = at.get(operation.node.id.value);
-    return geometry ? { ...operation, node: settle(operation.node, geometry, place) } : operation;
+    return geometry ? { ...operation, node: settle(operation.node, geometry, place, parent, heights.get(operation.node.id.value)) } : operation;
   });
   if (place.before === null) return placed;
   const order = new ChildOrder(page);
@@ -148,14 +165,25 @@ export function putPasted(operations: readonly Operation[], page: Page, rootIds:
   return placed;
 }
 
-function settle(node: Node, geometry: Geometry, place: PastePlace): Node {
+function settle(node: Node, geometry: Geometry, place: PastePlace, parent: Node | null, height?: number): Node {
   // On the page itself there is no parent to take a percent of.
   const next: Node = place.parentId === null ? { ...withoutPercent(node) } : { ...node };
-  if (place.flows) return next;
+  // Where the pins do not stay, those of the ranges go too, and what else means nothing in the new parent.
+  if (next.width_overrides && (place.parentId === null || !place.keepsPins)) {
+    const { entries } = carryRanges(node, null, { parent, room: parent?.geometry ?? geometry, box: geometry, keepPins: false, wasLaidOut: false });
+    if (entries?.length) next.width_overrides = entries;
+    else delete next.width_overrides;
+  }
+  if (place.flows) {
+    if (height === undefined || node.size_mode[1] !== "fill" || node.placement?.y.kind === "stretch") return next;
+    return { ...next, size_mode: [node.size_mode[0], "fixed"], geometry: { ...node.geometry, height } };
+  }
   if (!place.keepsPins) delete next.placement;
   next.geometry = geometry;
-  // The size came from an auto layout; here is none that could give it.
+  // The size came from an auto layout; here is none that could give it. A kept pin to both sides gives it still.
+  const settled = (axis: "x" | "y", mode: Node["size_mode"][number]) =>
+    mode === "fill" && !(place.keepsPins && node.placement?.[axis].kind === "stretch") ? "fixed" : mode;
   const [across, down] = node.size_mode;
-  if (across === "fill" || down === "fill") next.size_mode = [across === "fill" ? "fixed" : across, down === "fill" ? "fixed" : down];
+  if (across === "fill" || down === "fill") next.size_mode = [settled("x", across), settled("y", down)];
   return next;
 }

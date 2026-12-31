@@ -18,6 +18,7 @@ import {
   type TokenCollection,
   type TokenScope,
 } from "@layouthero/core";
+import { storedDocumentOf } from "./boundValues.ts";
 import { deleteTokenCommand, type TokenCommandResult } from "./tokenCommand.ts";
 import { searchTokens } from "./variableEdits.ts";
 
@@ -31,7 +32,9 @@ export interface TokenUse {
 }
 
 /** Who uses each token, in one walk over the document: the list shows it for every row. */
-export function tokenUses(document: Document): Map<string, TokenUse> {
+export function tokenUses(shown: Document): Map<string, TokenUse> {
+  // A saved style hides the token of a layer it covers from the document that is shown.
+  const document = storedDocumentOf(shown);
   const tokens = new Map(document.tokens.map((token) => [token.id.value, token]));
   const uses = new Map<string, TokenUse>(document.tokens.map((token) => [token.id.value, { layers: new Set(), aliases: 0, outside: new Set() }]));
   const add = (tokenId: unknown, nodeId: string, scope: TokenScope | null): void => {
@@ -249,7 +252,7 @@ export function setScopes(document: Document, ids: ReadonlySet<string>, scopes: 
  * too long to do for every one of hundreds of tokens in a large project.
  */
 export function deleteTokens(document: Document, ids: ReadonlySet<string>, detach: boolean): TokenCommandResult {
-  let left = document;
+  let left = storedDocumentOf(document);
   /** Holds `left` while nothing was taken out of it by hand. */
   let store: DocumentStore | null = null;
   const operations: Operation[] = [];

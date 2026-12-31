@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
-import { DocumentStore, createOwnerActor } from "@layouthero/core";
+import { DocumentStore, createOwnerActor, parseId } from "@layouthero/core";
 import { LocalProjectContext } from "../components/LocalProjectContext";
 import { Play, type PlayRasterize } from "./Play";
 import { playBrief, playDocument } from "../play/playFixture.test.util";
@@ -219,6 +219,38 @@ describe("Play route (prototype preview)", () => {
     expect(screen.getByTestId("play-frame-name")).toHaveFocus();
     expect(store.undo({ expected_revision: store.getRevision() }).ok).toBe(true);
     expect(start()).toBeUndefined();
+  });
+
+  // A file written before removing a layer took its links with it.
+  it("names no id for a link whose layer or instance is gone, and lets the person remove it", async () => {
+    const document = playDocument(FRAMES);
+    const page = document.manifest.pages[0]!;
+    const layer = (id: string, parent: string, kind: string) => ({
+      ...structuredClone(page.nodes[0]!), id: parseId(id), kind, name: kind === "rect" ? "" : id, parent_id: parseId(parent), children: [],
+    }) as (typeof page.nodes)[number];
+    page.nodes.push(layer("zz-button", "fa", "rect"));
+    page.nodes[0]!.children.push(parseId("zz-button"));
+    page.prototype = {
+      start_frame_id: parseId("fa"),
+      links: [
+        { id: parseId("l-source"), source_node_id: parseId("zz-gone-layer"), trigger: "click", target_frame_id: parseId("fb") },
+        { id: parseId("l-switch"), source_node_id: parseId("zz-button"), trigger: "click", target_frame_id: parseId("fa"), action: "set_variant", variant_change: { instance_node_id: parseId("zz-gone-instance"), values: { tone: "b" } } },
+        { id: parseId("l-target"), source_node_id: parseId("zz-button"), trigger: "hover", target_frame_id: parseId("zz-gone-frame") },
+      ],
+    };
+    const store = new DocumentStore({ document, defaultActor: createOwnerActor("owner-1") });
+    await renderPlay({ store, search: "?frame=fa" });
+    await userEvent.click(await screen.findByTestId("play-list-toggle"));
+    const problems = await screen.findByTestId("play-diagnostics");
+    expect(window.document.body.textContent).not.toContain("zz-gone");
+    expect(window.document.body.textContent).toContain("usunięta warstwa");
+    expect(window.document.body.textContent).toContain("warstwa bez nazwy");
+    const links = () => store.getDocument().manifest.pages[0]!.prototype?.links.map((link) => link.id.value);
+    for (const id of ["l-source", "l-switch", "l-target"]) await userEvent.click(within(problems).getByTestId(`play-diag-remove-${id}`));
+    expect(links()).toEqual([]);
+    expect(screen.queryByTestId("play-diagnostics")).not.toBeInTheDocument();
+    expect(store.undo({ expected_revision: store.getRevision() }).ok).toBe(true);
+    expect(links()).toEqual(["l-target"]);
   });
 
   it("starts at once when the project has exactly one frame", async () => {

@@ -229,7 +229,7 @@ describe("UX recheck on the real path, UX14–UX15", () => {
     }
   });
 
-  it("UX15: a finding leads to its layer, code and files are read, the canvas comes back as it was, A→B plays and returns; losses and a dead link are named, nothing is sent", { timeout: 180_000 }, async () => {
+  it("UX15: a finding leads to its layer, code and files are read, the canvas comes back as it was, A→B plays and returns; losses are named, a link goes with its screen, nothing is sent", { timeout: 180_000 }, async () => {
     const { page, requests, end } = await open();
     const base = makeTwoFrameDocument();
     const words = (nodeId: string, y: number, characters: string, extra: object = {}) =>
@@ -324,19 +324,19 @@ describe("UX recheck on the real path, UX14–UX15", () => {
     await until(async () => canvasOf(page).getAttribute("data-camera"), (value) => value === again, "after the preview: the camera");
     expect(await selected(page)).toEqual(["Intro"]);
 
-    // The target is deleted: the link says so in the editor and in the preview, which stays on A.
+    // The target is deleted: its link goes with it, the editor says so and the preview, which stays on A, has none.
     await pick(page, "Screen B");
     await canvasOf(page).focus();
     await page.keyboard.press("Delete");
     await storedWhen(page, id, (list) => !list.some((node) => node.name === "Screen B"), "B is deleted");
+    await page.getByTestId("editor-notice").getByText("1 link removed with it.").waitFor();
     await pick(page, "Intro");
     await page.getByRole("tab", { name: /^Prototyp(e)?$/ }).click();
-    await page.getByTestId("prototype-section").getByText("The target screen was deleted. Change the link or remove it.").waitFor();
+    await page.getByTestId("prototype-no-links").waitFor();
     await saved(page);
     await page.getByTestId("open-prototype-preview").click();
-    await page.getByTestId("play-list-toggle").click();
-    await page.getByTestId("play-diagnostics").waitFor();
     await shown("Screen A", [220, 38, 38]);
+    expect(await page.getByTestId("play-diagnostics").count()).toBe(0);
     expect(await page.getByRole("button", { name: /^Go to: Screen B/ }).count()).toBe(0);
 
     // No hidden writes: the whole way asked only for files of the app itself.

@@ -15203,5 +15203,1371 @@
     0
    ]
   }
- }
+ },
+ "detached": [
+  {
+   "why": "a component that lets a copy choose a style only also lets it hold what the style gave",
+   "style": {
+    "id": "gone",
+    "name": "Gone",
+    "kind": "appearance",
+    "fills": [
+     {
+      "id": "f",
+      "visible": true,
+      "opacity": 1,
+      "blend": "normal",
+      "paint": {
+       "kind": "solid",
+       "color": {
+        "r": 9,
+        "g": 9,
+        "b": 9,
+        "a": 255
+       }
+      }
+     }
+    ],
+    "corners": {
+     "radii": [
+      12,
+      12,
+      12,
+      12
+     ],
+     "smooth": 0,
+     "proportion_lock": false
+    }
+   },
+   "components": [
+    {
+     "id": "a",
+     "name": "a",
+     "root_node_id": "a-root",
+     "overrides_whitelist": [
+      "a-root.style"
+     ],
+     "nodes": [
+      {
+       "id": "a-root",
+       "kind": "frame",
+       "name": "a-root",
+       "parent_id": null,
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 80,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": {
+        "solid": {
+         "r": 1,
+         "g": 2,
+         "b": 3,
+         "a": 255
+        }
+       },
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null
+      }
+     ]
+    }
+   ],
+   "nodes": [
+    {
+     "id": "one",
+     "kind": "instance",
+     "name": "one",
+     "parent_id": null,
+     "children": [],
+     "visible": true,
+     "locked": false,
+     "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 100,
+      "height": 80,
+      "rotation": 0
+     },
+     "layout": "none",
+     "size_mode": [
+      "fixed",
+      "fixed"
+     ],
+     "min": [
+      0,
+      0
+     ],
+     "max": [
+      10000,
+      10000
+     ],
+     "paint": {
+      "solid": {
+       "r": 1,
+       "g": 2,
+       "b": 3,
+       "a": 255
+      }
+     },
+     "asset_ref": null,
+     "component_ref": "a",
+     "overrides": {
+      "a-root.style": "gone"
+     },
+     "semantic_role": null
+    },
+    {
+     "id": "two",
+     "kind": "instance",
+     "name": "two",
+     "parent_id": null,
+     "children": [],
+     "visible": true,
+     "locked": false,
+     "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 100,
+      "height": 80,
+      "rotation": 0
+     },
+     "layout": "none",
+     "size_mode": [
+      "fixed",
+      "fixed"
+     ],
+     "min": [
+      0,
+      0
+     ],
+     "max": [
+      10000,
+      10000
+     ],
+     "paint": {
+      "solid": {
+       "r": 1,
+       "g": 2,
+       "b": 3,
+       "a": 255
+      }
+     },
+     "asset_ref": null,
+     "component_ref": "a",
+     "overrides": {
+      "a-root.style": "gone"
+     },
+     "semantic_role": null
+    }
+   ],
+   "after": {
+    "lets": {
+     "a": [
+      "a-root.style",
+      "a-root.surface.fills",
+      "a-root.radius"
+     ]
+    },
+    "overrides": {
+     "one": {
+      "a-root.radius": 12,
+      "a-root.surface.fills": [
+       {
+        "blend": "normal",
+        "id": "f",
+        "opacity": 1,
+        "paint": {
+         "color": {
+          "a": 255,
+          "b": 9,
+          "g": 9,
+          "r": 9
+         },
+         "kind": "solid"
+        },
+        "visible": true
+       }
+      ]
+     },
+     "two": {
+      "a-root.radius": 12,
+      "a-root.surface.fills": [
+       {
+        "blend": "normal",
+        "id": "f",
+        "opacity": 1,
+        "paint": {
+         "color": {
+          "a": 255,
+          "b": 9,
+          "g": 9,
+          "r": 9
+         },
+         "kind": "solid"
+        },
+        "visible": true
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "why": "corners that differ cannot be held by a copy",
+   "style": {
+    "id": "gone",
+    "name": "Gone",
+    "kind": "appearance",
+    "fills": [
+     {
+      "id": "f",
+      "visible": true,
+      "opacity": 1,
+      "blend": "normal",
+      "paint": {
+       "kind": "solid",
+       "color": {
+        "r": 9,
+        "g": 9,
+        "b": 9,
+        "a": 255
+       }
+      }
+     }
+    ],
+    "corners": {
+     "radii": [
+      12,
+      0,
+      12,
+      0
+     ],
+     "smooth": 0,
+     "proportion_lock": false
+    }
+   },
+   "components": [
+    {
+     "id": "a",
+     "name": "a",
+     "root_node_id": "a-root",
+     "overrides_whitelist": [
+      "a-root.style"
+     ],
+     "nodes": [
+      {
+       "id": "a-root",
+       "kind": "frame",
+       "name": "a-root",
+       "parent_id": null,
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 80,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": {
+        "solid": {
+         "r": 1,
+         "g": 2,
+         "b": 3,
+         "a": 255
+        }
+       },
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null
+      }
+     ]
+    }
+   ],
+   "nodes": [
+    {
+     "id": "one",
+     "kind": "instance",
+     "name": "one",
+     "parent_id": null,
+     "children": [],
+     "visible": true,
+     "locked": false,
+     "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 100,
+      "height": 80,
+      "rotation": 0
+     },
+     "layout": "none",
+     "size_mode": [
+      "fixed",
+      "fixed"
+     ],
+     "min": [
+      0,
+      0
+     ],
+     "max": [
+      10000,
+      10000
+     ],
+     "paint": {
+      "solid": {
+       "r": 1,
+       "g": 2,
+       "b": 3,
+       "a": 255
+      }
+     },
+     "asset_ref": null,
+     "component_ref": "a",
+     "overrides": {
+      "a-root.style": "gone"
+     },
+     "semantic_role": null
+    }
+   ],
+   "after": {
+    "lets": {
+     "a": [
+      "a-root.style",
+      "a-root.surface.fills"
+     ]
+    },
+    "overrides": {
+     "one": {
+      "a-root.surface.fills": [
+       {
+        "blend": "normal",
+        "id": "f",
+        "opacity": 1,
+        "paint": {
+         "color": {
+          "a": 255,
+          "b": 9,
+          "g": 9,
+          "r": 9
+         },
+         "kind": "solid"
+        },
+        "visible": true
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "why": "shadows of an effect style",
+   "style": {
+    "id": "gone",
+    "name": "Gone",
+    "kind": "effects",
+    "shadows": [
+     {
+      "id": "s",
+      "visible": true,
+      "kind": "outer",
+      "blur": 0,
+      "spread": 0,
+      "offset_x": 2,
+      "offset_y": 2,
+      "color": {
+       "r": 9,
+       "g": 9,
+       "b": 9,
+       "a": 255
+      }
+     }
+    ]
+   },
+   "components": [
+    {
+     "id": "a",
+     "name": "a",
+     "root_node_id": "a-root",
+     "overrides_whitelist": [
+      "a-root.effect_style"
+     ],
+     "nodes": [
+      {
+       "id": "a-root",
+       "kind": "frame",
+       "name": "a-root",
+       "parent_id": null,
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 80,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": {
+        "solid": {
+         "r": 1,
+         "g": 2,
+         "b": 3,
+         "a": 255
+        }
+       },
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null
+      }
+     ]
+    }
+   ],
+   "nodes": [
+    {
+     "id": "one",
+     "kind": "instance",
+     "name": "one",
+     "parent_id": null,
+     "children": [],
+     "visible": true,
+     "locked": false,
+     "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 100,
+      "height": 80,
+      "rotation": 0
+     },
+     "layout": "none",
+     "size_mode": [
+      "fixed",
+      "fixed"
+     ],
+     "min": [
+      0,
+      0
+     ],
+     "max": [
+      10000,
+      10000
+     ],
+     "paint": {
+      "solid": {
+       "r": 1,
+       "g": 2,
+       "b": 3,
+       "a": 255
+      }
+     },
+     "asset_ref": null,
+     "component_ref": "a",
+     "overrides": {
+      "a-root.effect_style": "gone"
+     },
+     "semantic_role": null
+    }
+   ],
+   "after": {
+    "lets": {
+     "a": [
+      "a-root.effect_style",
+      "a-root.surface.shadows"
+     ]
+    },
+    "overrides": {
+     "one": {
+      "a-root.surface.shadows": [
+       {
+        "blur": 0,
+        "color": {
+         "a": 255,
+         "b": 9,
+         "g": 9,
+         "r": 9
+        },
+        "id": "s",
+        "kind": "outer",
+        "offset_x": 2,
+        "offset_y": 2,
+        "spread": 0,
+        "visible": true
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "why": "a component that lets the copy change the colour takes the values already",
+   "style": {
+    "id": "gone",
+    "name": "Gone",
+    "kind": "appearance",
+    "fills": [
+     {
+      "id": "f",
+      "visible": true,
+      "opacity": 1,
+      "blend": "normal",
+      "paint": {
+       "kind": "solid",
+       "color": {
+        "r": 9,
+        "g": 9,
+        "b": 9,
+        "a": 255
+       }
+      }
+     }
+    ]
+   },
+   "components": [
+    {
+     "id": "a",
+     "name": "a",
+     "root_node_id": "a-root",
+     "overrides_whitelist": [
+      "a-root.style",
+      "a-root.paint"
+     ],
+     "nodes": [
+      {
+       "id": "a-root",
+       "kind": "frame",
+       "name": "a-root",
+       "parent_id": null,
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 80,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": {
+        "solid": {
+         "r": 1,
+         "g": 2,
+         "b": 3,
+         "a": 255
+        }
+       },
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null
+      }
+     ]
+    }
+   ],
+   "nodes": [
+    {
+     "id": "one",
+     "kind": "instance",
+     "name": "one",
+     "parent_id": null,
+     "children": [],
+     "visible": true,
+     "locked": false,
+     "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 100,
+      "height": 80,
+      "rotation": 0
+     },
+     "layout": "none",
+     "size_mode": [
+      "fixed",
+      "fixed"
+     ],
+     "min": [
+      0,
+      0
+     ],
+     "max": [
+      10000,
+      10000
+     ],
+     "paint": {
+      "solid": {
+       "r": 1,
+       "g": 2,
+       "b": 3,
+       "a": 255
+      }
+     },
+     "asset_ref": null,
+     "component_ref": "a",
+     "overrides": {
+      "a-root.style": "gone"
+     },
+     "semantic_role": null
+    }
+   ],
+   "after": {
+    "lets": {
+     "a": [
+      "a-root.style",
+      "a-root.paint"
+     ]
+    },
+    "overrides": {
+     "one": {
+      "a-root.surface.fills": [
+       {
+        "blend": "normal",
+        "id": "f",
+        "opacity": 1,
+        "paint": {
+         "color": {
+          "a": 255,
+          "b": 9,
+          "g": 9,
+          "r": 9
+         },
+         "kind": "solid"
+        },
+        "visible": true
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "why": "a value nothing reads today is not let in",
+   "style": {
+    "id": "gone",
+    "name": "Gone",
+    "kind": "appearance",
+    "fills": [
+     {
+      "id": "f",
+      "visible": true,
+      "opacity": 1,
+      "blend": "normal",
+      "paint": {
+       "kind": "solid",
+       "color": {
+        "r": 9,
+        "g": 9,
+        "b": 9,
+        "a": 255
+       }
+      }
+     }
+    ]
+   },
+   "components": [
+    {
+     "id": "a",
+     "name": "a",
+     "root_node_id": "a-root",
+     "overrides_whitelist": [
+      "a-root.style"
+     ],
+     "nodes": [
+      {
+       "id": "a-root",
+       "kind": "frame",
+       "name": "a-root",
+       "parent_id": null,
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 80,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": {
+        "solid": {
+         "r": 1,
+         "g": 2,
+         "b": 3,
+         "a": 255
+        }
+       },
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null
+      }
+     ]
+    }
+   ],
+   "nodes": [
+    {
+     "id": "one",
+     "kind": "instance",
+     "name": "one",
+     "parent_id": null,
+     "children": [],
+     "visible": true,
+     "locked": false,
+     "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 100,
+      "height": 80,
+      "rotation": 0
+     },
+     "layout": "none",
+     "size_mode": [
+      "fixed",
+      "fixed"
+     ],
+     "min": [
+      0,
+      0
+     ],
+     "max": [
+      10000,
+      10000
+     ],
+     "paint": {
+      "solid": {
+       "r": 1,
+       "g": 2,
+       "b": 3,
+       "a": 255
+      }
+     },
+     "asset_ref": null,
+     "component_ref": "a",
+     "overrides": {
+      "a-root.style": "gone"
+     },
+     "semantic_role": null
+    },
+    {
+     "id": "two",
+     "kind": "instance",
+     "name": "two",
+     "parent_id": null,
+     "children": [],
+     "visible": true,
+     "locked": false,
+     "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 100,
+      "height": 80,
+      "rotation": 0
+     },
+     "layout": "none",
+     "size_mode": [
+      "fixed",
+      "fixed"
+     ],
+     "min": [
+      0,
+      0
+     ],
+     "max": [
+      10000,
+      10000
+     ],
+     "paint": {
+      "solid": {
+       "r": 1,
+       "g": 2,
+       "b": 3,
+       "a": 255
+      }
+     },
+     "asset_ref": null,
+     "component_ref": "a",
+     "overrides": {
+      "a-root.surface.fills": []
+     },
+     "semantic_role": null
+    }
+   ],
+   "after": {
+    "lets": {
+     "a": [
+      "a-root.style"
+     ]
+    },
+    "overrides": {
+     "one": {
+      "a-root.surface.fills": [
+       {
+        "blend": "normal",
+        "id": "f",
+        "opacity": 1,
+        "paint": {
+         "color": {
+          "a": 255,
+          "b": 9,
+          "g": 9,
+          "r": 9
+         },
+         "kind": "solid"
+        },
+        "visible": true
+       }
+      ]
+     },
+     "two": {
+      "a-root.surface.fills": []
+     }
+    }
+   }
+  },
+  {
+   "why": "a style the component does not let a copy choose stays unread",
+   "style": {
+    "id": "gone",
+    "name": "Gone",
+    "kind": "appearance",
+    "fills": [
+     {
+      "id": "f",
+      "visible": true,
+      "opacity": 1,
+      "blend": "normal",
+      "paint": {
+       "kind": "solid",
+       "color": {
+        "r": 9,
+        "g": 9,
+        "b": 9,
+        "a": 255
+       }
+      }
+     }
+    ]
+   },
+   "components": [
+    {
+     "id": "a",
+     "name": "a",
+     "root_node_id": "a-root",
+     "overrides_whitelist": [],
+     "nodes": [
+      {
+       "id": "a-root",
+       "kind": "frame",
+       "name": "a-root",
+       "parent_id": null,
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 80,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": {
+        "solid": {
+         "r": 1,
+         "g": 2,
+         "b": 3,
+         "a": 255
+        }
+       },
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null
+      }
+     ]
+    }
+   ],
+   "nodes": [
+    {
+     "id": "one",
+     "kind": "instance",
+     "name": "one",
+     "parent_id": null,
+     "children": [],
+     "visible": true,
+     "locked": false,
+     "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 100,
+      "height": 80,
+      "rotation": 0
+     },
+     "layout": "none",
+     "size_mode": [
+      "fixed",
+      "fixed"
+     ],
+     "min": [
+      0,
+      0
+     ],
+     "max": [
+      10000,
+      10000
+     ],
+     "paint": {
+      "solid": {
+       "r": 1,
+       "g": 2,
+       "b": 3,
+       "a": 255
+      }
+     },
+     "asset_ref": null,
+     "component_ref": "a",
+     "overrides": {
+      "a-root.style": "gone"
+     },
+     "semantic_role": null
+    }
+   ],
+   "after": {
+    "lets": {
+     "a": []
+    },
+    "overrides": {
+     "one": {
+      "a-root.surface.fills": [
+       {
+        "blend": "normal",
+        "id": "f",
+        "opacity": 1,
+        "paint": {
+         "color": {
+          "a": 255,
+          "b": 9,
+          "g": 9,
+          "r": 9
+         },
+         "kind": "solid"
+        },
+        "visible": true
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "why": "a style put on the instance itself is drawn on the main layer, so its values go there",
+   "style": {
+    "id": "gone",
+    "name": "Gone",
+    "kind": "appearance",
+    "fills": [
+     {
+      "id": "f",
+      "visible": true,
+      "opacity": 1,
+      "blend": "normal",
+      "paint": {
+       "kind": "solid",
+       "color": {
+        "r": 9,
+        "g": 9,
+        "b": 9,
+        "a": 255
+       }
+      }
+     }
+    ],
+    "corners": {
+     "radii": [
+      12,
+      12,
+      12,
+      12
+     ],
+     "smooth": 0,
+     "proportion_lock": false
+    }
+   },
+   "components": [
+    {
+     "id": "a",
+     "name": "a",
+     "root_node_id": "a-root",
+     "overrides_whitelist": [],
+     "nodes": [
+      {
+       "id": "a-root",
+       "kind": "frame",
+       "name": "a-root",
+       "parent_id": null,
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 80,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": {
+        "solid": {
+         "r": 1,
+         "g": 2,
+         "b": 3,
+         "a": 255
+        }
+       },
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null
+      }
+     ]
+    }
+   ],
+   "nodes": [
+    {
+     "id": "one",
+     "kind": "instance",
+     "name": "one",
+     "parent_id": null,
+     "children": [],
+     "visible": true,
+     "locked": false,
+     "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 100,
+      "height": 80,
+      "rotation": 0
+     },
+     "layout": "none",
+     "size_mode": [
+      "fixed",
+      "fixed"
+     ],
+     "min": [
+      0,
+      0
+     ],
+     "max": [
+      10000,
+      10000
+     ],
+     "paint": {
+      "solid": {
+       "r": 1,
+       "g": 2,
+       "b": 3,
+       "a": 255
+      }
+     },
+     "asset_ref": null,
+     "component_ref": "a",
+     "overrides": {
+      "a-root.surface.fills": []
+     },
+     "semantic_role": null,
+     "style": "gone"
+    }
+   ],
+   "after": {
+    "lets": {
+     "a": [
+      "a-root.surface.fills",
+      "a-root.radius"
+     ]
+    },
+    "overrides": {
+     "one": {
+      "a-root.radius": 12,
+      "a-root.surface.fills": [
+       {
+        "blend": "normal",
+        "id": "f",
+        "opacity": 1,
+        "paint": {
+         "color": {
+          "a": 255,
+          "b": 9,
+          "g": 9,
+          "r": 9
+         },
+         "kind": "solid"
+        },
+        "visible": true
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "why": "a style without corners leaves the layer's own, so a copy gets no radius",
+   "style": {
+    "id": "gone",
+    "name": "Gone",
+    "kind": "appearance",
+    "fills": [
+     {
+      "id": "f",
+      "visible": true,
+      "opacity": 1,
+      "blend": "normal",
+      "paint": {
+       "kind": "solid",
+       "color": {
+        "r": 9,
+        "g": 9,
+        "b": 9,
+        "a": 255
+       }
+      }
+     }
+    ]
+   },
+   "components": [
+    {
+     "id": "a",
+     "name": "a",
+     "root_node_id": "a-root",
+     "overrides_whitelist": [
+      "a-root.style"
+     ],
+     "nodes": [
+      {
+       "id": "a-root",
+       "kind": "frame",
+       "name": "a-root",
+       "parent_id": null,
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 80,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": {
+        "solid": {
+         "r": 1,
+         "g": 2,
+         "b": 3,
+         "a": 255
+        }
+       },
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null,
+       "surface": {
+        "corners": {
+         "radii": [
+          12,
+          12,
+          12,
+          12
+         ],
+         "smooth": 0,
+         "proportion_lock": false
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "nodes": [
+    {
+     "id": "one",
+     "kind": "instance",
+     "name": "one",
+     "parent_id": null,
+     "children": [],
+     "visible": true,
+     "locked": false,
+     "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 100,
+      "height": 80,
+      "rotation": 0
+     },
+     "layout": "none",
+     "size_mode": [
+      "fixed",
+      "fixed"
+     ],
+     "min": [
+      0,
+      0
+     ],
+     "max": [
+      10000,
+      10000
+     ],
+     "paint": {
+      "solid": {
+       "r": 1,
+       "g": 2,
+       "b": 3,
+       "a": 255
+      }
+     },
+     "asset_ref": null,
+     "component_ref": "a",
+     "overrides": {
+      "a-root.style": "gone"
+     },
+     "semantic_role": null
+    }
+   ],
+   "after": {
+    "lets": {
+     "a": [
+      "a-root.style",
+      "a-root.surface.fills"
+     ]
+    },
+    "overrides": {
+     "one": {
+      "a-root.surface.fills": [
+       {
+        "blend": "normal",
+        "id": "f",
+        "opacity": 1,
+        "paint": {
+         "color": {
+          "a": 255,
+          "b": 9,
+          "g": 9,
+          "r": 9
+         },
+         "kind": "solid"
+        },
+        "visible": true
+       }
+      ]
+     }
+    }
+   }
+  }
+ ]
 }

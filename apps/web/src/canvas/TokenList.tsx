@@ -8,9 +8,12 @@ import { createId, type Document, type Token, type TokenResolver, type TokenScop
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
 import { Button } from "../components/Button.tsx";
 import { useI18n } from "../i18n/index.ts";
+import { shortList } from "../i18n/shownName.ts";
 import { TokenRow, TokenSwatches } from "./TokenRow.tsx";
 import type { TokenCommandResult } from "./tokenCommand.ts";
 import { layersUsing, useWords } from "./variableEdits.ts";
+import { TokenDeletionNotes } from "./TokenDeletionNotes.tsx";
+import { tokenDeletionNotes } from "./tokenCommand.ts";
 import { ModeTable } from "./ModeTable.tsx";
 import {
   NO_FILTER,
@@ -204,6 +207,7 @@ export function TokenList({ document, openId, onOpen, valueOf, resolver, run, on
   const scopes = sharedScopes(document, chosen);
   const usedBy = deleting ? [...new Map([...chosen].flatMap((id) => layersUsing(document, id)).map((use) => [use.nodeId, use])).values()] : [];
   const usedHere = usedBy.filter((use) => use.pageId === pageId).map((use) => use.nodeId);
+  const notes = tokenDeletionNotes(document, deleting ? [...chosen] : []);
   const inUse = [...chosen].some((id) => (uses.get(id)?.aliases ?? 0) > 0) || usedBy.length > 0;
 
   return (
@@ -362,8 +366,9 @@ export function TokenList({ document, openId, onOpen, valueOf, resolver, run, on
           </>
         }
       >
-        <p>{t(inUse ? "tokens.list.deleteUsed" : "tokens.list.deleteFree")}</p>
-        {usedBy.length > 0 ? <p>{t("library.deleteToken.layers", { layers: usedBy.slice(0, 8).map(useWords).join(", ") + (usedBy.length > 8 ? "…" : "") })}</p> : null}
+        <p>{t(!inUse ? "tokens.list.deleteFree" : notes.changed.length > 0 ? "tokens.list.deleteUsedChanged" : "tokens.list.deleteUsed")}</p>
+        <TokenDeletionNotes {...notes} />
+        {usedBy.length > 0 ? <p>{t("library.deleteToken.layers", { layers: shortList(usedBy.map(useWords)) })}</p> : null}
         {usedHere.length > 0 && onShowLayers ? (
           <button type="button" className="lh-inspector-button" onClick={() => {
             setDeleting(false);

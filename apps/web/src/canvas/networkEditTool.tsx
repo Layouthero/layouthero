@@ -4,6 +4,7 @@
 // lives in networkSelection.ts, so the inspector lists and the canvas show the same one.
 
 import * as React from "react";
+import { shownPage } from "./drawnRange.ts";
 import { moveNetworkVertex, type Node, type Vec2, type VectorNetwork } from "@layouthero/core";
 import { useI18n } from "../i18n/index.ts";
 import { isFlagOn } from "../rollout/flags.ts";
@@ -81,7 +82,7 @@ export function useNetworkEdit(options: PathEditOptions): NetworkEditTool {
 
   const editableIn = (o: PathEditOptions, node: Node): boolean =>
     // A layer that also holds curves is edited by the path tool, as before.
-    o.page !== null && hasNetwork(node) && (node.surface?.curves?.length ?? 0) === 0 && isPlain(o.page, node) && isFlagOn("paint.network");
+    o.page !== null && hasNetwork(node) && (node.surface?.curves?.length ?? 0) === 0 && isPlain(shownPage(o.document, o.page, o.sceneNodes), node) && isFlagOn("paint.network");
 
   const modelOf = (o: PathEditOptions, id: string | null): { node: Node; world: VectorNetwork } | null => {
     const node = id ? o.page?.nodes.find((item) => item.id.value === id) : undefined;

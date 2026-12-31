@@ -6,7 +6,6 @@
 import {
   canonicalJson,
   effectiveArtworkTheme,
-  parseModeAlias,
   resolveToken,
   sha256Hex,
   yieldTask,
@@ -20,6 +19,9 @@ import {
   type TextAlign,
   itemPlaces,
   itemTokenUses,
+  nodeTokenRefs,
+  privateLibrary,
+  tokenAliasTargets,
 } from "@layouthero/core";
 
 export type ContextProvenanceSource = "document" | "file" | "comment" | "mcp";
@@ -239,64 +241,48 @@ export interface ContextTokenFacts {
 
 /** Name, type and value of the tokens relevant to `included` layers, the ones they use first. */
 function relevantTokenFacts(doc: Document, included: ReadonlySet<string>, excluded: ReadonlySet<string>): ContextTokenFacts[] {
-  const nodes = new Map<string, Node>();
-  for (const owner of [...doc.manifest.pages, ...doc.components]) for (const node of owner.nodes) nodes.set(node.id.value, node);
-  const withheld = (nodeId: string): boolean => {
-    const seen = new Set<string>();
-    for (let id: string | undefined = nodeId; id !== undefined && !seen.has(id); id = nodes.get(id)?.parent_id?.value) {
-      if (excluded.has(id)) return true;
-      seen.add(id);
-    }
-    return false;
-  };
+  const { tokens: gone, withoutWrites } = privateLibrary(doc, withAllInside(doc, excluded), false);
   const tokensById = new Map(doc.tokens.map((token) => [token.id.value, token]));
-  // Token id -> the layers that use it, directly or through a token that points at it.
-  const usersOf = new Map<string, Set<string>>();
-  const addUse = (tokenId: string, nodeId: string): void => {
-    const users = usersOf.get(tokenId) ?? new Set<string>();
-    usersOf.set(tokenId, users);
-    if (users.has(nodeId)) return;
-    users.add(nodeId);
-    const token = tokensById.get(tokenId);
-    if (!token) return;
-    if (token.alias) addUse(token.alias.value, nodeId);
-    for (const mode of [token.modes?.light, token.modes?.dark]) {
-      const alias = parseModeAlias(mode);
-      if (alias?.ok) addUse(alias.id.value, nodeId);
-    }
-  };
-  // An instance or a variant binds a variable to a layer of the component its key names: a withheld one keeps
-  // the variable to itself, as if it bound it.
-  const addChosen = (settings: Readonly<Record<string, unknown>>, holder: string): void => {
-    for (const [key, value] of Object.entries(settings)) {
-      const tokenId = (value as { token_id?: unknown } | null)?.token_id;
-      if (typeof tokenId !== "string") continue;
-      const path = key.slice(0, Math.max(0, key.lastIndexOf("token_bindings.") - 1)).split("/");
-      addUse(tokenId, path.find((id) => nodes.has(id) && withheld(id)) ?? holder);
-    }
-  };
-  for (const node of nodes.values()) {
-    for (const id of Object.values(node.token_bindings ?? {})) if (id) addUse((id as { value: string }).value, node.id.value);
-    for (const id of Object.values(node.variant_tokens ?? {})) addUse(id, node.id.value);
-    if (node.baseline_grid?.typography_token_id) addUse(node.baseline_grid.typography_token_id.value, node.id.value);
-    for (const use of itemTokenUses(node.surface)) addUse(use.token_id, node.id.value);
-    addChosen(node.overrides ?? {}, node.id.value);
+  const stylesById = new Map((doc.styles ?? []).map((style) => [style.id.value, style]));
+  // What the layers of the request use: directly, through a saved style, or through a token that points at another.
+  const using = new Set<string>();
+  for (const node of withoutWrites.manifest.pages.flatMap((page) => page.nodes)) {
+    if (!included.has(node.id.value)) continue;
+    for (const { tokenId } of nodeTokenRefs(node, doc.tokens)) using.add(tokenId);
+    for (const id of [node.style, node.effect_style]) for (const use of itemTokenUses(id ? stylesById.get(id) : undefined)) using.add(use.token_id);
   }
-  for (const component of doc.components) {
-    for (const variant of component.variants ?? []) addChosen(variant.properties, component.root_node_id.value);
+  for (const id of using) {
+    const token = tokensById.get(id);
+    if (token) for (const target of tokenAliasTargets(token)) using.add(target);
   }
   const theme = effectiveArtworkTheme(doc);
   const used: ContextTokenFacts[] = [];
   const available: ContextTokenFacts[] = [];
   for (const token of doc.tokens) {
-    const users = [...(usersOf.get(token.id.value) ?? [])];
-    if (users.length > 0 && users.every(withheld)) continue;
+    if (gone.has(token.id.value)) continue;
     const resolved = resolveToken(doc.tokens, token.id, theme);
     if (!resolved.ok) continue;
     const facts = { id: token.id.value, name: token.name, type: token.kind.kind, value: resolved.value.typed.value };
-    (users.some((id) => included.has(id)) ? used : available).push(facts);
+    (using.has(token.id.value) ? used : available).push(facts);
   }
   return [...used, ...available];
+}
+
+/** The excluded layers and all they contain, on pages and in components. */
+function withAllInside(doc: Document, excluded: ReadonlySet<string>): Set<string> {
+  const nodes = new Map([...doc.manifest.pages, ...doc.components].flatMap((owner) => owner.nodes).map((node) => [node.id.value, node]));
+  const inside = new Map<string, boolean>();
+  for (const start of nodes.keys()) {
+    const path: string[] = [];
+    let id: string | undefined = start;
+    while (id !== undefined && !inside.has(id) && !excluded.has(id)) {
+      inside.set(id, false);
+      path.push(id);
+      id = nodes.get(id)?.parent_id?.value;
+    }
+    if (id !== undefined && (excluded.has(id) || inside.get(id))) for (const passed of path) inside.set(passed, true);
+  }
+  return new Set([...excluded, ...[...inside].filter(([, held]) => held).map(([id]) => id)]);
 }
 
 function previewPayloadForHash(preview: Pick<ContextPreview, "schema" | "document_id" | "revision" | "layers" | "items">): unknown {

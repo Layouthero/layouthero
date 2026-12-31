@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { PINNED_FONT_ID, parseId, resolveInstance, type Document, type Node, type TextBody, type Token } from "@layouthero/core";
+import { PINNED_FONT_ID, parseId, projectFaceId, resolveInstance, type Document, type Node, type TextBody, type Token } from "@layouthero/core";
 import { ComponentInstanceInspector } from "./ComponentInstanceInspector.tsx";
 import { InlineTextEditor } from "./InlineTextEditor.tsx";
 import { InspectorPanel } from "./InspectorPanel.tsx";
@@ -402,5 +402,14 @@ describe("the language of the letters (V5-E03, 0.3.10)", () => {
     await user.selectOptions(field()!, "ko");
     expect([text("a").language, text("b").language]).toEqual(["ko", "ko"]);
     expect(revision()).toBe(2);
+  });
+});
+
+describe("the weight menu of a variable file", () => {
+  it("names a weight between its steps instead of showing the lightest", () => {
+    const sha256 = "c".repeat(64);
+    const document = page(layer("a", { font_id: projectFaceId(sha256, 537) }));
+    mount({ ...document, fonts: [{ sha256, family: "Box Flex", name: "box-variable.ttf", weight: 400, weight_range: [100, 900], license: "test", source: { kind: "file" } }] }, ["a"]);
+    expect(screen.getByLabelText("Grubość")).toHaveValue("537");
   });
 });

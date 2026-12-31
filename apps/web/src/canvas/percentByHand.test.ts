@@ -71,6 +71,21 @@ describe("a percent size and a size set by hand", () => {
     expect(withReleasedPercents(document, moved)).toBe(moved);
   });
 
+  it("making a percent side fixed forgets a range size that only becomes shown once it is fixed", () => {
+    const { document, batch } = setup({
+      size_mode: ["fill", "fixed"],
+      width_overrides: [{ range_ids: [{ value: "narrow" }], set: { size: { width: 71 } } }],
+    });
+    document.manifest.breakpoints = [{ id: { value: "narrow" }, name: "Narrow", min_width: 0, max_width: 600 }];
+    const id = { value: "a" };
+    const operations: Operation[] = [
+      { kind: "UpdateNode", id, patch: { size_mode: ["fixed", "fixed"], geometry: { x: 0, y: 0, width: 300, height: 60, rotation: 0 } } },
+      { kind: "SetLayoutItem", id, set: { size_rel: null } },
+    ];
+    const node = after(document, withReleasedPercents(document, batch(operations)).operations);
+    expect(node.width_overrides ?? []).toEqual([]);
+  });
+
   it("a layer pasted on the page itself keeps the size it had there and no percent", () => {
     const { page } = setup();
     const node = { ...layerA(), id: { value: "copy" }, parent_id: null };
@@ -115,6 +130,33 @@ describe("a percent size and a size set by hand", () => {
       const { document, sceneNodes, pageId } = pair();
       const node = done(document, groupSelectionCommand({ document, pageId, selection: ["a", "b"], sceneNodes, into, makeId: () => "g" }));
       expect([node.geometry.width, node.size_rel]).toEqual([300, undefined]);
+    });
+
+    // The percent gives the length also of a side that is set to fill. With "fill" left on it, the next row stretches it.
+    it("a side set to fill that a percent sized is fixed in a group, in a box around it alone, and in another row", () => {
+      const { document, sceneNodes, pageId } = pair({ size_mode: ["fill", "fixed"] });
+      const made = groupSelectionCommand({ document, pageId, selection: ["a"], sceneNodes, into: "frame", makeId: () => "g" });
+      const grouped = done(document, made);
+      expect([grouped.geometry.width, grouped.size_mode, grouped.size_rel]).toEqual([300, ["fixed", "fixed"], undefined]);
+      // The box takes the place of the layer in the row, and is as long as it was.
+      const modes = made.ok ? made.batch.operations.flatMap((operation) => (operation.kind === "UpdateNode" && operation.id.value === "g" && operation.patch.size_mode ? [operation.patch.size_mode] : [])) : [];
+      expect(modes).toEqual([]);
+
+      const other = structuredClone(document);
+      other.manifest.pages[0]!.nodes.push(boxNode("row", null as never, [], { kind: "frame", layout: frame.layout, geometry: { x: 0, y: 300, width: 900, height: 200, rotation: 0 } }));
+      other.manifest.pages[0]!.ordered_root_ids.push({ value: "row" });
+      const moved = done(other, reparentCommand({ document: other, pageId, ids: ["a"], parentId: "row", index: 0, sceneNodes }));
+      expect([moved.geometry.width, moved.size_mode, moved.size_rel]).toEqual([300, ["fixed", "fixed"], undefined]);
+    });
+
+    it("a box around a layer that fills up to a limit has the limit too, in the base and in a width range", () => {
+      const { document, sceneNodes, pageId } = pair({ size_rel: undefined, size_mode: ["fill", "fixed"], min: [20, 5], max: [300, 90], width_overrides: [{ range_ids: [{ value: "phone" }], set: { max: [120, 80] } }] });
+      document.manifest.breakpoints = [{ id: { value: "phone" }, name: "Phone", min_width: 0, max_width: 500 }];
+      const made = groupSelectionCommand({ document, pageId, selection: ["a"], sceneNodes, into: "frame", makeId: () => "g" });
+      done(document, made);
+      const said = made.ok ? made.batch.operations.filter((operation) => "id" in operation && operation.id?.value === "g") : [];
+      expect(said).toContainEqual({ kind: "UpdateNode", id: { value: "g" }, patch: { size_mode: ["fill", "fixed"], min: [20, 0], max: [300, 10000] } });
+      expect(said).toContainEqual({ kind: "SetWidthOverride", id: { value: "g" }, range_ids: [{ value: "phone" }], set: { max: [120, 10000] } });
     });
 
     it("a percent of the main frame stays in a group", () => {

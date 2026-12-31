@@ -7,6 +7,7 @@
 
 import * as React from "react";
 import type { ApplyResult, ColorValue, CommandResult, Document, NodeSurface, Page, Paint, PreviewResult, Vec2 } from "@layouthero/core";
+import { shownPage } from "./drawnRange.ts";
 import { useI18n } from "../i18n/index.ts";
 import { dropFinder } from "./dropTarget.ts";
 import { createRectCommand } from "./frameCommand.ts";
@@ -124,7 +125,7 @@ export function usePenTool(options: PenToolOptions): PenTool {
       const say = tRef.current;
       const node = o.page?.nodes.find((item) => item.id.value === nodeId);
       const surface = node && networkSurface(node);
-      if (!o.page || !node || !surface?.network || !isPlain(o.page, node)) {
+      if (!o.page || !node || !surface?.network || !isPlain(shownPage(o.document, o.page, o.sceneNodes), node)) {
         attachRef.current = null; // the layer is gone or locked: what is left is an ordinary path
         o.report(say("pen.report.networkGone"));
         return;
@@ -211,7 +212,7 @@ export function usePenTool(options: PenToolOptions): PenTool {
         op.kind === "CreateNode" ? { ...op, node: { ...op.node, paint: TRANSPARENT, surface } } : op,
       );
       // P1-B-05: the path belongs to the frame that it was begun in.
-      const place = placeAt(dropFinder(o.page, nodes, [], built.geometry), first!.x, first!.y);
+      const place = placeAt(dropFinder(shownPage(o.document, o.page, nodes), nodes, [], built.geometry), first!.x, first!.y);
       const placed = putInFrame({ ...created.batch, operations }, o.page, o.sceneNodes ?? null, place, built.geometry);
       const batch: CanvasBatch = { ...placed, idempotency_key: `create-path:${created.nodeId}` };
       if (o.onPreview) {
@@ -291,7 +292,7 @@ export function usePenTool(options: PenToolOptions): PenTool {
   const connection = (event: PenPointerEvent, raw: { x: number; y: number }): PenHit | null => {
     const o = optionsRef.current;
     if (eventSnapState(event).override || !isFlagOn("paint.network")) return null;
-    return penTargetAt(o.page, o.sceneNodes ?? null, raw, PEN_CLOSE_RADIUS_PX / o.camera.zoom, EDIT_SEGMENT_TOLERANCE_PX / o.camera.zoom);
+    return penTargetAt(o.page && shownPage(o.document, o.page, o.sceneNodes), o.sceneNodes ?? null, raw, PEN_CLOSE_RADIUS_PX / o.camera.zoom, EDIT_SEGMENT_TOLERANCE_PX / o.camera.zoom);
   };
 
   const onPointerDown: PenTool["onPointerDown"] = (event) => {

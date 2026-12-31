@@ -72,6 +72,6 @@ describe("inspect and moving pictures", () => {
     const tool = buildInspectTool(store);
     const result = await tool.handler({}, session);
     const pages = (result as { pages: { nodes: Record<string, unknown>[] }[] }).pages;
-    expect(pages[0]?.nodes[0]?.animated).toBe(true);
+    expect(pages[0]?.nodes[0]).toMatchObject({ animated: true, asset_ref: A });
   });
 });

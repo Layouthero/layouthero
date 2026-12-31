@@ -20,6 +20,8 @@ import { GrowingList } from "./GrowingList.tsx";
 import { renamePages, renameSources, type RenameScope } from "./rename.ts";
 import { useRegexNames, type RegexRunner } from "./renameRegex.ts";
 import { selectionBlock, whyLayerStays } from "./selection.ts";
+import { shownPage } from "./drawnRange.ts";
+import type { SceneBox } from "./types.ts";
 import type { CanvasBatch } from "./types.ts";
 
 export interface BatchRenameDialogProps {
@@ -27,6 +29,8 @@ export interface BatchRenameDialogProps {
   document: Document;
   pageId: string;
   selection: readonly string[];
+  /** The boxes of the canvas: they say which width range a screen that fills the view is drawn with. */
+  sceneNodes?: readonly SceneBox[] | null | undefined;
   onCommand: (batch: CanvasBatch) => CommandResult<ApplyResult>;
   onClose: () => void;
   onStatus?: (message: string) => void;
@@ -38,6 +42,7 @@ type Mode = RenameRule["kind"];
 type Case = Extract<RenameRule, { kind: "case" }>["to"];
 
 export const BatchRenameDialog: React.FC<BatchRenameDialogProps> = ({
+  sceneNodes,
   open,
   document,
   pageId,
@@ -89,7 +94,7 @@ export const BatchRenameDialog: React.FC<BatchRenameDialogProps> = ({
     if (entry.left === "too_long") return t("batchRename.leftTooLong");
     if (entry.left === "empty_match") return t("batchRename.leftEmptyMatch");
     const page = pageById.get(entry.pageId) as Page;
-    const block = selectionBlock(page, entry.nodeId);
+    const block = selectionBlock(shownPage(document, page, sceneNodes), entry.nodeId);
     return block.ok ? t("batchRename.blockedWord") : whyLayerStays(block.reason);
   };
 

@@ -14,7 +14,7 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 /// Artwork theme mode — explicitly separate from the application UI chrome theme.
 #[derive(
@@ -1357,6 +1357,75 @@ pub fn token_usage(document: &Document, token_id: &Id) -> TokenUsage {
     usage
 }
 
+/// The places of a map of values keyed as overrides are that name a token. What an instance changed
+/// and what a variant of a component sets are such maps: every reader of the tokens in one of them
+/// asks here, so that no kind of value is left out of one of them.
+fn value_token_refs(
+    values: &BTreeMap<String, Value>,
+    value_slot: impl Fn(&str) -> TokenBindingProperty,
+    mut found: impl FnMut(&str, TokenBindingProperty, &str, Option<SurfaceItemRef>),
+) {
+    for (key, value) in values {
+        let Some(name) = value.get("token_id").and_then(Value::as_str) else {
+            continue;
+        };
+        let property = if key.contains("token_bindings.") {
+            key.rsplit('.').next().and_then(TokenBindingProperty::parse)
+        } else {
+            Some(value_slot(name))
+        };
+        if let Some(property) = property {
+            found(name, property, key, None);
+        }
+    }
+    // A look value: the tokens of its items, as of a layer's own surface.
+    for (key, value) in values {
+        for used in value_item_uses(key, value) {
+            let property = match used.property {
+                ItemTokenProperty::Color => TokenBindingProperty::Fill,
+                ItemTokenProperty::Width => TokenBindingProperty::Width,
+            };
+            found(&used.token_id, property, key, Some(used.at));
+        }
+    }
+}
+
+/// The token references on the items of a look value; none for any other key.
+fn value_item_uses(key: &str, value: &Value) -> Vec<crate::surface_tokens::ItemTokenUse> {
+    let mut surface = crate::surface::NodeSurface::default();
+    match crate::instance_values::override_property(key) {
+        "surface.fills" => surface.fills = serde_json::from_value(value.clone()).ok(),
+        "surface.strokes" => surface.strokes = serde_json::from_value(value.clone()).ok(),
+        "surface.shadows" => surface.shadows = serde_json::from_value(value.clone()).ok(),
+        _ => return Vec::new(),
+    }
+    item_token_uses(&surface)
+}
+
+/// Every token a map of keyed values names.
+#[must_use]
+pub fn value_token_ids(values: &BTreeMap<String, Value>) -> BTreeSet<String> {
+    let mut named = BTreeSet::new();
+    value_token_refs(
+        values,
+        |_| TokenBindingProperty::Characters,
+        |name, _, _, _| {
+            named.insert(name.to_string());
+        },
+    );
+    named
+}
+
+/// Whether a variant of a component sets the token on one of its layers.
+#[must_use]
+pub fn variant_uses_token(component: &Component, token_id: &Id) -> bool {
+    component
+        .variants
+        .iter()
+        .flatten()
+        .any(|variant| value_token_ids(&variant.properties).contains(token_id.as_str()))
+}
+
 /// The values of `node` that use `token_id`: its bindings, then what its overrides bind.
 fn node_token_refs(
     node: &Node,
@@ -1371,63 +1440,15 @@ fn node_token_refs(
             }
         }
     }
-    for (key, value) in &node.overrides {
-        if value.get("token_id").and_then(Value::as_str) != Some(token_id.as_str()) {
-            continue;
-        }
-        let property = if key.contains("token_bindings.") {
-            key.rsplit('.').next().and_then(TokenBindingProperty::parse)
-        } else {
-            Some(value_slot)
-        };
-        if let Some(property) = property {
-            found(property, Some(key.clone()), None);
-        }
-    }
-    // A look value of an instance: the tokens of its items, as of a layer's own surface.
-    for (key, value) in &node.overrides {
-        let uses: Vec<crate::surface_tokens::ItemTokenUse> =
-            match crate::instance_values::override_property(key) {
-                "surface.fills" => {
-                    serde_json::from_value::<Vec<crate::surface::FillLayer>>(value.clone())
-                        .map(|fills| {
-                            let mut surface = crate::surface::NodeSurface::default();
-                            surface.fills = Some(fills);
-                            item_token_uses(&surface)
-                        })
-                        .unwrap_or_default()
-                }
-                "surface.strokes" => {
-                    serde_json::from_value::<Vec<crate::surface::StrokeLayer>>(value.clone())
-                        .map(|strokes| {
-                            let mut surface = crate::surface::NodeSurface::default();
-                            surface.strokes = Some(strokes);
-                            item_token_uses(&surface)
-                        })
-                        .unwrap_or_default()
-                }
-                "surface.shadows" => {
-                    serde_json::from_value::<Vec<crate::surface::ShadowEffect>>(value.clone())
-                        .map(|shadows| {
-                            let mut surface = crate::surface::NodeSurface::default();
-                            surface.shadows = Some(shadows);
-                            item_token_uses(&surface)
-                        })
-                        .unwrap_or_default()
-                }
-                _ => Vec::new(),
-            };
-        for used in uses {
-            if used.token_id != token_id.as_str() {
-                continue;
+    value_token_refs(
+        &node.overrides,
+        |_| value_slot,
+        |name, property, key, item| {
+            if name == token_id.as_str() {
+                found(property, Some(key.to_string()), item);
             }
-            let property = match used.property {
-                ItemTokenProperty::Color => TokenBindingProperty::Fill,
-                ItemTokenProperty::Width => TokenBindingProperty::Width,
-            };
-            found(property, Some(key.clone()), Some(used.at));
-        }
-    }
+        },
+    );
     for used in node.surface.iter().flat_map(item_token_uses) {
         if used.token_id != token_id.as_str() {
             continue;

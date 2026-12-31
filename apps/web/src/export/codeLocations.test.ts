@@ -11,7 +11,8 @@ describe("D40 node → code locations follow the real export output", () => {
     expect(built.ok).toBe(true);
     if (!built.ok) return;
     const files = built.value.files;
-    expect(files.filter(isCodeFile).map((file) => file.kind).sort()).toEqual(["css", "html", "tsx"]);
+    // One stylesheet for the HTML page, one for the React components.
+    expect(files.filter(isCodeFile).map((file) => file.kind).sort()).toEqual(["css", "css", "html", "tsx"]);
     for (const id of INSPECT_NODE_IDS) {
       const matches = locateNodeInFiles(files, id);
       const paths = matches.map((match) => match.path);

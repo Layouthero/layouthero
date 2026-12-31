@@ -2,6 +2,7 @@
 // header moves the size, a drag of a line sets it in pixels, a double click on a line gives the usual size back, and
 // a plus adds one. The inspector does all of it for the keyboard and for a finger.
 import * as React from "react";
+import { shownPage } from "./drawnRange.ts";
 import { columnTracksOf, rowTracksOf, type ApplyResult, type BreakpointRange, type CommandResult, type Document, type GridTrack, type LayoutGrid, type Node, type Operation, type Page } from "@layouthero/core";
 import type { RendererGrid, RendererScene, RustRenderer } from "@layouthero/renderer";
 import { Plus } from "lucide-react";
@@ -111,13 +112,13 @@ interface CellDrag {
   subject: Subject;
 }
 
-function subjectOf(page: Page, selection: readonly string[], sceneNodes: readonly SceneBox[], grids: readonly RendererGrid[], zoom: number, breakpoints: readonly BreakpointRange[] | undefined): Subject | null {
+function subjectOf(page: Page, shown: Page, selection: readonly string[], sceneNodes: readonly SceneBox[], grids: readonly RendererGrid[], zoom: number, breakpoints: readonly BreakpointRange[] | undefined): Subject | null {
   if (selection.length !== 1) return null;
   const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
   const node = byId.get(selection[0]!);
   const box = sceneNodes.find((item) => item.id === selection[0]);
   const lines = grids.find((item) => item.id === selection[0]);
-  if (!node || !box || !lines || !node.visible || node.layout.kind !== "grid" || !selectionBlock(page, node.id.value).ok) return null;
+  if (!node || !box || !lines || node.layout.kind !== "grid" || !selectionBlock(shown, node.id.value).ok) return null;
   const inInstance = (item: Node): boolean => item.kind === "instance" || (item.parent_id ? inInstance(byId.get(item.parent_id.value)!) : false);
   // A width of the page with a layout of its own draws other columns and rows than the layer says, and what is done
   // here would change the other widths unseen: they are not edited here.
@@ -127,9 +128,9 @@ function subjectOf(page: Page, selection: readonly string[], sceneNodes: readonl
 }
 
 /** What a drag writes over: the layout of the grid and the layers it holds. Null when it cannot be edited. */
-function heldGrid(page: Page | null, id: string): string | null {
+function heldGrid(page: Page | null, shown: Page | null, id: string): string | null {
   const node = page?.nodes.find((item) => item.id.value === id);
-  if (!page || !node || !node.visible || !selectionBlock(page, id).ok) return null;
+  if (!page || !shown || !node || !selectionBlock(shown, id).ok) return null;
   // A drag writes the cells and spans of the layers it holds, so a change of those by someone else under the drag
   // drops it too, not only a change of the layout or the list.
   const held = node.children.map((child) => {
@@ -159,7 +160,7 @@ export function useGridTrackTool(options: GridTrackToolOptions) {
   // During a drag the picture is drawn without being stored: the lines of that picture, so the headers go along.
   const [live, setLive] = React.useState<readonly RendererGrid[] | null>(null);
   const subject = React.useMemo(
-    () => (options.shown && page && sceneNodes && grids ? subjectOf(page, selection, sceneNodes, grids, zoom, breakpoints) : null),
+    () => (options.shown && page && sceneNodes && grids ? subjectOf(page, shownPage(document, page, sceneNodes), selection, sceneNodes, grids, zoom, breakpoints) : null),
     [options.shown, page, selection, sceneNodes, grids, zoom, breakpoints],
   );
   const dragRef = React.useRef<Drag | null>(null);
@@ -247,7 +248,7 @@ export function useGridTrackTool(options: GridTrackToolOptions) {
   // the size on the screen is in the way.
   const blocked = ((): MarkingBlock | null => {
     if (!marking.on || subject || !options.shown || selection[0] !== marking.gridId || !page || !sceneNodes || !grids) return null;
-    if (subjectOf(page, selection, sceneNodes, grids, Infinity, breakpoints)) return "small";
+    if (subjectOf(page, shownPage(document, page, sceneNodes), selection, sceneNodes, grids, Infinity, breakpoints)) return "small";
     const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
     const node = byId.get(marking.gridId);
     return node && ownLayoutAtThisWidth(node, byId, sceneNodes, breakpoints) ? "width" : null;
@@ -418,7 +419,7 @@ export function useGridTrackTool(options: GridTrackToolOptions) {
     // In the marking mode a finger on a line is taken too, so the grid is not let go there either.
     if (event.pointerType === "touch") return markingActive || kind === "head";
       if (kind === "line") pressedRef.current = { axis, index: Number(index) };
-      dragRef.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, kind, axis, index: Number(index), subject, was: heldGrid(page, subject.node.id.value), moved: false };
+      dragRef.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, kind, axis, index: Number(index), subject, was: heldGrid(page, page && shownPage(document, page, sceneNodes), subject.node.id.value), moved: false };
       return true;
     }
     // A press on a cell marks it, occupied or not: a drag widens the range, Shift + click takes a second cell.
@@ -512,7 +513,7 @@ export function useGridTrackTool(options: GridTrackToolOptions) {
   // as it was, so storing it would take their change back.
   React.useEffect(() => {
     const drag = dragRef.current;
-    if (!drag || heldGrid(page, drag.subject.node.id.value) === drag.was) return;
+    if (!drag || heldGrid(page, page && shownPage(document, page, sceneNodes), drag.subject.node.id.value) === drag.was) return;
     cancel();
     if (drag.moved) options.report(t("gridTracks.dragDropped"));
   }, [page]);

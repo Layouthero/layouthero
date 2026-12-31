@@ -44,7 +44,8 @@ export function widthViewDocument(document: Document, pageId: string, rootId: st
     const { layout_grids: _lg, baseline_grid: _bg, guides: _g, ...clean } = node;
     nodes.push(
       id === rootId
-        ? { ...clean, size_mode: ["fixed", node.size_mode[1]], geometry: { ...node.geometry, x: 0, y: 0, width } }
+        // In a group it is the screen of this picture all the same: what holds it is not in the copy.
+        ? { ...clean, parent_id: null, size_mode: ["fixed", node.size_mode[1]], geometry: { ...node.geometry, x: 0, y: 0, width } }
         : clean,
     );
     pending.push(...node.children.map((child) => child.value));

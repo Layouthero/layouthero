@@ -197,6 +197,93 @@ pub fn component_names_project_face(component: &Component) -> bool {
             .any(|property| names_face(&property.default))
 }
 
+/// The reference a value in a theme or a mode makes, if it is one.
+fn referred(entry: &Value) -> Option<Id> {
+    Id::parse(entry.get("alias")?.as_str()?).ok()
+}
+
+/// The values a token has in the two themes, as they are written.
+fn themed(modes: Option<&crate::tokens::TokenModes>) -> Vec<Value> {
+    modes
+        .and_then(|modes| serde_json::to_value(modes).ok())
+        .and_then(|modes| Some(modes.as_object()?.values().cloned().collect()))
+        .unwrap_or_default()
+}
+
+/// The token `id` and every token it refers to, by itself, in a theme or in a mode of its collection.
+fn reachable<'a>(id: &Id, tokens: &'a [Token]) -> Vec<&'a Token> {
+    let mut found: Vec<&Token> = Vec::new();
+    let mut next = vec![id.clone()];
+    while let Some(at) = next.pop() {
+        if found.iter().any(|token| token.id == at) {
+            continue;
+        }
+        let Some(token) = tokens.iter().find(|token| token.id == at) else {
+            continue;
+        };
+        found.push(token);
+        next.extend(token.alias.clone());
+        next.extend(themed(token.modes.as_ref()).iter().filter_map(referred));
+        for entry in token.mode_values.values() {
+            next.extend(entry.alias.clone());
+            next.extend(themed(entry.modes.as_ref()).iter().filter_map(referred));
+        }
+    }
+    found
+}
+
+/// What a token holds of its own: in either theme, and in every mode of its collection.
+fn values_of(token: &Token) -> Vec<Value> {
+    let mut values = Vec::new();
+    if token.alias.is_none() {
+        values.push(token.value.clone());
+    }
+    values.extend(themed(token.modes.as_ref()));
+    for entry in token.mode_values.values() {
+        if entry.alias.is_none() {
+            values.extend(entry.value.clone());
+        }
+        values.extend(themed(entry.modes.as_ref()));
+    }
+    values
+}
+
+/// Every mode the variables of the face of `layer` have a value in, one for each of their collections.
+fn mode_choices(layer: &Node, tokens: &[Token]) -> Vec<crate::modes::ModeMap> {
+    let mut modes: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> =
+        std::collections::BTreeMap::new();
+    let bindings = layer.token_bindings.as_ref();
+    let bound = bindings
+        .into_iter()
+        .flat_map(|bindings| [&bindings.font_family, &bindings.font_weight])
+        .flatten();
+    for token in bound.flat_map(|id| reachable(id, tokens)) {
+        if let Some(collection) = &token.collection {
+            modes
+                .entry(collection.as_str().to_string())
+                .or_default()
+                .extend(token.mode_values.keys().cloned());
+        }
+    }
+    modes.into_iter().fold(
+        vec![crate::modes::ModeMap::new()],
+        |choices, (collection, of)| {
+            choices
+                .into_iter()
+                .flat_map(|choice| {
+                    let mut all = vec![choice.clone()];
+                    all.extend(of.iter().map(|mode| {
+                        let mut choice = choice.clone();
+                        choice.insert(collection.clone(), mode.clone());
+                        choice
+                    }));
+                    all
+                })
+                .collect()
+        },
+    )
+}
+
 /// The family and weight the text style of a layer gives, in every mode; `[None]` when it has none.
 fn layer_styles(node: &Node, tokens: &[Token]) -> Vec<Option<(String, u16)>> {
     let style = |value: &Value| {
@@ -213,27 +300,13 @@ fn layer_styles(node: &Node, tokens: &[Token]) -> Vec<Option<(String, u16)>> {
         .and_then(|bound| bound.get("token_id")?.as_str())
         .and_then(|raw| Id::parse(raw).ok())
         .or_else(|| node.token_bindings.as_ref()?.typography.clone());
-    let by_id = |id: &Id| tokens.iter().find(|token| &token.id == id);
-    let mut token = bound.as_ref().and_then(by_id);
-    for _ in 0..tokens.len() {
-        match token.and_then(|token| token.alias.as_ref()) {
-            Some(alias) => token = by_id(alias),
-            None => break,
-        }
-    }
-    let styles: Vec<_> = token.map_or_else(Vec::new, |token| {
-        let modes = serde_json::to_value(&token.modes).unwrap_or_default();
-        std::iter::once(&token.value)
-            .chain(
-                modes
-                    .as_object()
-                    .into_iter()
-                    .flat_map(serde_json::Map::values),
-            )
-            .filter_map(style)
-            .map(Some)
-            .collect()
-    });
+    let styles: Vec<_> = bound
+        .map_or_else(Vec::new, |id| reachable(&id, tokens))
+        .into_iter()
+        .flat_map(values_of)
+        .filter_map(|value| style(&value))
+        .map(Some)
+        .collect();
     if styles.is_empty() {
         vec![None]
     } else {
@@ -391,13 +464,23 @@ fn bound_use(
     [ArtworkTheme::Light, ArtworkTheme::Dark]
         .into_iter()
         .any(|theme| {
-            let mut cache = ResolvedValues::default();
+            let mut caches: std::collections::BTreeMap<crate::modes::ModeMap, ResolvedValues> =
+                std::collections::BTreeMap::new();
+            // The family and the weight may follow different collections: every mode of one with
+            // every mode of the other.
             candidates.iter().any(|candidate| {
-                bound_node(document, candidate, theme, &mut cache)
-                    .text
-                    .as_ref()
-                    .and_then(|body| parse_project_face(&body.font_id))
-                    .is_some_and(|(of, _)| of == sha256)
+                mode_choices(candidate, &document.tokens)
+                    .into_iter()
+                    .any(|choice| {
+                        let cache = caches.entry(choice.clone()).or_default();
+                        let mut candidate = candidate.clone();
+                        candidate.modes_in_force = Some(std::sync::Arc::new(choice));
+                        bound_node(document, &candidate, theme, cache)
+                            .text
+                            .as_ref()
+                            .and_then(|body| parse_project_face(&body.font_id))
+                            .is_some_and(|(of, _)| of == sha256)
+                    })
             })
         })
 }
@@ -494,14 +577,15 @@ pub fn font_uses(document: &Document, sha256: &str) -> Vec<String> {
         if token.kind != crate::TokenKind::Typography {
             continue;
         }
-        let modes = serde_json::to_value(&token.modes).unwrap_or_default();
-        let values = std::iter::once(&token.value).chain(
-            modes
-                .as_object()
-                .into_iter()
-                .flat_map(serde_json::Map::values),
-        );
-        let drawn = values.into_iter().any(|value| {
+        let mut values = vec![token.value.clone()];
+        values.extend(themed(token.modes.as_ref()));
+        for entry in token.mode_values.values() {
+            if entry.alias.is_none() {
+                values.extend(entry.value.clone());
+            }
+            values.extend(themed(entry.modes.as_ref()));
+        }
+        let drawn = values.iter().any(|value| {
             let family = value.get("font_family").and_then(Value::as_str);
             let weight = value
                 .get("font_weight")

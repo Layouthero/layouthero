@@ -6,7 +6,7 @@
 // Everything else (overflow, clipping, missing assets, tokens, states, controls) returns null: no fix.
 // Pure functions: they build operations and a before/after diff, they never touch the document.
 // Applying goes through the proposal engine / command store as ONE batch (one undo).
-import {
+import { withHiddenCopies,
   colorValueToHex,
   contrastRatio,
   resolveToken,
@@ -232,7 +232,7 @@ function accessibleNameFix(document: Document, issue: QualityIssue): AutoFixProp
   if (node.text && "characters" in node.text) return null;
   if (node.name.trim().length > 0) return null; // already named: nothing left to fix
   const parts: string[] = [];
-  collectText(document, node, parts);
+  collectText(withHiddenCopies(document), node, parts);
   const name = parts.join(" ").replace(/\s+/g, " ").trim().slice(0, 80);
   if (!name) return null; // nothing to take the name from: a person has to write it
   return {

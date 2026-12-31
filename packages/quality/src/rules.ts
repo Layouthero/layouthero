@@ -11,6 +11,7 @@ import {
   nodeForRange,
   boundsInParent,
   centreOf,
+  withHiddenCopies,
   placedInParent,
   turnedBounds,
   turnedCorners,
@@ -164,14 +165,18 @@ function boxIndex(view: LayoutProjection): Map<string, LayoutBox> {
   return index;
 }
 
+/** The layers as they are shown: a copy is hidden where its main layer is. */
+const judgedLayers = withHiddenCopies;
+
 function* checkLayoutOverflowSteps(
-  document: Document,
+  stored: Document,
   evidence: { revision: number; snapshotHash: string },
   issues: QualityIssue[],
   scope?: RuleScopeFilter,
   projections?: readonly LayoutProjection[],
   nodeBatch = Infinity,
 ): Generator<void> {
+  const document = judgedLayers(stored);
   const views: Array<LayoutProjection | null> = projections && projections.length > 0 ? [...projections] : [null];
   for (const page of document.manifest.pages) {
     const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
@@ -573,10 +578,11 @@ const TEXT_REVIEW_MESSAGES: Record<ManualReviewReason, string> = {
 
 /** Public: judge one text node of a document (used by the auto-fix to know what a fix must beat). */
 export function evaluateTextContrast(
-  document: Document,
+  stored: Document,
   nodeId: string,
   minRatio = defaultOptions().contrastMinRatio,
 ): TextContrastVerdict | null {
+  const document = judgedLayers(stored);
   for (const page of document.manifest.pages) {
     const boxes = paintOrder(page);
     const index = boxes.findIndex((b) => b.node.id.value === nodeId);
@@ -616,13 +622,14 @@ function contrastEvidence(foreground: ColorValue, backgrounds: ColorValue[], thr
 }
 
 function* checkContrastSteps(
-  document: Document,
+  stored: Document,
   options: Pick<Required<QualityOptions>, "contrastMinRatio" | "maxContrastFailures"> & Pick<QualityOptions, "excluded">,
   evidence: { revision: number; snapshotHash: string },
   issues: QualityIssue[],
   scope?: RuleScopeFilter,
   nodeBatch = Infinity,
 ): Generator<void> {
+  const document = judgedLayers(stored);
   const normalMin = options.contrastMinRatio;
   const inactive = inactiveLayers(document);
   for (const page of document.manifest.pages) {
@@ -1199,13 +1206,14 @@ export const TARGET_MIN_PX = 24;
  * to be small, and so is a small part of a target that is large enough.
  */
 function* checkTargetSizeSteps(
-  document: Document,
+  stored: Document,
   evidence: { revision: number; snapshotHash: string },
   issues: QualityIssue[],
   scope?: RuleScopeFilter,
   projections?: readonly LayoutProjection[],
   nodeBatch = Infinity,
 ): Generator<void> {
+  const document = judgedLayers(stored);
   const views: Array<LayoutProjection | null> = projections && projections.length > 0 ? [...projections] : [null];
   const indexes = views.map((view) => (view ? boxIndex(view) : undefined));
   for (const page of document.manifest.pages) {
@@ -1265,13 +1273,14 @@ function shownAt(document: Document, pageId: string, byId: ReadonlyMap<string, N
 }
 
 function* checkTextOverlapAndClipSteps(
-  document: Document,
+  stored: Document,
   evidence: { revision: number; snapshotHash: string },
   issues: QualityIssue[],
   scope?: RuleScopeFilter,
   projections?: readonly LayoutProjection[],
   nodeBatch = Infinity,
 ): Generator<void> {
+  const document = judgedLayers(stored);
   const views: Array<LayoutProjection | null> = projections && projections.length > 0 ? [...projections] : [null];
   const indexes = new Map(views.flatMap((view) => (view ? [[view, boxIndex(view)] as const] : [])));
   for (const page of document.manifest.pages) {
@@ -1399,8 +1408,7 @@ export function checkMissingStates(
 
 export function checkControlFocusState(
   document: Document,
-  evidence: { revision: number; snapshotHash: string },
-  _scope?: RuleScopeFilter
+  evidence: { revision: number; snapshotHash: string }
 ): QualityIssue[] {
   const issues: QualityIssue[] = [];
   for (const set of document.component_sets ?? []) {
@@ -1449,10 +1457,11 @@ export function checkPrototypeLinks(
 }
 
 export function checkKeyboardPath(
-  document: Document,
+  stored: Document,
   evidence: { revision: number; snapshotHash: string },
   scope?: RuleScopeFilter
 ): QualityIssue[] {
+  const document = judgedLayers(stored);
   const issues: QualityIssue[] = [];
   const interactive = new Set(["button", "link", "textbox", "checkbox"]);
   for (const page of document.manifest.pages) {
@@ -1570,7 +1579,8 @@ function* collectAuditIssuesSteps(
     yield;
   }
   if (opts.includeAssets) {
-    issues.push(...checkAssets(document, opts, evidence, scope));
+    // Whole, also for a part: see `isCheckedWhole`.
+    issues.push(...checkAssets(document, opts, evidence));
     yield;
   }
   if (opts.includeTextChecks) {
@@ -1580,7 +1590,7 @@ function* collectAuditIssuesSteps(
   }
   if (opts.includeStates) {
     issues.push(...checkMissingStates(document, evidence, scope));
-    issues.push(...checkControlFocusState(document, evidence, scope));
+    issues.push(...checkControlFocusState(document, evidence));
     yield;
   }
   if (opts.includeKeyboard) {

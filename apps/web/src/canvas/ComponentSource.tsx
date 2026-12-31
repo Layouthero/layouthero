@@ -254,6 +254,8 @@ function waitReason(document: Document, item: SourceOf): string {
   if (blocker === "pinned") return "compsrc.waitPinned";
   if (blocker === "update-by-hand") return "compsrc.waitByHand";
   if (blocker === "locked") return "compsrc.waitLocked";
+  const update = updateFromSourceCommand(document, [item.component.id.value]);
+  if (update.ok && update.losses.length > 0) return "compsrc.waitInUse";
   return "compsrc.waits";
 }
 

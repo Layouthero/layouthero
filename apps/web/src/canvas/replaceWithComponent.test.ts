@@ -235,6 +235,34 @@ describe("replace with a component", () => {
     expect(links[0]!.target_frame_id.value).toBe("c");
   });
 
+  it("counts a link once when several layers of its page are chosen", () => {
+    const document = docWith([frame("a", []), frame("b", []), frame("c", [])]);
+    document.manifest.pages[0]!.prototype = {
+      links: [
+        { id: parseId("a-to-c"), source_node_id: parseId("a"), trigger: "click", target_frame_id: parseId("c") } as never,
+        { id: parseId("c-to-b"), source_node_id: parseId("c"), trigger: "click", target_frame_id: parseId("b") } as never,
+      ],
+    };
+    expect(replaceSummary(document, ["a", "b"])).toEqual({ layers: 2, texts: 0, links: 1, incoming: 1 });
+  });
+
+  it("a frame that closes an overlay still does as an instance, and a link that changed a layer inside goes", () => {
+    const button = { ...frame("button", []), parent_id: parseId("screen") };
+    const inner = { ...instanceOf("inner", "badge"), parent_id: parseId("part") };
+    const part = makeNode("part", "group", "screen", { children: [inner.id], geometry: { x: 0, y: 200, width: 100, height: 40, rotation: 0 } });
+    const document = docWith([frame("screen", [button, part]), button, part, inner]);
+    document.manifest.pages[0]!.prototype = {
+      links: [
+        { id: parseId("closes"), source_node_id: parseId("button"), trigger: "click", target_frame_id: parseId("button"), action: "close_overlay" } as never,
+        { id: parseId("changes"), source_node_id: parseId("part"), trigger: "click", target_frame_id: parseId("screen"), action: "set_variant", variant_change: { instance_node_id: parseId("inner"), values: { tone: "calm" } } } as never,
+      ],
+    };
+    const built = replaceWithComponentCommand({ document, nodeIds: ["button", "part"], componentId: "badge" });
+    if (!built.ok) throw new Error(built.message);
+    const links = apply(document, built).manifest.pages[0]!.prototype?.links ?? [];
+    expect(links.map((link) => [link.source_node_id.value, link.action, link.target_frame_id.value])).toEqual([[built.instanceIds[0], "close_overlay", "screen"]]);
+  });
+
   it("swaps an instance as today's swap does", () => {
     const document = docWith([instanceOf("use", "badge")], [textCard("badge", "Badge", "New"), textCard("other", "Other", "O")]);
     const built = replaceWithComponentCommand({ document, nodeIds: ["use"], componentId: "other" });

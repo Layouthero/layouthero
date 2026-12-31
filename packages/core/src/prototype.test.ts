@@ -25,6 +25,7 @@ import {
   type Node,
   type PrototypeTrigger,
 } from "./index";
+import { withoutLayer } from "./danglingFixture";
 
 function makeNode(id: string, kind: Node["kind"], parent: string | null, children: string[] = []): Node {
   return {
@@ -185,39 +186,23 @@ describe("prototype commands", () => {
 });
 
 describe("dangling links", () => {
-  it("deleting the target frame keeps the link and reports it", () => {
-    const store = storeWithLinks();
-    const del = store.applyBatch({
-      expected_revision: store.getDocument().manifest.revision,
-      operations: [{ kind: "DeleteNode", id: parseId("fb") }],
-    });
-    expect(del.ok).toBe(true);
-    const page = store.getDocument().manifest.pages[0]!;
+  it("a file whose target frame is gone keeps the link and reports it", () => {
+    const old = withoutLayer(storeWithLinks().getDocument(), "fb");
+    const page = old.manifest.pages[0]!;
     expect(page.prototype?.links).toHaveLength(2);
     expect(prototypeDiagnostics(page).map((d) => [d.code, d.linkId])).toEqual([
       ["dangling_target", "lnk-1"],
       ["dangling_target", "lnk-2"],
     ]);
     // The document still validates, serializes and reloads with the links intact.
-    expect(validateStrict(store.getDocument()).ok).toBe(true);
-    const again = fromJson(toJson(store.getDocument()));
+    expect(validateStrict(old).ok).toBe(true);
+    const again = fromJson(toJson(old));
     expect(again.manifest.pages[0]!.prototype?.links).toHaveLength(2);
-    // Undo restores the frame and clears the diagnostics.
-    expect(store.undo({ expected_revision: store.getDocument().manifest.revision }).ok).toBe(true);
-    expect(prototypeDiagnostics(store.getDocument().manifest.pages[0]!)).toEqual([]);
   });
 
-  it("deleting the start frame and the source layer is reported, not dropped", () => {
-    const store = storeWithLinks();
-    for (const id of ["fa"]) {
-      expect(
-        store.applyBatch({
-          expected_revision: store.getDocument().manifest.revision,
-          operations: [{ kind: "DeleteNode", id: parseId(id) }],
-        }).ok,
-      ).toBe(true);
-    }
-    const codes = prototypeDiagnostics(store.getDocument().manifest.pages[0]!).map((d) => d.code);
+  it("a file whose start frame and source layer are gone is reported, not dropped", () => {
+    const old = withoutLayer(storeWithLinks().getDocument(), "fa");
+    const codes = prototypeDiagnostics(old.manifest.pages[0]!).map((d) => d.code);
     expect(codes).toContain("dangling_start_frame");
     expect(codes.filter((c) => c === "dangling_source")).toHaveLength(2);
   });

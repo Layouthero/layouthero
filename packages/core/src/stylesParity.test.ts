@@ -17,6 +17,7 @@ const file = JSON.parse(readFileSync(path, "utf8")) as {
   looks: { theme: ArtworkTheme; layers: unknown }[];
   steps: Step[];
   instances: { component: unknown; style: unknown; nodes: { id: string }[]; fills: Record<string, number[]> };
+  detached: { why: string; style: { id: string }; components: unknown[]; nodes: { id: string }[]; after?: unknown }[];
 };
 
 const read = (raw: unknown): Document => {
@@ -101,6 +102,29 @@ describe("the styles of the fixture", () => {
       const color = paint.kind === "solid" ? [paint.color.r, paint.color.g, paint.color.b] : [];
       expect(color, node.id.value).toEqual(fills[node.id.value]);
     }
+  });
+
+  it("leave instances their look when the style they chose is deleted", () => {
+    for (const entry of file.detached) {
+      const raw = structuredClone(file.document) as { components: unknown[]; styles: unknown[]; manifest: { pages: { nodes: unknown[]; ordered_root_ids: string[] }[] } };
+      raw.components.push(...entry.components);
+      raw.styles.push(entry.style);
+      const page = raw.manifest.pages[0]!;
+      page.nodes.push(...entry.nodes);
+      page.ordered_root_ids.push(...entry.nodes.map((node) => node.id));
+      const store = new DocumentStore({ document: read(raw) });
+      const applied = store.applyBatch({ expected_revision: store.getRevision(), operations: [{ kind: "DeleteStyle", id: parseId(entry.style.id), detach: true }] });
+      expect(applied.ok ? "" : applied.error.message, entry.why).toBe("");
+      const after = JSON.parse(toJson(store.getDocument())) as { components: { id: string; overrides_whitelist: string[] }[]; manifest: { pages: { nodes: { id: string; overrides: unknown }[] }[] } };
+      const names = new Set(entry.nodes.map((node) => node.id));
+      const got = {
+        lets: Object.fromEntries(after.components.filter((item) => (entry.components as { id: string }[]).some((given) => given.id === item.id)).map((item) => [item.id, item.overrides_whitelist])),
+        overrides: Object.fromEntries(after.manifest.pages[0]!.nodes.filter((item) => names.has(item.id)).map((item) => [item.id, item.overrides])),
+      };
+      if (process.env.WRITE_PARITY) entry.after = got;
+      expect(got, entry.why).toEqual(entry.after);
+    }
+    if (process.env.WRITE_PARITY) writeFileSync(path, `${JSON.stringify(file, null, 1)}\n`);
   });
 
   it("answer the commands as the fixture says", () => {

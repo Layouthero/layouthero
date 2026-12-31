@@ -110,6 +110,25 @@ impl LayoutEngine {
             let (mt, _mr, mb, _ml) = super::margin_of(&child);
             row_h[cells[i].row] = f32::max(row_h[cells[i].row], height + mt + mb);
         }
+        let areas: Vec<(usize, usize)> = cells.iter().map(|cell| (cell.row, 1)).collect();
+        let widths: Vec<f32> = (0..cells.len())
+            .map(|i| {
+                let child = self.nodes.get(&node.children[i]).cloned().unwrap();
+                self.grid_child_width(node, &child, cells[i].width(track, gap))
+            })
+            .collect();
+        for (i, unknown) in self
+            .percents_of_nothing(node, &areas, &widths, |_| false)
+            .into_iter()
+            .enumerate()
+        {
+            if unknown {
+                let child = self.nodes.get(&node.children[i]).cloned().unwrap();
+                let (mt, _mr, mb, _ml) = super::margin_of(&child);
+                let own = self.own_height(&child, widths[i]) + mt + mb;
+                row_h[cells[i].row] = f32::max(row_h[cells[i].row], own);
+            }
+        }
         let cols_f = cols as f32;
         let content_w = if cols == 0 {
             0.0
@@ -385,6 +404,16 @@ impl LayoutEngine {
                 );
             }
         }
+        // A row that nothing gives a height is of no known height: its percents keep their own.
+        let areas: Vec<(usize, usize)> = cells.iter().map(|cell| (cell.row, 1)).collect();
+        let unknown = self.percents_of_nothing(node, &areas, &widths, |_| false);
+        for index in (0..n).filter(|&index| unknown[index]) {
+            let child = self.nodes.get(&node.children[index]).cloned().unwrap();
+            let row = cells[index].row;
+            let (mt, _mr, mb, _ml) = super::margin_of(&child);
+            base_h[index] = self.own_height(&child, widths[index]);
+            row_h[row] = f32::max(row_h[row], base_h[index] + mt + mb);
+        }
         for index in 0..n {
             let child = self.nodes.get(&node.children[index]).cloned().unwrap();
             if child.size_mode.1 == SizeMode::Fill && !self.has_relative_height(node, &child) {
@@ -398,7 +427,9 @@ impl LayoutEngine {
         // The rows stand; a percent of one is taken of it now.
         for index in 0..n {
             let child = self.nodes.get(&node.children[index]).cloned().unwrap();
-            if let Some(percent) = self.cell_percent(node, &child, false) {
+            if !unknown[index]
+                && let Some(percent) = self.cell_percent(node, &child, false)
+            {
                 let (_, _, min_h, max_h) = axis_bounds(&child);
                 base_h[index] =
                     super::clamp_f32(row_h[cells[index].row] * percent / 100.0, min_h, max_h);
@@ -504,6 +535,66 @@ impl LayoutEngine {
                 affected,
             );
         }
+    }
+
+    /// Which layers of a grid have a height in percent of rows that nothing gives a height: neither the
+    /// row itself (`sized`), nor another layer in it, nor what the layer holds. A minimum or a margin of
+    /// the layer is no answer: the percent would be of the layer's own number. `areas` is the first row and
+    /// the number of rows of each layer. The TypeScript twin is `percentsOfNothing`.
+    pub(super) fn percents_of_nothing(
+        &mut self,
+        grid: &LayoutNode,
+        areas: &[(usize, usize)],
+        widths: &[f32],
+        sized: impl Fn(usize) -> bool,
+    ) -> Vec<bool> {
+        let mut unknown = vec![false; areas.len()];
+        let children: Vec<LayoutNode> = grid
+            .children
+            .iter()
+            .filter_map(|id| self.nodes.get(id).cloned())
+            .collect();
+        let percent: Vec<bool> = children
+            .iter()
+            .map(|child| self.cell_percent(grid, child, false).is_some())
+            .collect();
+        if !percent.contains(&true) {
+            return unknown;
+        }
+        let gives: Vec<bool> = children
+            .iter()
+            .enumerate()
+            .map(|(index, child)| {
+                if percent[index] {
+                    let mut bare = child.clone();
+                    bare.min.1 = 0.0;
+                    self.content_height(&bare, widths[index]) > 0.0
+                } else {
+                    self.child_block_height(child, widths[index]) > 0.0
+                }
+            })
+            .collect();
+        for (index, &(row, rows)) in areas.iter().enumerate() {
+            let meets =
+                |&(other, count): &(usize, usize)| other < row + rows && row < other + count;
+            unknown[index] = percent[index]
+                && !(row..row + rows).any(&sized)
+                && !areas
+                    .iter()
+                    .zip(&gives)
+                    .any(|(area, &gives)| gives && meets(area));
+        }
+        unknown
+    }
+
+    /// The height a layer has when its percent is of a height nobody knows.
+    pub(super) fn own_height(&mut self, child: &LayoutNode, width: f32) -> f32 {
+        if child.size_mode.1 != SizeMode::Fixed {
+            return self.content_height(child, width);
+        }
+        let (_, _, min_h, max_h) = axis_bounds(child);
+        let (top, _, bottom, _) = super::padding_of(child);
+        super::clamp_f32(child.geometry.height, min_h, max_h).max(top + bottom)
     }
 
     /// The percent a layer takes of its cell in `grid` along one axis; `None` for anything else,
@@ -1122,6 +1213,90 @@ mod tests {
         ]);
         assert_eq!(box_of(&nodes, "card").3, 40.0);
         assert_eq!(box_of(&nodes, "bar").3, 20.0);
+    }
+
+    /// A percent of a row that only this layer would make higher is of a height nobody knows: the
+    /// layer keeps its own, and does not become nothing.
+    #[test]
+    fn a_percent_of_a_row_nothing_else_makes_keeps_its_own_height() {
+        for tracks in [false, true] {
+            let mut grid = serde_json::json!({"columns": 2, "row_gap": 4.0});
+            if tracks {
+                grid["column_tracks"] = serde_json::json!([{"kind": "px", "value": 50.0}, {"kind": "px", "value": 50.0}]);
+            }
+            let percent = serde_json::json!({"height": {"percent": 50.0, "of": "parent"}});
+            let nodes = tree(&[
+                (
+                    "all",
+                    "",
+                    serde_json::json!({"layout": flow("grid", grid), "geometry": sized(100.0, 300.0)}),
+                ),
+                (
+                    "alone",
+                    "all",
+                    serde_json::json!({"geometry": sized(30.0, 80.0), "size_rel": percent}),
+                ),
+                (
+                    "also",
+                    "all",
+                    serde_json::json!({"geometry": sized(30.0, 60.0), "size_rel": percent}),
+                ),
+                (
+                    "beside",
+                    "all",
+                    serde_json::json!({"geometry": sized(30.0, 80.0), "size_rel": percent}),
+                ),
+                (
+                    "other",
+                    "all",
+                    serde_json::json!({"geometry": sized(30.0, 40.0)}),
+                ),
+            ]);
+            assert_eq!(box_of(&nodes, "alone").3, 80.0, "tracks {tracks}");
+            assert_eq!(box_of(&nodes, "also").3, 60.0, "tracks {tracks}");
+            // Another layer gives the second row a height, so the percent is of that.
+            assert_eq!(box_of(&nodes, "beside").3, 20.0, "tracks {tracks}");
+            assert_eq!(box_of(&nodes, "other").1, 84.0, "tracks {tracks}");
+        }
+    }
+
+    /// A minimum or a margin of the layer itself gives its row no height the percent could be of, and a layer
+    /// that fills the row beside it is as high as the row.
+    #[test]
+    fn a_minimum_or_a_margin_of_its_own_is_not_the_height_of_a_row() {
+        for tracks in [false, true] {
+            let mut grid = serde_json::json!({"columns": 2, "row_gap": 0.0, "align": "justify"});
+            if tracks {
+                grid["column_tracks"] = serde_json::json!([{"kind": "px", "value": 50.0}, {"kind": "px", "value": 50.0}]);
+            }
+            let percent = serde_json::json!({"height": {"percent": 20.0, "of": "parent"}});
+            let nodes = tree(&[
+                (
+                    "all",
+                    "",
+                    serde_json::json!({"layout": flow("grid", grid), "geometry": sized(100.0, 300.0)}),
+                ),
+                (
+                    "least",
+                    "all",
+                    serde_json::json!({"geometry": sized(30.0, 50.0), "size_rel": percent, "min": [0.0, 12.0]}),
+                ),
+                (
+                    "fills",
+                    "all",
+                    serde_json::json!({"geometry": sized(30.0, 5.0), "size_mode": ["fixed", "fill"]}),
+                ),
+                (
+                    "apart",
+                    "all",
+                    serde_json::json!({"geometry": sized(30.0, 40.0), "size_rel": percent, "margin": {"top": 11.0}}),
+                ),
+            ]);
+            assert_eq!(box_of(&nodes, "least").3, 50.0, "tracks {tracks}");
+            assert_eq!(box_of(&nodes, "fills").3, 50.0, "tracks {tracks}");
+            assert_eq!(box_of(&nodes, "apart").3, 40.0, "tracks {tracks}");
+            assert_eq!(box_of(&nodes, "apart").1, 61.0, "tracks {tracks}");
+        }
     }
 
     /// The lines are spread in the height that a minimum gives to a frame that follows them.

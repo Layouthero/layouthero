@@ -179,14 +179,8 @@ fn detaching_a_style_named_by_a_value_keeps_the_look_as_covered_values() {
     assert_eq!(items[0]["id"], "sf");
 }
 
-#[test]
-fn detaching_writes_the_corners_of_a_style_named_by_a_value() {
-    let mut doc = document();
-    doc.styles[0].corners = Some(lh_core::surface::CornerRadii {
-        radii: [8.0, 8.0, 8.0, 8.0],
-        smooth: 0.5,
-        proportion_lock: true,
-    });
+/// A copy holds one `radius` for a layer. A `surface.corners` value of its own is read by nothing.
+fn detached(doc: lh_core::Document) -> lh_core::Node {
     let mut store = DocumentStore::new(doc).expect("store");
     store
         .apply_batch(&Batch {
@@ -198,45 +192,49 @@ fn detaching_writes_the_corners_of_a_style_named_by_a_value() {
             }],
         })
         .expect("detach deletes the style");
-    let instance = &store.current.manifest.pages[0].nodes[0];
-    let corners = serde_json::to_value(
-        instance
-            .overrides
-            .get("box.surface.corners")
-            .expect("covered corners"),
-    )
-    .expect("json");
-    assert_eq!(
-        corners,
-        json!({"radii": [8.0, 8.0, 8.0, 8.0], "smooth": 0.5, "proportion_lock": true})
-    );
+    store.current.manifest.pages[0].nodes[0].clone()
+}
+
+fn rounded(smooth: f32) -> Option<lh_core::surface::CornerRadii> {
+    Some(lh_core::surface::CornerRadii {
+        radii: [8.0, 8.0, 8.0, 8.0],
+        smooth,
+        proportion_lock: true,
+    })
+}
+
+fn corner_keys(instance: &lh_core::Node) -> Vec<&String> {
+    instance
+        .overrides
+        .keys()
+        .filter(|key| key.ends_with("radius") || key.ends_with("corners"))
+        .collect()
 }
 
 #[test]
-fn detaching_takes_a_layers_own_corners_away_when_the_style_has_none() {
+fn detaching_writes_the_corners_of_a_style_as_the_one_radius_a_copy_holds() {
     let mut doc = document();
-    doc.components[0].nodes[1].surface = Some(lh_core::surface::NodeSurface {
-        corners: Some(lh_core::surface::CornerRadii {
-            radii: [8.0, 8.0, 8.0, 8.0],
-            smooth: 0.5,
-            proportion_lock: true,
-        }),
-        ..Default::default()
-    });
-    let mut store = DocumentStore::new(doc).expect("store");
-    store
-        .apply_batch(&Batch {
-            expected_revision: store.revision(),
-            idempotency_key: None,
-            operations: vec![Operation::DeleteStyle {
-                id: Id::parse("look").unwrap(),
-                detach: true,
-            }],
-        })
-        .expect("detach deletes the style");
-    let instance = &store.current.manifest.pages[0].nodes[0];
-    assert_eq!(
-        instance.overrides.get("box.surface.corners"),
-        Some(&serde_json::Value::Null)
-    );
+    doc.styles[0].corners = rounded(0.0);
+    let instance = detached(doc);
+    assert_eq!(instance.overrides.get("box.radius"), Some(&json!(8.0)));
+    assert_eq!(corner_keys(&instance), vec!["box.radius"]);
+}
+
+#[test]
+fn detaching_writes_no_corners_that_a_copy_cannot_hold() {
+    let mut doc = document();
+    doc.styles[0].corners = rounded(0.5);
+    assert!(corner_keys(&detached(doc)).is_empty());
+}
+
+#[test]
+fn detaching_keeps_the_layers_own_corners_under_a_style_that_has_none() {
+    for smooth in [0.0, 0.5] {
+        let mut doc = document();
+        doc.components[0].nodes[1].surface = Some(lh_core::surface::NodeSurface {
+            corners: rounded(smooth),
+            ..Default::default()
+        });
+        assert!(corner_keys(&detached(doc)).is_empty(), "smoothing {smooth}");
+    }
 }

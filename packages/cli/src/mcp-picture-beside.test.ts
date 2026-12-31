@@ -4,10 +4,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { FORMAT_VERSION, parseId } from "@layouthero/core";
+import { FORMAT_VERSION, parseId, type Document } from "@layouthero/core";
 import { ApprovalChannel } from "./approvals";
 import { buildMcpServeServer } from "./index";
 import { decodePng } from "./png";
+import { pictureTool } from "./picture";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -211,3 +212,42 @@ describe("what stands beside a withheld layer", () => {
   });
 });
 
+
+it("returns a real picture for an agent when every chosen layer is visible", async () => {
+  const document = design();
+  const page = document.manifest.pages[0]!;
+  page.nodes = [layer("plain", null, [0, 0, 40, 30])];
+  page.ordered_root_ids = [id("plain")];
+  document.components = [];
+  const drawn = await picture(await serve(document), { layers: ["plain"] });
+  expect(drawn.info).toMatchObject({ format: "png", width: 40, height: 30 });
+  expect(drawn.info.greyed).toBeUndefined();
+});
+
+it("keeps a public baseline still when a private text width override changes", async () => {
+  const make = (secrets: Secrets) => inRow(secrets, ({ document, cell, nodes }) => {
+    document.manifest.breakpoints = [{ id: id("all"), name: "All", min_width: 0, max_width: null }];
+    cell.width_overrides = [{ range_ids: [id("all")], set: { text: { font_size: secrets.size } } }];
+    cell.align_self = "baseline";
+    nodes.find((node) => node.id.value === "after")!.align_self = "baseline";
+  });
+  const first = await picture(await serve(make(FIRST)), { layers: ["board"] });
+  const second = await picture(await serve(make(SECOND)), { layers: ["board"] });
+  expect(first.info.greyed).toBeGreaterThan(0);
+  expect(second.data === first.data).toBe(true);
+});
+
+it("does not relay a renderer refusal naming a private layer", async () => {
+  const renderer = {
+    withhold: (ids: string[]) => {
+      if (ids.length > 0) throw new Error("Cannot lay out private cell layer: Salary 100");
+    },
+    dispose: vi.fn(),
+  };
+  const tool = pictureTool({
+    document: () => design() as unknown as Document,
+    assets: () => ({}), engine: async () => renderer as never, encoders: async () => { throw new Error("unexpected encoder"); },
+  });
+  await expect(tool.handler({ layers: ["board"] }, {} as never)).rejects.toThrow(/^The engine could not draw this picture with private layers withheld\.$/);
+  expect(renderer.dispose).toHaveBeenCalledOnce();
+});

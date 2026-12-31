@@ -87,9 +87,19 @@ const OF_THE_PLACE: readonly OverridableProperty[] = ["visible", "size", "placem
  * The per-width values of an instance as it is seen, for the picture, for exports and for the layer that takes its place
  * when it is detached: those of the component's root, without what the place decides, and the instance's own on top.
  */
-export function instanceRootOverrides(template: Pick<Node, "width_overrides">, instance: Node): Node["width_overrides"] {
+export function instanceRootOverrides(template: Pick<Node, "width_overrides" | "visible">, instance: Node): Node["width_overrides"] {
   const ranges = (template.width_overrides ?? []).flatMap((entry) => entry.range_ids);
   let merged = ownSideOverrides(clearOverrideValues(template.width_overrides, ranges, OF_THE_PLACE), instance);
   for (const entry of instance.width_overrides ?? []) merged = setOverrideValues(merged, entry.range_ids, entry.set);
-  return merged;
+  // At a width the copy is shown when its own layer and the main layer of the component both are.
+  const said = (node: Pick<Node, "width_overrides" | "visible">, range: string) =>
+    node.width_overrides?.find((entry) => entry.set.visible !== undefined && entry.range_ids.some((id) => id.value === range))?.set.visible ?? node.visible;
+  for (const entry of [...(template.width_overrides ?? []), ...(instance.width_overrides ?? [])]) {
+    if (entry.set.visible === undefined) continue;
+    for (const id of entry.range_ids) {
+      const shown = said(template, id.value) && said(instance, id.value);
+      merged = shown === (template.visible && instance.visible) ? clearOverrideValues(merged, [id], ["visible"]) : setOverrideValues(merged, [id], { visible: shown });
+    }
+  }
+  return merged && merged.length > 0 ? merged : undefined;
 }

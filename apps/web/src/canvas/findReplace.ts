@@ -1,6 +1,8 @@
 import { charLength, reconcileRuns, replaceInRuns, runsOf, type Document, type Operation, type Page, type StyledRange, type TextBody } from "@layouthero/core";
 import { updateNodeCommand } from "./nodeCommand.ts";
 import { paintOrder, selectionBlock, type SelectBlockReason } from "./selection.ts";
+import { shownPage } from "./drawnRange.ts";
+import type { SceneBox } from "./types.ts";
 import type { CanvasBatch } from "./types.ts";
 import { translateNow } from "../i18n/index.ts";
 
@@ -126,6 +128,8 @@ export function planFindReplace(input: {
   selection?: readonly string[];
   fields?: readonly FindField[];
   caseSensitive?: boolean;
+  /** The boxes of the canvas: they say which width range a screen that fills the view is drawn with. */
+  sceneNodes?: readonly SceneBox[] | null | undefined;
 }): FindReplacePlan {
   const fields: readonly FindField[] = input.fields ?? ["name", "text"];
   const caseSensitive = input.caseSensitive ?? true;
@@ -166,10 +170,11 @@ export function planFindReplace(input: {
   for (const spec of scopedPages) {
     const page = spec.page;
     const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
+    const shown = shownPage(input.document, page, input.sceneNodes);
     for (const nodeId of selectedIds(spec)) {
       const node = byId.get(nodeId);
       if (!node) continue;
-      const block = selectionBlock(page, nodeId);
+      const block = selectionBlock(shown, nodeId);
       for (const field of fields) {
         if (field === "name") {
           const occurrences = countMatches(node.name, input.query, caseSensitive);
@@ -248,6 +253,8 @@ export function findReplaceCommand(input: {
   selection?: readonly string[];
   fields?: readonly FindField[];
   caseSensitive?: boolean;
+  /** The boxes of the canvas: they say which width range a screen that fills the view is drawn with. */
+  sceneNodes?: readonly SceneBox[] | null | undefined;
   expectedRevision?: number;
 }): FindReplaceCommandResult {
   const recalculated =

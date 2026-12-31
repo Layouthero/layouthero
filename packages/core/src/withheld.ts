@@ -1,6 +1,6 @@
 // What does not leave the device by default: one rule for the assistant and for agents connected over MCP.
 import type { Document, Node } from "./index";
-import { resolveInstance, seenLayer } from "./components";
+import { mainLayerHidden, seenLayer } from "./components";
 import { documentInUse } from "./library";
 import { effectiveArtworkTheme } from "./tokens";
 import type { ResolvedValues } from "./variables";
@@ -19,16 +19,7 @@ export interface WithheldOptions {
 export function hiddenLayers(document: Document): (node: Node) => boolean {
   const theme = effectiveArtworkTheme(document);
   const values: ResolvedValues = new Map();
-  let used: Document | null = null;
-  const rootHidden = (node: Node): boolean => {
-    if (node.kind !== "instance" || !node.component_ref) return false;
-    used ??= documentInUse(document);
-    const component = used.components.find((item) => item.id.value === node.component_ref!.value);
-    if (!component) return false;
-    const root = resolveInstance(used, node, theme).resolved_nodes.find((item) => item.template_node_id.value === component.root_node_id.value);
-    return root !== undefined && !root.node.visible;
-  };
-  return (node) => !seenLayer(document, node, values).visible || rootHidden(node);
+  return (node) => !seenLayer(document, node, values).visible || mainLayerHidden(document, node, theme);
 }
 
 const secret = (node: Node): boolean => node.semantic_role === "private" || node.semantic_role === "confidential";

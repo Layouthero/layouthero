@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseId, type Document, type Node, type PrototypeLink } from "@layouthero/core";
-import { linksMadeDangling } from "./danglingLinks.ts";
+import { linksRemovedBy } from "./removedLinks.ts";
 
 function node(idValue: string, overrides: Partial<Node> = {}): Node {
   return {
@@ -53,40 +53,38 @@ const other = node("other");
 const target = node("target", { kind: "frame" });
 const target2 = node("target2", { kind: "frame" });
 
-describe("linksMadeDangling", () => {
-  it("counts one link into a deleted layer", () => {
-    const d = doc([other, target], [link("l1", "other", "target")]);
-    expect(linksMadeDangling(d, "p1", ["target"])).toEqual({ count: 1, firstSourceId: "other" });
-  });
+describe("linksRemovedBy", () => {
+  const removed = (d: Document, ids: string[], handled: string[] = []) => linksRemovedBy(d, "p1", ids, new Set(handled));
 
-  it("counts many links into several deleted layers, first in stored order", () => {
+  it("counts the links into the deleted layers and names the first layer that stays", () => {
     const d = doc([other, target, target2], [link("l1", "other", "target2"), link("l2", "other", "target"), link("l3", "other", "target")]);
-    expect(linksMadeDangling(d, "p1", ["target", "target2"])).toEqual({ count: 3, firstSourceId: "other" });
+    expect(removed(d, ["target", "target2"])).toEqual({ count: 3, firstSourceId: "other" });
   });
 
   it("counts links into children of a deleted frame", () => {
     const d = doc([other, frame, inner], [link("l1", "other", "inner"), link("l2", "other", "frame")]);
-    expect(linksMadeDangling(d, "p1", ["frame"])).toEqual({ count: 2, firstSourceId: "other" });
+    expect(removed(d, ["frame"])).toEqual({ count: 2, firstSourceId: "other" });
   });
 
-  it("does not count links that start at a deleted layer", () => {
+  it("counts the links that start at a deleted layer, with no layer left to show", () => {
     const d = doc([other, target], [link("l1", "target", "other"), link("l2", "target", "target")]);
-    expect(linksMadeDangling(d, "p1", ["target"])).toBeNull();
+    expect(removed(d, ["target"])).toEqual({ count: 2, firstSourceId: null });
   });
 
-  it("does not count links that already led nowhere", () => {
-    const d = doc([other, target], [link("l1", "other", "gone"), link("l2", "other", "target")]);
-    expect(linksMadeDangling(d, "p1", ["target"])).toEqual({ count: 1, firstSourceId: "other" });
-    expect(linksMadeDangling(d, "p1", ["other"])).toBeNull();
+  it("counts a link that changes a deleted instance", () => {
+    const d = doc([other, target], [{ ...link("l1", "other", "other"), variant_change: { instance_node_id: parseId("target"), values: {} } }]);
+    expect(removed(d, ["target"])).toEqual({ count: 1, firstSourceId: "other" });
+  });
+
+  it("does not count a link that the same step removes or moves by itself", () => {
+    const d = doc([other, target], [link("l1", "other", "target"), link("l2", "other", "target")]);
+    expect(removed(d, ["target"], ["l1"])).toEqual({ count: 1, firstSourceId: "other" });
+    expect(removed(d, ["target"], ["l1", "l2"])).toBeNull();
   });
 
   it("returns null when no link is affected", () => {
     const d = doc([other, target], [link("l1", "other", "target")]);
-    expect(linksMadeDangling(d, "p1", ["other"])).toBeNull();
-  });
-
-  it("ignores deleted ids that are not on the page", () => {
-    const d = doc([other, target], [link("l1", "other", "target")]);
-    expect(linksMadeDangling(d, "p1", ["nope"])).toBeNull();
+    expect(removed(d, ["nope"])).toBeNull();
+    expect(removed(d, [])).toBeNull();
   });
 });

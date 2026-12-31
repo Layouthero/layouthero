@@ -62,7 +62,8 @@ function normalize(value: string): string {
 
 function tokens(value: string): string[] {
   return normalize(value)
-    .split(/[^a-z0-9]+/)
+    // What is neither a letter, a digit nor a mark on one, in any script.
+    .split(/[^\p{L}\p{N}\p{M}]+/u)
     .filter(Boolean);
 }
 
@@ -79,6 +80,16 @@ function containsRun(haystack: string[], key: string[]): boolean {
     if (key.every((token, offset) => haystack[start + offset] === token)) return true;
   }
   return false;
+}
+
+/** Whether `words` name the state besides repeating the name of the screen's frame, which may hold the same word. */
+function names(words: string[], key: string[], frame: string[]): boolean {
+  if (frame.length <= key.length || !containsRun(frame, key)) return containsRun(words, key);
+  const rest = [...words];
+  for (let at = 0; at + frame.length <= rest.length; at += 1) {
+    if (frame.every((word, offset) => rest[at + offset] === word)) rest.splice(at--, frame.length);
+  }
+  return containsRun(rest, key);
 }
 
 function descendantsOf(frameId: string, byId: Map<string, Node>): Node[] {
@@ -102,6 +113,11 @@ export function evaluateDocumentStateCoverage(brief: BriefDocument, document: Do
   for (const page of document.manifest.pages) for (const node of page.nodes) byId.set(node.id.value, node);
 
   const topLevelFrames = Array.from(byId.values()).filter((node) => node.kind === "frame" && node.parent_id === null);
+  // The words of each screen's own frame: what is named after a longer one belongs to that screen.
+  const screenFrames = brief.screens.flatMap((screen) => {
+    const node = screen.frameId ? byId.get(screen.frameId) : undefined;
+    return node?.kind === "frame" ? [{ id: node.id.value, words: tokens(node.name) }] : [];
+  });
   const implemented = new Set<string>();
   const frames: FrameStateCoverage[] = [];
   const exceptionByState = new Map((brief.stateExceptions ?? []).map((entry) => [entry.stateId, entry]));
@@ -123,11 +139,18 @@ export function evaluateDocumentStateCoverage(brief: BriefDocument, document: Do
         const keys = stateKeys(state.id, state.name);
         const isDefault = keys.some((key) => key.length === 1 && key[0] === "default");
         const hit = layerTokens.find(({ tokens: candidates }) =>
-          candidates.some((candidate) => keys.some((key) => containsRun(candidate, key))),
+          candidates.some((candidate) => keys.some((key) => names(candidate, key, frameNameTokens))),
         );
         const sibling = hit
           ? undefined
-          : siblingFrames.find((other) => keys.some((key) => containsRun(tokens(other.name), key)));
+          : siblingFrames.find((other) => {
+              const words = tokens(other.name);
+              const elsewhere = screenFrames.some(
+                (held) => held.id !== frame!.id.value && held.words.length > frameNameTokens.length && containsRun(held.words, frameNameTokens) && containsRun(words, held.words),
+              );
+              // Another screen's frame, or one named after it, counts only when it says this frame and the state.
+              return keys.some((key) => (elsewhere ? words.join(" ") === [...frameNameTokens, ...key].join(" ") : names(words, key, frameNameTokens)));
+            });
         if (hit) evidence = { kind: "layer", nodeId: hit.node.id.value, name: hit.node.name };
         else if (sibling) evidence = { kind: "frame", nodeId: sibling.id.value, name: sibling.name };
         else if (isDefault) evidence = { kind: "frame", nodeId: frame!.id.value, name: frame!.name };

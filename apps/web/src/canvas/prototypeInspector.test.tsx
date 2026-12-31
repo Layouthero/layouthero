@@ -1,8 +1,9 @@
 // Prototype inspector section and canvas overlay.
 import { describe, expect, it, vi } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { DocumentStore, parseId, type Document, type Node } from "@layouthero/core";
+import { withoutLayer } from "../../../../packages/core/src/danglingFixture.ts";
 import { PrototypeInspector } from "./PrototypeInspector.tsx";
 import { PrototypeOverlay, borderPointToward, prototypeOverlayShapes } from "./prototypeOverlay.tsx";
 import { setPrototypeSectionOpen } from "./prototypeUiState.ts";
@@ -205,6 +206,24 @@ describe("PrototypeInspector", () => {
   });
 });
 
+describe("PrototypeInspector, a link with a gone end", () => {
+  it("says it in words, never by an id", () => {
+    const doc = makeDoc();
+    const page = doc.manifest.pages[0]!;
+    page.prototype = {
+      links: [
+        { id: parseId("l1"), source_node_id: parseId("btn"), trigger: "click", target_frame_id: parseId("zz-gone-frame") },
+        { id: parseId("l2"), source_node_id: parseId("btn"), trigger: "hover", target_frame_id: parseId("fa"), action: "set_variant", variant_change: { instance_node_id: parseId("zz-gone-instance"), values: { state: "on" } } },
+      ],
+    };
+    render(<PrototypeInspector document={doc} page={page} node={page.nodes[1]!} disabled={false} apply={() => true} />);
+    const list = screen.getByTestId("prototype-links");
+    expect(list).not.toHaveTextContent("zz-gone");
+    expect(list).toHaveTextContent("Kliknięcie → usunięta ramka");
+    expect(list).toHaveTextContent("wariant usunięta warstwa: state = on");
+  });
+});
+
 describe("PrototypeOverlay", () => {
   const page = () => {
     const p = makeDoc().manifest.pages[0]!;
@@ -299,7 +318,7 @@ describe("PrototypeInspector variant changes and transitions", () => {
     expect(screen.getByTestId("prototype-links")).toHaveTextContent("Kliknięcie → wariant sw: state = on (przenikanie 300 ms)");
   });
 
-  it("asks for a value, and reports a link whose instance was deleted", async () => {
+  it("asks for a value; a deleted instance takes its link, and a file that holds such a link reports it", async () => {
     const user = userEvent.setup();
     const { store, apply, refresh } = setupState();
     await user.click(screen.getByTestId("prototype-open-form"));
@@ -317,6 +336,14 @@ describe("PrototypeInspector variant changes and transitions", () => {
       });
       refresh();
     });
+    expect(screen.queryByTestId("prototype-links")).not.toBeInTheDocument();
+    expect(store.getDocument().manifest.pages[0]!.prototype).toBeUndefined();
+    // A file written before removing a layer took its links with it.
+    store.undo();
+    const written = withoutLayer(store.getDocument(), "sw");
+    cleanup();
+    const page = written.manifest.pages[0]!;
+    render(<PrototypeInspector document={written} page={page} node={page.nodes.find((n) => n.id.value === "btn")!} disabled={false} apply={() => true} />);
     expect(screen.getByRole("alert")).toHaveTextContent("Instancja do zmiany już nie istnieje.");
   });
 });

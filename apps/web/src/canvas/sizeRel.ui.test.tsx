@@ -202,3 +202,55 @@ describe("percent sizes in the size mode menus", () => {
     expect(screen.getByTestId("size-rel-overflow")).toHaveTextContent(/Fill/);
   });
 });
+
+// The layout takes a percent of a grid cell and of a slot, not of the whole parent. Choosing a percent has to read
+// the same room, or the layer changes its size on the canvas.
+describe("a percent chosen in a grid or a slot keeps the size", () => {
+  type Scene = React.ComponentProps<typeof Harness>["projectedNodes"];
+  const box = (id: string, width: number, height: number, over: Record<string, unknown> = {}) => ({ id, kind: "rect", x: 0, y: 0, width, height, painted: true, ...over });
+
+  async function choose(document: Document, scene: Scene, label: string): Promise<void> {
+    store = new DocumentStore({ document });
+    render(<Harness selection={["child"]} projectedNodes={scene} />);
+    await userEvent.setup().selectOptions(screen.getByLabelText(label), "percent-parent");
+  }
+
+  const grid = () => makeDoc(
+    { layout: { kind: "grid", columns: 2, gap: 20, row_gap: 0, padding: { top: 0, right: 0, bottom: 0, left: 0 }, align: "start" } } as Partial<Node>,
+    { geometry: { x: 0, y: 0, width: 95, height: 40, rotation: 0 } },
+  );
+  const gridScene = () => [
+    box("parent", 400, 200, { tracks: { columns: [[0, 190], [210, 190]], rows: [[0, 80]] } }),
+    box("child", 95, 40),
+  ] as Scene;
+
+  it("takes the width of the cell", async () => {
+    await choose(grid(), gridScene(), "Width mode");
+    expect(child().size_rel).toEqual({ width: { percent: 50, of: "parent" } });
+    expect(screen.getByText(/95 px/)).toBeInTheDocument();
+  });
+
+  it("takes the height of the row", async () => {
+    await choose(grid(), gridScene(), "Height mode");
+    expect(child().size_rel).toEqual({ height: { percent: 50, of: "parent" } });
+  });
+
+  it.each([["names the slot", "body"], ["names none", undefined]])("takes the slot, inside the padding of its frame, when the layer %s", async (_case, slot) => {
+    const document = makeDoc({}, { geometry: { x: 0, y: 0, width: 45, height: 30, rotation: 0 }, ...(slot ? { slot } : {}) } as Partial<Node>);
+    const holder = document.manifest.pages[0]!.nodes[0]! as unknown as Record<string, unknown>;
+    holder.kind = "instance";
+    holder.component_ref = parseId("card");
+    holder.layout = { kind: "none" };
+    (document as unknown as { components: unknown[] }).components = [{
+      id: parseId("card"), name: "Card", root_node_id: parseId("tpl-root"), overrides_whitelist: [],
+      slots: [{ id: "body", name: "Body", node_id: parseId("tpl-slot"), allowed_kinds: ["rect"] }],
+      nodes: [
+        node("tpl-root", "frame", null, ["tpl-slot"]),
+        node("tpl-slot", "frame", "tpl-root", [], { geometry: { x: 0, y: 0, width: 100, height: 70, rotation: 0 }, layout: { kind: "row", gap: 0, padding: { top: 5, right: 5, bottom: 5, left: 5 }, align: "start" } } as Partial<Node>),
+      ],
+    }];
+    const scene = [box("parent", 400, 200, { slots: [{ id: "body", x: 0, y: 0, width: 100, height: 70, shows: true }] }), box("child", 45, 30)] as Scene;
+    await choose(document, scene, "Width mode");
+    expect(child().size_rel).toEqual({ width: { percent: 50, of: "parent" } });
+  });
+});

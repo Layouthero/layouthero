@@ -5,6 +5,7 @@ import * as React from "react";
 import { Fieldset } from "../components/Fieldset.tsx";
 import { scopesOfKind, type Document, type Token, type TokenScope } from "@layouthero/core";
 import { useI18n } from "../i18n/index.ts";
+import { shortList } from "../i18n/shownName.ts";
 import { updateTokenCommand, type TokenCommandResult } from "./tokenCommand.ts";
 import { tokenUses } from "./allTokens.ts";
 import { layersUsing, useWords } from "./variableEdits.ts";
@@ -62,7 +63,7 @@ export function TokenMore({ document, token, run, onShowLayers, pageId }: TokenM
       {outsideUses.length > 0 ? (
         <>
           <p className="lh-library-warning" role="status">
-            {t("tokens.list.outsideLayers", { layers: outsideUses.slice(0, 8).map(useWords).join(", ") + (outsideUses.length > 8 ? "…" : "") })}
+            {t("tokens.list.outsideLayers", { layers: shortList(outsideUses.map(useWords)) })}
           </p>
           {here.length > 0 && onShowLayers ? (
             <button type="button" className="lh-inspector-button" onClick={() => onShowLayers(here)}>{t("library.values.showLayers")}</button>

@@ -255,7 +255,28 @@ describe("StyleList delete folder", () => {
     const dialog = view.getByRole("dialog");
     expect(dialog.textContent).toContain("layer-7");
     expect(dialog.textContent).not.toContain("layer-8");
-    expect(dialog.textContent).toContain("…");
+    expect(dialog.textContent).toContain("layer-7 i jeszcze 1.");
+  });
+
+  it("speaks of one style as one in Polish", () => {
+    const layers = Array.from({ length: 9 }, (_, index) => node(`layer-${index}`, { style: "primary" }));
+    const store = new DocumentStore({
+      document: {
+        manifest: {
+          format_version: 1, document_id: parseId("doc"), project_id: parseId("project"), title: "Styles",
+          created_at: "2026-12-17T00:00:00Z", updated_at: "2026-12-17T00:00:00Z", revision: 0, active_branch: null,
+          pages: [{ id: parseId("page-1"), name: "Page", ordered_root_ids: layers.map((layer) => layer.id), nodes: layers }],
+          required_features: ["styles.saved.1"],
+        },
+        tokens: [],
+        components: [],
+        styles: [{ id: parseId("primary"), name: "Brand/Primary", kind: "appearance", fills: [{ id: "f1", visible: true, opacity: 1, blend: "normal", paint: { kind: "solid", color: rgb(200, 0, 0) } }] }],
+      } as unknown as Document,
+    });
+    const view = openFolders(store);
+    fireEvent.click(view.getByTestId("style-menu-primary"));
+    fireEvent.click(view.getByRole("menuitem", { name: "Usuń" }));
+    expect(view.getByRole("dialog").textContent).toContain("Używają go: layer-0");
   });
 
   it("deletes only the nested folder it was asked about", () => {

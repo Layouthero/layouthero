@@ -24,7 +24,6 @@ import {
   tokenResolver,
   TOKEN_TIERS,
   releasedTokenPlaces,
-  tokenUsage,
   wouldCreateAliasCycle,
   type ApplyResult,
   type ArtworkTheme,
@@ -44,7 +43,9 @@ import {
   bindNodeTokenCommand,
   createTokenCommand,
   deleteTokenCommand,
+  storedTokenUsage,
   tokenUseCount,
+  tokenDeletionNotes,
   evaluateColorContrast,
   setArtworkThemeCommand,
   updateTokenCommand,
@@ -62,6 +63,7 @@ import { StyleList } from "./StyleList.tsx";
 import { TokenMore } from "./TokenMore.tsx";
 import { tokenValueText } from "./tokenValueText.ts";
 import { layersUsing, useWords } from "./variableEdits.ts";
+import { TokenDeletionNotes } from "./TokenDeletionNotes.tsx";
 import { linkColorCommand, unlinkedColors } from "./unlinkedColors.ts";
 import { ComponentLibrarySection } from "./ComponentLibrarySection.tsx";
 import { LibraryComponentCards } from "./LibraryComponentCards.tsx";
@@ -70,7 +72,7 @@ import type { IconLibraryProps } from "./iconLibrary.ts";
 import { TokenSystemPanel } from "./TokenSystemPanel.tsx";
 import { LibraryVersionsPanel } from "./LibraryVersionsPanel.tsx";
 import { useI18n, type MessageKey } from "../i18n/index.ts";
-import { layerLabel, pageWord } from "../i18n/shownName.ts";
+import { layerLabel, pageWord, shortList } from "../i18n/shownName.ts";
 
 /** What a token of the library can be given to on the selected layer. */
 type BoundProperty = Extract<TokenBindingProperty, "fill" | "gap" | "radius" | "typography">;
@@ -997,7 +999,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     ));
 
   const overviewRow = (token: Token, group?: string) => {
-    const usage = tokenUsage(document, token.id);
+    const usage = storedTokenUsage(document, token.id);
     const open = selectedTokenId === token.id.value;
     const { text, detail, swatches } = shownValue(token);
     return (
@@ -1479,6 +1481,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   /** The layers that show the token that is about to be deleted, and those of them on the open page. */
   const usedBy = tokenToDelete ? layersUsing(document, tokenToDelete.id) : [];
   const usedHere = usedBy.filter((use) => use.pageId === pageId).map((use) => use.nodeId);
+  const notes = tokenDeletionNotes(document, tokenToDelete ? [tokenToDelete.id] : []);
 
   const [, sectionLabel] = LIBRARY_SECTIONS.find(([key]) => key === section)!;
   const sectionNameId = `${idPrefix}-section`;
@@ -1768,7 +1771,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                 group={group}
                 value={text}
                 about={token.description}
-                uses={t("library.refs", { count: tokenUsage(document, token.id).node_bindings.length })}
+                uses={t("library.refs", { count: storedTokenUsage(document, token.id).node_bindings.length })}
                 active={colorEditId === token.id.value}
                 onOpen={() => loadColorForEdit(token)}
                 bind={selectedNode ? { label: t("library.bindFill"), onBind: () => bindSelectedNode("fill", token.id.value) } : null}
@@ -1794,7 +1797,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
           <ul className="lh-library-list">
             {typoTokens.map((token) => {
               const { text, detail, swatches } = shownValue(token);
-              const usage = tokenUsage(document, token.id);
+              const usage = storedTokenUsage(document, token.id);
               return (
                 <TokenRow
                   key={token.id.value}
@@ -1829,7 +1832,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
           <ul className="lh-library-list">
             {metricTokens.map((token) => {
               const { text, swatches } = shownValue(token);
-              const usage = tokenUsage(document, token.id);
+              const usage = storedTokenUsage(document, token.id);
               return (
                 <TokenRow
                   key={token.id.value}
@@ -1980,9 +1983,10 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
         </>
       }
     >
-      <p>{t("library.deleteToken.body", { count: tokenToDelete?.uses ?? 0 })}</p>
+      <p>{t(notes.changed.length > 0 ? "library.deleteToken.bodyChanged" : "library.deleteToken.body", { count: tokenToDelete?.uses ?? 0 })}</p>
+      <TokenDeletionNotes {...notes} />
       {usedBy.length > 0 ? (
-        <p>{t("library.deleteToken.layers", { layers: usedBy.slice(0, 8).map(useWords).join(", ") + (usedBy.length > 8 ? "…" : "") })}</p>
+        <p>{t("library.deleteToken.layers", { layers: shortList(usedBy.map(useWords)) })}</p>
       ) : null}
       {usedHere.length > 0 && onSelectionChange ? (
         <button

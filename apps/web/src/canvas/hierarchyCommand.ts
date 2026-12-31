@@ -1,11 +1,16 @@
 import { percentGives, percentsLeftBehind, releasePercent } from "./percentByHand.ts";
+import { baseLength, forgetUnshownSizes, keptInRange, rangeSides, standing, type Side } from "./rangeBase.ts";
+import { isLaidOut } from "./shownGeometry.ts";
 import {
+  withHiddenCopies,
   contentBySlot,
   createId,
   hasSlotIds,
   parseId,
+  projectedRangeId,
   slotComponent,
   slotIndexOf,
+  slotPlacement,
   type ComponentSlot,
   type AxisAnchor,
   type Document,
@@ -14,9 +19,12 @@ import {
   type Operation,
   type Page,
   type Placement,
+  type SizeMode,
 } from "@layouthero/core";
 import { translateNow } from "../i18n/index.ts";
 import { nextFrameName, validateGeometry } from "./frameCommand.ts";
+import { canvasEdits, shownPage } from "./drawnRange.ts";
+import { carryRanges, modesAfter, pinnedAt } from "./rangeMove.ts";
 import { describeSelectionBlock, paintOrder, selectionBlock, topmostIds } from "./selection.ts";
 import { rectInParent, type TurnedBox } from "./turnedBox.ts";
 import type { CanvasBatch, Rect, SceneBox } from "./types.ts";
@@ -113,6 +121,13 @@ export function worldRect(world: World, id: string): TurnedBox {
 
 const PAGE: TurnedBox = { x: 0, y: 0, width: 0, height: 0 };
 
+/** The top frame of the screen a layer is on; null for the page itself. */
+export function screenOf(world: World, id: string | null): string | null {
+  let at = id === null ? undefined : world.byId.get(id);
+  while (at?.parent_id && world.byId.get(at.parent_id.value)) at = world.byId.get(at.parent_id.value);
+  return at?.id.value ?? null;
+}
+
 /** The box that places a layer's children: a parent layer, or the page itself. */
 export function parentRect(world: World, parentId: string | null | undefined): TurnedBox {
   return parentId ? worldRect(world, parentId) : PAGE;
@@ -192,20 +207,32 @@ function nextGroupName(page: Page): string {
 
 type KeptSize = Partial<Pick<Rect, "width" | "height">>;
 
-/** What a layer that goes to another parent leaves behind of its percents, and the drawn size that takes their place. */
-function percentsGone(world: World, node: Node, newParent: string | null): { release: Operation[]; size: KeptSize } {
+type Modes = Partial<Pick<Node, "size_mode">>;
+
+/**
+ * What a layer that goes to another parent leaves behind of its percents, and the drawn size that takes their place.
+ * The percent gave the length also of a side that is set to fill, so such a side is fixed from now on: with "fill" left
+ * on it, the next auto layout would give it another length.
+ */
+function percentsGone(world: World, node: Node, newParent: string | null): { release: Operation[]; size: KeptSize; modes: Modes } {
   const sides = percentsLeftBehind(node, newParent);
   const release = releasePercent(node, sides);
   const drawn = worldRect(world, node.id.value);
   const size: KeptSize = {};
   for (const side of sides) if (percentGives(node, side)) size[side] = round(drawn[side]);
-  return { release: release ? [release] : [], size };
+  const mode = node.size_mode.map((of, axis): SizeMode => (of === "fill" && size[axis === 0 ? "width" : "height"] !== undefined ? "fixed" : of)) as [SizeMode, SizeMode];
+  return { release: release ? [release] : [], size, modes: mode.some((of, axis) => of !== node.size_mode[axis]) ? { size_mode: mode } : {} };
 }
 
 /** The same in an auto layout, which gives the place: only the size is written. */
-function sizeUpdate(node: Node, size: KeptSize): Operation[] {
+function sizeUpdate(node: Node, size: KeptSize, modes: Modes = {}): Operation[] {
   const changed = (["width", "height"] as const).some((side) => size[side] !== undefined && size[side] !== node.geometry[side]);
-  return changed ? [{ kind: "UpdateNode", id: { value: node.id.value }, patch: { geometry: { ...node.geometry, ...size } } }] : [];
+  return changed || modes.size_mode ? [{ kind: "UpdateNode", id: { value: node.id.value }, patch: { ...(changed ? { geometry: { ...node.geometry, ...size } } : {}), ...modes } }] : [];
+}
+
+/** The sides that a layer filled in the parent it leaves are fixed from now on: see `drawnSides` for their length. */
+function filledNoMore(node: Node, pins?: Placement | null): Modes {
+  return node.size_mode.includes("fill") ? { size_mode: modesAfter(node, pins) } : {};
 }
 
 /** Keep the layer where the picture shows it when `rect`, its box in the new parent, takes over. */
@@ -215,16 +242,120 @@ export function localGeometryUpdate(
   rect: Rect,
   parentTurn: number,
   size: KeptSize = {},
+  modes: Modes = {},
 ): { ok: true; op: Operation | null } | { ok: false; message: string } {
   const x = round(rect.x);
   const y = round(rect.y);
   const turn = parentRect(world, node.parent_id?.value).rotation ?? 0;
   const rotation = turn === parentTurn ? node.geometry.rotation : round(node.geometry.rotation + turn - parentTurn);
   const geometry = { ...node.geometry, ...size, x, y, rotation };
-  if ((Object.keys(geometry) as (keyof typeof geometry)[]).every((key) => geometry[key] === node.geometry[key])) return { ok: true, op: null };
+  if ((Object.keys(geometry) as (keyof typeof geometry)[]).every((key) => geometry[key] === node.geometry[key])) {
+    return { ok: true, op: modes.size_mode ? { kind: "UpdateNode", id: { value: node.id.value }, patch: { ...modes } } : null };
+  }
   const error = validateGeometry(geometry);
   if (error) return { ok: false, message: error };
-  return { ok: true, op: { kind: "UpdateNode", id: { value: node.id.value }, patch: { geometry } } };
+  return { ok: true, op: { kind: "UpdateNode", id: { value: node.id.value }, patch: { geometry, ...modes } } };
+}
+
+/** The pins that a box around these layers takes: theirs, when they all pin the same sides. */
+function commonPins(nodes: readonly Node[]): Placement | null {
+  const first = nodes[0]?.placement;
+  if (!first) return null;
+  return nodes.every((node) => node.placement?.x.kind === first.x.kind && node.placement.y.kind === first.y.kind) ? first : null;
+}
+
+/**
+ * What leaving its place among its neighbours writes for a layer, at the base width: the sides that a width range
+ * gives it, the sizes to write, and what takes the ranges' unshown sizes away.
+ */
+function atBase(document: Document, page: Page, world: World, node: Node, laidOutAfter: boolean, newParent: string | null, sizes: KeptSize, sceneNodes: readonly SceneBox[] | null | undefined, modes: Modes = {}) {
+  const laidOut = isLaidOut(page, node);
+  const rangeId = projectedRangeId(document, page.id.value, node.id.value, sceneNodes);
+  const own: Partial<Record<Side, number>> = {};
+  for (const side of rangeSides(node, rangeId, laidOut)) own[side] = baseLength(document, page, node, side);
+  const size: KeptSize = { ...sizes };
+  for (const side of ["width", "height"] as const) if (size[side] !== undefined && own[side] !== undefined) size[side] = own[side];
+  const released = percentsLeftBehind(node, newParent);
+  const rel = node.size_rel && Object.fromEntries(Object.entries(node.size_rel).filter(([side]) => !released.includes(side as Side)));
+  const before = standing(node, laidOut, node.size_rel);
+  const forget = forgetUnshownSizes(node, before, { laidOut: laidOutAfter, mode: modes.size_mode ?? node.size_mode, rel });
+  const sides = Object.keys(own) as Side[];
+  if (!laidOutAfter) forget.push(...keptInRange(node, rangeId, sides, before, worldRect(world, node.id.value)));
+  return { own, size, forget, rangeId };
+}
+
+/** A side that fills or is stretched keeps the length it was drawn with where nothing fills it any more. */
+function drawnSides(node: Node, drawn: Rect): KeptSize {
+  const size: KeptSize = {};
+  if (node.size_mode[0] === "fill") size.width = round(drawn.width);
+  if (node.size_mode[1] === "fill") size.height = round(drawn.height);
+  return size;
+}
+
+/**
+ * What places a layer among its neighbours, from `from` to `to`: its margin, its own alignment, its grid cells and
+ * whether it keeps its space. Used where one layer takes the place of another in an auto layout.
+ */
+function placeAmongNeighbours(from: Node, to: string): Operation[] {
+  const set = {
+    ...(from.margin ? { margin: from.margin } : {}),
+    ...(from.align_self ? { align_self: from.align_self } : {}),
+    ...(from.keeps_space ? { keeps_space: true } : {}),
+  };
+  return [
+    ...(Object.keys(set).length > 0 ? [{ kind: "SetLayoutItem" as const, id: { value: to }, set }] : []),
+    ...(from.grid_span ? [{ kind: "SetGridSpan" as const, id: { value: to }, grid_span: from.grid_span }] : []),
+    ...(from.grid_cell ? [{ kind: "SetGridCell" as const, id: { value: to }, grid_cell: from.grid_cell }] : []),
+  ];
+}
+
+/** A box around one hidden layer takes no room either: hidden altogether, or at the widths that hide it. */
+function hiddenAsIs(from: Node, to: string): Operation[] {
+  const id = { value: to };
+  return [
+    ...(from.visible ? [] : [{ kind: "UpdateNode" as const, id, patch: { visible: false } }]),
+    ...(from.width_overrides ?? []).flatMap((entry): Operation[] => (entry.set.visible === undefined ? [] : [{ kind: "SetWidthOverride", id, range_ids: entry.range_ids, set: { visible: entry.set.visible } }])),
+  ];
+}
+
+/** Takes off `node` what `placeAmongNeighbours` moves. */
+function leavesPlace(node: Node): Operation[] {
+  const id = { value: node.id.value };
+  return [
+    ...(node.margin || node.align_self || node.keeps_space ? [{ kind: "SetLayoutItem" as const, id, set: { margin: null, align_self: null, keeps_space: null } }] : []),
+    ...(node.grid_span ? [{ kind: "SetGridSpan" as const, id, grid_span: null }] : []),
+    ...(node.grid_cell ? [{ kind: "SetGridCell" as const, id, grid_cell: null }] : []),
+  ];
+}
+
+/**
+ * The slot frame of a copy that holds `node`, counted from the copy: the content of a slot counts its numbers and its
+ * pins from there, not from the copy's own corner. Null outside a copy and where the engine reported no box.
+ */
+function slotFrame(document: Document, world: World, holder: Node | undefined, node: Node, holderBox: TurnedBox): { box: Rect; laidOut: boolean } | null {
+  if (holder?.kind !== "instance") return null;
+  const component = document.components.find((item) => item.id.value === holder.component_ref?.value);
+  if (!component) return null;
+  const content = holder.children.flatMap((child) => world.byId.get(child.value) ?? []);
+  const frameId = [...slotPlacement(component, content).into].find(([, ids]) => ids.includes(node.id.value))?.[0];
+  const slot = component.slots?.find((item) => item.node_id.value === frameId);
+  const drawn = world.scene.get(holder.id.value)?.slots?.find((item) => item.id === slot?.id);
+  if (!drawn) return null;
+  const box = rectInParent({ x: drawn.x, y: drawn.y, width: drawn.width, height: drawn.height }, holderBox);
+  return { box, laidOut: hasAutoLayout(component.nodes.find((item) => item.id.value === frameId)) };
+}
+
+/** Where the numbers of `stored` count from in a copy: its slot frame, else as `drawn` and the numbers say. */
+function slotOrigin(holder: Node | undefined, frame: { box: Rect } | null, drawn: Rect, stored: Node): { x: number; y: number } {
+  if (frame) return { x: frame.box.x, y: frame.box.y };
+  if (holder?.kind !== "instance" || stored.placement) return { x: 0, y: 0 };
+  return { x: drawn.x - stored.geometry.x, y: drawn.y - stored.geometry.y };
+}
+
+/** `pinnedAt` for a box of `holder`, or of the slot frame that holds it. */
+function pinnedIn(placement: Placement, rect: Rect, holderBox: Rect, frame: { box: Rect } | null): Placement {
+  if (!frame) return pinnedAt(placement, rect, holderBox);
+  return pinnedAt(placement, { ...rect, x: rect.x - frame.box.x, y: rect.y - frame.box.y }, frame.box);
 }
 
 /** `slot` as a move into the instance `parent` may name it: only a slot that its component has. */
@@ -250,11 +381,12 @@ export function groupSelectionCommand(input: {
   const unique = [...new Set(input.selection)];
   if (unique.length === 0) return { ok: false, message: translateNow("cmd.node.noLayersSelected") };
   const world = makeWorld(page, input.sceneNodes);
+  const shown = shownPage(input.document, page, input.sceneNodes);
   for (const id of unique) {
     if (!world.byId.has(id)) {
       return { ok: false, message: translateNow("cmd.hier.notOnPage", { id }) };
     }
-    const block = selectionBlock(page, id);
+    const block = selectionBlock(shown, id);
     if (!block.ok) return { ok: false, message: describeSelectionBlock(page, id, block.reason) };
   }
 
@@ -269,19 +401,27 @@ export function groupSelectionCommand(input: {
     }
   }
   if (parentId !== null) {
-    const parentBlock = selectionBlock(page, parentId);
+    const parentBlock = selectionBlock(shown, parentId);
     if (!parentBlock.ok) return { ok: false, message: describeSelectionBlock(page, parentId, parentBlock.reason) };
   }
 
   const parentBox = parentRect(world, parentId);
-  const rects = order.map((id) => rectInParent(worldRect(world, id), parentBox));
+  const drawnRects = order.map((id) => rectInParent(worldRect(world, id), parentBox));
+  const rects = order.map((id, at) => {
+    const node = world.byId.get(id)!;
+    const { own, rangeId } = atBase(input.document, page, world, node, false, parentId, {}, input.sceneNodes);
+    return rangeId ? { ...drawnRects[at]!, ...own } : drawnRects[at]!;
+  });
   const minX = Math.min(...rects.map((rect) => rect.x));
   const minY = Math.min(...rects.map((rect) => rect.y));
   const maxX = Math.max(...rects.map((rect) => rect.x + rect.width));
   const maxY = Math.max(...rects.map((rect) => rect.y + rect.height));
+  const holder = parentId === null ? undefined : world.byId.get(parentId);
+  const frame = slotFrame(input.document, world, holder, anchor, parentBox);
+  const origin = slotOrigin(holder, frame, rects[rects.length - 1]!, anchor);
   const groupGeometry = {
-    x: round(minX),
-    y: round(minY),
+    x: round(minX - origin.x),
+    y: round(minY - origin.y),
     width: round(maxX - minX),
     height: round(maxY - minY),
     rotation: 0,
@@ -296,7 +436,6 @@ export function groupSelectionCommand(input: {
 
   // In an instance the group is made beside it and moved in last: its layers have left by then, so a full slot
   // takes it, and it goes to the slot that the topmost of them is in.
-  const holder = parentId === null ? undefined : world.byId.get(parentId);
   const instance = holder?.kind === "instance" ? holder : undefined;
 
   const groupId = parseId(input.makeId ? input.makeId() : createId().value);
@@ -320,21 +459,40 @@ export function groupSelectionCommand(input: {
     component_ref: null,
     overrides: {},
     semantic_role: null,
+    // A frame cuts what reaches out of it, and these layers were drawn whole: turns, shadows, strokes, blur.
+    ...(isGroup ? {} : { clip_content: false }),
   };
 
   const operations: Operation[] = [
     { kind: "CreateNode", node: group, page_id: parseId(input.pageId) },
   ];
+  const moved = order.map((id) => world.byId.get(id)!);
+  // One layer in an auto layout: the new node stands among the neighbours as that layer did.
+  const standsFor = moved.length === 1 && hasAutoLayout(holder) && !moved[0]!.placement && !laidOut ? moved[0]! : null;
   for (const [index, at] of (laidOut?.order ?? order.map((_, place) => place)).entries()) {
     const id = order[at]!;
     const node = world.byId.get(id)!;
+    // While it still stands among the neighbours.
+    if (standsFor) operations.push(...leavesPlace(node));
     operations.push({ kind: "MoveNode", id: { value: id }, parent_id: { value: groupId.value }, index });
     const rect = rects[at]!;
     const gone = percentsGone(world, node, groupId.value);
     operations.push(...gone.release);
-    const update = localGeometryUpdate(world, node, { ...rect, x: rect.x - minX, y: rect.y - minY }, parentBox.rotation ?? 0, gone.size);
+    const inGroup = { ...rect, x: rect.x - minX, y: rect.y - minY };
+    const base = atBase(input.document, page, world, node, Boolean(laidOut), groupId.value, { ...gone.size, ...(laidOut ? {} : drawnSides(node, worldRect(world, id))) }, input.sceneNodes, gone.modes);
+    operations.push(...base.forget);
+    const update = localGeometryUpdate(world, node, inGroup, parentBox.rotation ?? 0, base.size, gone.modes);
     if (!update.ok) return { ok: false, message: update.message };
     if (update.op) operations.push(update.op);
+    if (node.placement && !laidOut) operations.push({ kind: "SetPlacement", id: { value: id }, placement: pinnedAt(node.placement, inGroup, groupGeometry) });
+  }
+  // Among neighbours the box keeps, in the range, the room the layers took there.
+  const rangeId = hasAutoLayout(holder) && !laidOut ? projectedRangeId(input.document, input.pageId, anchorId, input.sceneNodes) : null;
+  if (rangeId) {
+    const width = round(Math.max(...drawnRects.map((rect) => rect.x + rect.width)) - Math.min(...drawnRects.map((rect) => rect.x)));
+    const height = round(Math.max(...drawnRects.map((rect) => rect.y + rect.height)) - Math.min(...drawnRects.map((rect) => rect.y)));
+    const size = { ...(width !== groupGeometry.width ? { width } : {}), ...(height !== groupGeometry.height ? { height } : {}) };
+    if (Object.keys(size).length > 0) operations.push({ kind: "SetWidthOverride", id: groupId, range_ids: [{ value: rangeId }], set: { size } });
   }
   const cleaned = operations;
   cleaned.push({
@@ -344,6 +502,32 @@ export function groupSelectionCommand(input: {
     index: groupIndex,
     ...(instance ? slotThere(input.document, instance, anchor.slot) : {}),
   });
+  // Pins go with the box around them; in an auto layout, layers that were all pinned stay out of the flow.
+  const pins = commonPins(moved) ?? ((hasAutoLayout(holder) || frame?.laidOut) && moved.every((node) => node.placement) ? ({ x: { kind: "start", offset: 0 }, y: { kind: "start", offset: 0 } } satisfies Placement) : null);
+  if (pins && holder && !laidOut) {
+    operations.push({ kind: "SetPlacement", id: { value: groupId.value }, placement: pinnedIn(pins, { ...groupGeometry, x: minX, y: minY }, parentBox, frame) });
+  }
+  // In a slot of an instance the slot frame may lay its content out too.
+  if (moved.length === 1 && (hasAutoLayout(holder) || instance) && !laidOut) {
+    // A copy that its main layer hides counts as a hidden layer: a box around it takes no room either.
+    const as = withHiddenCopies(input.document).manifest.pages.find((item) => item.id.value === input.pageId)?.nodes.find((item) => item.id.value === moved[0]!.id.value);
+    operations.push(...hiddenAsIs(as ?? moved[0]!, groupId.value));
+  }
+  if (standsFor) {
+    operations.push(...placeAmongNeighbours(standsFor, groupId.value));
+    // A side that a percent gave did not fill, whatever its mode says.
+    const stood = percentsGone(world, standsFor, groupId.value).modes.size_mode ?? standsFor.size_mode;
+    if (stood.includes("fill")) {
+      const size_mode: Node["size_mode"] = [stood[0] === "fill" ? "fill" : "fixed", stood[1] === "fill" ? "fill" : "fixed"];
+      // Its limits too: the layer may be held shorter than the room, and the box stands where the layer stood.
+      const held = (limit: readonly [number, number], free: number): [number, number] => [stood[0] === "fill" ? limit[0] : free, stood[1] === "fill" ? limit[1] : free];
+      operations.push({ kind: "UpdateNode", id: { value: groupId.value }, patch: { size_mode, min: held(standsFor.min, 0), max: held(standsFor.max, 10000) } });
+      for (const { range_ids, set } of standsFor.width_overrides ?? []) {
+        if (!set.min && !set.max) continue;
+        operations.push({ kind: "SetWidthOverride", id: { value: groupId.value }, range_ids, set: { ...(set.min ? { min: held(set.min, 0) } : {}), ...(set.max ? { max: held(set.max, 10000) } : {}) } });
+      }
+    }
+  }
 
   const layoutPlaced = hasAutoLayout(parentId === null ? undefined : world.byId.get(parentId));
   const base = translateNow(isGroup ? "cmd.hier.grouped" : laidOut ? "cmd.hier.laidOut" : "cmd.hier.framed", { count: order.length, name: group.name });
@@ -368,9 +552,10 @@ export function ungroupSelectionCommand(input: {
   const unique = [...new Set(input.selection)];
   if (unique.length === 0) return { ok: false, message: translateNow("cmd.node.noLayersSelected") };
   const world = makeWorld(page, input.sceneNodes);
+  const shown = shownPage(input.document, page, input.sceneNodes);
   for (const id of unique) {
     if (!world.byId.has(id)) return { ok: false, message: translateNow("cmd.hier.notOnPage", { id }) };
-    const block = selectionBlock(page, id);
+    const block = selectionBlock(shown, id);
     if (!block.ok) return { ok: false, message: describeSelectionBlock(page, id, block.reason) };
   }
   const groups = topmostIds(page, unique).filter((id) => world.byId.get(id)!.kind === "group");
@@ -408,6 +593,11 @@ export function ungroupSelectionCommand(input: {
     // Out of an instance first, so that the group does not count against the slot that its layers go back to.
     const instance = parentNode?.kind === "instance" ? parentNode : undefined;
     if (instance) operations.push({ kind: "MoveNode", id: { value: groupId }, parent_id: null });
+    // One layer gives back what the group held for it among the neighbours.
+    const only = group.children.length === 1 && placedByLayout && !group.placement ? world.byId.get(group.children[0]!.value) : undefined;
+    const groupBox = rectInParent(worldRect(world, groupId), parentBox);
+    const frame = slotFrame(input.document, world, instance, group, parentBox);
+    const origin = slotOrigin(instance, frame, groupBox, group);
     group.children.forEach((child, offset) => {
       const node = world.byId.get(child.value)!;
       operations.push({
@@ -419,12 +609,18 @@ export function ungroupSelectionCommand(input: {
       });
       const gone = percentsGone(world, node, parentId);
       operations.push(...gone.release);
+      const base = atBase(input.document, page, world, node, placedByLayout && !node.placement, parentId, gone.size, input.sceneNodes, gone.modes);
+      operations.push(...base.forget);
+      const inParent = rectInParent(worldRect(world, child.value), parentBox);
       if (!placedByLayout) {
-        const update = localGeometryUpdate(world, node, rectInParent(worldRect(world, child.value), parentBox), parentBox.rotation ?? 0, gone.size);
+        const update = localGeometryUpdate(world, node, { ...inParent, x: inParent.x - origin.x, y: inParent.y - origin.y }, parentBox.rotation ?? 0, base.size, gone.modes);
         if (update.ok && update.op) operations.push(update.op);
       } else {
-        operations.push(...sizeUpdate(node, gone.size));
+        operations.push(...sizeUpdate(node, base.size, gone.modes));
       }
+      // A pin is measured from the parent; the page itself takes none.
+      if (node.placement) operations.push({ kind: "SetPlacement", id: { value: child.value }, placement: parentId === null ? null : pinnedIn(node.placement, inParent, parentBox, frame), ...(parentId === null ? { position: { x: round(inParent.x), y: round(inParent.y) } } : {}) });
+      if (only && !node.placement) operations.push(...placeAmongNeighbours(group, child.value));
       childIds.push(child.value);
     });
     operations.push({ kind: "DeleteNode", id: { value: groupId } });
@@ -473,14 +669,16 @@ export function stackCommand(input: {
   pageId: string;
   selection: readonly string[];
   move: StackMove;
+  sceneNodes?: readonly SceneBox[] | null;
 }): HierarchyResult {
   const page = findPage(input.document, input.pageId);
   if (!page) return { ok: false, message: translateNow("cmd.node.pageIsNotInThis", { pageId: input.pageId }) };
   const ids = topmostIds(page, [...new Set(input.selection)]);
   if (ids.length === 0) return { ok: false, message: translateNow("cmd.node.noLayersSelected") };
   const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
+  const shown = shownPage(input.document, page, input.sceneNodes);
   for (const id of ids) {
-    const block = selectionBlock(page, id);
+    const block = selectionBlock(shown, id);
     if (!block.ok) return { ok: false, message: describeSelectionBlock(page, id, block.reason) };
   }
 
@@ -601,6 +799,13 @@ function slotBeside(slots: readonly ComponentSlot[], node: Node, before: Node | 
   return slots[at(neighbours[0]!)];
 }
 
+/** Where a layer stood, when `newParent` is on the same screen: see `carryRanges`. */
+export function sameScreen(world: World, node: Node, newParent: string | null, drawn: Rect): { parent: Node; box: { x: number; y: number } } | null {
+  const parent = node.parent_id ? world.byId.get(node.parent_id.value) : undefined;
+  if (!parent || newParent === null || screenOf(world, parent.id.value) !== screenOf(world, newParent)) return null;
+  return { parent, box: rectInParent(drawn, parentRect(world, parent.id.value)) };
+}
+
 /** Reparent layers to `parentId` at `index`. One batch; cycles and locked layers are refused before any mutation. */
 export function reparentCommand(input: {
   document: Document;
@@ -623,6 +828,8 @@ export function reparentCommand(input: {
     return { ok: false, message: translateNow("cmd.hier.notOnPage", { id: input.parentId }) };
   }
   const tops = topmostIds(page, unique);
+  const edits = canvasEdits(input.document, page, input.sceneNodes);
+  const shown = edits.page;
   const targetName = parent?.name ?? translateNow("cmd.hier.pageRoot");
   for (const id of tops) {
     const node = world.byId.get(id)!;
@@ -635,11 +842,11 @@ export function reparentCommand(input: {
             : translateNow("cmd.hier.cycle", { name: node.name, target: targetName }),
       };
     }
-    const block = selectionBlock(page, id);
+    const block = selectionBlock(shown, id);
     if (!block.ok) return { ok: false, message: describeSelectionBlock(page, id, block.reason) };
   }
   if (input.parentId !== null) {
-    const block = selectionBlock(page, input.parentId);
+    const block = selectionBlock(shown, input.parentId);
     if (!block.ok) return { ok: false, message: describeSelectionBlock(page, input.parentId, block.reason) };
   }
   // An instance takes no layer from outside by this way, but its own content changes places in it.
@@ -652,6 +859,8 @@ export function reparentCommand(input: {
   // Content of an instance stands in its slot frame, so its own numbers stay as they are.
   const placedByLayout = withinInstance || hasAutoLayout(parent);
   const newParent = parentRect(world, input.parentId);
+  // A screen may be laid out only at some widths: where it is free as shown, the layer is written its place.
+  const freeAsShown = parent !== undefined && shown.nodes.find((node) => node.id.value === input.parentId)!.layout.kind === "none";
   const target = siblingsOf(page, input.parentId);
   // Final position check after removal: same parent and contiguous same slot means no change.
   const remaining = target.filter((id) => !order.includes(id));
@@ -680,6 +889,17 @@ export function reparentCommand(input: {
     const slot = slotBeside(slots, node, beside(remaining[input.index - 1]), beside(remaining[input.index]));
     const index = places.place(id, node.parent_id?.value ?? null, input.parentId, before);
     if (slot) into = slot.name;
+    // As with a drag on the canvas: pins and a side that fills belong to the parent that the layer leaves. The pins go
+    // first, because a layer of the page cannot have any.
+    const leaves = (node.parent_id?.value ?? null) !== input.parentId;
+    const freed = leaves && (!placedByLayout || node.placement);
+    const local = rectInParent(rect, newParent);
+    // What the width ranges say goes along; it is settled before the move, as the pins are.
+    const carried = leaves && node.width_overrides?.length
+      ? carryRanges(node, edits.drawnOf(id), { parent: parent ?? null, room: { width: newParent.width, height: newParent.height }, box: { x: local.x, y: local.y, width: rect.width, height: rect.height }, keepPins: true, from: sameScreen(world, node, input.parentId, rect), wasLaidOut: isLaidOut(shown, shown.nodes.find((item) => item.id.value === id)!) })
+      : null;
+    if (leaves && node.placement) operations.push({ kind: "SetPlacement", id: { value: id }, placement: carried?.basePlacement ?? null });
+    if (carried) operations.push(...carried.operations);
     if (index !== null || slot) {
       operations.push({
         kind: "MoveNode",
@@ -691,12 +911,15 @@ export function reparentCommand(input: {
     }
     const gone = percentsGone(world, node, input.parentId);
     operations.push(...gone.release);
-    if (!placedByLayout) {
-      const update = localGeometryUpdate(world, node, rectInParent(rect, newParent), newParent.rotation ?? 0, gone.size);
+    const size = freed ? { ...gone.size, ...drawnSides(node, carried ? { ...rect, ...carried.baseSize } : rect) } : gone.size;
+    if (carried) for (const side of ["width", "height"] as const) if (size[side] !== undefined) size[side] = carried.baseSize[side];
+    const modes = freed ? filledNoMore(node, carried?.basePlacement) : gone.modes;
+    if (!placedByLayout || (carried && freeAsShown && !withinInstance)) {
+      const update = localGeometryUpdate(world, node, local, newParent.rotation ?? 0, size, modes);
       if (!update.ok) return { ok: false, message: update.message };
       if (update.op) operations.push(update.op);
     } else {
-      operations.push(...sizeUpdate(node, gone.size));
+      operations.push(...sizeUpdate(node, size, modes));
     }
   }
   const names = order.map((id) => world.byId.get(id)!.name);

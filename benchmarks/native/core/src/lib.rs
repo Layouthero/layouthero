@@ -124,7 +124,7 @@ pub use tokens::{
     parse_hex_color, parse_mode_alias, parse_non_negative_scalar, parse_typed_token_value,
     parse_typography_value, resolve_node_corners, resolve_node_layout, resolve_node_paint,
     resolve_node_radius, resolve_node_typography, resolve_token, resolve_token_in, token_usage,
-    would_create_alias_cycle,
+    value_token_ids, variant_uses_token, would_create_alias_cycle,
 };
 pub use variable_features::{
     TOKEN_BINDINGS_3_FEATURE, TOKEN_BINDINGS_FEATURE, TOKEN_TYPES_2_FEATURE, TOKEN_TYPES_FEATURE,

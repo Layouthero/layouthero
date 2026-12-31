@@ -3,6 +3,7 @@ import {
   effectiveArtworkTheme,
   resolveNodePaint,
   resolveToken,
+  styledNode,
   type ColorValue,
   type Document,
   type Node,
@@ -55,7 +56,8 @@ export function unlinkedColors(document: Document): UnlinkedColor[] {
     for (const node of page.nodes) {
       const own = Boolean(node.overrides.paint);
       if (!own && (node.token_bindings?.fill || node.overrides["token_bindings.fill"])) continue;
-      const paint = resolveNodePaint(document, node, theme);
+      // A saved style that gives the fills covers the layer's own color: nobody sees that one, and a token would take the style off.
+      const paint = resolveNodePaint(document, styledNode(document, node), theme);
       if (paint.kind !== "solid" || paint.a === 0) continue;
       const color = { r: paint.r, g: paint.g, b: paint.b, a: paint.a };
       const hex = hexOf(color);

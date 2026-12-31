@@ -32,7 +32,7 @@ export function slotOutlines(
   view: { width: number; height: number },
 ): SlotOutline[] {
   return sceneNodes.flatMap((node) => {
-    if (!node.slots?.some((slot) => !slot.shows)) return [];
+    if (!node.slots?.some((slot) => !slot.shows && !slot.hidden)) return [];
     const layer = byId(page.nodes).get(node.id);
     const component = document.components.find(({ id }) => id.value === layer?.component_ref?.value);
     // While the instance is dragged, the picture is the one from before: the outline goes along with the layer.
@@ -41,7 +41,7 @@ export function slotOutlines(
     const dy = now ? now.y - node.y : 0;
     return node.slots.flatMap((slot): SlotOutline[] => {
       const name = component?.slots?.find((item) => item.id === slot.id)?.name;
-      if (slot.shows || name === undefined) return [];
+      if (slot.shows || slot.hidden || name === undefined) return [];
       const at = worldToScreen(camera, slot.x + dx, slot.y + dy);
       const width = Math.max(SMALLEST, slot.width * camera.zoom);
       const height = Math.max(SMALLEST, slot.height * camera.zoom);

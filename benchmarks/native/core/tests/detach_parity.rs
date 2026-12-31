@@ -134,3 +134,45 @@ fn a_detached_instance_keeps_a_look_of_its_own() {
         }
     }
 }
+
+#[test]
+fn a_detached_instance_is_shown_as_it_was_seen() {
+    let file: Value = serde_json::from_str(FILE).expect("fixture");
+    let document = from_json(&file["shown"]["document"].to_string()).expect("document");
+    for (id, expected) in file["shown"]["expected"].as_object().expect("cases") {
+        let instance = document.manifest.pages[0]
+            .nodes
+            .iter()
+            .find(|node| node.id.as_str() == id)
+            .expect("instance");
+        let root = build_detached_subtree(&document, instance, &HashSet::new())
+            .expect("detaches")
+            .root;
+        assert_eq!(Value::from(root.visible), *expected, "{id}");
+        let keeps = file["shown"]["keeps_space"].as_array().expect("list");
+        assert_eq!(
+            root.keeps_space == Some(true),
+            keeps.iter().any(|one| one == id),
+            "{id}"
+        );
+        // A variable of the component must not show a copy that is switched off.
+        let unbound = file["shown"]["no_variable"].as_array().expect("list");
+        if unbound.iter().any(|one| one == id) {
+            assert!(
+                root.token_bindings
+                    .as_ref()
+                    .is_none_or(|own| own.visible.is_none()),
+                "{id}"
+            );
+        }
+        // What the main layer says for a range holds for the layer that stays.
+        if let Some(range) = file["shown"]["hidden_at"][id].as_str() {
+            let said = root
+                .width_overrides
+                .iter()
+                .find(|entry| entry.range_ids.iter().any(|one| one.as_str() == range))
+                .and_then(|entry| entry.set.visible);
+            assert_eq!(said, Some(false), "{id}");
+        }
+    }
+}

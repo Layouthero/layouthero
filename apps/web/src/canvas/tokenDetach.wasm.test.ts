@@ -157,13 +157,23 @@ describe("a variant and an instance without their token keep their look", () => 
     }
   });
 
-  it("an instance whose component lets it change the token only takes its colour from the component again", () => {
-    const document = variantDocument();
-    document.components[0]!.overrides_whitelist = ["token_bindings.fill"];
-    const store = new DocumentStore({ document });
-    const built = deleteTokenCommand({ document: store.getDocument(), id: "ink", detach: true });
-    expect(built.ok && store.applyBatch(built.batch)).toMatchObject({ ok: true });
-    expect(store.getDocument().manifest.pages[0]!.nodes[1]!.overrides).toEqual({});
+  // A copy may hold a colour only as `paint`, so the component then lets its copies change that too.
+  itWithWasm("an instance whose component lets it change the token only keeps its colour, and the component lets copies hold it", async () => {
+    const renderer = await openCanvasRenderer(new Uint8Array(fs.readFileSync(wasmPath)));
+    try {
+      const document = variantDocument();
+      document.components[0]!.overrides_whitelist = ["token_bindings.fill"];
+      const store = new DocumentStore({ document });
+      const before = renderer.projectShapes(store.getDocument(), 200, 200).rgba.slice();
+      const built = deleteTokenCommand({ document: store.getDocument(), id: "ink", detach: true });
+      expect(built.ok && store.applyBatch(built.batch)).toMatchObject({ ok: true });
+      const after = store.getDocument();
+      expect(after.manifest.pages[0]!.nodes[1]!.overrides).toEqual({ paint: { kind: "solid", r: 200, g: 30, b: 60, a: 255 } });
+      expect(after.components[0]!.overrides_whitelist).toEqual(["token_bindings.fill", "paint"]);
+      expect(Buffer.compare(Buffer.from(renderer.projectShapes(after, 200, 200).rgba), Buffer.from(before))).toBe(0);
+    } finally {
+      renderer.dispose();
+    }
   });
 });
 

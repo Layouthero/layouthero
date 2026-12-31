@@ -1,7 +1,7 @@
 // MCP server — M3-07 / C3-05.
 // JSON-RPC 2.0 over stdio and remote (HTTP/SSE). Discovers versioned
 // read/propose/apply/reject/undo/render tools; tool scopes are enforced.
-import { gifInfo, pictureRefs, guidesToWire, privateLetterLabels, boundValuesRows, canonicalJson, isTrackedGrid, type DocumentStore, describeSlot, inspectSelectionValues, instanceSlotReport, itemPlaces, lookSectionsForLayer, parseId, parsePropertyPath, propertyTargets, selectionValues, withheldLayerIds, type Component, type ComponentProperty, type ComponentSlot, type Document, type Node } from "@layouthero/core";
+import { gifInfo, pictureRefs, guidesToWire, privateLetterLabels, boundValuesRows, canonicalJson, isTrackedGrid, type DocumentStore, describeSlot, inspectSelectionValues, instanceSlotReport, itemPlaces, lookSectionsForLayer, parseId, parsePropertyPath, propertyTargets, selectionValues, type Component, type ComponentProperty, type ComponentSlot, type Document, type Node } from "@layouthero/core";
 import type { Provider } from "@layouthero/provider";
 import {
   ProposalEngine,
@@ -14,7 +14,7 @@ import {
   type PermissionManager,
   type Role,
 } from "@layouthero/permissions";
-import { withholding } from "./withhold";
+import { withholdingFor } from "./withhold";
 import { mayBeSaid, proposeOperations } from "./proposeOperations";
 import { guardArguments, guardError, guardResult, MAX_REQUEST_CHARS, SERVER_INSTRUCTIONS } from "./guard";
 import type {
@@ -330,14 +330,14 @@ export function buildDefaultTools(
             throw new Error(`APPROVAL_DENIED: ${reason}`);
           }
         }
-        const withheld = withholding(store.getDocument(), options);
+        const withheld = withholdingFor(store, options);
         const result = engine.applyProposal(store, proposalId, actorId, undefined, options.beforeCommit);
         if (!result.ok) throw new Error(withheld.refusal(`${result.error.code}: ${result.error.message}`));
         if (options.onApplied) {
           await options.onApplied({ store, proposal_id: proposalId, actor_id: actorId });
         }
         // A detach brings out layers that did not exist before: those are looked up in the document as it is now.
-        const after = withholding(store.getDocument(), options);
+        const after = withholdingFor(store, options);
         return {
           proposal_id: proposalId,
           status: "applied",
@@ -633,12 +633,12 @@ export function buildValuesTool(store: DocumentStore, options: { includeHidden?:
     },
     requiredScope: "preview",
     handler: async (args) => {
-      const document = store.getDocument();
-      const withheld = withholding(document, options);
-      const seen = document.manifest.pages.map((page) => ({ ...page, nodes: page.nodes.filter((node) => !withheld.has(node.id.value)) }));
-      const page = seen.find((candidate) => candidate.id.value === (args.page_id as string));
+      const document = store.getSnapshot() as Document;
+      const withheld = withholdingFor(store, options);
+      const pages = document.manifest.pages.map((page) => ({ ...page, nodes: page.nodes.filter((node) => !withheld.has(node.id.value)) }));
+      const page = pages.find((candidate) => candidate.id.value === (args.page_id as string));
       if (!page) throw new Error(`page not found: ${args.page_id}`);
-      const { rows } = selectionValues({ ...document, manifest: { ...document.manifest, pages: seen } }, parseId(args.page_id as string), (args.ids as string[]).map((id) => parseId(id)));
+      const { rows } = selectionValues({ ...document, manifest: { ...document.manifest, pages } }, parseId(args.page_id as string), (args.ids as string[]).map((id) => parseId(id)));
       const bounded = boundValuesRows(rows);
       return { revision: store.getRevision(), page_id: args.page_id, rows: bounded.rows, ...(bounded.omittedRows > 0 ? { omitted_rows: bounded.omittedRows } : {}), ...withheld.notice };
     },
@@ -664,7 +664,7 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
     handler: async (args) => {
       const doc = store.getSnapshot();
       const cap = 200;
-      const withheld = withholding(store.getDocument(), options);
+      const withheld = withholdingFor(store, options);
       const chosen = Array.isArray(args.values_of) ? args.values_of.filter((id): id is string => typeof id === "string") : [];
       const shown = doc.manifest.pages.map((page) => ({
         page,
@@ -703,6 +703,7 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
           ...(node.variant_tokens ? { variant_tokens: node.variant_tokens } : {}),
           // The sides, width and height, that an instance sizes itself.
           ...(node.own_size ? { own_size: node.own_size } : {}),
+          ...(node.asset_ref ? { asset_ref: node.asset_ref } : {}),
           // A picture that moves: frames and time when its bytes are at hand, else that it moves.
           ...movement(doc, node, options.assets),
           // An item's own cross-axis alignment, room and space-keeping (`layout.item.1`).
@@ -710,6 +711,7 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
           ...(node.margin ? { margin: node.margin } : {}),
           ...(node.keeps_space === true ? { keeps_space: true } : {}),
           ...(node.size_rel ? { size_rel: node.size_rel } : {}),
+          ...(node.surface ? { surface_omitted: true } : {}),
           // The items of the appearance by name, so that a token can be bound to one with BindItemToken.
           ...(itemPlaces(node.surface).length > 0 ? { items: itemPlaces(node.surface).slice(0, cap) } : {}),
           ...slotsOf(node),
@@ -721,28 +723,30 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
         })),
       }));
       // A component that only withheld layers place is left out as one whose own root is withheld.
-      const { library } = withheld;
-      const withheldIds = new Set([...withheldLayerIds(doc as Document), ...library.layers]);
+      const { library, document: reading } = withheld;
+      const knownLayers = doc.components.flatMap((component) => component.nodes.map((node) => node.id.value));
+      const withheldIds = new Set([...knownLayers.filter(withheld.has), ...library.layers]);
       // With hidden layers included, what stays withheld is what is private or confidential.
-      const listed = listedComponents(doc.components, cap, withheldIds, new Set([...withheldLayerIds(doc as Document, { includeHidden: true }), ...library.layers]));
+      const confidential = withholdingFor(store, { includeHidden: true });
+      const listed = listedComponents(doc.components, cap, withheldIds, new Set([...knownLayers.filter(confidential.has), ...library.layers]));
       const sets = listedSets(doc.component_sets ?? [], doc.components, cap, withheldIds);
       return {
         revision: store.getRevision(),
         title: doc.manifest.title,
         page_count: doc.manifest.pages.length,
-        token_count: doc.tokens.length,
+        token_count: reading.tokens.length,
         component_count: doc.components.filter((component) => !withheld.has(component.root_node_id.value) && !library.components.has(component.id.value)).length,
         // Present only where the project has modes or saved styles.
-        ...(doc.token_collections?.some((collection) => collection.modes)
+        ...(reading.token_collections?.some((collection) => collection.modes)
           ? {
-              token_collections: doc.token_collections.slice(0, cap).map((collection) => ({
+              token_collections: reading.token_collections.slice(0, cap).map((collection) => ({
                 id: collection.id.value,
                 name: collection.name,
                 ...(collection.modes ? { modes: collection.modes, default_mode: collection.default_mode ?? collection.modes[0]!.id } : {}),
               })),
             }
           : {}),
-        ...(withheld.document.styles?.length ? { styles: withheld.document.styles.slice(0, cap).map((style) => ({ id: style.id.value, name: style.name, kind: style.kind })) } : {}),
+        ...(reading.styles?.length ? { styles: reading.styles.slice(0, cap).map((style) => ({ id: style.id.value, name: style.name, kind: style.kind })) } : {}),
         components: listed.components,
         ...(sets.sets.length > 0 ? { component_sets: sets.sets } : {}),
         pages,

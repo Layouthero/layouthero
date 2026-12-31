@@ -120,9 +120,9 @@ export function deleteComponentPlan(document: Document, componentId: string): De
   const instanceIds = document.manifest.pages.flatMap((page) =>
     page.nodes.filter((node) => node.kind === "instance" && node.component_ref?.value === componentId).map((node) => node.id.value),
   );
-  // Only links that change a variant stop working when an instance becomes a layer; the rest stay.
+  // Only links that change the variant of an instance stop working when it becomes a layer, also those of another layer.
   const variantLinks = document.manifest.pages.reduce(
-    (count, page) => count + (page.prototype?.links ?? []).filter((link) => link.action === "set_variant" && instanceIds.includes(link.source_node_id.value)).length,
+    (count, page) => count + (page.prototype?.links ?? []).filter((link) => link.action === "set_variant" && instanceIds.includes(link.variant_change!.instance_node_id.value)).length,
     0,
   );
   return { kind: "ready", instanceIds, variantLinks, hasSource: componentSource(document, component) !== null };

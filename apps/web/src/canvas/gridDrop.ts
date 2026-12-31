@@ -5,7 +5,6 @@
 // the cells the layer would take, in the grid's own upright coordinates (counted from the box of
 // the grid, as the engine's lines are). Null leaves the drop exactly as it is today.
 import {
-  activeRange,
   MAX_GRID_ROWS,
   placeAsk,
   paddingWithStrokeRoom,
@@ -18,6 +17,7 @@ import {
   type TurnedBox,
 } from "@layouthero/core";
 import type { RendererGrid } from "@layouthero/renderer";
+import { drawnRange } from "./drawnRange.ts";
 import type { SceneBox } from "./types.ts";
 
 export interface GridDropHit {
@@ -55,13 +55,7 @@ export interface GridDropInput {
 
 /** Whether the engine draws the layer with a layout that its width range holds: the top frame picks the range. */
 export function ownLayoutAtThisWidth(node: Node, byId: Map<string, Node>, sceneNodes: readonly SceneBox[], breakpoints: readonly BreakpointRange[] | undefined): boolean {
-  let root = node;
-  while (root.parent_id) root = byId.get(root.parent_id.value)!;
-  // As the engine: a fixed frame goes by its stored width, one that fills or hugs by the width it takes.
-  const width = root.size_mode[0] === "fixed"
-    ? Math.min(Math.max(root.geometry.width, root.min[0]), Math.max(root.max[0], root.min[0]))
-    : sceneNodes.find((item) => item.id === root.id.value)?.width;
-  const range = width === undefined ? null : activeRange(breakpoints, width);
+  const range = drawnRange(node, byId, sceneNodes, breakpoints);
   return range !== null && widthOverrideFor(node, range.id.value)?.set.layout !== undefined;
 }
 

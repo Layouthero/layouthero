@@ -17,7 +17,7 @@ import { paddingWithStrokeRoom, strokesTakeSpaceError } from "./strokeRoom";
 import { percentOfHugSentence, percentsOfHug } from "./percentOfHug";
 import { reverseError, stackingError } from "./layoutOrder";
 import { isAnchored } from "./placement";
-import { activeRange, documentForRange } from "./widthOverrides";
+import { activeRange, documentForRange, type BreakpointRange } from "./widthOverrides";
 import { effectiveArtworkTheme, resolveNodeLayout } from "./tokens";
 import { boundsInParent, turnedBounds } from "./turnedBox";
 
@@ -180,6 +180,17 @@ export function validateSizingInput(
   return null;
 }
 
+/**
+ * The range the engine draws a top frame with. The width of its base values decides: of a fixed frame the stored one
+ * within its limits, else the one it was drawn with.
+ */
+export function rangeOfRoot(root: Node, drawnWidth: number | undefined, breakpoints: readonly BreakpointRange[]): BreakpointRange | null {
+  const width = root.size_mode[0] === "fixed"
+    ? Math.min(Math.max(root.geometry.width, root.min[0]), Math.max(root.max[0], root.min[0]))
+    : (drawnWidth ?? root.geometry.width);
+  return activeRange(breakpoints, width);
+}
+
 /** The breakpoint range of the root frame above `nodeId` (its base width decides), or null. */
 export function projectedRangeId(
   document: Document,
@@ -195,8 +206,7 @@ export function projectedRangeId(
   while (root?.parent_id) root = byId.get(root.parent_id.value);
   if (!root) return null;
   const projected = projectedBoxes?.find((box) => box.id === root.id.value);
-  const width = root.size_mode[0] === "fixed" ? root.geometry.width : (projected?.width ?? root.geometry.width);
-  return activeRange(breakpoints, width)?.id.value ?? null;
+  return rangeOfRoot(root, projected?.width, breakpoints)?.id.value ?? null;
 }
 
 /**
@@ -546,11 +556,22 @@ function hasHugAncestorWithFillChain(byId: Map<string, Node>, startParentId: str
     if (current.size_mode[axis] === "hug") {
       return true;
     }
-    if (current.size_mode[axis] !== "fill") {
+    const percent = axis === 0 && current.size_rel?.width?.of === "parent";
+    if (current.size_mode[axis] !== "fill" && !percent) {
       return false;
     }
     if (!current.parent_id) return false;
-    current = byId.get(current.parent_id.value);
+    const parent = byId.get(current.parent_id.value);
+    if (axis === 0 && parent && standsInHugColumns(byId, current, parent)) return true;
+    current = parent;
   }
   return false;
+}
+
+/** Whether every column of the grid that `node` stands in is as wide as its content. */
+function standsInHugColumns(byId: Map<string, Node>, node: Node, grid: Node): boolean {
+  if (grid.layout.kind !== "grid" || !grid.layout.column_tracks || !takesPlaceInFlow(node)) return false;
+  const items = grid.children.flatMap((child) => byId.get(child.value) ?? []).filter(takesPlaceInFlow);
+  const area = placeItems(items.map(placeAsk), grid.layout.columns)[items.indexOf(node)];
+  return area !== undefined && grid.layout.column_tracks.slice(area.column, area.column + area.columns).every((track) => track.kind === "hug" || track.kind === "auto");
 }

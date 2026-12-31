@@ -145,6 +145,15 @@ describe("pasted layers", () => {
     expect(paste(["Wide"], ["Two"]).nodes[0]!.size_mode).toEqual(["fixed", "fixed"]);
   });
 
+  it("a layer pinned to both sides goes into another frame with its pins", () => {
+    const layers = board();
+    layers[1]!.placement = { x: { kind: "stretch", start: 10, end: 20 }, y: { kind: "start", offset: 30 } };
+    layers[1]!.size_mode = ["fill", "fixed"];
+    const { nodes } = setup(layers).paste(["Header"], ["Two"]);
+    expect(nodes[0]!.placement).toEqual({ x: { kind: "stretch", start: 10, end: 20 }, y: { kind: "start", offset: 30 } });
+    expect(nodes[0]!.size_mode).toEqual(["fill", "fixed"]);
+  });
+
   it("from outside look for a free place, in the selected frame or beside the work", () => {
     const { page } = setup(board());
     const ask = (selection: string[]) =>

@@ -1,5 +1,9 @@
 /** V5-F11: a page is duplicated, several pages are deleted, and layers move to another page. Each is one batch. */
-import { brokenLinks, componentsBySource, componentSource, createId, defaultModeId, pickForPageMove, splitLinks, withheldLayerIds, type Document, type Id, type Node, type Page, type PrototypeLink, withFollowingComponents } from "@layouthero/core";
+import { carryRanges } from "./rangeMove.ts";
+import { canvasEdits } from "./drawnRange.ts";
+import { percentsLeftBehind, releasePercent } from "./percentByHand.ts";
+import { isLaidOut } from "./shownGeometry.ts";
+import { brokenLinks, componentsBySource, componentSource, createId, defaultModeId, pickForPageMove, splitLinks, withheldLayerIds, type Document, type Id, type Node, type Page, type PrototypeLink, withFollowingComponents, type Operation } from "@layouthero/core";
 import { translateNow } from "../i18n/index.ts";
 import { withFittedGroups } from "./groupFit.ts";
 import { MAX_PAGE_NAME_LENGTH } from "./pageCommand.ts";
@@ -13,8 +17,11 @@ const missing = (pageId: string) => refused(translateNow("cmd.page.pageIsNotInTh
 
 /** A link as a person knows it: by the names of its two ends. */
 function linkName(page: Page, link: PrototypeLink): string {
-  const name = (id: Id) => page.nodes.find((node) => node.id.value === id.value)?.name ?? id.value;
-  return translateNow("movepage.linkName", { source: name(link.source_node_id), target: name(link.target_frame_id) });
+  const name = (id: Id) => page.nodes.find((node) => node.id.value === id.value)?.name;
+  return translateNow("movepage.linkName", {
+    source: name(link.source_node_id) ?? translateNow("proto.deletedLayer"),
+    target: name(link.target_frame_id) ?? translateNow("play.hotspot.gone"),
+  });
 }
 
 /** "Name copy", then "Name copy 2" and so on; a long name is cut so that what tells the copies apart stays. */
@@ -206,10 +213,28 @@ export function planMoveToPage(input: {
     return box ? [{ id, x: box.x, y: box.y, width: box.width, height: box.height }] : [];
   });
   const [first, ...rest] = picked.tops.map(({ id }) => id);
+  // What the width ranges say goes along, and a side that the shown range filled or sized by a percent keeps the
+  // drawn length. Before the move, while the layer still has its parent.
+  const edits = canvasEdits(input.document, page, input.sceneNodes);
+  const carried = picked.tops.flatMap((top): Operation[] => {
+    const node = picked.byId.get(top.id.value)!;
+    const box = boxes.get(top.id.value);
+    if (!node.parent_id || !node.width_overrides?.length || !box) return [];
+    const { operations, baseSize } = carryRanges(node, edits.drawnOf(node.id.value), { parent: null, room: box, box, keepPins: false, wasLaidOut: isLaidOut(edits.page, edits.page.nodes.find((item) => item.id.value === node.id.value)!) });
+    const released = percentsLeftBehind(node, null);
+    const release = releasePercent(node, released);
+    if (release) operations.push(release);
+    const size = Object.fromEntries((["width", "height"] as const).filter((side, axis) => released.includes(side) || node.size_mode[axis] === "fill").map((side) => [side, baseSize[side]]));
+    if (Object.keys(size).length > 0) {
+      const modes = node.size_mode.map((mode) => (mode === "fill" ? "fixed" : mode)) as Node["size_mode"];
+      operations.push({ kind: "UpdateNode", id: top.id, patch: { geometry: { ...node.geometry, ...size }, size_mode: modes } });
+    }
+    return operations;
+  });
   const batch: CanvasBatch = {
     expected_revision: input.document.manifest.revision,
     idempotency_key: `move-to-page:${input.document.manifest.revision}:${createId().value}`,
-    operations: [{
+    operations: [...carried, {
       kind: "MoveNodeToPage",
       id: first!,
       page_id: { value: input.targetPageId },

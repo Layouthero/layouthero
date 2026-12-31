@@ -269,7 +269,7 @@ export const HotspotOverlay: React.FC<HotspotOverlayProps> = ({
         ? t("play.hotspot.nothingToClose")
         : variant
           ? t("play.hotspot.ariaVariant", {
-              instance: variant.instanceName,
+              instance: variant.instanceName ?? t("proto.deletedLayer"),
               values: variantValuesText(variant.values),
               layer: hotspot.nodeName,
             })

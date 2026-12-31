@@ -1,6 +1,7 @@
 // Selection actions for masks (ED28) and boolean operations (ED29).
 // Each action is one batch, so one undo step. Validation stays in `setNodeSurfaceCommand`.
 
+import { shownPage } from "./drawnRange.ts";
 import {
   effectiveArtworkTheme,
   resolveNodePaint,
@@ -70,7 +71,8 @@ function selectedNodes(document: Document, pageId: string, selection: readonly s
 function blocked(document: Document, pageId: string, nodes: readonly Node[]): boolean {
   const page = document.manifest.pages.find((item) => item.id.value === pageId);
   if (!page) return true;
-  return nodes.some((node) => !selectionBlockIn(byId(page.nodes), node.id.value).ok);
+  const shown = byId(shownPage(document, page).nodes);
+  return nodes.some((node) => !selectionBlockIn(shown, node.id.value).ok);
 }
 
 function booleanOpOf(id: SelectionSurfaceActionId): BooleanOp | null {

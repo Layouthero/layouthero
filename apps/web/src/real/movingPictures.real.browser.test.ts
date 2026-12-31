@@ -62,7 +62,7 @@ const giveDrop = (page: Page, files: Array<{ name: string; type: string; bytes: 
   );
 
 /** The inspector switch, by the words of the language on screen. */
-const switchName = (locale: string): string => (locale === "pl" ? "Odtwarzaj w podglądzie i na stronie" : "Plays in Play and on the website");
+const switchName = (locale: string): string => (locale === "pl" ? "Odtwarzaj w podglądzie i na stronie" : "Plays in the preview and on the website");
 
 for (const engine of ["chromium", "webkit", "firefox"] satisfies Engine[]) {
   const here = isInstalled(engine);

@@ -15,6 +15,7 @@ import {
 import { getLocaleSnapshot, translateNow, type MessageKey } from "../i18n/index.ts";
 import { layerWord } from "../i18n/shownName.ts";
 import { splitChangeable, withLeftOut } from "./changeable.ts";
+import { shownPage } from "./drawnRange.ts";
 import { describeSelectionBlock, selectionBlock, topmostIds } from "./selection.ts";
 import { lineOf, otherGaps, spaceOut, tidyUp, type TidyBox } from "./tidy.ts";
 import { turnPoint, turnedBounds } from "./turnedBox.ts";
@@ -53,7 +54,7 @@ export function normalizeRotation(degrees: number): number {
 
 function positionBlock(byId: ReadonlyMap<string, Node>, node: Node): ArrangeResult | null {
   if (!node.parent_id) return null;
-  if (isAnchored(node)) return fail("arrange.anchored", { name: node.name });
+  if (isAnchored(byId.get(node.id.value) ?? node)) return fail("arrange.anchored", { name: node.name });
   const parent = byId.get(node.parent_id.value);
   if (parent && parent.layout.kind !== "none") return fail("arrange.autoLayout", { name: node.name, parent: parent.name });
   return null;
@@ -79,16 +80,19 @@ export function buildArrange(input: {
   const page = document.manifest.pages.find((item) => item.id.value === pageId);
   if (!page) return fail("arrange.noSelection");
   const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
+  // What a layer is now (hidden, pinned, in a layout) is what the canvas shows; what is written starts from the base.
+  const shown = shownPage(document, page, input.sceneNodes);
+  const shownById = new Map(shown.nodes.map((node) => [node.id.value, node]));
   const chosen = topmostIds(page, input.selection).filter((id) => byId.has(id));
   if (chosen.length === 0) return fail("arrange.noSelection");
   const reference = action.kind === "align" && action.to && chosen.length > 1 && chosen.includes(action.to) ? byId.get(action.to) : undefined;
   // Around a locked layer these make room, or keep one gap to it, so they get every chosen layer and say what stayed.
   const partly = action.kind === "tidy" || action.kind === "space" || reference !== undefined;
   // V5-F11: for the others locked and hidden layers stay, the rest changes, and the message counts them.
-  const { ids, leftOut } = partly ? { ids: chosen, leftOut: [] } : splitChangeable(page, chosen);
+  const { ids, leftOut } = partly ? { ids: chosen, leftOut: [] } : splitChangeable(shown, chosen);
   const nodes = ids.map((id) => byId.get(id)!);
   if (nodes.length === 0) {
-    const block = selectionBlock(page, chosen[0]!);
+    const block = selectionBlock(shown, chosen[0]!);
     if (!block.ok) return { ok: false, message: describeSelectionBlock(page, chosen[0]!, block.reason) };
   }
 
@@ -143,10 +147,10 @@ export function buildArrange(input: {
     for (const node of nodes) {
       const id = node.id.value;
       const box = scene.get(id);
-      const block = selectionBlock(page, id);
+      const block = selectionBlock(shown, id);
       // A hidden layer is not on the canvas: it is left out and said as hidden, not as locked.
       if (node !== reference && !block.ok && block.reason.startsWith("hidden")) hidden += 1;
-      else if (node !== reference && positionBlock(byId, node)) laidOut += 1;
+      else if (node !== reference && positionBlock(shownById, node)) laidOut += 1;
       else if (box) {
         items.push({ id, bounds: turnedBounds(box) });
         if (node !== reference && !block.ok) {
@@ -227,7 +231,7 @@ export function buildArrange(input: {
 
   const items: BoundsItem[] = [];
   for (const node of nodes) {
-    const blocked = positionBlock(byId, node);
+    const blocked = positionBlock(shownById, node);
     if (blocked) return blocked;
     const box = scene.get(node.id.value);
     if (!box) return fail("arrange.notDrawn", { name: node.name });

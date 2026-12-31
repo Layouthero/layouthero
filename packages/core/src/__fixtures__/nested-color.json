@@ -1,0 +1,1267 @@
+{
+ "cases": [
+  {
+   "name": "the color the copy is shown with becomes the color of its main layer",
+   "document": {
+    "manifest": {
+     "format_version": 1,
+     "document_id": "doc",
+     "project_id": "proj",
+     "title": "t",
+     "created_at": "0",
+     "updated_at": "0",
+     "active_branch": null,
+     "revision": 1,
+     "pages": [
+      {
+       "id": "page",
+       "name": "Page 1",
+       "ordered_root_ids": [],
+       "nodes": []
+      }
+     ]
+    },
+    "tokens": [],
+    "styles": [],
+    "components": [
+     {
+      "id": "card",
+      "name": "card",
+      "root_node_id": "c",
+      "overrides_whitelist": [
+       "paint"
+      ],
+      "nodes": [
+       {
+        "id": "c",
+        "kind": "frame",
+        "name": "c",
+        "parent_id": null,
+        "children": [],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 50,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": {
+         "solid": {
+          "r": 220,
+          "g": 0,
+          "b": 0,
+          "a": 255
+         }
+        },
+        "asset_ref": null,
+        "component_ref": null,
+        "overrides": {},
+        "semantic_role": null
+       }
+      ]
+     },
+     {
+      "id": "outer",
+      "name": "outer",
+      "root_node_id": "o",
+      "overrides_whitelist": [
+       "in.paint"
+      ],
+      "nodes": [
+       {
+        "id": "o",
+        "kind": "frame",
+        "name": "o",
+        "parent_id": null,
+        "children": [
+         "in"
+        ],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 50,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": "none",
+        "asset_ref": null,
+        "component_ref": null,
+        "overrides": {},
+        "semantic_role": null
+       },
+       {
+        "id": "in",
+        "kind": "instance",
+        "name": "in",
+        "parent_id": "o",
+        "children": [],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 50,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": "none",
+        "asset_ref": null,
+        "component_ref": "card",
+        "overrides": {},
+        "semantic_role": null
+       }
+      ]
+     }
+    ]
+   },
+   "outer": {},
+   "accepted": [],
+   "placed": {
+    "solid": {
+     "r": 0,
+     "g": 0,
+     "b": 250,
+     "a": 255
+    }
+   },
+   "expected": {
+    "paint": {
+     "solid": {
+      "r": 0,
+      "g": 0,
+      "b": 250,
+      "a": 255
+     }
+    }
+   }
+  },
+  {
+   "name": "a layer without a color of its own gives nothing",
+   "document": {
+    "manifest": {
+     "format_version": 1,
+     "document_id": "doc",
+     "project_id": "proj",
+     "title": "t",
+     "created_at": "0",
+     "updated_at": "0",
+     "active_branch": null,
+     "revision": 1,
+     "pages": [
+      {
+       "id": "page",
+       "name": "Page 1",
+       "ordered_root_ids": [],
+       "nodes": []
+      }
+     ]
+    },
+    "tokens": [],
+    "styles": [],
+    "components": [
+     {
+      "id": "card",
+      "name": "card",
+      "root_node_id": "c",
+      "overrides_whitelist": [
+       "paint"
+      ],
+      "nodes": [
+       {
+        "id": "c",
+        "kind": "frame",
+        "name": "c",
+        "parent_id": null,
+        "children": [],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 50,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": {
+         "solid": {
+          "r": 220,
+          "g": 0,
+          "b": 0,
+          "a": 255
+         }
+        },
+        "asset_ref": null,
+        "component_ref": null,
+        "overrides": {},
+        "semantic_role": null
+       }
+      ]
+     },
+     {
+      "id": "outer",
+      "name": "outer",
+      "root_node_id": "o",
+      "overrides_whitelist": [
+       "in.paint"
+      ],
+      "nodes": [
+       {
+        "id": "o",
+        "kind": "frame",
+        "name": "o",
+        "parent_id": null,
+        "children": [
+         "in"
+        ],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 50,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": "none",
+        "asset_ref": null,
+        "component_ref": null,
+        "overrides": {},
+        "semantic_role": null
+       },
+       {
+        "id": "in",
+        "kind": "instance",
+        "name": "in",
+        "parent_id": "o",
+        "children": [],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 50,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": "none",
+        "asset_ref": null,
+        "component_ref": "card",
+        "overrides": {},
+        "semantic_role": null
+       }
+      ]
+     }
+    ]
+   },
+   "outer": {},
+   "accepted": [],
+   "placed": "none",
+   "expected": {}
+  },
+  {
+   "name": "it wins over the color held inside",
+   "document": {
+    "manifest": {
+     "format_version": 1,
+     "document_id": "doc",
+     "project_id": "proj",
+     "title": "t",
+     "created_at": "0",
+     "updated_at": "0",
+     "active_branch": null,
+     "revision": 1,
+     "pages": [
+      {
+       "id": "page",
+       "name": "Page 1",
+       "ordered_root_ids": [],
+       "nodes": []
+      }
+     ]
+    },
+    "tokens": [],
+    "styles": [],
+    "components": [
+     {
+      "id": "card",
+      "name": "card",
+      "root_node_id": "c",
+      "overrides_whitelist": [
+       "paint"
+      ],
+      "nodes": [
+       {
+        "id": "c",
+        "kind": "frame",
+        "name": "c",
+        "parent_id": null,
+        "children": [],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 50,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": {
+         "solid": {
+          "r": 220,
+          "g": 0,
+          "b": 0,
+          "a": 255
+         }
+        },
+        "asset_ref": null,
+        "component_ref": null,
+        "overrides": {},
+        "semantic_role": null
+       }
+      ]
+     },
+     {
+      "id": "outer",
+      "name": "outer",
+      "root_node_id": "o",
+      "overrides_whitelist": [
+       "in.paint"
+      ],
+      "nodes": [
+       {
+        "id": "o",
+        "kind": "frame",
+        "name": "o",
+        "parent_id": null,
+        "children": [
+         "in"
+        ],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 50,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": "none",
+        "asset_ref": null,
+        "component_ref": null,
+        "overrides": {},
+        "semantic_role": null
+       },
+       {
+        "id": "in",
+        "kind": "instance",
+        "name": "in",
+        "parent_id": "o",
+        "children": [],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 50,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": "none",
+        "asset_ref": null,
+        "component_ref": "card",
+        "overrides": {
+         "paint": {
+          "solid": {
+           "r": 0,
+           "g": 200,
+           "b": 0,
+           "a": 255
+          }
+         }
+        },
+        "semantic_role": null
+       }
+      ]
+     }
+    ]
+   },
+   "outer": {},
+   "accepted": [],
+   "placed": {
+    "solid": {
+     "r": 0,
+     "g": 0,
+     "b": 250,
+     "a": 255
+    }
+   },
+   "expected": {
+    "paint": {
+     "solid": {
+      "r": 0,
+      "g": 0,
+      "b": 250,
+      "a": 255
+     }
+    }
+   }
+  },
+  {
+   "name": "also over the longer spelling held inside",
+   "document": {
+    "manifest": {
+     "format_version": 1,
+     "document_id": "doc",
+     "project_id": "proj",
+     "title": "t",
+     "created_at": "0",
+     "updated_at": "0",
+     "active_branch": null,
+     "revision": 1,
+     "pages": [
+      {
+       "id": "page",
+       "name": "Page 1",
+       "ordered_root_ids": [],
+       "nodes": []
+      }
+     ]
+    },
+    "tokens": [],
+    "styles": [],
+    "components": [
+     {
+      "id": "card",
+      "name": "card",
+      "root_node_id": "c",
+      "overrides_whitelist": [
+       "paint",
+       "c.paint"
+      ],
+      "nodes": [
+       {
+        "id": "c",
+        "kind": "frame",
+        "name": "c",
+        "parent_id": null,
+        "children": [],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 50,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": {
+         "solid": {
+          "r": 220,
+          "g": 0,
+          "b": 0,
+          "a": 255
+         }
+        },
+        "asset_ref": null,
+        "component_ref": null,
+        "overrides": {},
+        "semantic_role": null
+       }
+      ]
+     },
+     {
+      "id": "outer",
+      "name": "outer",
+      "root_node_id": "o",
+      "overrides_whitelist": [
+       "in.paint"
+      ],
+      "nodes": [
+       {
+        "id": "o",
+        "kind": "frame",
+        "name": "o",
+        "parent_id": null,
+        "children": [
+         "in"
+        ],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 50,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": "none",
+        "asset_ref": null,
+        "component_ref": null,
+        "overrides": {},
+        "semantic_role": null
+       },
+       {
+        "id": "in",
+        "kind": "instance",
+        "name": "in",
+        "parent_id": "o",
+        "children": [],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 50,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": "none",
+        "asset_ref": null,
+        "component_ref": "card",
+        "overrides": {
+         "c.paint": {
+          "solid": {
+           "r": 0,
+           "g": 200,
+           "b": 0,
+           "a": 255
+          }
+         }
+        },
+        "semantic_role": null
+       }
+      ]
+     }
+    ]
+   },
+   "outer": {},
+   "accepted": [],
+   "placed": {
+    "solid": {
+     "r": 0,
+     "g": 0,
+     "b": 250,
+     "a": 255
+    }
+   },
+   "expected": {
+    "paint": {
+     "solid": {
+      "r": 0,
+      "g": 0,
+      "b": 250,
+      "a": 255
+     }
+    }
+   }
+  },
+  {
+   "name": "the path to the layer wins over the color of the copy",
+   "document": {
+    "manifest": {
+     "format_version": 1,
+     "document_id": "doc",
+     "project_id": "proj",
+     "title": "t",
+     "created_at": "0",
+     "updated_at": "0",
+     "active_branch": null,
+     "revision": 1,
+     "pages": [
+      {
+       "id": "page",
+       "name": "Page 1",
+       "ordered_root_ids": [],
+       "nodes": []
+      }
+     ]
+    },
+    "tokens": [],
+    "styles": [],
+    "components": [
+     {
+      "id": "card",
+      "name": "card",
+      "root_node_id": "c",
+      "overrides_whitelist": [
+       "paint"
+      ],
+      "nodes": [
+       {
+        "id": "c",
+        "kind": "frame",
+        "name": "c",
+        "parent_id": null,
+        "children": [],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 50,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": {
+         "solid": {
+          "r": 220,
+          "g": 0,
+          "b": 0,
+          "a": 255
+         }
+        },
+        "asset_ref": null,
+        "component_ref": null,
+        "overrides": {},
+        "semantic_role": null
+       }
+      ]
+     },
+     {
+      "id": "outer",
+      "name": "outer",
+      "root_node_id": "o",
+      "overrides_whitelist": [
+       "in.paint"
+      ],
+      "nodes": [
+       {
+        "id": "o",
+        "kind": "frame",
+        "name": "o",
+        "parent_id": null,
+        "children": [
+         "in"
+        ],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 50,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": "none",
+        "asset_ref": null,
+        "component_ref": null,
+        "overrides": {},
+        "semantic_role": null
+       },
+       {
+        "id": "in",
+        "kind": "instance",
+        "name": "in",
+        "parent_id": "o",
+        "children": [],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 50,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": "none",
+        "asset_ref": null,
+        "component_ref": "card",
+        "overrides": {},
+        "semantic_role": null
+       }
+      ]
+     }
+    ]
+   },
+   "outer": {
+    "in/paint": {
+     "solid": {
+      "r": 0,
+      "g": 0,
+      "b": 250,
+      "a": 255
+     }
+    }
+   },
+   "accepted": [
+    "in/paint"
+   ],
+   "placed": {
+    "solid": {
+     "r": 0,
+     "g": 200,
+     "b": 0,
+     "a": 255
+    }
+   },
+   "expected": {
+    "paint": {
+     "solid": {
+      "r": 0,
+      "g": 0,
+      "b": 250,
+      "a": 255
+     }
+    }
+   }
+  },
+  {
+   "name": "also the longer spelling of the path",
+   "document": {
+    "manifest": {
+     "format_version": 1,
+     "document_id": "doc",
+     "project_id": "proj",
+     "title": "t",
+     "created_at": "0",
+     "updated_at": "0",
+     "active_branch": null,
+     "revision": 1,
+     "pages": [
+      {
+       "id": "page",
+       "name": "Page 1",
+       "ordered_root_ids": [],
+       "nodes": []
+      }
+     ]
+    },
+    "tokens": [],
+    "styles": [],
+    "components": [
+     {
+      "id": "card",
+      "name": "card",
+      "root_node_id": "c",
+      "overrides_whitelist": [
+       "paint",
+       "c.paint"
+      ],
+      "nodes": [
+       {
+        "id": "c",
+        "kind": "frame",
+        "name": "c",
+        "parent_id": null,
+        "children": [],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 50,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": {
+         "solid": {
+          "r": 220,
+          "g": 0,
+          "b": 0,
+          "a": 255
+         }
+        },
+        "asset_ref": null,
+        "component_ref": null,
+        "overrides": {},
+        "semantic_role": null
+       }
+      ]
+     },
+     {
+      "id": "outer",
+      "name": "outer",
+      "root_node_id": "o",
+      "overrides_whitelist": [
+       "in.paint"
+      ],
+      "nodes": [
+       {
+        "id": "o",
+        "kind": "frame",
+        "name": "o",
+        "parent_id": null,
+        "children": [
+         "in"
+        ],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 50,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": "none",
+        "asset_ref": null,
+        "component_ref": null,
+        "overrides": {},
+        "semantic_role": null
+       },
+       {
+        "id": "in",
+        "kind": "instance",
+        "name": "in",
+        "parent_id": "o",
+        "children": [],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 50,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": "none",
+        "asset_ref": null,
+        "component_ref": "card",
+        "overrides": {
+         "paint": {
+          "solid": {
+           "r": 0,
+           "g": 200,
+           "b": 0,
+           "a": 255
+          }
+         }
+        },
+        "semantic_role": null
+       }
+      ]
+     }
+    ]
+   },
+   "outer": {
+    "in/c.paint": {
+     "solid": {
+      "r": 0,
+      "g": 0,
+      "b": 250,
+      "a": 255
+     }
+    }
+   },
+   "accepted": [
+    "in/c.paint"
+   ],
+   "placed": "none",
+   "expected": {
+    "c.paint": {
+     "solid": {
+      "r": 0,
+      "g": 0,
+      "b": 250,
+      "a": 255
+     }
+    }
+   }
+  },
+  {
+   "name": "a component that does not let a copy say a color keeps its own",
+   "document": {
+    "manifest": {
+     "format_version": 1,
+     "document_id": "doc",
+     "project_id": "proj",
+     "title": "t",
+     "created_at": "0",
+     "updated_at": "0",
+     "active_branch": null,
+     "revision": 1,
+     "pages": [
+      {
+       "id": "page",
+       "name": "Page 1",
+       "ordered_root_ids": [],
+       "nodes": []
+      }
+     ]
+    },
+    "tokens": [],
+    "styles": [],
+    "components": [
+     {
+      "id": "card",
+      "name": "card",
+      "root_node_id": "c",
+      "overrides_whitelist": [],
+      "nodes": [
+       {
+        "id": "c",
+        "kind": "frame",
+        "name": "c",
+        "parent_id": null,
+        "children": [],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 50,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": {
+         "solid": {
+          "r": 220,
+          "g": 0,
+          "b": 0,
+          "a": 255
+         }
+        },
+        "asset_ref": null,
+        "component_ref": null,
+        "overrides": {},
+        "semantic_role": null
+       }
+      ]
+     },
+     {
+      "id": "outer",
+      "name": "outer",
+      "root_node_id": "o",
+      "overrides_whitelist": [
+       "in.paint"
+      ],
+      "nodes": [
+       {
+        "id": "o",
+        "kind": "frame",
+        "name": "o",
+        "parent_id": null,
+        "children": [
+         "in"
+        ],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 50,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": "none",
+        "asset_ref": null,
+        "component_ref": null,
+        "overrides": {},
+        "semantic_role": null
+       },
+       {
+        "id": "in",
+        "kind": "instance",
+        "name": "in",
+        "parent_id": "o",
+        "children": [],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 50,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": "none",
+        "asset_ref": null,
+        "component_ref": "card",
+        "overrides": {},
+        "semantic_role": null
+       }
+      ]
+     }
+    ]
+   },
+   "outer": {},
+   "accepted": [],
+   "placed": {
+    "solid": {
+     "r": 0,
+     "g": 0,
+     "b": 250,
+     "a": 255
+    }
+   },
+   "expected": {}
+  }
+ ]
+}

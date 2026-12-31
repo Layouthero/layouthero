@@ -2,9 +2,13 @@
 // A value is read by the property its key ends in, nested paths included: `box.surface.fills`,
 // `inner/box.surface.fills` and `pic.asset_ref` all end in their property. Mirrors `instance_values.rs`.
 
-/** The property a key ends in: after the last `/`, after the first `.` (the layer id). */
+/**
+ * The property a key ends in: after the last `/`, after the first `.` (the layer id). The main layer may be named
+ * without its id: a look key such as `surface.fills` is its own property.
+ */
 export function overrideProperty(key: string): string {
   const last = key.slice(key.lastIndexOf("/") + 1);
+  if (LOOK_PROPERTIES.has(last)) return last;
   const dot = last.indexOf(".");
   return dot < 0 ? last : last.slice(dot + 1);
 }

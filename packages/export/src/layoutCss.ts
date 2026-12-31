@@ -1,6 +1,7 @@
 // Auto Layout -> CSS flex/grid. The engine (benchmarks/native/layout) is the reference: a row,
 // column, wrap or grid frame lays its visible children out in flow; a `none` frame positions
 // them absolutely from their authored x/y; hidden children take no space.
+import { boxFollowsAtSomeWidth } from "./boxFollows";
 import { roomBeside } from "./strokeRoomCss";
 import {
   cellAlignment,
@@ -501,6 +502,7 @@ export function flowItemCss(node: Node, parent: Node, document: Document, frame?
   }
   if (relCross) out[crossProp] = relCross;
   else if (crossMode === "fixed") out[crossProp] = px(crossSize);
+  else if (!mainIsWidth) Object.assign(out, hugGridCss(node));
   if (crossMode === "fill" && !relCross) {
     // A percent size replaces the fill, and the layer then stands at its `align_self` like any sized one. A fill is
     // stretched, but up to a real maximum only, and then the engine stands it at its alignment while a browser puts it
@@ -524,6 +526,14 @@ export function flowItemCss(node: Node, parent: Node, document: Document, frame?
   return out;
 }
 
+/**
+ * A grid of equal columns that hugs them is as wide as they are, also where its parent is narrower: a browser would
+ * squeeze it to the room there is, because such columns may be as narrow as nothing.
+ */
+function hugGridCss(node: Node): CssMap {
+  return node.layout.kind === "grid" && node.size_mode[0] === "hug" ? { width: "max-content" } : {};
+}
+
 /** Positioned by the parent's x/y (root frames and children of a `none` frame). */
 export function absoluteItemCss(node: Node, parent: Node | null = null, frame?: Node): CssMap {
   const { size_mode, geometry, min, max } = node;
@@ -536,8 +546,10 @@ export function absoluteItemCss(node: Node, parent: Node | null = null, frame?: 
   dims.forEach(([prop, size, lo, hi, minProp, maxProp], axis) => {
     const mode = size_mode[axis]!;
     if (rel[prop]) out[prop] = rel[prop]!;
-    else if (mode === "fixed") out[prop] = px(size);
+    // Fill asks a layout for its room. In a frame without one the engine draws the stored size, so that is written.
+    else if (mode === "fixed" || (mode === "fill" && parent)) out[prop] = px(size);
     else if (mode === "fill") out[prop] = "100%";
+    else if (prop === "width") Object.assign(out, hugGridCss(node));
     out[minProp] = px(lo);
     out[maxProp] = px(hi);
   });
@@ -567,12 +579,20 @@ function anchorEdges(anchor: AxisAnchor, start: "left" | "top", end: "right" | "
   }
 }
 
+/** Whether a layer is on the page as large as it is stored: not when it fills, hugs, stretches or is a percent. */
+function keepsStoredSize(node: Node, parent: Node | null | undefined, prop: "width" | "height"): boolean {
+  if (boxFollowsAtSomeWidth(node)) return false;
+  if (!parent || node.placement != null || parent.layout.kind !== "grid") return true;
+  const { justify, align } = cellAlignment(node, parent.layout.align);
+  return (prop === "width" ? justify : align) !== "stretch";
+}
+
 /**
  * Anchored item side: `position:absolute` with offsets from the parent. A stretch axis sets no size
  * (both edges are pinned); fixed keeps its size; hug is its content (explicit on a centred axis, where
  * both edges are set and auto would stretch).
  */
-export function anchoredItemCss(node: Node, parent: Node): CssMap {
+export function anchoredItemCss(node: Node, parent: Node, grandparent?: Node | null): CssMap {
   const placement = node.placement!;
   const out: CssMap = { ...minMax(node), position: "absolute" };
   const axes = [
@@ -580,10 +600,12 @@ export function anchoredItemCss(node: Node, parent: Node): CssMap {
     ["height", node.geometry.height, node.size_mode[1], placement.y, "top", "bottom"],
   ] as const;
   for (const [prop, size, mode, anchor, start, end] of axes) {
-    Object.assign(out, anchorEdges(anchor, start, end, size > parent.geometry[prop] ? Math.ceil(size) : 0));
+    const beyond = size > parent.geometry[prop] || !keepsStoredSize(parent, grandparent, prop) ? Math.ceil(size) : 0;
+    Object.assign(out, anchorEdges(anchor, start, end, beyond));
     if (anchor.kind === "stretch") continue;
     if (mode === "hug") {
       if (anchor.kind === "center") out[prop] = "max-content";
+      else if (prop === "width") Object.assign(out, hugGridCss(node));
     } else {
       out[prop] = px(size);
     }

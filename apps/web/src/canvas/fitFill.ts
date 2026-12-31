@@ -6,9 +6,11 @@ import { isAnchored, type Document, type Node, type Operation, type SizeMode } f
 import { translateNow } from "../i18n/index.ts";
 import { withFittedGroups } from "./groupFit.ts";
 import { selectionBlock } from "./selection.ts";
+import { canvasEdits } from "./drawnRange.ts";
 import { isLaidOut } from "./shownGeometry.ts";
 import { turnedBounds, turnPoint } from "./turnedBox.ts";
 import type { CanvasBatch, SceneBox } from "./types.ts";
+import { retargetBatch } from "./widthRetarget.ts";
 
 export interface Axes {
   x: boolean;
@@ -46,11 +48,16 @@ export function fitOrFill(input: {
   how: "auto" | "fit" | "fill";
   axes: Axes;
   sceneNodes: readonly SceneBox[] | null;
+  /** The range chosen in the inspector, if one is chosen. */
+  chosenRangeId?: string | null;
 }): FitFillResult {
   const fail = (key: Parameters<typeof translateNow>[0], params?: Record<string, string>): FitFillResult => ({ ok: false, message: translateNow(key, params) });
-  const page = input.document.manifest.pages.find((item) => item.id.value === input.pageId);
+  const stored = input.document.manifest.pages.find((item) => item.id.value === input.pageId);
+  // The layers as the canvas shows them: a new size goes where the size that is seen comes from.
+  const edits = stored && canvasEdits(input.document, stored, input.sceneNodes, input.chosenRangeId);
+  const page = edits?.page;
   const node = page?.nodes.find((item) => item.id.value === input.id);
-  if (!page || !node) return fail("cmd.node.nodeIsNotOnThis", { id: input.id });
+  if (!edits || !page || !node) return fail("cmd.node.nodeIsNotOnThis", { id: input.id });
   if (!selectionBlock(page, input.id).ok) return fail("fitFill.locked");
   // An instance shows its component: a double click on it must not stretch it, and its own layers are only slot content.
   if (node.kind === "instance" && input.how !== "fill") return fail("fitFill.instance");
@@ -61,11 +68,14 @@ export function fitOrFill(input: {
   const fit = input.how === "fit" || (input.how === "auto" && holds);
   const axes = [input.axes.x, input.axes.y] as const;
   const sizeMode = (of: Node, mode: SizeMode): [SizeMode, SizeMode] => [axes[0] ? mode : of.size_mode[0], axes[1] ? mode : of.size_mode[1]];
-  const done = (operations: (Operation | null)[], message: string): FitFillResult => ({
-    ok: true,
-    batch: withFittedGroups(input.document, { expected_revision: input.document.manifest.revision, operations: operations.filter((one) => one !== null) }, input.sceneNodes),
-    message,
-  });
+  const { revision: expected_revision } = input.document.manifest;
+  const range = edits.rangeOf(input.id);
+  /** `own` are the edits of the layer itself, `inside` those of the layers in it, of which only X and Y change. */
+  const done = (own: (Operation | null)[], message: string, inside: (Operation | null)[] = []): FitFillResult => {
+    const operations = own.filter((one) => one !== null);
+    const sent = range && operations.length > 0 ? retargetBatch(input.document, { expected_revision, operations }, range).operations : operations;
+    return { ok: true, batch: withFittedGroups(input.document, { expected_revision, operations: [...sent, ...inside.filter((one) => one !== null)] }, input.sceneNodes), message };
+  };
   /** Nothing to write: no step of undo for it. */
   const update = (of: Node, patch: Pick<Partial<Node>, "geometry" | "size_mode">): Operation | null => {
     const same = (!patch.size_mode || patch.size_mode.every((mode, index) => mode === of.size_mode[index])) &&
@@ -80,10 +90,15 @@ export function fitOrFill(input: {
     if (!holds) return fail("fitFill.noContent");
     if (hugs) return done([release, update(node, { size_mode: sizeMode(node, "hug") })], translateNow("fitFill.fitted"));
     const shown = children.filter((child) => child.visible);
+    const scene = new Map((input.sceneNodes ?? []).map((box) => [box.id, box]));
     if (shown.length === 0) return fail("fitFill.noContent");
     // A pinned layer keeps its distance to the sides, so it would move with them.
     if (children.some(isAnchored)) return fail("fitFill.pinnedInside");
-    const boxes = shown.map((child) => turnedBounds(child.geometry));
+    // A text or a layout that hugs its content, or a layer with a percent, is as large as it is drawn, not as stored.
+    const boxes = shown.map((child) => {
+      const { width, height } = scene.get(child.id.value) ?? child.geometry;
+      return turnedBounds({ ...child.geometry, width, height });
+    });
     const own = node.geometry;
     const left = axes[0] ? Math.min(...boxes.map((box) => box.x)) : 0;
     const top = axes[1] ? Math.min(...boxes.map((box) => box.y)) : 0;
@@ -93,11 +108,15 @@ export function fitOrFill(input: {
     const shift = turnPoint({ x: left + width / 2 - own.width / 2, y: top + height / 2 - own.height / 2 }, { x: 0, y: 0 }, own.rotation);
     const centre = { x: own.x + own.width / 2 + shift.x, y: own.y + own.height / 2 + shift.y };
     const geometry = { ...own, x: round(centre.x - width / 2), y: round(centre.y - height / 2), width, height };
-    const moved = children.map((child) => update(child, { geometry: { ...child.geometry, x: round(child.geometry.x - left), y: round(child.geometry.y - top) } }));
+    const base = new Map(stored!.nodes.map((item) => [item.id.value, item]));
+    const moved = children.map((child) => {
+      const { geometry: at } = base.get(child.id.value)!;
+      return update(base.get(child.id.value)!, { geometry: { ...at, x: round(at.x - left), y: round(at.y - top) } });
+    });
     // A layer inside keeps its place on the page, but its numbers change with the corner of the frame.
     const locked = children.find((child, index) => child.locked && moved[index]);
     if (locked) return fail("fitFill.lockedInside", { name: locked.name });
-    return done([release, update(node, { geometry, size_mode: sizeMode(node, "fixed") }), ...moved], translateNow("fitFill.fitted"));
+    return done([release, update(node, { geometry, size_mode: sizeMode(node, "fixed") })], translateNow("fitFill.fitted"), moved);
   }
 
   const parent = node.parent_id ? byId.get(node.parent_id.value) : undefined;

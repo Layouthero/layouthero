@@ -136,7 +136,7 @@ describe("Deliver export wiring (M4-02 / M4-03 / M4-06)", () => {
     try {
       await screen.findByTestId("export-files");
       expect(screen.getByTestId("deliver-status").textContent).toBe(
-        "Eksport gotowy: wersja 1 · plików: 9",
+        "Eksport gotowy: wersja 1 · plików: 10",
       );
       const inspect = screen.getByTestId("deliver-inspect").textContent ?? "";
       expect(inspect).toContain("Deliver Test");
@@ -157,6 +157,7 @@ describe("Deliver export wiring (M4-02 / M4-03 / M4-06)", () => {
         "index.html",
         "index.css",
         "Document-doc-deliver-test.tsx",
+        "Document-doc-deliver-test.react.css",
         "manifest.json",
       ]);
       expect(screen.getByTestId("export-file-lhproj")).toBeInTheDocument();
@@ -244,7 +245,7 @@ describe("Deliver export wiring (M4-02 / M4-03 / M4-06)", () => {
     await screen.findByTestId("export-files");
     expect(screen.queryByTestId("deliver-error")).not.toBeInTheDocument();
     expect(screen.getByTestId("deliver-status").textContent).toContain(
-      "Eksport gotowy: wersja 1 · plików: 9",
+      "Eksport gotowy: wersja 1 · plików: 10",
     );
   });
 
@@ -272,7 +273,7 @@ describe("Deliver export wiring (M4-02 / M4-03 / M4-06)", () => {
     ).map((node) => node.dataset.path);
     expect(pathsAfter).toEqual(pathsBefore);
     expect(screen.getByTestId("deliver-status").textContent).toContain(
-      "Eksport gotowy: wersja 1 · plików: 9",
+      "Eksport gotowy: wersja 1 · plików: 10",
     );
   });
 });
