@@ -63,6 +63,13 @@ describe("library items that only private layers use", () => {
     expect(await told("#010203")).toMatchObject({ place_count: 0, proposed: false });
   });
 
+  it("lets a description, a label and page words spell the id of a private layer", () => {
+    const withheld = withholding(setup(PRIVATE).store.getDocument() as Document);
+    const words = { alt: "card", label: "card", title: "card", description: "card" };
+    expect(withheld.disguise([{ kind: "UpdateNode", id: parseId("open"), patch: { accessibility: words } }] as never)).toBeNull();
+    expect(withheld.disguise([{ kind: "UpdateNode", id: parseId("card"), patch: { accessibility: words } }] as never)?.named).toBe("card");
+  });
+
   it("have no findings in an audit", () => {
     const withheld = withholding(setup(PRIVATE).store.getDocument() as Document);
     expect(mayTell({ nodeId: parseId("card"), message: "low contrast" }, withheld)).toBe(false);

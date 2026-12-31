@@ -14,6 +14,7 @@ import {
   variantSwitch,
   type ComponentSet,
 } from "./componentSets";
+import { controlRole } from "./elements";
 import { parseId, type Component, type Document, type Node } from "./index";
 
 export interface InstanceControl {
@@ -52,7 +53,8 @@ const isDisabled = (set: ComponentSet, values: readonly string[]): boolean => {
 };
 
 const roleOf = (component: Component): "button" | "link" | null => {
-  const role = rootOf(component)?.semantic_role;
+  const root = rootOf(component);
+  const role = root ? controlRole(root) : null;
   return role === "button" || role === "link" ? role : null;
 };
 

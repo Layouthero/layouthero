@@ -5,7 +5,13 @@
 export function keepInSight(row: HTMLElement | null): void {
   for (let box = row?.parentElement ?? null; row && box; box = box.parentElement) {
     const style = window.getComputedStyle(box);
-    if (box.scrollHeight <= box.clientHeight || !/auto|scroll/.test(style.overflowY)) continue;
+    if (!/auto|scroll/.test(style.overflowY)) continue;
+    // A layer list that scrolls on its own stands below the open page outline: what is around it stays where it is.
+    const ownList = box.classList.contains("lh-layer-tree-wrap");
+    if (box.scrollHeight <= box.clientHeight) {
+      if (ownList) return;
+      continue;
+    }
     const line = row.getBoundingClientRect();
     const edge = box.getBoundingClientRect().top + box.clientTop;
     // What stands fixed over the ends of the box has its place in the padding of the scroll.
@@ -13,5 +19,6 @@ export function keepInSight(row: HTMLElement | null): void {
     const bottom = edge + box.clientHeight - (parseFloat(style.scrollPaddingBottom) || 0);
     if (line.top < top) box.scrollTop -= top - line.top;
     else if (line.bottom > bottom) box.scrollTop += Math.min(line.bottom - bottom, line.top - top);
+    if (ownList) return;
   }
 }

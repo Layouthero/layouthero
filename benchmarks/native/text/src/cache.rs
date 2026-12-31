@@ -4,7 +4,7 @@ use crate::{
     FontFace, ParagraphMetrics, ParagraphOptions, ShapedInkReport, TextError,
     measure_paragraph_with_chain_opts, order_chain, pinned_font_chain, shape_ink_with_chain_opts,
 };
-use lh_core::{Id, TextAlign, TextVerticalAlign, TextWrap};
+use lh_core::{Id, TextAlign, TextVerticalAlign, TextWrap, needs_cjk_font};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 
@@ -109,6 +109,17 @@ impl TextStyleOptions {
     #[must_use]
     pub fn with_language(mut self, language: Option<impl Into<String>>) -> Self {
         self.language = language.map(Into::into);
+        self
+    }
+
+    /// The language of the page (`export.reading.1`), for a text that names none itself (`text.cjk.1`). Call
+    /// it after `with_cjk`: a text drawn with a Chinese, Japanese or Korean file is of the language of that
+    /// file, which the page does not choose. The exported page and the fonts the app loads say the same.
+    #[must_use]
+    pub fn with_page_language(mut self, text: &str, language: Option<&str>) -> Self {
+        if self.language.is_none() && !(self.cjk.is_some() && needs_cjk_font(text)) {
+            self.language = language.map(str::to_string);
+        }
         self
     }
 

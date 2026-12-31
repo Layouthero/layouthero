@@ -2,6 +2,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
+import { SITE_CHECK_RULES } from "@layouthero/export";
 import { BUNDLED_FACES, parseId, type Component, type Document, type FillLayer, type Node, type NodeSurface, type StrokeLayer } from "@layouthero/core";
 import { exportFittedWebsite, exportHtml, exportReact, exportTailwind, exportTokenFiles, type ExportDiagnostic } from "@layouthero/export";
 import { buildExportBundle } from "../export/exportBundle.ts";
@@ -197,6 +198,27 @@ emoji.script_fonts = { emoji: true };
 const asian = documentOf([layer("asian", text("\u304B\u306A"))]);
 asian.script_fonts = { cjk: "ja" };
 
+// Tags that cannot be written as asked (`export.elements.1`); the instance has a tag its frame cannot take.
+const tag = (value: string, over: Partial<Node> = {}) => ({ kind: "frame" as const, element: { tag: value }, ...over }) as Partial<Node>;
+const tagged = documentOf(
+  [
+    instance("odd-tag", "comp-tag"),
+    layer("item", tag("li")),
+    layer("press", tag("button", { children: [parseId("press-link")] })), layer("press-link", tag("a")),
+    layer("outer-form", tag("form", { children: [parseId("inner-form")] })), layer("inner-form", tag("form")),
+    layer("menu", tag("ul", { children: [parseId("menu-nav")] })), layer("menu-nav", tag("nav")),
+  ],
+  [component("comp-tag", [layer("tag-root", { kind: "frame" })])],
+);
+tagged.manifest.pages[0]!.nodes[0]!.element = { tag: "h1" };
+
+// What a screen reader is told and cannot be (`export.reading.1`).
+const unheard = documentOf([
+  layer("named-box", { kind: "frame", accessibility: { label: "Offer" }, children: [parseId("named-words")] }), layer("named-words", text("Kawa")),
+  layer("hidden-press", { kind: "frame", element: { tag: "button" }, accessibility: { decorative: true } }),
+  layer("chosen-box", { accessibility: { selected: true } }),
+]);
+
 // Percents of sides that hug their content (release 0.5.1): of the parent and of the main frame.
 const hugRow = { kind: "row", gap: 0, align: "start", padding: { top: 0, right: 0, bottom: 0, left: 0 } } as Node["layout"];
 const percent = (id: string, of: string, mode: string) => layer(id, { size_mode: [mode, "fixed"], size_rel: { width: { of, percent: 50 } } } as unknown as Partial<Node>);
@@ -242,7 +264,7 @@ const names: LayerNames = { layer: (id) => `L-${id}`, readable: (value) => value
 
 const isChild = (node: Node) => surfaces.some((other) => other.children.some((id) => id.value === node.id.value));
 const root = layer("root", { kind: "frame", children: surfaces.filter((node) => !isChild(node)).map((node) => node.id) });
-const real = [...[documentOf([root, ...surfaces]), instances, ranges, tokens, trimmed, listed, variables, fading, emoji, asian, hugging].flatMap(exported), ...exportHtml(documentOf([layer("plain", text("Kawa"))]), { format: "html", fonts: BUNDLED_FACES }).diagnostics, ...(await angularFills()), ...exportTokenFiles(tokens).diagnostics, ...exportTokenFiles(manyModes).diagnostics];
+const real = [...[documentOf([root, ...surfaces]), instances, ranges, tokens, trimmed, listed, variables, fading, emoji, asian, tagged, unheard, hugging].flatMap(exported), ...exportHtml(documentOf([layer("plain", text("Kawa"))]), { format: "html", fonts: BUNDLED_FACES }).diagnostics, ...(await angularFills()), ...exportTokenFiles(tokens).diagnostics, ...exportTokenFiles(manyModes).diagnostics];
 
 describe("the export's diagnostics in the chosen language", () => {
   it("says every sentence of real exports in Polish and in English, with the layer's name", () => {
@@ -272,7 +294,10 @@ describe("the export's diagnostics in the chosen language", () => {
     expect(written.size).toBeGreaterThan(50);
     // Not in Deliver's list: Tailwind notes that go to MAPPING.md, and the single SVG file.
     const elsewhere = ["TAILWIND_VALUE_IN_CSS", "TAILWIND_ARBITRARY_PROPERTY", "TAILWIND_WIDTH_RANGES_IN_CSS", "SVG_FILE_NOT_EXPORTED"];
-    expect([...written].filter((rule) => !TRANSLATED_EXPORT_RULES.includes(rule) && !elsewhere.includes(rule))).toEqual([]);
+    // `check_site` findings carry named parts, not export diagnostic sentences, so Deliver does not translate them
+    // here; siteChecksCard.test.tsx asks for a name and a sentence of each, quality rules it re-lists included.
+    const checks: readonly string[] = SITE_CHECK_RULES;
+    expect([...written].filter((rule) => !TRANSLATED_EXPORT_RULES.includes(rule) && !elsewhere.includes(rule) && !checks.includes(rule))).toEqual([]);
   });
 
   it("has a name for every rule, so no code stands as the title of a remark", () => {

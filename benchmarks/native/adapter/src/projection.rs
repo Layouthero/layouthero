@@ -100,6 +100,8 @@ const NODE_KEYS_SHAPES: &[&str] = &[
     "layout_grids",
     "baseline_grid",
     "export_settings",
+    "element",
+    "accessibility",
 ];
 
 const MAX_SURFACE: f32 = 4096.0;
@@ -336,6 +338,8 @@ const NODE_KEYS: &[&str] = &[
     "layout_grids",
     "baseline_grid",
     "export_settings",
+    "element",
+    "accessibility",
 ];
 
 const DOCUMENT_KEYS: &[&str] = &[
@@ -365,6 +369,7 @@ const MANIFEST_KEYS: &[&str] = &[
     "revision",
     "artwork_theme",
     "breakpoints",
+    "language",
     "required_features",
 ];
 
@@ -376,6 +381,7 @@ const PAGE_KEYS: &[&str] = &[
     "prototype",
     "canvas_color",
     "modes",
+    "language",
     // Editor data of a page: known, and never drawn.
     "guides",
     "sections",
@@ -871,6 +877,7 @@ fn changed_nodes<'a>(old: &'a Document, new: &'a Document) -> Option<Vec<&'a str
         && a.document_id == b.document_id
         && a.artwork_theme == b.artwork_theme
         && a.breakpoints == b.breakpoints
+        && a.language == b.language
         && a.pages.len() == b.pages.len();
     if !same_ground {
         return None;
@@ -879,6 +886,7 @@ fn changed_nodes<'a>(old: &'a Document, new: &'a Document) -> Option<Vec<&'a str
     for (before, after) in a.pages.iter().zip(&b.pages) {
         if before.id != after.id
             || before.modes != after.modes
+            || before.language != after.language
             || !same_order(&before.ordered_root_ids, &after.ordered_root_ids)
         {
             return None;
@@ -1509,6 +1517,7 @@ fn build_engine(
     engine.set_breakpoints(&document.manifest.breakpoints);
     engine.pin_root_ranges(variants.ranges.clone());
     for page in &document.manifest.pages {
+        let language = chosen_language(document, page);
         for node in &page.nodes {
             if wanted.as_ref().is_some_and(|ids| !ids.contains(&node.id)) {
                 continue;
@@ -1539,6 +1548,7 @@ fn build_engine(
                         engine.set_text_spans(&layer.id, runs.spans, runs.shown);
                         let ranged = range_runs(layer, typography, font_catalog, &document.fonts);
                         engine.set_range_spans(&layer.id, ranged);
+                        engine.set_language(&layer.id, language);
                         if is_withheld(layer.id.as_str()) {
                             let inner = parent.as_ref().is_some_and(|p| is_withheld(p.as_str()));
                             stand_by_its_size(&mut input, inner);
@@ -1563,6 +1573,7 @@ fn build_engine(
                 engine.set_text_spans(&node.id, runs.spans, runs.shown);
                 let ranged = ranged_runs(document, node, profile, artwork_theme, font_catalog);
                 engine.set_range_spans(&node.id, ranged);
+                engine.set_language(&node.id, language);
                 engine.add_node(&input, node.parent_id.clone());
             }
         }
@@ -2332,6 +2343,7 @@ impl ProjectionSession {
         let mut nodes = Vec::new();
         let mut items = Vec::new();
         for page in &document.manifest.pages {
+            let language = chosen_language(&document, page);
             let corners = |node: &Node| match profile {
                 ProjectionProfile::Shapes => resolve_node_corners(document, node, artwork_theme),
                 ProjectionProfile::Rectangles => None,
@@ -2452,6 +2464,7 @@ impl ProjectionSession {
                                 layer,
                                 expansion,
                                 node,
+                                language,
                                 &ranged,
                                 &document.fonts,
                                 font_catalog,
@@ -2543,6 +2556,7 @@ impl ProjectionSession {
                         resolved_typo.as_ref(),
                         ranged.get(&node.id),
                         placed,
+                        language,
                         &document.fonts,
                         font_catalog,
                         texts,
@@ -4687,6 +4701,7 @@ fn attach_template_layer(
     layer: &Node,
     expansion: &InstanceExpansion,
     instance: &Node,
+    language: Option<&str>,
     ranged: &HashMap<Id, lh_core::width_overrides::RangeText>,
     fonts: &[lh_core::ProjectFont],
     font_catalog: &lh_text::FontCatalog,
@@ -4722,6 +4737,7 @@ fn attach_template_layer(
             look.typography.as_ref(),
             ranged.get(&layer.id),
             placed,
+            language,
             fonts,
             font_catalog,
             texts,
@@ -4771,6 +4787,7 @@ fn attach_text(
     // The sizes of the width range the frame is in; they stand over the layer and its text style.
     range: Option<&lh_core::width_overrides::RangeText>,
     placed: Geometry,
+    language: Option<&str>,
     fonts: &[lh_core::ProjectFont],
     font_catalog: &lh_text::FontCatalog,
     texts: &mut TextStore,
@@ -4861,7 +4878,8 @@ fn attach_text(
         .with_spans(runs.spans.clone())
         .with_shown(runs.shown.clone())
         .with_emoji(texts.draws_emoji())
-        .with_cjk(texts.cjk);
+        .with_cjk(texts.cjk)
+        .with_page_language(&body.characters, language);
     for (language, weight) in lh_text::cjk_fonts_for(effective_font_id, &body.characters, &style) {
         if !lh_text::has_cjk_font(language, weight) {
             diagnostics.push(Diagnostic {
@@ -5066,6 +5084,14 @@ fn letters_lacking(own_face: &str, characters: &str, spans: &[lh_text::TextSpan]
 /// lacks; null or an unknown id keeps the pinned chain order.
 fn text_style(node: &Node) -> lh_text::TextStyleOptions {
     lh_layout::text_style(node)
+}
+
+/// The language the shaper is given for the layers of `page`: the page's, else the project's
+/// (`export.reading.1`). Only a chosen one: what the export guesses never changes a drawing.
+fn chosen_language<'a>(document: &'a Document, page: &'a lh_core::Page) -> Option<&'a str> {
+    page.language
+        .as_deref()
+        .or(document.manifest.language.as_deref())
 }
 
 /// Scalar-index ranges of the characters the shaper reported as missing. The
@@ -5596,6 +5622,45 @@ mod tests {
         let rgba = session.rgba().unwrap();
         let index = ((30 * 160 + 50) * 4) as usize;
         assert_eq!(&rgba[index..index + 4], &[240, 240, 240, 255]);
+    }
+
+    /// `export.elements.1`: the engine knows the key, so a layer with tags or roles is drawn as before. A key
+    /// missing from the lists above would leave the layer undrawn, as `unknown_field_is_not_painted` shows.
+    #[test]
+    fn a_layer_with_an_element_is_painted_as_without_it() {
+        let plain: Value = serde_json::from_str(FIXTURE).unwrap();
+        let mut value = plain.clone();
+        for node in value["manifest"]["pages"][0]["nodes"]
+            .as_array_mut()
+            .unwrap()
+        {
+            node["element"] = serde_json::json!({ "role": "group" });
+            node["accessibility"] = serde_json::json!({ "label": "Said" });
+        }
+        let open =
+            |value: &Value| ProjectionSession::open_wire(&value.to_string(), 160.0, 120.0).unwrap();
+        let (with, without) = (open(&value), open(&plain));
+        let scene = with.scene().unwrap();
+        assert!(
+            scene
+                .diagnostics
+                .iter()
+                .all(|d| d.code != "UNSUPPORTED_FIELD"),
+            "{:?}",
+            scene.diagnostics
+        );
+        let painted = |session: &ProjectionSession| -> Vec<bool> {
+            session
+                .scene()
+                .unwrap()
+                .nodes
+                .iter()
+                .map(|node| node.painted)
+                .collect()
+        };
+        assert_eq!(painted(&with), painted(&without));
+        assert!(painted(&with).contains(&true));
+        assert_eq!(with.rgba().unwrap(), without.rgba().unwrap());
     }
 
     fn with_card_surface(surface: Value) -> ProjectionSession {
@@ -6324,6 +6389,115 @@ mod tests {
         value["manifest"]["pages"][0]["ordered_root_ids"] = serde_json::json!(["canvas"]);
         ProjectionSession::open_profile(&value.to_string(), 200.0, 60.0, ProjectionProfile::Shapes)
             .unwrap()
+    }
+
+    /// Romanian writes s and t with a comma below, where the same characters elsewhere have a
+    /// cedilla or whatever the face draws by default (`export.reading.1`).
+    #[test]
+    fn only_a_chosen_language_reaches_the_shaper_and_a_change_redraws() {
+        let plain = text_session("\u{15f} \u{163} \u{15e}", None);
+        let document = plain.document().unwrap().clone();
+        let with = |project: Option<&str>, page: Option<&str>| {
+            let mut next = document.clone();
+            next.manifest.language = project.map(str::to_string);
+            next.manifest.pages[0].language = page.map(str::to_string);
+            lh_core::to_json(&next).unwrap()
+        };
+        let drawn = |json: &str| {
+            ProjectionSession::open_profile(json, 200.0, 60.0, ProjectionProfile::Shapes)
+                .unwrap()
+                .rgba()
+                .unwrap()
+                .to_vec()
+        };
+        let chosen = ProjectionSession::open_profile(
+            &with(Some("ro"), Some("pl")),
+            200.0,
+            60.0,
+            ProjectionProfile::Shapes,
+        )
+        .unwrap();
+        let unknown = &chosen.scene().unwrap().diagnostics;
+        assert!(unknown.is_empty(), "{unknown:?}");
+        let none = plain.rgba().unwrap().to_vec();
+        let romanian = drawn(&with(Some("ro"), None));
+        assert!(none != romanian, "the comma below of Romanian is drawn");
+        assert!(
+            drawn(&with(None, Some("ro"))) == romanian,
+            "a page has its own language"
+        );
+        assert!(
+            drawn(&with(Some("en"), Some("ro"))) == romanian,
+            "the page's language wins over the project's"
+        );
+        assert!(
+            drawn(&with(Some("ro"), Some("en"))) == none,
+            "English draws these letters as no choice does"
+        );
+        // A session that is given the document again draws what the choice now says.
+        let again = |session: ProjectionSession, json: &str| {
+            session
+                .reopen(json, 200.0, 60.0, ProjectionProfile::Shapes, true, None)
+                .unwrap()
+        };
+        let session = again(plain, &with(Some("ro"), None));
+        assert!(session.rgba().unwrap() == romanian.as_slice());
+        let session = again(session, &with(None, None));
+        assert!(session.rgba().unwrap() == none.as_slice());
+    }
+
+    /// The language of a text (`text.cjk.1`) chooses its font, never that of the page: the app loads and the
+    /// exported page names the files by the same rule. The missing file names itself, so no font is needed.
+    #[test]
+    fn a_language_of_a_page_neither_replaces_that_of_a_text_nor_chooses_its_font() {
+        let missing = |own: Option<&str>, project: Option<&str>, page: Option<&str>| {
+            let mut document = text_session("\u{76f4}", None).document().unwrap().clone();
+            document.script_fonts =
+                Some(serde_json::from_value(serde_json::json!({"cjk": "zh-Hans"})).unwrap());
+            document.manifest.language = project.map(str::to_string);
+            let sheet = &mut document.manifest.pages[0];
+            sheet.language = page.map(str::to_string);
+            let text = sheet.nodes.iter_mut().find_map(|node| node.text.as_mut());
+            text.unwrap().language = own.map(|tag| lh_core::TextLanguage::from_tag(tag).unwrap());
+            let session = ProjectionSession::open_profile(
+                &lh_core::to_json(&document).unwrap(),
+                200.0,
+                60.0,
+                ProjectionProfile::Shapes,
+            )
+            .unwrap();
+            let diagnostics = &session.scene().unwrap().diagnostics;
+            let said = |tag: &str| {
+                diagnostics
+                    .iter()
+                    .any(|said| said.message.contains(&format!("cjk-{tag}-400 ")))
+            };
+            ["zh-Hans", "zh-Hant", "ja", "ko"]
+                .into_iter()
+                .filter(|tag| said(tag))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(missing(None, None, None), ["zh-Hans"]);
+        assert_eq!(
+            missing(Some("ko"), None, None),
+            ["ko"],
+            "the text's own language"
+        );
+        assert_eq!(
+            missing(Some("zh-Hant"), Some("en"), Some("ja")),
+            ["zh-Hant"],
+            "over that of the page"
+        );
+        assert_eq!(
+            missing(None, Some("ja"), None),
+            ["zh-Hans"],
+            "a project in Japanese"
+        );
+        assert_eq!(
+            missing(None, None, Some("ja")),
+            ["zh-Hans"],
+            "a page in Japanese"
+        );
     }
 
     #[test]

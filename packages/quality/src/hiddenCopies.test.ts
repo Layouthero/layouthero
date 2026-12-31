@@ -28,10 +28,10 @@ function run(layer: Node, components: Document["components"] = []) {
 }
 
 const component = (over: Partial<Node>, extra: object = {}): Document["components"][number] => {
-  const root = node("tpl", over);
+  const root = node("tpl", { element: { tag: "button" }, ...over });
   return { id: parseId("c"), name: "C", root_node_id: root.id, nodes: [root], overrides_whitelist: ["visible"], ...extra } as Document["components"][number];
 };
-const copy = (over: Partial<Node> = {}) => node("n", { kind: "instance", name: "", semantic_role: "button", paint: { kind: "none" }, component_ref: parseId("c"), ...over });
+const copy = (over: Partial<Node> = {}) => node("n", { kind: "instance", name: "", paint: { kind: "none" }, component_ref: parseId("c"), ...over });
 
 describe("a copy whose main layer is hidden", () => {
   it("is judged while the main layer is shown", () => {

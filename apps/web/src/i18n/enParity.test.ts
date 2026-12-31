@@ -66,6 +66,7 @@ const SHARED_KEYS = new Set<string>([
   "ranges.widths",
   // The word is the same in both languages.
   "sets.itIs.link",
+  "siteChecks.tag.a",
   "play.controls.link",
   // A control with no role is listed by its name alone.
   "play.controls.plain",

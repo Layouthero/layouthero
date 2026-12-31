@@ -1,0 +1,1048 @@
+{
+ "feature": "export.reading.1",
+ "load": [
+  {
+   "name": "a text of a picture",
+   "kind": "image",
+   "accessibility": {
+    "alt": "A dog"
+   },
+   "ok": true,
+   "kept": {
+    "alt": "A dog"
+   }
+  },
+  {
+   "name": "a decorative shape",
+   "kind": "rect",
+   "accessibility": {
+    "decorative": true
+   },
+   "ok": true,
+   "kept": {
+    "decorative": true
+   }
+  },
+  {
+   "name": "a label on a frame",
+   "kind": "frame",
+   "accessibility": {
+    "label": "Menu"
+   },
+   "ok": true,
+   "kept": {
+    "label": "Menu"
+   }
+  },
+  {
+   "name": "a chosen tab",
+   "kind": "frame",
+   "accessibility": {
+    "selected": true
+   },
+   "ok": true,
+   "kept": {
+    "selected": true
+   }
+  },
+  {
+   "name": "a label on a text",
+   "kind": "text",
+   "accessibility": {
+    "label": "Read more"
+   },
+   "ok": true,
+   "kept": {
+    "label": "Read more"
+   }
+  },
+  {
+   "name": "an empty record says nothing",
+   "kind": "image",
+   "accessibility": {},
+   "ok": true
+  },
+  {
+   "name": "empty values are dropped",
+   "kind": "image",
+   "accessibility": {
+    "alt": "",
+    "label": "  ",
+    "decorative": false,
+    "selected": false
+   },
+   "ok": true
+  },
+  {
+   "name": "a label of the longest length",
+   "kind": "frame",
+   "accessibility": {
+    "label": "łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł"
+   },
+   "ok": true,
+   "kept": {
+    "label": "łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł"
+   }
+  },
+  {
+   "name": "an alt text of the longest length",
+   "kind": "image",
+   "accessibility": {
+    "alt": "żżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżż"
+   },
+   "ok": true,
+   "kept": {
+    "alt": "żżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżż"
+   }
+  },
+  {
+   "name": "a label too long",
+   "kind": "frame",
+   "accessibility": {
+    "label": "łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłła"
+   },
+   "ok": false
+  },
+  {
+   "name": "an alt text too long",
+   "kind": "image",
+   "accessibility": {
+    "alt": "żżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżża"
+   },
+   "ok": false
+  },
+  {
+   "name": "an alt text on a text",
+   "kind": "text",
+   "accessibility": {
+    "alt": "A dog"
+   },
+   "ok": false
+  },
+  {
+   "name": "a decorative text",
+   "kind": "text",
+   "accessibility": {
+    "decorative": true
+   },
+   "ok": false
+  },
+  {
+   "name": "a key nobody knows",
+   "kind": "image",
+   "accessibility": {
+    "title": "x"
+   },
+   "ok": false
+  },
+  {
+   "name": "a label that is no text",
+   "kind": "image",
+   "accessibility": {
+    "label": 1
+   },
+   "ok": false
+  },
+  {
+   "name": "a flag that is no flag",
+   "kind": "image",
+   "accessibility": {
+    "decorative": "yes"
+   },
+   "ok": false
+  },
+  {
+   "name": "not a record",
+   "kind": "image",
+   "accessibility": "A dog",
+   "ok": false
+  }
+ ],
+ "languages": [
+  {
+   "value": "pl",
+   "ok": true
+  },
+  {
+   "value": "pt-BR",
+   "ok": true
+  },
+  {
+   "value": "zh-Hant-TW",
+   "ok": true
+  },
+  {
+   "value": "de-CH-1901",
+   "ok": true
+  },
+  {
+   "value": "abcdefgh-12345678-abcdefgh-12345678",
+   "ok": true
+  },
+  {
+   "value": "abcdefgh-12345678-abcdefgh-123456789",
+   "ok": false
+  },
+  {
+   "value": "",
+   "ok": false
+  },
+  {
+   "value": "p",
+   "ok": false
+  },
+  {
+   "value": "polish language",
+   "ok": false
+  },
+  {
+   "value": "pl_PL",
+   "ok": false
+  },
+  {
+   "value": "pl-",
+   "ok": false
+  },
+  {
+   "value": " pl",
+   "ok": false
+  },
+  {
+   "value": "12",
+   "ok": false
+  },
+  {
+   "value": 7,
+   "ok": false
+  }
+ ],
+ "commands": [
+  {
+   "name": "describe a picture",
+   "target": "photo",
+   "accessibility": {
+    "alt": "A lake"
+   },
+   "ok": true,
+   "kept": {
+    "alt": "A lake"
+   }
+  },
+  {
+   "name": "name a frame",
+   "target": "card",
+   "accessibility": {
+    "label": "Offer"
+   },
+   "ok": true,
+   "kept": {
+    "label": "Offer"
+   }
+  },
+  {
+   "name": "a picture that says nothing",
+   "target": "photo",
+   "accessibility": {
+    "decorative": true
+   },
+   "ok": true,
+   "kept": {
+    "decorative": true
+   }
+  },
+  {
+   "name": "null removes",
+   "target": "card",
+   "accessibility": null,
+   "ok": true
+  },
+  {
+   "name": "empty removes",
+   "target": "card",
+   "accessibility": {
+    "label": ""
+   },
+   "ok": true
+  },
+  {
+   "name": "an instance of a frame takes a label",
+   "target": "one",
+   "accessibility": {
+    "label": "First card"
+   },
+   "ok": true,
+   "kept": {
+    "label": "First card"
+   }
+  },
+  {
+   "name": "an alt text on a text is refused",
+   "target": "title",
+   "accessibility": {
+    "alt": "A dog"
+   },
+   "ok": false
+  },
+  {
+   "name": "a key nobody knows is refused",
+   "target": "photo",
+   "accessibility": {
+    "caption": "x"
+   },
+   "ok": false
+  },
+  {
+   "name": "a label too long is refused",
+   "target": "card",
+   "accessibility": {
+    "label": "łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłła"
+   },
+   "ok": false
+  }
+ ],
+ "set_language": [
+  {
+   "name": "the language of the project",
+   "language": "pl",
+   "ok": true
+  },
+  {
+   "name": "the language of one page",
+   "page_id": "page-2",
+   "language": "en-GB",
+   "ok": true
+  },
+  {
+   "name": "a language nobody can write",
+   "language": "polish language",
+   "ok": false
+  },
+  {
+   "name": "a page that is not there",
+   "page_id": "page-9",
+   "language": "pl",
+   "ok": false
+  }
+ ],
+ "detach": [
+  {
+   "name": "a detached instance keeps what the component says",
+   "instance": "one",
+   "own": null,
+   "kept": {
+    "label": "Card"
+   }
+  },
+  {
+   "name": "its own values win key by key",
+   "instance": "lens",
+   "own": {
+    "label": "Find"
+   },
+   "kept": {
+    "label": "Find",
+    "alt": "A magnifier",
+    "selected": true
+   }
+  },
+  {
+   "name": "another drawing takes no description",
+   "instance": "lens",
+   "own": null,
+   "swap": {
+    "set": "lucide",
+    "name": "cart",
+    "version": "1",
+    "license": "ISC"
+   },
+   "kept": {
+    "selected": true
+   }
+  },
+  {
+   "name": "another drawing keeps the instance's own words",
+   "instance": "lens",
+   "own": {
+    "label": "Basket"
+   },
+   "swap": {
+    "set": "lucide",
+    "name": "cart",
+    "version": "1",
+    "license": "ISC"
+   },
+   "kept": {
+    "label": "Basket",
+    "selected": true
+   }
+  }
+ ],
+ "withheld": {
+  "export": [
+   "hush",
+   "plan",
+   "sroot",
+   "vault"
+  ],
+  "agent": [
+   "ghost",
+   "hush",
+   "off",
+   "plan",
+   "sroot",
+   "vault"
+  ]
+ },
+ "document": {
+  "components": [
+   {
+    "id": "card-component",
+    "name": "Card",
+    "root_node_id": "tpl",
+    "overrides_whitelist": [
+     "paint"
+    ],
+    "nodes": [
+     {
+      "asset_ref": null,
+      "children": [
+       "pic"
+      ],
+      "component_ref": null,
+      "geometry": {
+       "height": 80,
+       "rotation": 0,
+       "width": 200,
+       "x": 0,
+       "y": 0
+      },
+      "id": "tpl",
+      "kind": "frame",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "Card",
+      "overrides": {},
+      "paint": "none",
+      "parent_id": null,
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true,
+      "accessibility": {
+       "label": "Card"
+      }
+     },
+     {
+      "asset_ref": null,
+      "children": [],
+      "component_ref": null,
+      "geometry": {
+       "height": 80,
+       "rotation": 0,
+       "width": 80,
+       "x": 0,
+       "y": 0
+      },
+      "id": "pic",
+      "kind": "image",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "pic",
+      "overrides": {},
+      "paint": "none",
+      "parent_id": "tpl",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true,
+      "accessibility": {
+       "alt": "A mountain"
+      }
+     }
+    ]
+   },
+   {
+    "id": "glyph-component",
+    "name": "Glyph",
+    "root_node_id": "glyph",
+    "overrides_whitelist": [
+     "icon"
+    ],
+    "nodes": [
+     {
+      "asset_ref": null,
+      "children": [],
+      "component_ref": null,
+      "geometry": {
+       "height": 24,
+       "rotation": 0,
+       "width": 24,
+       "x": 0,
+       "y": 0
+      },
+      "id": "glyph",
+      "kind": "rect",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "Glyph",
+      "overrides": {},
+      "paint": "none",
+      "parent_id": null,
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true,
+      "icon": {
+       "set": "lucide",
+       "name": "search",
+       "version": "1",
+       "license": "ISC"
+      },
+      "surface": {
+       "curves": [
+        {
+         "id": "c1",
+         "p0": {
+          "x": 3,
+          "y": 3
+         },
+         "p1": {
+          "x": 21,
+          "y": 3
+         },
+         "c1": {
+          "x": 9,
+          "y": 3
+         },
+         "c2": {
+          "x": 15,
+          "y": 3
+         }
+        }
+       ],
+       "drawing_box": {
+        "width": 24,
+        "height": 24,
+        "line_width": 2
+       }
+      },
+      "accessibility": {
+       "label": "Search",
+       "alt": "A magnifier",
+       "selected": true
+      }
+     }
+    ]
+   },
+   {
+    "id": "secret-component",
+    "name": "Secret",
+    "root_node_id": "sroot",
+    "overrides_whitelist": [
+     "paint"
+    ],
+    "nodes": [
+     {
+      "asset_ref": null,
+      "children": [],
+      "component_ref": null,
+      "geometry": {
+       "height": 50,
+       "rotation": 0,
+       "width": 50,
+       "x": 0,
+       "y": 0
+      },
+      "id": "sroot",
+      "kind": "frame",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "Secret",
+      "overrides": {},
+      "paint": "none",
+      "parent_id": null,
+      "semantic_role": "confidential",
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true,
+      "accessibility": {
+       "label": "Salaries"
+      }
+     }
+    ]
+   }
+  ],
+  "manifest": {
+   "active_branch": null,
+   "created_at": "2026-12-26T00:00:00.000Z",
+   "document_id": "doc-reading",
+   "format_version": 1,
+   "project_id": "proj-reading",
+   "revision": 1,
+   "title": "reading",
+   "updated_at": "2026-12-26T00:00:00.000Z",
+   "pages": [
+    {
+     "id": "page-1",
+     "name": "Page 1",
+     "nodes": [
+      {
+       "asset_ref": null,
+       "children": [
+        "face"
+       ],
+       "component_ref": null,
+       "geometry": {
+        "height": 200,
+        "rotation": 0,
+        "width": 300,
+        "x": 0,
+        "y": 0
+       },
+       "id": "card",
+       "kind": "frame",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "card",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": null,
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": null,
+       "geometry": {
+        "height": 100,
+        "rotation": 0,
+        "width": 100,
+        "x": 0,
+        "y": 0
+       },
+       "id": "face",
+       "kind": "image",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "face",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": "card",
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true,
+       "accessibility": {
+        "alt": "A face"
+       }
+      },
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": null,
+       "geometry": {
+        "height": 100,
+        "rotation": 0,
+        "width": 100,
+        "x": 0,
+        "y": 220
+       },
+       "id": "title",
+       "kind": "text",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "title",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": null,
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true,
+       "text": {
+        "characters": "Title",
+        "font_id": "inter-regular-4.0",
+        "font_size": 24
+       }
+      },
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": null,
+       "geometry": {
+        "height": 100,
+        "rotation": 0,
+        "width": 100,
+        "x": 0,
+        "y": 260
+       },
+       "id": "photo",
+       "kind": "image",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "photo",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": null,
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": "card-component",
+       "geometry": {
+        "height": 100,
+        "rotation": 0,
+        "width": 100,
+        "x": 0,
+        "y": 380
+       },
+       "id": "one",
+       "kind": "instance",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "one",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": null,
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": "glyph-component",
+       "geometry": {
+        "height": 100,
+        "rotation": 0,
+        "width": 100,
+        "x": 0,
+        "y": 480
+       },
+       "id": "lens",
+       "kind": "instance",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "lens",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": null,
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [
+        "plan"
+       ],
+       "component_ref": null,
+       "geometry": {
+        "height": 100,
+        "rotation": 0,
+        "width": 100,
+        "x": 0,
+        "y": 520
+       },
+       "id": "vault",
+       "kind": "frame",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "vault",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": null,
+       "semantic_role": "private",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": null,
+       "geometry": {
+        "height": 100,
+        "rotation": 0,
+        "width": 100,
+        "x": 0,
+        "y": 0
+       },
+       "id": "plan",
+       "kind": "image",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "plan",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": "vault",
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true,
+       "accessibility": {
+        "alt": "The plan"
+       }
+      },
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": "secret-component",
+       "geometry": {
+        "height": 100,
+        "rotation": 0,
+        "width": 100,
+        "x": 0,
+        "y": 620
+       },
+       "id": "hush",
+       "kind": "instance",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "hush",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": null,
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true,
+       "accessibility": {
+        "label": "Pay"
+       }
+      },
+      {
+       "asset_ref": null,
+       "children": [
+        "ghost"
+       ],
+       "component_ref": null,
+       "geometry": {
+        "height": 100,
+        "rotation": 0,
+        "width": 100,
+        "x": 0,
+        "y": 700
+       },
+       "id": "off",
+       "kind": "frame",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "off",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": null,
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": false
+      },
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": null,
+       "geometry": {
+        "height": 100,
+        "rotation": 0,
+        "width": 100,
+        "x": 0,
+        "y": 0
+       },
+       "id": "ghost",
+       "kind": "image",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "ghost",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": "off",
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true,
+       "accessibility": {
+        "alt": "Unseen"
+       }
+      }
+     ],
+     "ordered_root_ids": [
+      "card",
+      "title",
+      "photo",
+      "one",
+      "lens",
+      "vault",
+      "hush",
+      "off"
+     ]
+    },
+    {
+     "id": "page-2",
+     "name": "Page 2",
+     "nodes": [],
+     "ordered_root_ids": []
+    }
+   ]
+  },
+  "tokens": []
+ }
+}

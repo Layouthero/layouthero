@@ -3853,6 +3853,14 @@ pub fn build_detached_subtree(
 
     for item in kept {
         let mut concrete = item.node;
+        // A layer that shows another picture than the component's takes no description along.
+        if let Some(template) = component
+            .nodes
+            .iter()
+            .find(|node| node.id == item.template_node_id)
+        {
+            concrete.accessibility = crate::reading::kept(&concrete, template);
+        }
         concrete.paint = item.effective_paint;
         concrete.layout = item.effective_layout;
         // A family from a variable is already written on the layer as the face it is drawn with.
@@ -4020,6 +4028,15 @@ pub fn build_detached_subtree(
                     .clone_from(&instance_node.export_settings);
             }
             concrete.surface = crate::instance_surface(instance_node, &concrete);
+            concrete.accessibility = crate::reading::merged(
+                instance_node.accessibility.as_ref(),
+                concrete.accessibility.as_ref(),
+            );
+            // The instance's tag and role win over the component's; what the layer cannot hold is let go.
+            concrete.element = crate::elements::fitted(
+                concrete.kind,
+                crate::elements::merged(instance_node.element.as_ref(), concrete.element.as_ref()),
+            );
             // A variable must not show what is hidden: neither the component's on a copy that is
             // switched off, nor the copy's own where the main layer is hidden for good.
             let of_copy = instance_node
@@ -4134,6 +4151,8 @@ mod tests {
             width_overrides: Vec::new(),
             opacity: None,
             clip_content: None,
+            element: None,
+            accessibility: None,
             icon: None,
             baseline_grid: None,
             layout_grids: Vec::new(),
@@ -4260,6 +4279,7 @@ mod tests {
                     export_areas: Vec::new(),
                     prototype: None,
                     canvas_color: None,
+                    language: None,
                     ordered_root_ids: vec![
                         Id::parse("inst-1").unwrap(),
                         Id::parse("inst-2").unwrap(),
@@ -4271,6 +4291,7 @@ mod tests {
                 revision: 1,
                 artwork_theme: Some(ArtworkTheme::Light),
                 breakpoints: Vec::new(),
+                language: None,
             },
             tokens: vec![
                 Token {
@@ -4998,6 +5019,7 @@ mod tests {
                     export_areas: Vec::new(),
                     prototype: None,
                     canvas_color: None,
+                    language: None,
                     ordered_root_ids: vec![
                         Id::parse("frame-section").unwrap(),
                         Id::parse("frame-toolbar").unwrap(),
@@ -5011,6 +5033,7 @@ mod tests {
                 revision: 1,
                 artwork_theme: Some(ArtworkTheme::Light),
                 breakpoints: Vec::new(),
+                language: None,
             },
             tokens: Vec::new(),
             components: vec![icon, button, card],

@@ -1,0 +1,19 @@
+{
+  "files": [
+    {
+      "name": "reading",
+      "file": "packages/core/src/__fixtures__/v41-reading/reading.lhproj",
+      "origin": "scripts/v5-w03/make-reading-set.ts",
+      "stored": "reading.json",
+      "pictures": [
+        "reading.png"
+      ],
+      "features": [
+        "document.format.1",
+        "export.elements.1",
+        "export.reading.1",
+        "text.body"
+      ]
+    }
+  ]
+}

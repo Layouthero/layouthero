@@ -167,6 +167,12 @@ export const SUPPORTED_FORMAT_FEATURES = [
   "layout.grid-tracks.1",
   // Node.grid_cell: a row span, a cell of its own and an alignment in it.
   "layout.grid-place.1",
+  // Node.element (V5-W03): the tag and role of a layer in exported code. An older build would export
+  // the layer as a plain box and drop the record on its next save.
+  "export.elements.1",
+  // Node.accessibility and the language of the project and of a page (V5-W03). An older build would export
+  // the pictures without their text and guess the language again, and drop both on its next save.
+  "export.reading.1",
 ] as const;
 
 export interface ArchiveMigrationOptions {

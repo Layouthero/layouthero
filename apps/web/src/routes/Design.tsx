@@ -91,6 +91,7 @@ import { LibraryInPlace } from "../canvas/LibraryAside.tsx";
 import { SlicePanel } from "../canvas/slice/SlicePanel.tsx";
 import { boxAround } from "../canvas/slice/areaRect.ts";
 import { SelectionValuesRequestContext } from "../canvas/SelectionValuesSection.tsx";
+import { PageOutline } from "../canvas/PageOutline.tsx";
 import { InspectorPanel } from "../canvas/InspectorPanel.tsx";
 import { SelectedLayerBar } from "../canvas/SelectedLayerBar.tsx";
 import { EditAuditPanel } from "../editor/EditAuditPanel.tsx";
@@ -1443,6 +1444,9 @@ export const Design: React.FC<DesignProps> = ({
       onShowAll={focusView.end}
     />
   ) : null;
+  const outline = hasPage && document && pageId ? (
+    <PageOutline key={pageId} document={document} pageId={pageId} selection={selection} onSelect={setSelection} onCommand={onCommand} />
+  ) : null;
 
   const toolButton = (
     id: CanvasTool,
@@ -2093,6 +2097,7 @@ export const Design: React.FC<DesignProps> = ({
                 onExitSafeMode={handleExitSafeMode}
               >
                 <ViewFaultProbe scope="panel" />
+                {outline}
                 {tree ?? <p>{t(PANELS.layers.description)}</p>}
               </ViewErrorBoundary>
             </div>
@@ -2403,6 +2408,7 @@ export const Design: React.FC<DesignProps> = ({
             >
               <ViewFaultProbe scope="panel" />
               {pagesHost ? <div className="lh-design-pages" ref={setPagesDrawerSlot} /> : null}
+              {outline}
               <LayerTree
                 document={document!}
                 pageId={pageId!}

@@ -22,6 +22,7 @@ import { LocalProjectContext, type LocalProject } from "../components/LocalProje
 import { ExportAllCard } from "../export/rows/ExportAllCard.tsx";
 import { AssetsCard } from "../export/assets/AssetsCard.tsx";
 import { ExportAreasCard } from "./ExportAreasCard";
+import { SiteChecksCard } from "./SiteChecksCard";
 import { useLiveDocument } from "./useLiveDocument";
 import { engineFontFiles } from "../canvas/engineFaces.ts";
 import { loadCanvasRenderer } from "../canvas/wasmArtifact.ts";
@@ -106,6 +107,7 @@ function DeliverWorkspace({
   loadRenderer?: DeliverProps["loadRenderer"];
 }) {
   const { t, locale } = useI18n();
+  // The checks card counts from the live document (revision changes), not from the export bundle.
   const [liveDocument] = useLiveDocument(project);
   const [state, setState] = React.useState<DeliverState>({
     status: "idle",
@@ -152,7 +154,7 @@ function DeliverWorkspace({
     void generate(false);
   }, [generate]);
 
-  // The project changes on this page too (an export area, a colleague):
+  // The project changes on this page too (a repair of a site check, an export setting, undo):
   // the files are then made again by themselves, once the changes pause.
   const liveRevision = liveDocument.manifest.revision;
   React.useEffect(() => {
@@ -422,6 +424,7 @@ function DeliverWorkspace({
         </p>
       )}
       <StageView name="files" className="lh-deliver-layout">
+        <SiteChecksCard project={project} document={liveDocument} />
         <article className="lh-deliver-card" aria-labelledby="deliver-export-heading">
           <h2 id="deliver-export-heading">{t("deliver.export.title")}</h2>
           {bundle ? (

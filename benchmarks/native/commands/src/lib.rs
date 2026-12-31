@@ -618,6 +618,15 @@ pub enum Operation {
         ids: Vec<Id>,
         before: Option<Id>,
     },
+    /// The language of the project, or of one page when it differs; `null` leaves it to be guessed
+    /// (`export.reading.1`).
+    SetLanguage {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        page_id: Option<Id>,
+        // `null` is a choice, a command without the field says nothing and is refused.
+        #[serde(deserialize_with = "Option::deserialize")]
+        language: Option<String>,
+    },
     SetArtworkTheme {
         theme: ArtworkTheme,
     },
@@ -1116,6 +1125,21 @@ pub struct NodePatch {
         deserialize_with = "deserialize_double_option"
     )]
     pub export_settings: Option<Option<serde_json::Value>>,
+    /// Tag and role in exported code (`export.elements.1`); replaces the record, `null` removes it.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub element: Option<Option<serde_json::Value>>,
+    /// What a screen reader hears of the layer (`export.reading.1`); replaces the record, `null`
+    /// removes it.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub accessibility: Option<Option<serde_json::Value>>,
     /// Drawing order among the siblings of an auto layout (`layout.order.1`); `null` and `0`
     /// remove it. A `SetLayoutItem` command takes it over when that part lands.
     #[serde(
@@ -1157,6 +1181,8 @@ impl NodePatch {
             && self.variant_tokens.is_none()
             && self.own_size.is_none()
             && self.export_settings.is_none()
+            && self.element.is_none()
+            && self.accessibility.is_none()
             && self.stack_order.is_none()
     }
 }
@@ -2859,6 +2885,7 @@ impl DocumentStore {
                     export_areas: Vec::new(),
                     prototype: None,
                     canvas_color: None,
+                    language: None,
                     ordered_root_ids: Vec::new(),
                     sections: Vec::new(),
                     guides: Vec::new(),
@@ -3805,6 +3832,31 @@ impl DocumentStore {
                 changed_ids.extend(ids.iter().cloned());
                 Ok(())
             }
+            Operation::SetLanguage { page_id, language } => {
+                if let Some(msg) = language
+                    .as_deref()
+                    .and_then(lh_core::reading::language_error)
+                {
+                    return Err(CommandError::Validation(
+                        lh_core::ValidationError::InvalidFormat(msg),
+                    ));
+                }
+                let (changed, slot) = match page_id {
+                    Some(id) => {
+                        let page = doc
+                            .manifest
+                            .pages
+                            .iter_mut()
+                            .find(|page| &page.id == id)
+                            .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                        (id.clone(), &mut page.language)
+                    }
+                    None => (doc.manifest.document_id.clone(), &mut doc.manifest.language),
+                };
+                slot.clone_from(language);
+                changed_ids.push(changed);
+                Ok(())
+            }
             Operation::SetArtworkTheme { theme } => {
                 doc.manifest.artwork_theme = Some(*theme);
                 changed_ids.push(doc.manifest.document_id.clone());
@@ -4491,6 +4543,8 @@ impl DocumentStore {
                     width_overrides: Vec::new(),
                     opacity: None,
                     clip_content: None,
+                    element: None,
+                    accessibility: None,
                     icon: None,
                     baseline_grid: None,
                     layout_grids: Vec::new(),
@@ -4866,12 +4920,16 @@ fn project_font_index(doc: &lh_core::Document, sha256: &str) -> CommandResult<us
 /// An operation may not write an alignment or line height outside the allowed values
 /// (`text.paragraph.1`). A value an old file already has on that layer may stay.
 fn refuse_unusable_text(doc: &lh_core::Document, op: &Operation) -> CommandResult<()> {
+    use lh_core::elements::{instance_element_error, normalized};
+    use lh_core::reading::instance_accessibility_error;
     use lh_core::text_paragraph::{
         unusable_text_in_properties, unusable_text_override, unusable_text_value,
     };
     use lh_core::{unusable_opacity, unusable_opacity_in_properties};
     let in_node = |next: &Node| {
         unusable_text_value(next.text.as_ref(), None)
+            .or_else(|| instance_element_error(&doc.components, next))
+            .or_else(|| instance_accessibility_error(&doc.components, next))
             .or_else(|| unusable_text_in_properties(&next.overrides, None))
             .or_else(|| unusable_opacity(next.opacity.as_ref(), None))
             .or_else(|| unusable_opacity_in_properties(&next.overrides, None))
@@ -4879,7 +4937,19 @@ fn refuse_unusable_text(doc: &lh_core::Document, op: &Operation) -> CommandResul
     let in_patch = |patch: &NodePatch, before: Option<&Node>| {
         let text = patch.text.as_ref().and_then(Option::as_ref);
         let opacity = patch.opacity.as_ref().and_then(Option::as_ref);
+        let element = patch.element.as_ref().and_then(Clone::clone);
+        let accessibility = patch.accessibility.as_ref().and_then(Clone::clone);
         unusable_text_value(text, before.and_then(|node| node.text.as_ref()))
+            .or_else(|| {
+                let mut next = before?.clone();
+                next.element = normalized(element?);
+                instance_element_error(&doc.components, &next)
+            })
+            .or_else(|| {
+                let mut next = before?.clone();
+                next.accessibility = lh_core::reading::normalized(accessibility?);
+                instance_accessibility_error(&doc.components, &next)
+            })
             .or_else(|| unusable_opacity(opacity, before.and_then(|node| node.opacity.as_ref())))
             .or_else(|| {
                 let next = patch.overrides.as_ref()?;
@@ -5535,6 +5605,12 @@ fn apply_node_patch_fields(node: &mut Node, patch: &NodePatch) {
         let kept = factor.filter(|factor| *factor != 1.0);
         node.fill_color_opacity = kept;
     }
+    if let Some(element) = &patch.element {
+        node.element = element.clone().and_then(lh_core::elements::normalized);
+    }
+    if let Some(accessibility) = &patch.accessibility {
+        node.accessibility = accessibility.clone().and_then(lh_core::reading::normalized);
+    }
     if let Some(order) = patch.stack_order {
         // 0 is what a layer without the field has.
         node.stack_order = order.filter(|order| *order != 0);
@@ -6002,6 +6078,9 @@ fn collect_target_ids(operations: &[Operation]) -> Vec<Id> {
             | Operation::RemoveGuide {
                 page_id, node_id, ..
             } => Some(node_id.as_ref().unwrap_or(page_id).clone()),
+            Operation::SetLanguage { page_id, .. } => {
+                page_id.clone().or_else(|| Id::parse("language").ok())
+            }
             Operation::CreatePage { id, .. }
             | Operation::RenamePage { id, .. }
             | Operation::DuplicatePage { id, .. }
@@ -6374,7 +6453,8 @@ fn compute_preview_diff(prev: &lh_core::Document, next: &lh_core::Document) -> P
             None => added_ids.push((*id).clone()),
             Some(prev_page)
                 if prev_page.name != next_page.name
-                    || prev_page.canvas_color != next_page.canvas_color =>
+                    || prev_page.canvas_color != next_page.canvas_color
+                    || prev_page.language != next_page.language =>
             {
                 modified_ids.push((*id).clone());
             }
@@ -6453,6 +6533,7 @@ fn compute_preview_diff(prev: &lh_core::Document, next: &lh_core::Document) -> P
     if tokens_moved
         || sets_moved
         || prev.manifest.artwork_theme != next.manifest.artwork_theme
+        || prev.manifest.language != next.manifest.language
         || prev.manifest.breakpoints != next.manifest.breakpoints
     {
         modified_ids.push(next.manifest.document_id.clone());
@@ -6871,6 +6952,8 @@ mod tests {
             width_overrides: Vec::new(),
             opacity: None,
             clip_content: None,
+            element: None,
+            accessibility: None,
             icon: None,
             baseline_grid: None,
             layout_grids: Vec::new(),
@@ -6902,6 +6985,7 @@ mod tests {
                     export_areas: Vec::new(),
                     prototype: None,
                     canvas_color: None,
+                    language: None,
                     ordered_root_ids: vec![root],
                     sections: Vec::new(),
                     guides: Vec::new(),
@@ -6910,6 +6994,7 @@ mod tests {
                 revision: 1,
                 artwork_theme: None,
                 breakpoints: Vec::new(),
+                language: None,
             },
             tokens: vec![],
             components: vec![],
@@ -8023,6 +8108,8 @@ mod tests {
                         surface: None,
                         opacity: None,
                         clip_content: None,
+                        element: None,
+                        accessibility: None,
                         icon: None,
                         baseline_grid: None,
                         layout_grids: None,
@@ -8078,6 +8165,8 @@ mod tests {
                         surface: None,
                         opacity: None,
                         clip_content: None,
+                        element: None,
+                        accessibility: None,
                         icon: None,
                         baseline_grid: None,
                         layout_grids: None,
@@ -8310,6 +8399,8 @@ mod tests {
                                     surface: None,
                                     opacity: None,
                                     clip_content: None,
+                                    element: None,
+                                    accessibility: None,
                                     icon: None,
                                     baseline_grid: None,
                                     layout_grids: None,
@@ -8507,6 +8598,8 @@ mod tests {
                                 surface: None,
                                 opacity: None,
                                 clip_content: None,
+                                element: None,
+                                accessibility: None,
                                 icon: None,
                                 baseline_grid: None,
                                 layout_grids: None,
@@ -8550,6 +8643,8 @@ mod tests {
                                 surface: None,
                                 opacity: None,
                                 clip_content: None,
+                                element: None,
+                                accessibility: None,
                                 icon: None,
                                 baseline_grid: None,
                                 layout_grids: None,
@@ -8745,6 +8840,8 @@ mod tests {
                 surface: None,
                 opacity: None,
                 clip_content: None,
+                element: None,
+                accessibility: None,
                 icon: None,
                 baseline_grid: None,
                 layout_grids: None,
@@ -10989,6 +11086,276 @@ mod export_settings_tests {
                 after["presets"],
                 "{name}"
             );
+        }
+    }
+}
+
+#[cfg(test)]
+mod element_commands {
+    use super::*;
+    use serde_json::{Value, json};
+
+    fn cases() -> Value {
+        serde_json::from_str(include_str!(
+            "../../../../packages/core/src/__fixtures__/page-structure-cases.json"
+        ))
+        .unwrap()
+    }
+
+    fn store() -> DocumentStore {
+        DocumentStore::new(lh_core::from_json(&cases()["document"].to_string()).unwrap()).unwrap()
+    }
+
+    fn apply(store: &mut DocumentStore, operation: Value) -> Result<(), String> {
+        let operation = serde_json::from_value(operation).map_err(|error| error.to_string())?;
+        let batch = Batch {
+            expected_revision: store.revision(),
+            idempotency_key: None,
+            operations: vec![operation],
+        };
+        store
+            .apply_batch(&batch)
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    }
+
+    fn set(store: &mut DocumentStore, id: &str, element: &Value) -> Result<(), String> {
+        apply(
+            store,
+            json!({"UpdateNode": {"id": id, "patch": {"element": element}}}),
+        )
+    }
+
+    fn stored(store: &DocumentStore, id: &str) -> Value {
+        let out: Value = serde_json::from_str(&lh_core::to_json(&store.current).unwrap()).unwrap();
+        out["manifest"]["pages"][0]["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|node| node["id"] == id)
+            .and_then(|node| node.get("element").cloned())
+            .unwrap_or(Value::Null)
+    }
+
+    #[test]
+    fn the_shared_command_cases() {
+        for case in cases()["commands"].as_array().unwrap() {
+            let name = case["name"].as_str().unwrap();
+            let target = case["target"].as_str().unwrap();
+            let mut store = store();
+            set(&mut store, "card", &json!({"tag": "section"})).unwrap();
+            let before = lh_core::to_json(&store.current).unwrap();
+            let result = set(&mut store, target, &case["element"]);
+            assert_eq!(
+                result.is_ok(),
+                case["ok"].as_bool().unwrap(),
+                "{name}: {result:?}"
+            );
+            if result.is_ok() {
+                assert_eq!(stored(&store, target), case["kept"], "{name}");
+            } else {
+                assert_eq!(lh_core::to_json(&store.current).unwrap(), before, "{name}");
+            }
+        }
+    }
+
+    #[test]
+    fn detaching_merges_the_instance_over_the_component() {
+        let mut store = store();
+        set(&mut store, "one", &json!({"tag": "li"})).unwrap();
+        apply(
+            &mut store,
+            json!({"DetachInstance": {"instance_id": "one"}}),
+        )
+        .unwrap();
+        assert_eq!(stored(&store, "one"), json!({"tag": "li", "role": "group"}));
+    }
+
+    #[test]
+    fn the_shared_detach_cases() {
+        for case in cases()["detach"].as_array().unwrap() {
+            let name = case["name"].as_str().unwrap();
+            let mut doc = cases()["document"].clone();
+            doc["components"][0]["nodes"][0]["element"] = case["component"].clone();
+            doc["manifest"]["pages"][0]["nodes"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .find(|node| node["id"] == "one")
+                .unwrap()["element"] = case["instance"].clone();
+            let mut store =
+                DocumentStore::new(lh_core::from_json(&doc.to_string()).unwrap()).unwrap();
+            apply(
+                &mut store,
+                json!({"DetachInstance": {"instance_id": "one"}}),
+            )
+            .unwrap();
+            assert_eq!(stored(&store, "one"), case["kept"], "{name}");
+        }
+    }
+
+    #[test]
+    fn a_new_instance_does_not_copy_the_record() {
+        let mut store = store();
+        apply(
+            &mut store,
+            json!({"CreateInstance": {"id": "two", "component_id": "card-component", "page_id": "page-1"}}),
+        )
+        .unwrap();
+        assert_eq!(stored(&store, "two"), Value::Null);
+    }
+}
+
+#[cfg(test)]
+mod reading_commands {
+    use super::*;
+    use serde_json::{Value, json};
+
+    fn cases() -> Value {
+        serde_json::from_str(include_str!(
+            "../../../../packages/core/src/__fixtures__/screen-reader-cases.json"
+        ))
+        .unwrap()
+    }
+
+    fn open(doc: &Value) -> DocumentStore {
+        DocumentStore::new(lh_core::from_json(&doc.to_string()).unwrap()).unwrap()
+    }
+
+    fn apply(store: &mut DocumentStore, operation: Value) -> Result<(), String> {
+        let operation = serde_json::from_value(operation).map_err(|error| error.to_string())?;
+        let batch = Batch {
+            expected_revision: store.revision(),
+            idempotency_key: None,
+            operations: vec![operation],
+        };
+        store
+            .apply_batch(&batch)
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    }
+
+    fn set(store: &mut DocumentStore, id: &str, record: &Value) -> Result<(), String> {
+        apply(
+            store,
+            json!({"UpdateNode": {"id": id, "patch": {"accessibility": record}}}),
+        )
+    }
+
+    fn whole(store: &DocumentStore) -> Value {
+        serde_json::from_str(&lh_core::to_json(&store.current).unwrap()).unwrap()
+    }
+
+    fn stored(store: &DocumentStore, id: &str) -> Value {
+        whole(store)["manifest"]["pages"][0]["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|node| node["id"] == id)
+            .and_then(|node| node.get("accessibility").cloned())
+            .unwrap_or(Value::Null)
+    }
+
+    #[test]
+    fn the_shared_command_cases() {
+        for case in cases()["commands"].as_array().unwrap() {
+            let name = case["name"].as_str().unwrap();
+            let target = case["target"].as_str().unwrap();
+            let mut store = open(&cases()["document"]);
+            set(&mut store, "card", &json!({"label": "Before"})).unwrap();
+            let before = lh_core::to_json(&store.current).unwrap();
+            let result = set(&mut store, target, &case["accessibility"]);
+            assert_eq!(
+                result.is_ok(),
+                case["ok"].as_bool().unwrap(),
+                "{name}: {result:?}"
+            );
+            if result.is_ok() {
+                assert_eq!(stored(&store, target), case["kept"], "{name}");
+            } else {
+                assert_eq!(lh_core::to_json(&store.current).unwrap(), before, "{name}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_shared_language_commands() {
+        for case in cases()["set_language"].as_array().unwrap() {
+            let name = case["name"].as_str().unwrap();
+            let mut store = open(&cases()["document"]);
+            let before = lh_core::to_json(&store.current).unwrap();
+            let operation = |language: &Value| {
+                let mut body = json!({"language": language});
+                if !case["page_id"].is_null() {
+                    body["page_id"] = case["page_id"].clone();
+                }
+                json!({"SetLanguage": body})
+            };
+            let result = apply(&mut store, operation(&case["language"]));
+            assert_eq!(
+                result.is_ok(),
+                case["ok"].as_bool().unwrap(),
+                "{name}: {result:?}"
+            );
+            if result.is_err() {
+                assert_eq!(lh_core::to_json(&store.current).unwrap(), before, "{name}");
+                continue;
+            }
+            let owner = |store: &DocumentStore| {
+                let manifest = whole(store)["manifest"].clone();
+                if case["page_id"].is_null() {
+                    manifest
+                } else {
+                    manifest["pages"][1].clone()
+                }
+            };
+            assert_eq!(owner(&store)["language"], case["language"], "{name}");
+            apply(&mut store, operation(&Value::Null)).unwrap();
+            assert!(owner(&store).get("language").is_none(), "{name}");
+        }
+    }
+
+    /// `null` takes the choice away; a command that does not say anything about it must not.
+    #[test]
+    fn a_language_command_without_a_language_is_refused() {
+        let mut store = open(&cases()["document"]);
+        apply(&mut store, json!({"SetLanguage": {"language": "pl"}})).unwrap();
+        for body in [json!({}), json!({"lang": "de"})] {
+            let result = apply(&mut store, json!({ "SetLanguage": body }));
+            assert!(result.is_err(), "{body}");
+            assert_eq!(whole(&store)["manifest"]["language"], "pl", "{body}");
+        }
+    }
+
+    #[test]
+    fn the_shared_detach_cases() {
+        for case in cases()["detach"].as_array().unwrap() {
+            let name = case["name"].as_str().unwrap();
+            let instance = case["instance"].as_str().unwrap();
+            let mut doc = cases()["document"].clone();
+            let layer = doc["manifest"]["pages"][0]["nodes"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .find(|node| node["id"] == instance)
+                .unwrap();
+            if !case["own"].is_null() {
+                layer["accessibility"] = case["own"].clone();
+            }
+            if !case["swap"].is_null() {
+                layer["overrides"] = json!({"icon": {
+                    "icon": case["swap"],
+                    "drawing_box": {"width": 24, "height": 24, "line_width": 2},
+                    "curves": [{"id": "c1", "p0": {"x": 3, "y": 3}, "p1": {"x": 21, "y": 3}, "c1": {"x": 9, "y": 3}, "c2": {"x": 15, "y": 3}}]
+                }});
+            }
+            let mut store = open(&doc);
+            apply(
+                &mut store,
+                json!({"DetachInstance": {"instance_id": instance}}),
+            )
+            .unwrap();
+            assert_eq!(stored(&store, instance), case["kept"], "{name}");
         }
     }
 }

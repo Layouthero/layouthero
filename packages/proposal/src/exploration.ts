@@ -495,6 +495,9 @@ function splitChanges(operations: readonly Operation[], base: Document): BranchC
       case "SetArtworkTheme":
         add(documentId, "artwork_theme", op);
         break;
+      case "SetLanguage":
+        add(op.page_id?.value ?? documentId, "language", op);
+        break;
       case "DefineBreakpoint":
         // Ranges must not overlap, so the whole list is one value: two branches that add ranges clash.
         add(documentId, "breakpoints", op);

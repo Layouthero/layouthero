@@ -3,6 +3,7 @@
 // spaces, words wider than the box break anywhere, and nothing is drawn outside the box.
 import {
   PINNED_FONT_ID,
+  askedTag,
   bundledFace,
   drawnFace,
   isInter,
@@ -129,7 +130,7 @@ export function textCss(
   // A part may ask for a weight or an italic there is no face for; nothing is made up.
   if (runsOf(node.text).length > 0) style.fontSynthesis = "none";
   // A <button> centres its content vertically; the engine starts at the top.
-  if (node.semantic_role === "button") Object.assign(style, { display: "flex", flexDirection: "column" });
+  if (askedTag(node) === "button") Object.assign(style, { display: "flex", flexDirection: "column" });
   const trim = layerTrim(node, typography, fonts, metrics);
   // The lines the trim is counted with; a font of the project states its own as "normal".
   if (trim && px === undefined) style.lineHeight = `${num(trim.lineHeight)}px`;

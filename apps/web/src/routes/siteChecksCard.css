@@ -1,0 +1,40 @@
+/* A row of its own above the downloads and the picture, which begin on one line under it. */
+.lh-site-checks { grid-column: 1 / -1; }
+.lh-site-checks-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2, 8px); }
+.lh-site-checks .lh-site-checks-line > p { margin: 0; }
+.lh-site-checks-line + div { margin-top: var(--space-4, 16px); }
+.lh-site-checks [hidden] { display: none; }
+.lh-site-checks .lh-site-check-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2, 8px);
+}
+.lh-site-check-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  min-height: 44px;
+  padding: var(--space-2, 8px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  outline-offset: 2px;
+}
+.lh-site-check-row:focus-visible { outline: 2px solid var(--accent); }
+.lh-site-check-text { display: grid; gap: 2px; flex: 1 1 12rem; }
+.lh-site-check-where { color: var(--muted); font-size: 0.9em; }
+.lh-site-check-actions { display: flex; gap: var(--space-1, 4px); margin-left: auto; }
+.lh-site-check-dismiss-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2, 8px); width: 100%; }
+/* One field per line, the button on its own line: the form never runs the controls into each other. */
+.lh-site-check-fix { display: grid; gap: var(--space-2, 8px); width: 100%; }
+.lh-site-check-fix > label { display: grid; gap: 4px; align-items: start; }
+.lh-site-check-fix > label.lh-checkbox-row { display: flex; align-items: center; gap: var(--space-2, 8px); }
+.lh-site-check-fix .lh-inspector-input { width: 100%; box-sizing: border-box; min-width: 0; }
+.lh-site-check-fix > button { justify-self: start; }
+.lh-site-check-error { width: 100%; margin: 0; color: var(--danger); overflow-wrap: anywhere; }
+@media (pointer: coarse) {
+  .lh-site-check-row { min-height: var(--touch-target, 44px); }
+}
+.lh-site-checks section + section { margin-top: var(--space-4, 16px); }

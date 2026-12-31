@@ -215,7 +215,7 @@ describe("Deliver: one part at a time", () => {
       const chosenColor = () => page.locator(".lh-subnav-item[aria-current]").evaluate((item) => getComputedStyle(item).backgroundColor);
       const color = await chosenColor();
       // Each card ends where its text ends: a card stretched to the height of the other had an empty half.
-      const tops = await page.locator("[data-stage-view='files'] > :is(article, .lh-deliver-side)").evaluateAll((items) => items.map((item) => Math.round((item.matches("article") ? item : item.firstElementChild!).getBoundingClientRect().top)));
+      const tops = await page.locator("[data-stage-view='files'] > :is(article:not(.lh-site-checks), .lh-deliver-side)").evaluateAll((items) => items.map((item) => Math.round((item.matches("article") ? item : item.firstElementChild!).getBoundingClientRect().top)));
       expect(tops).toHaveLength(2);
       expect(new Set(tops).size).toBe(1);
 

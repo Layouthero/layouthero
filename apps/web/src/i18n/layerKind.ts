@@ -1,7 +1,7 @@
 import type { MessageKey, MessageParams } from "./index.ts";
 
 type Translate = (key: MessageKey, params?: MessageParams) => string;
-type RowState = { context?: boolean; locked?: boolean; hidden?: boolean; sourceOf?: string | null; slot?: string | null };
+type RowState = { context?: boolean; locked?: boolean; hidden?: boolean; sourceOf?: string | null; slot?: string | null; mark?: string | null };
 
 const KINDS = new Set(["frame", "group", "rect", "ellipse", "text", "image", "instance", "path"]);
 
@@ -12,6 +12,6 @@ export const layerKindText = (t: Translate, kind: string): string => (KINDS.has(
 export const layerFlagsText = (t: Translate, row: RowState): string =>
   [row.context && t("layer.flag.context"), row.locked && t("layer.flag.locked"), row.hidden && t("layer.flag.hidden")].filter(Boolean).join(", ");
 
-/** What a layer row is called: name, kind, the component it is the source of, and states. */
+/** What a layer row is called: name, kind, what it is in the code, the component it is the source of, and states. */
 export const layerRowText = (t: Translate, row: RowState & { name: string; kind: string }): string =>
-  [row.name, layerKindText(t, row.kind), row.sourceOf && t("layer.sourceOf", { name: row.sourceOf }), row.slot && t("layer.slotOf", { name: row.slot }), layerFlagsText(t, row)].filter(Boolean).join(", ");
+  [row.name, layerKindText(t, row.kind), row.mark, row.sourceOf && t("layer.sourceOf", { name: row.sourceOf }), row.slot && t("layer.slotOf", { name: row.slot }), layerFlagsText(t, row)].filter(Boolean).join(", ");

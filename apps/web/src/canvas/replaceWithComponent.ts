@@ -6,7 +6,9 @@ import {
   componentsBySource,
   componentsInUse,
   createId,
+  fittedElement,
   linkActionFields,
+  normalizedAccessibility,
   owningFrame,
   parseId,
   planInstanceSwap,
@@ -251,6 +253,12 @@ export function replaceWithComponentCommand(input: {
     if (!node.visible) patch.visible = false;
     if (node.semantic_role) patch.semantic_role = node.semantic_role;
     if (node.token_bindings?.visible) patch.token_bindings = { visible: node.token_bindings.visible };
+    // What it is for and what it is called stay too. The words for its picture do not: the component shows another one.
+    const element = fittedElement(rootTpl.kind, node.element);
+    if (element) patch.element = element;
+    const { label, selected } = node.accessibility ?? {};
+    const accessibility = normalizedAccessibility({ ...(label ? { label } : {}), ...(selected ? { selected } : {}) });
+    if (accessibility) patch.accessibility = accessibility;
     if (Object.keys(patch).length > 0) operations.push({ kind: "UpdateNode", id: { value: instanceId.value }, patch });
     // For a range of widths too: how large it is and how its content lies are the component's own.
     for (const override of node.width_overrides ?? []) {

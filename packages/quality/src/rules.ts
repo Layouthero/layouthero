@@ -11,6 +11,9 @@ import {
   nodeForRange,
   boundsInParent,
   centreOf,
+  controlRole,
+  componentsInUse,
+  withShownElements,
   withHiddenCopies,
   placedInParent,
   turnedBounds,
@@ -25,6 +28,7 @@ import {
   type TurnedBox,
   type UprightRect,
   TOKEN_BINDING_PROPERTIES,
+  shownAccessibility,
 } from "@layouthero/core";
 import {
   contrastRatio,
@@ -165,8 +169,8 @@ function boxIndex(view: LayoutProjection): Map<string, LayoutBox> {
   return index;
 }
 
-/** The layers as they are shown: a copy is hidden where its main layer is. */
-const judgedLayers = withHiddenCopies;
+/** The layers as they are shown: with the record a copy is shown with, and hidden where its main layer is. */
+const judgedLayers = (stored: Document): Document => withHiddenCopies(withShownElements(stored, componentsInUse(stored)));
 
 function* checkLayoutOverflowSteps(
   stored: Document,
@@ -671,8 +675,7 @@ function* checkContrastSteps(
       if (paint.kind !== "solid") continue;
       // Non-text: only a control the model marks as button/link whose fill alone identifies it
       // (no label, no stroke) must stand out from what is behind it.
-      const meaningful = node.semantic_role === "button" || node.semantic_role === "link";
-      if (!meaningful) continue;
+      if (!isControl(node)) continue;
       if (hasTextDescendant(boxes, node.id.value)) continue;
       if ((node.surface?.strokes ?? []).some((stroke) => stroke.visible)) continue;
       if (overExcluded(boxes, index, options.excluded)) continue;
@@ -1098,7 +1101,8 @@ function widthsSuffix(widths: number[]): string {
 type ClipEdge = "left" | "top" | "right" | "bottom";
 
 function isControl(node: Node): boolean {
-  return node.semantic_role === "button" || node.semantic_role === "link";
+  const role = controlRole(node);
+  return role === "button" || role === "link";
 }
 
 /** The child's first glyph is already cut: its box begins outside the frame. */
@@ -1467,14 +1471,17 @@ export function checkKeyboardPath(
   for (const page of document.manifest.pages) {
     for (const node of page.nodes) {
       if (!inNodeScope(scope, node.id.value)) continue;
-      if (!node.semantic_role || !interactive.has(node.semantic_role)) continue;
-      const name = node.text && "characters" in node.text ? node.text.characters : node.name;
+      const role = controlRole(node);
+      if (!role || !interactive.has(role)) continue;
+      // What a screen reader is told names it first (`export.reading.1`).
+      const said = shownAccessibility(document, node);
+      const name = said?.alt ?? said?.label ?? (node.text && "characters" in node.text ? node.text.characters : node.name);
       if (!name || name.trim().length === 0) {
         issues.push({
           ruleId: "KEYBOARD_PATH_MISSING",
           severity: "error",
           nodeId: node.id,
-          message: `Interactive node ${node.id.value} (${node.semantic_role}) has no accessible name for keyboard path.`,
+          message: `Interactive node ${node.id.value} (${role}) has no accessible name for keyboard path.`,
           fix: { description: "Add visible text or an accessible name.", safe: true, kind: "manual" },
           evidence,
         });

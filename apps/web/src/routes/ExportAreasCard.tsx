@@ -662,6 +662,8 @@ export const ExportAreasCard: React.FC<ExportAreasCardProps> = ({ project, loadR
           {t("exportAreas.why")}
         </p>
       ) : null}
+      {/* Pictures carry none of what the web download writes (export.elements.1, export.reading.1). */}
+      <p className="lh-hint" data-testid="export-area-semantics-note">{t("exportAreas.semanticsNote")}</p>
       {progress ? (
         <div className="lh-export-progress" data-testid="export-area-progress">
           <progress

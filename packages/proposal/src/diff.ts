@@ -134,6 +134,7 @@ export function computeProposalDiff(base: Document, proposed: Document): Proposa
 
   if (
     (base.manifest.artwork_theme ?? "light") !== (proposed.manifest.artwork_theme ?? "light") ||
+    base.manifest.language !== proposed.manifest.language ||
     canonicalJson(base.manifest.breakpoints ?? []) !== canonicalJson(proposed.manifest.breakpoints ?? [])
   ) {
     modified_ids.push(proposed.manifest.document_id);

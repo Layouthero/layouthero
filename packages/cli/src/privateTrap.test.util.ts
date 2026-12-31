@@ -14,6 +14,7 @@ export const QUESTIONS: Record<string, Args[]> = {
   inspect: [{}, { values_of: ["title", "box", "open-instance"] }],
   values: [{ page_id: "page-1", ids: ["board", "title", "box"] }, { page_id: "page-1", ids: ["open-instance"] }],
   audit: [{}],
+  check_site: [{}],
   colors: [{}],
   change_color: [{ from: "#0A141E", to: "#000000" }],
   rename_layers: [{ mode: "replace", find: "a", replace: "b" }],
@@ -22,6 +23,7 @@ export const QUESTIONS: Record<string, Args[]> = {
   icons: [{ action: "search", query: "arrow" }, { action: "swap", layer_id: "open-instance", icon: "arrow-right" }],
   propose: [
     { operations: [change("board")] }, { operations: [change("nobody")] }, { operations: [change("open-instance")] },
+    { operations: [{ kind: "UpdateNode", id: parseId("box"), patch: { element: { tag: "h1" } } }] },
     { operations: [{ kind: "DetachInstance", instance_id: parseId("open-instance") }] },
     { operations: [{ kind: "DuplicatePage", id: parseId("page-1"), new_page_id: parseId("page-2") }] },
     { operations: [{ kind: "DeletePage", id: parseId("page-1") }] },

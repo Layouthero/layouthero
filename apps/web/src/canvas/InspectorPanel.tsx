@@ -98,7 +98,10 @@ import { shownSurface } from "./surfaceEdit.ts";
 import { SurfaceInspector } from "./SurfaceInspector.tsx";
 import { CopyLookContext } from "./copyLook.ts";
 import { ClipContentField } from "./ClipContentField.tsx";
+import { ElementField } from "./ElementField.tsx";
 import { PageCanvasField } from "./PageCanvasField.tsx";
+import { LanguageField } from "./LanguageField.tsx";
+import { ReadingField } from "./ReadingField.tsx";
 import { ModeFields } from "./ModeFields.tsx";
 import { StyleFields } from "./StyleFields.tsx";
 import { storedDocumentOf } from "./boundValues.ts";
@@ -1002,6 +1005,7 @@ const InspectorBody: React.FC<InspectorPanelProps & Pick<WidthTargetProps, "rang
           <>
             <ChosenGuide document={document} page={page} apply={apply} chosen={guide ?? null} onChoose={onGuideChange ?? (() => {})} scene={projectedNodes} />
             <PageCanvasField document={document} page={page} apply={apply} />
+            <LanguageField document={document} page={page} apply={apply} />
             <ModeFields document={document} page={page} disabled={false} idPrefix={idPrefix} apply={apply} />
             <HiddenHelps />
             <GuideSection owner={null} document={document} page={page} apply={apply} chosen={guide ?? null} onChoose={onGuideChange ?? (() => {})} scene={projectedNodes} />
@@ -2296,6 +2300,9 @@ const InspectorBody: React.FC<InspectorPanelProps & Pick<WidthTargetProps, "rang
         idPrefix={idPrefix}
         onBind={bindField}
       />
+      {/* What a layer is in the exported code and what a screen reader hears stand after its paint, before More. */}
+      <ElementField key={`${nodeId}-element`} document={document} node={node} disabled={disabled} apply={apply} />
+      <ReadingField key={`${nodeId}-reading`} document={document} node={node} disabled={disabled} apply={apply} />
       {node.kind === "frame" ? (
         <>
           <HiddenHelps />

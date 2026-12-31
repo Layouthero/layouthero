@@ -155,6 +155,16 @@ const FORMS: Record<string, Form[]> = {
   TEXT_LIST_INTERACTIVE: [form(String.raw`Layer (?<layer>\S+): a link or a button cannot hold a list,`, "exportDiag.listInteractive")],
   TEXT_LINK_NESTED: [form(String.raw`A link in the text of layer (?<layer>\S+) lies inside`, "exportDiag.linkNested")],
 
+  ELEMENT_TAG_IGNORED: [form(String.raw`Layer (?<layer>\S+): the tag (?<tag>\w+) does not fit`, "exportDiag.elementTag")],
+  ELEMENT_ITEM_OUTSIDE_LIST: [form(String.raw`Layer (?<layer>\S+): a list item stands only`, "exportDiag.elementItem")],
+  ELEMENT_NESTED_CONTROL: [form(String.raw`Layer (?<layer>\S+): a button or a link cannot stand inside`, "exportDiag.elementControl")],
+  ELEMENT_NESTED_FORM: [form(String.raw`Layer (?<layer>\S+): a form cannot stand inside`, "exportDiag.elementForm")],
+  ELEMENT_LIST_NOT_KEPT: [form(String.raw`Layer (?<layer>\S+): not every layer in it`, "exportDiag.elementList")],
+  FORM_SENDS_NOTHING: [form(String.raw`Layer (?<layer>\S+): the form has no address`, "exportDiag.formSends")],
+  A11Y_NAME_IGNORED: [form(String.raw`Layer (?<layer>\S+): a screen reader does not read a name`, "exportDiag.a11yName")],
+  A11Y_DECORATIVE_IGNORED: [form(String.raw`Layer (?<layer>\S+): a control, or a box with words`, "exportDiag.a11yDecorative")],
+  A11Y_SELECTED_IGNORED: [form(String.raw`Layer (?<layer>\S+): only a tab can be the chosen one`, "exportDiag.a11ySelected")],
+
   WIDTH_OVERRIDES_ROOT_NOT_FILL: [form('Frame "(?<name>.*)" does not fill the width', "exportDiag.widthRoot")],
   WIDTH_RANGES_IN_WEBSITE: [form('Frame "(?<name>.*)" follows the window', "exportDiag.widthWebsite")],
   BREAKPOINT_RANGE_GAP: [form("No range covers (?<ranges>.+); base values", "exportDiag.rangeGap")],

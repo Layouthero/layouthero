@@ -81,16 +81,30 @@ function textOf(document: Document, page: Page): string {
   return out.join("\n");
 }
 
+// Han letters alone do not say Chinese where the project says whose letters they are.
+function spokenLanguage(document: Document, text: string): string | null {
+  const found = languageOf(text);
+  return found === "zh" ? (documentCjkLanguage(document) ?? found) : found;
+}
+
+function wholeLanguage(document: Document): string {
+  return spokenLanguage(document, document.manifest.pages.map((page) => textOf(document, page)).join("\n")) ?? "en";
+}
+
+/** What a page's `lang` is while no language is chosen for it or the project; without a page, the project's. */
+export function guessedLanguage(document: Document, pageId?: string): string {
+  const page = document.manifest.pages.find((item) => item.id.value === pageId);
+  const own = page && document.manifest.pages.length > 1 ? spokenLanguage(document, textOf(document, page)) : null;
+  return own ?? wholeLanguage(document);
+}
+
 export function exportPages(document: Document): ExportPage[] {
   const { pages, title } = document.manifest;
-  // Han letters alone do not say Chinese where the project says whose letters they are.
-  const spoken = (text: string): string | null => {
-    const found = languageOf(text);
-    return found === "zh" ? (documentCjkLanguage(document) ?? found) : found;
-  };
-  // A page that does not settle its language speaks that of the project; `en` is what the export always wrote.
-  const whole = spoken(pages.map((page) => textOf(document, page)).join("\n")) ?? "en";
-  if (pages.length <= 1) return [{ slug: "index", title, lang: whole, document }];
+  // A chosen language is written as it is (export.reading.1). Else it is guessed: a page that does not settle
+  // its own speaks that of the project; `en` is what the export always wrote.
+  const chosen = (page: Page | undefined): string | undefined => page?.language ?? document.manifest.language;
+  const whole = wholeLanguage(document);
+  if (pages.length <= 1) return [{ slug: "index", title, lang: chosen(pages[0]) ?? whole, document }];
   const taken = new Set<string>();
   return pages.map((page, index) => {
     const base = index === 0 ? "index" : fileSlug(page.name, "page", index + 1);
@@ -100,7 +114,7 @@ export function exportPages(document: Document): ExportPage[] {
     return {
       slug,
       title: page.name.trim() ? `${page.name} – ${title}` : title,
-      lang: spoken(textOf(document, page)) ?? whole,
+      lang: chosen(page) ?? guessedLanguage(document, page.id.value),
       document: { ...document, manifest: { ...document.manifest, pages: [page] } },
     };
   });

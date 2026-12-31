@@ -1,7 +1,7 @@
 // MCP server — M3-07 / C3-05.
 // JSON-RPC 2.0 over stdio and remote (HTTP/SSE). Discovers versioned
 // read/propose/apply/reject/undo/render tools; tool scopes are enforced.
-import { gifInfo, pictureRefs, guidesToWire, privateLetterLabels, boundValuesRows, canonicalJson, isTrackedGrid, type DocumentStore, describeSlot, inspectSelectionValues, instanceSlotReport, itemPlaces, lookSectionsForLayer, parseId, parsePropertyPath, propertyTargets, selectionValues, type Component, type ComponentProperty, type ComponentSlot, type Document, type Node } from "@layouthero/core";
+import { gifInfo, pictureRefs, isTrackedGrid, guidesToWire, privateLetterLabels, boundValuesRows, canonicalJson, type DocumentStore, describeSlot, inspectSelectionValues, instanceSlotReport, itemPlaces, lookSectionsForLayer, parseId, parsePropertyPath, propertyTargets, selectionValues, type Component, type ComponentProperty, type ComponentSlot, type Document, type Node } from "@layouthero/core";
 import type { Provider } from "@layouthero/provider";
 import {
   ProposalEngine,
@@ -665,6 +665,10 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
       const doc = store.getSnapshot();
       const cap = 200;
       const withheld = withholdingFor(store, options);
+      // A component that only withheld layers place is left out as one whose own root is withheld.
+      const { library, document: reading } = withheld;
+      const knownLayers = doc.components.flatMap((component) => component.nodes.map((node) => node.id.value));
+      const withheldIds = new Set([...knownLayers.filter(withheld.has), ...library.layers]);
       const chosen = Array.isArray(args.values_of) ? args.values_of.filter((id): id is string => typeof id === "string") : [];
       const shown = doc.manifest.pages.map((page) => ({
         page,
@@ -687,6 +691,7 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
       const pages = shown.slice(0, cap).map(({ page, nodes }) => ({
         id: page.id.value,
         name: page.name,
+        ...(page.language ? { language: page.language } : {}),
         ...(page.modes ? { modes: page.modes } : {}),
         node_count: nodes.length,
         root_ids: withheld.visible(page.ordered_root_ids).slice(0, cap).map((id) => id.value),
@@ -720,12 +725,11 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
           ...(isTrackedGrid(node.layout) ? { layout: node.layout } : {}),
           ...(node.grid_cell ? { grid_cell: node.grid_cell } : {}),
           ...(node.layout_grids?.length ? { layout_grids: node.layout_grids.map(({ id, ...grid }) => ({ id: id.value, ...grid })) } : {}),
+          // A write replaces the whole record, so an agent has to see it (`export.elements.1`).
+          ...(node.element ? { element: node.element } : {}),
+          ...(node.accessibility && !withheld.has(node.id.value) ? { accessibility: node.accessibility } : {}),
         })),
       }));
-      // A component that only withheld layers place is left out as one whose own root is withheld.
-      const { library, document: reading } = withheld;
-      const knownLayers = doc.components.flatMap((component) => component.nodes.map((node) => node.id.value));
-      const withheldIds = new Set([...knownLayers.filter(withheld.has), ...library.layers]);
       // With hidden layers included, what stays withheld is what is private or confidential.
       const confidential = withholdingFor(store, { includeHidden: true });
       const listed = listedComponents(doc.components, cap, withheldIds, new Set([...knownLayers.filter(confidential.has), ...library.layers]));
@@ -733,6 +737,7 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
       return {
         revision: store.getRevision(),
         title: doc.manifest.title,
+        ...(doc.manifest.language ? { language: doc.manifest.language } : {}),
         page_count: doc.manifest.pages.length,
         token_count: reading.tokens.length,
         component_count: doc.components.filter((component) => !withheld.has(component.root_node_id.value) && !library.components.has(component.id.value)).length,

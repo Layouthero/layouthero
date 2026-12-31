@@ -7,6 +7,8 @@
 // and the `AssetEntry` / `AssetManifest` types.
 import { ownSizeError } from "./ownSize";
 import { itemTokenIds, remapItemTokens } from "./surfaceTokens";
+import { elementError } from "./elements";
+import { accessibilityError } from "./reading";
 import {
   MAX_COORDINATE,
   MAX_NODE_DEPTH,
@@ -706,6 +708,10 @@ function validateClipboardNodeShape(raw: unknown, context: string): string | nul
   if (raw.semantic_role !== null && typeof raw.semantic_role !== "string") {
     return `Invalid semantic_role at ${context}`;
   }
+  const element = elementError(raw.kind, raw.element, context);
+  if (element) return element;
+  const accessibility = accessibilityError(raw.kind, raw.accessibility, context);
+  if (accessibility) return accessibility;
   if (raw.text !== undefined && raw.text !== null) {
     const textErr = validateTextBody(raw.text, context);
     if (textErr) return textErr.message;

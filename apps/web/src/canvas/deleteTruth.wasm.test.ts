@@ -22,7 +22,7 @@ import { deletePageCommand, renamePageCommand } from "./pageCommand.ts";
 import { removeProperty, renameProperty } from "./componentPropertyEdits.ts";
 import { slotsOperation } from "./slotSourceCommand.ts";
 import { instanceSetState, renameSet, renameAxis, renameValue } from "./variantSetEdits.ts";
-import { exportHtml } from "@layouthero/export";
+import { checkSite, exportHtml, splitDismissed } from "@layouthero/export";
 import { createIncrementalAuditState } from "@layouthero/quality";
 import { cornersLost } from "./StyleList.tsx";
 
@@ -1879,6 +1879,7 @@ describe.skipIf(!F.hasWasm)("delete truth, part 1 faults: what a person sees", (
     expect(marks).toHaveLength(1);
     const seen = (document: Document) => ({
       audit: createIncrementalAuditState(document).entries.map((entry) => entry.issue),
+      site: splitDismissed(document, checkSite(document)),
       page: exportHtml(document, { format: "html" }).files,
     });
     expect(seen(marked)).toEqual(seen(unmarked as Document));

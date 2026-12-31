@@ -59,6 +59,8 @@ function printUsage(): void {
     "                          Draw every screen and list what differs from the approved pictures (for CI)\n" +
     "  check approve <design> --baseline <dir>\n" +
     "                          Show the differences, ask, then make the current pictures the approved ones\n" +
+    "  check-site <file> [--page <name>] [--screen <name>] [--engine <lh_adapter.wasm>] [--json]\n" +
+    "                          Check the pages or screens the export writes, in words; never blocks (exit 0)\n" +
     ICON_USAGE +
     "  picture <design> (--layer <name|id>... | --area <name|id>) --out <file.png|jpg|webp|avif|svg|pdf>\n" +
     "               [--page <name|id>] [--scale <n> | --width <px> | --height <px>] [--quality <1-100>] [--lossless]\n" +
@@ -137,10 +139,10 @@ const engineFonts = (explicit: string | undefined) => async (ids: readonly strin
 };
 
 /** The engine's layout of the document, as the Review view computes it. Without an engine the layout rules say so on stderr. */
-async function engineLayout(document: any, explicit: string | undefined) {
+async function engineLayout(document: any, explicit: string | undefined, without = "layout rules use authored geometry") {
   const renderer = await openEngine(explicit);
   if (!renderer) {
-    console.error("Warning: engine not found; layout rules use authored geometry. Set LAYOUTHERO_ENGINE_WASM=<lh_adapter.wasm>, or pass --engine to audit.");
+    console.error(`Warning: engine not found; ${without}. Set LAYOUTHERO_ENGINE_WASM=<lh_adapter.wasm>, or pass --engine to audit.`);
     return undefined;
   }
   try {
@@ -289,10 +291,14 @@ async function cmdInspect(args: string[]): Promise<number> {
       const withheld = new Set(withheldLayerIds(parsed.value));
       inspectedValues = inspectSelectionValues(parsed.value, chosen, (id) => withheld.has(id));
     }
+    // The chosen languages (`export.reading.1`); a file without them prints as before.
+    const pageLanguages = (doc.manifest?.pages ?? []).flatMap((page: any) => (page.language ? [[page.id.value ?? page.id, page.language]] : []));
     printJson({
       documentId: doc.manifest?.document_id,
       revision: doc.manifest?.revision,
       title: doc.manifest?.title,
+      ...(doc.manifest?.language ? { language: doc.manifest.language } : {}),
+      ...(pageLanguages.length > 0 ? { pageLanguages: Object.fromEntries(pageLanguages) } : {}),
       pageCount: doc.manifest?.pages?.length ?? 0,
       tokenCount: doc.tokens?.length ?? 0,
       componentCount: doc.components?.length ?? 0,
@@ -773,6 +779,8 @@ async function buildMcpServeServer(path: string, channel?: ApprovalChannel, remo
       return { revision: session.store.getRevision(), document_id: document.manifest.document_id.value, title: document.manifest.title };
     },
   });
+  const { buildCheckSiteTool, LAYOUT_NOT_CHECKED } = await import("./checkSite");
+  server.registerTool(buildCheckSiteTool(() => session.store.getDocument(), { includeHidden, layout: (document) => engineLayout(document, undefined, LAYOUT_NOT_CHECKED) }));
   server.registerTool({
     name: "audit",
     version: "1.0.0",
@@ -978,6 +986,24 @@ async function cmdMcpRemote(args: string[]): Promise<number> {
   }
 }
 
+async function cmdCheckSite(args: string[]): Promise<number> {
+  const file = args[0];
+  if (!file) {
+    console.error("Error: check-site requires <file>");
+    printUsage();
+    return EXIT_FATAL;
+  }
+  try {
+    const { document, assetHashes } = await readValidDesign(file);
+    const { runCheckSite, LAYOUT_NOT_CHECKED } = await import("./checkSite");
+    runCheckSite({ document, assetHashes, layoutProjections: await engineLayout(document, flag(args, "--engine"), LAYOUT_NOT_CHECKED) }, args.slice(1), (line) => console.log(line));
+    return EXIT_SUCCESS;
+  } catch (err: any) {
+    console.error(`Error: ${err.message}`);
+    return EXIT_FATAL;
+  }
+}
+
 async function cmdCode(args: string[]): Promise<number> {
   const [action, ...rest] = args;
   try {
@@ -1120,6 +1146,7 @@ const COMMANDS: Record<string, (args: string[]) => Promise<number>> = {
   picture: cmdPicture,
   "export-all": cmdExportAll,
   "export-assets": cmdExportAssets,
+  "check-site": cmdCheckSite,
   code: cmdCode,
   icons: cmdIcons,
   mcp: async (args: string[]) => {

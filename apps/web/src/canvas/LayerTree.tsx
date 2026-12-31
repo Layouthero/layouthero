@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useSaid } from "../components/saidAt.ts";
 import { ChevronsDownUp, ChevronsUpDown, CircleHelp, ListFilter, Plus, Search } from "lucide-react";
-import { boundTokenId, mainLayerHidden, withHiddenCopies, type ApplyResult, type CommandResult, type Document, type Page, type PreviewResult } from "@layouthero/core";
+import { mainLayerHidden, withHiddenCopies, boundTokenId, documentInUse, type ApplyResult, type CommandResult, type Document, type Page, type PreviewResult } from "@layouthero/core";
 import { Button } from "../components/Button.tsx";
 import { ContextMenu, type MenuItem } from "../components/Menu.tsx";
 import { useStateOf } from "../components/useStateOf.ts";
@@ -18,6 +18,7 @@ import { FullLayerName } from "./FullLayerName.tsx";
 import { keepInSight } from "./keepInSight.ts";
 import { pictureKind } from "./NodeKindIcon.tsx";
 import { LayerRowView, type RowHandlers } from "./LayerRowView.tsx";
+import { layerElementMark } from "./layerMark.ts";
 import "./canvas.css";
 import {
   isReparentContainer,
@@ -143,6 +144,8 @@ export interface Row {
   /** Whether the layer can be changed as on the canvas: neither locked nor hidden, itself or around it. */
   editable: boolean;
   reason: SelectBlockReason | null;
+  /** `H1`, `nav`: what the layer is in the code, when it is more than a box or a paragraph. */
+  mark: string | null;
   /** The layer's own order number (`layout.order.1`), or null when it has none. */
   stackOrder: number | null;
   /** 1-based position among the row's visible siblings. */
@@ -201,6 +204,7 @@ function sameRow(a: Row, b: Row): boolean {
     a.picture === b.picture &&
     a.sourceOf === b.sourceOf &&
     a.slot === b.slot &&
+    a.mark === b.mark &&
     a.level === b.level &&
     a.expandable === b.expandable &&
     a.locked === b.locked &&
@@ -361,6 +365,8 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
   // locked). A snapshot keeps an untouched node as the same object, so a verdict is reused when the
   // node, its parent object and the parent's own verdict are all unchanged.
   const previousBlocksRef = React.useRef<Map<string, BlockEntry>>(new Map());
+  // As instances show them: a pinned library draws its published ones.
+  const components = documentInUse(document).components;
   const rows = React.useMemo<Row[]>(() => {
     if (!page || !asShown) return [];
     const byId = new Map(asShown.nodes.map((node) => [node.id.value, node]));
@@ -424,6 +430,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
         picture: sourceOf ? "component" : pictureKind(node),
         sourceOf,
         slot: slots?.get(id) ?? null,
+        mark: layerElementMark(node, components),
         level,
         expandable: includableChildren.length > 0,
         locked: node.locked,
@@ -461,7 +468,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
     previousRowsRef.current = kept;
     previousBlocksRef.current = blocks;
     return stable;
-  }, [page, asShown, expanded, filterActive, filterText, kinds, hidden, sources, slots, document.token_collections]);
+  }, [page, asShown, expanded, filterActive, filterText, kinds, hidden, sources, slots, components, document.token_collections]);
 
   const foundActiveIndex = activeId ? rows.findIndex((row) => row.id === activeId) : -1;
   const activeIndex = foundActiveIndex >= 0 ? foundActiveIndex : 0;
@@ -480,7 +487,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
     windowEnd = Math.min(rows.length, windowStart + windowRows);
     windowStart = Math.max(0, windowEnd - windowRows);
   }
-  /** The boxes the tree scrolls in, found when the tree starts to draw only a part of its rows. */
+  /** The boxes the tree scrolls in, looked for when the tree starts to draw only a part of its rows and when one changes size. */
   const scrollersRef = React.useRef<HTMLElement[]>([]);
   /** The first and the last row (as fractions) that the user sees; null when nothing of the tree shows. */
   const seenRows = React.useCallback((): [number, number] | null => {
@@ -517,13 +524,14 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
   React.useLayoutEffect(() => {
     const tree = treeRef.current;
     if (!tree || !virtualized) return undefined;
-    // The nearest box that can scroll may be as tall as its rows and sit in the one that does scroll: the shortest counts.
-    const scrollers: HTMLElement[] = [];
-    for (let box: HTMLElement | null = tree; box; box = box.parentElement) {
-      if (/auto|scroll/.test(window.getComputedStyle(box).overflowY)) scrollers.push(box);
-    }
-    scrollersRef.current = scrollers.filter((box) => box !== tree);
+    // Which box scrolls changes while the tree stands (an open page outline makes the list scroll on its own), so
+    // every box around it is watched. The nearest that can scroll may be as tall as its rows and sit in the one that
+    // does scroll: the shortest counts.
+    const around: HTMLElement[] = [];
+    for (let box: HTMLElement | null = tree.parentElement; box; box = box.parentElement) around.push(box);
     const measure = () => {
+      const scrollers = around.filter((box) => /auto|scroll/.test(window.getComputedStyle(box).overflowY));
+      scrollersRef.current = scrollers;
       const [first, second] = tree.querySelectorAll('[role="treeitem"]');
       const pitch = first && second ? second.getBoundingClientRect().top - first.getBoundingClientRect().top : 0;
       if (pitch <= 0) return;
@@ -535,7 +543,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
     if (typeof ResizeObserver === "undefined") return undefined;
     const observer = new ResizeObserver(measure);
     observer.observe(tree);
-    for (const box of scrollers) observer.observe(box);
+    for (const box of around) observer.observe(box);
     return () => observer.disconnect();
   }, [virtualized]);
 

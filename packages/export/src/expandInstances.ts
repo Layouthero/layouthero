@@ -5,8 +5,12 @@ import {
   instanceRootOverrides, instanceSizeMode, instanceSizeRel,
   ownsSide,
   instanceSurface,
+  mergedElement,
   documentInUse,
   effectiveArtworkTheme,
+  isPrivateLayer,
+  keptAccessibility,
+  mergedAccessibility,
   cutId,
   parseId,
   resolveInstance,
@@ -49,6 +53,8 @@ interface Expansion {
   adopted: Map<string, Id>;
   /** The width range of the frame, and the sets that follow it: for the variants of nested instances. */
   width?: { range: string; sets: ComponentSet[] };
+  /** Layers that stand for a private component: what a screen reader hears of them stays out. */
+  secret: Set<string>;
 }
 
 /** Content with the slots it takes in the variant drawn at this width. */
@@ -120,6 +126,27 @@ function placedBindings(template: Node, instance: Node): Node["token_bindings"] 
   return Object.keys(bindings).length > 0 ? bindings : null;
 }
 
+/** The layer with this record, or without one. */
+function say(layer: Node, record: Node["accessibility"]): void {
+  if (record) layer.accessibility = record;
+  else delete layer.accessibility;
+}
+
+/** Marks private layers, instances of private components, and all layers inside them for checks. */
+function collectPrivateLayers(nodes: readonly Node[], secret: ReadonlySet<string>, privateLayers: Set<string>): void {
+  const byId = new Map(nodes.map((node) => [node.id.value, node]));
+  const stack = nodes.filter((node) => isPrivateLayer(node) || secret.has(node.id.value));
+  while (stack.length > 0) {
+    const node = stack.pop()!;
+    if (privateLayers.has(node.id.value)) continue;
+    privateLayers.add(node.id.value);
+    for (const child of node.children) {
+      const found = byId.get(child.value);
+      if (found) stack.push(found);
+    }
+  }
+}
+
 /** The content of an instance that stands in a template, under the ids this expansion gives it. */
 function nestedContent(resolved: ResolvedInstance, placed: Node, ids: ReadonlyMap<string, Id>): Node[] {
   return placed.children.flatMap((child) => {
@@ -174,13 +201,19 @@ function expand(document: Document, instance: Node, content: readonly Node[], re
     }
     // A nested instance is resolved before its layer stands in a page: the modes in force go with it.
     keepModes(item.node, layer);
+    // A layer that shows another picture than the component's takes no description along.
+    const ownNode = component.nodes.find((node) => node.id.value === template);
+    say(layer, ownNode ? keptAccessibility(item.node, ownNode) : layer.accessibility);
     if (template === rootTemplate) {
+      if (isPrivateLayer(item.node)) state.secret.add(instance.id.value);
+      say(layer, mergedAccessibility(instance.accessibility, layer.accessibility));
       // The instance, not the template root, is the layer placed in its parent.
       const { width, height } = instance.geometry;
       Object.assign(layer, {
         name: instance.name,
         locked: instance.locked,
         semantic_role: instance.semantic_role ?? layer.semantic_role,
+        element: mergedElement(instance.element, layer.element),
         parent_id: instance.parent_id,
         // A hidden main layer hides the copy.
         visible: instance.visible && item.node.visible,
@@ -212,6 +245,8 @@ function expand(document: Document, instance: Node, content: readonly Node[], re
       // What no width shows is left out of the file: a hidden copy has nothing to tell.
       if (!item.node.visible && !layer.width_overrides?.some((entry) => entry.set.visible === true)) {
         Object.assign(layer, { paint: { kind: "none" }, token_bindings: placedBindings({ ...item.node, token_bindings: null }, instance), surface: null, text: null, children: [] });
+        // Nothing is shown, so there is nothing to describe.
+        say(layer, undefined);
       }
     } else if (layer.kind === "instance" && expandNested(document, component, instance, resolved, template, layer, nestedContent(resolved, item.node, ids), state)) {
       continue; // The nested component's root took the place of the instance layer.
@@ -261,6 +296,11 @@ function expandNested(
     return false;
   }
   keepModes(placed, instance);
+  // What the component says of its own drawing does not hold for the one put in its place from outside.
+  const swap = `${templateId}/icon`;
+  if (swap in outer.overrides && outerResolved.overridden_keys.includes(swap)) {
+    say(instance, placed.accessibility?.selected ? { selected: true } : undefined);
+  }
   const resolved = resolveInstance(document, instance, effectiveArtworkTheme(document));
   reportResolution(instance, resolved, state);
   return expand(document, instance, held, resolved, state);
@@ -273,6 +313,8 @@ export interface ExpandedDocument {
   templateLayers: Map<string, Id>;
   /** The layer in the component behind each of those that got an id of its own, by that id. */
   templates: Map<string, string>;
+  /** Ids, after expansion, of the layers whose name and words for a screen reader are private. */
+  privateLayers: Set<string>;
 }
 
 /**
@@ -297,6 +339,8 @@ export function expandInstances(stored: Document, at: WidthChoice = {}): Expande
   const diagnostics: ExportDiagnostic[] = [];
   const templateLayers = new Map<string, Id>();
   const templates = new Map<string, string>();
+  const secret = new Set<string>();
+  const privateLayers = new Set<string>();
   const sets = widthSets(document);
   const ranges = sets.length > 0 ? widthRanges(document, at) : new Map<string, never>();
   const pages = document.manifest.pages.map((page) => {
@@ -308,7 +352,7 @@ export function expandInstances(stored: Document, at: WidthChoice = {}): Expande
     for (const node of page.nodes) {
       if (node.kind === "instance") {
         const range = ranges.get(node.id.value)?.name;
-        const state: Expansion = { used: new Set([node.id.value]), chain: [], nodes: 0, out: [], templates, pageInstance: node.id, diagnostics, adopted, ...(range === undefined ? {} : { width: { range, sets } }) };
+        const state: Expansion = { used: new Set([node.id.value]), chain: [], nodes: 0, out: [], templates, pageInstance: node.id, diagnostics, adopted, secret, ...(range === undefined ? {} : { width: { range, sets } }) };
         let content = node.children.flatMap((child) => byId.get(child.value) ?? []);
         const switched = range === undefined ? null : instanceForWidth(document, sets, node, range, content);
         const drawn = switched?.node ?? node;
@@ -331,9 +375,10 @@ export function expandInstances(stored: Document, at: WidthChoice = {}): Expande
     // Layers in a slot frame stand in it, not in their instance.
     const slotted = rekeyed.size === 0 ? nodes : nodes.map((node) => (rekeyed.has(node.id.value) ? inSlots([node], [[node, rekeyed.get(node.id.value)]])[0]! : node));
     const placed = adopted.size === 0 ? slotted : slotted.map((node) => (adopted.has(node.id.value) ? { ...node, parent_id: adopted.get(node.id.value)! } : node));
+    collectPrivateLayers(placed, secret, privateLayers);
     return { ...page, nodes: placed };
   });
-  return { document: { ...document, manifest: { ...document.manifest, pages } }, diagnostics, templateLayers, templates };
+  return { document: { ...document, manifest: { ...document.manifest, pages } }, diagnostics, templateLayers, templates, privateLayers };
 }
 
 /**

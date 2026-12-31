@@ -1,0 +1,18 @@
+{
+  "files": [
+    {
+      "name": "structure",
+      "file": "packages/core/src/__fixtures__/v41-structure/structure.lhproj",
+      "origin": "scripts/v5-w03/make-structure-set.ts",
+      "stored": "structure.json",
+      "pictures": [
+        "structure.png"
+      ],
+      "features": [
+        "document.format.1",
+        "export.elements.1",
+        "text.body"
+      ]
+    }
+  ]
+}

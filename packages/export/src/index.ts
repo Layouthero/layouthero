@@ -27,6 +27,9 @@ export {
 export { exportFittedWebsite, fittedScreens, type FittedScreen, type FittedWebsite, type ScreenVariant } from "./byWidth";
 export { exportTailwind, TAILWIND_VERSION } from "./tailwind";
 export { gifToEmbed, photoMarks, withoutPhotoData, type PhotoMarks } from "./photoBytes";
+export { elementChoice, pageOutline, planElements, type ElementChoice, type OutlineEntry } from "./elements";
+export { accessibilityChoice, type AccessibilityChoice } from "./readingChoice";
+export { guessedLanguage } from "./pages";
 export { isSvg } from "./svgBytes";
 export { ASSET_KEY, animatedPictureNames, assetFileName, assetRefsIn, assetsLeftOut, stillFileName, withAssetFileNames, imageType } from "./assetNames";
 export { exportFaces, exportProjectFonts, fontFilePath, fontNotice, FONT_LICENSE } from "./fontFaces";
@@ -59,6 +62,7 @@ export type { AngularGradientExport, AngularRasterTarget } from "./surface";
 export { ANGULAR_GRADIENT_FORMATS, angularGradientExport, angularRasterKey, angularRasterTargets, imageFillUrl } from "./surface";
 export { expandInstances, inStoredIds, pageLayerOf, type ExpandedDocument } from "./expandInstances";
 export { cutTextOptions, cutTextsOf, type CutEngine } from "./cutTexts";
+export { checkSite, siteFindingFingerprint, splitDismissed, SITE_CHECK_RULES, type SiteCheckLevel, type SiteCheckOptions, type SiteCheckRule, type SiteFinding } from "./siteChecks";
 export { ICON_NOTICE_PATH, iconNotice } from "./iconNotice";
 export { exportTokenFiles, type TokenFile } from "./tokenFiles";
 export {
