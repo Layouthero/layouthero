@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.3, pre-alpha, 2026-12-31
+
+- **Tags and headings**: say what a layer is on the web page, such as a heading of a level, navigation, a list, a form or a button. HTML, React and Tailwind exports write it, and the page looks as before.
+- **Page outline**: see the headings and landmarks of a page in order, jump to any of them and change a heading's level there.
+- **Screen readers**: give pictures alt text or mark them decorative, and name buttons, links, landmarks and drawings. The exports carry it.
+- **Language**: choose the language of the project and of a page. It is written into the exported page and picks the local letter forms.
+- **Command line and agents**: set and read the same tags, roles, descriptions and language.
+- **Check before you publish**: `layouthero check-site` and the MCP tool `check_site` list what an exported page or screen still lacks: alt text, names and addresses, headings, landmarks, language, and the existing checks for contrast, small targets, missing files and fonts, and cut text. The checks never block an export.
+- **Site checks in Deliver**: the same checks as a card above the web downloads, with "Show" and a way back, dismissal with a reason, and safe fixes (alt text, names, language, heading levels) as one edit and one undo step.
+
+Inside an instance, one layer cannot have a tag or a description of its own. PNG, SVG and PDF files carry none of this. A link has no address yet. The outline and the tags have not been tried with a screen reader.
+
+Projects from 0.2.7 and older open as before. A project that uses tags, roles, screen reader descriptions or a chosen language needs 0.5.3 or later: older versions refuse to open it and leave the file as it is.
+
 ## 0.5.2, pre-alpha, 2026-12-31
 
 - **Arrange screens for a width**: get a proposal for how a screen should look in a new width range, with smaller padding and headings, rows that wrap and fewer columns. See it now and after, switch off any change you do not want, and apply the rest in one undo step. The other widths stay as they were.

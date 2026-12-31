@@ -64,7 +64,7 @@ export function rangesOf(document: Document, page: Page, frame: Node): number[] 
   return used.size === 0 ? null : ranges.filter((range) => used.has(range.id.value)).map((range) => range.min_width);
 }
 
-function screensOf(document: Document, page: Page): FittedScreen[] {
+export function screensOf(document: Document, page: Page): FittedScreen[] {
   const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
   const screens = new Map<string, FittedScreen>();
   for (const id of page.ordered_root_ids) {
@@ -112,7 +112,7 @@ export function followsWindow(node: Node): Partial<Node> {
 }
 
 /** The page with the frames of one screen only, each at the corner of the window. */
-function pageOfScreen(page: Page, screen: FittedScreen, fluid: ReadonlySet<string>): Page {
+export function pageOfScreen(page: Page, screen: FittedScreen, fluid: ReadonlySet<string>): Page {
   const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
   const kept = new Set<string>();
   const keep = (id: string): void => {

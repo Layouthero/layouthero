@@ -162,6 +162,7 @@ const CASES: Record<OperationKind, Operation[]> = {
   MoveTokenCollection: [{ kind: "MoveTokenCollection", id: id("col-2"), before: id("col-1") }],
   MoveTokens: [{ kind: "MoveTokens", ids: [id("tok-spare")], before: id("tok-primary") }],
   SetArtworkTheme: [{ kind: "SetArtworkTheme", theme: "dark" }],
+  SetLanguage: [{ kind: "SetLanguage", page_id: id("page-1"), language: "pl" }],
   BindToken: [{ kind: "BindToken", node_id: id("rect-1"), property: "fill", token_id: id("tok-secondary") }],
   BindItemToken: [{ kind: "BindItemToken", node_id: id("rect-1"), list: "strokes", item: "stroke-1", property: "color", token_id: id("tok-secondary") }],
   CreateComponent: [{ kind: "CreateComponent", component: component("comp-new", "new-root", "new-label") }],

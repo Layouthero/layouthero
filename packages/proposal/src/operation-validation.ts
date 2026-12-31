@@ -59,6 +59,7 @@ export type OperationKind =
   | "MoveTokenCollection"
   | "MoveTokens"
   | "SetArtworkTheme"
+  | "SetLanguage"
   | "BindToken"
   | "BindItemToken"
   | "CreateComponent"
@@ -120,6 +121,7 @@ export const OPERATION_COMMAND_LIST: Record<SupportedSchemaVersion, readonly Ope
     "MoveTokenCollection",
     "MoveTokens",
     "SetArtworkTheme",
+    "SetLanguage",
     "BindToken",
     "BindItemToken",
     "CreateComponent",
@@ -183,6 +185,7 @@ const REQUIRED_FIELDS: Record<OperationKind, readonly string[]> = {
   MoveTokenCollection: ["id", "before"],
   MoveTokens: ["ids", "before"],
   SetArtworkTheme: ["theme"],
+  SetLanguage: ["language"],
   BindToken: ["node_id", "property", "token_id"],
   BindItemToken: ["node_id", "list", "item", "property", "token_id"],
   CreateComponent: ["component"],

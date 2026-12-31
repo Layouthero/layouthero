@@ -13,7 +13,7 @@ const inWords = (message: string): string =>
   message.replace(/(?:manifest\.pages\[\d+\]|components\[\d+\])\.nodes\[\d+\]/g, "the layer").replace(/components\[\d+\]/g, "the component");
 
 /** A key whose text a person reads. It is no id, even when it spells one. */
-const freeText = (key: unknown): boolean => typeof key === "string" && /(^|\.)(name|characters|label|bullet|prefix|suffix)$/.test(key);
+const freeText = (key: unknown): boolean => typeof key === "string" && /(^|\.)(name|characters|label|alt|title|description|bullet|prefix|suffix)$/.test(key);
 
 /** Whether a command adds something with this id. */
 export function addsId(operation: Operation, id: string): boolean {

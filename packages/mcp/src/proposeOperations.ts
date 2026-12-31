@@ -1,6 +1,6 @@
 // One proposal from a list of operations: what `propose` does with an agent's commands, and the tools that plan
 // their own commands (documentWide.ts) do with those. Nothing changes until a person approves and `apply` runs.
-import { canonicalJson, componentUsage, type DocumentStore, type Operation } from "@layouthero/core";
+import { canonicalJson, componentUsage, lostDescriptions, type DocumentStore, type Operation } from "@layouthero/core";
 import type { ProposalEngine } from "@layouthero/proposal";
 import { addsId, withholding, withholdingFor, WITHHELD_REFUSAL, type Withholding } from "./withhold";
 import { unheld } from "./unheld";
@@ -50,11 +50,11 @@ export function proposeOperations(
   const { warnings, ...diff } = result.value.diff;
   const told = mayBeSaid(warnings, withheld);
   // Detaching and copying can give withheld layers new ids. Dependency counts describe the resulting document.
-  const preview = diff.added_ids.length > 0 || diff.dependency_counts ? engine.previewOperations(base, ops) : null;
-  const after = preview?.ok ? withholding(preview.value.document, options) : null;
+  const preview = engine.previewOperations(base, ops);
+  const after = preview.ok ? withholding(preview.value.document, options) : null;
   const visible = (ids: Parameters<Withholding["visible"]>[0]) => withheld.visible(after ? after.visible(ids) : ids);
   const dependencyCounts: Record<string, number> = {};
-  if (diff.dependency_counts && preview?.ok && after) {
+  if (diff.dependency_counts && preview.ok && after) {
     for (const component of after.document.components) {
       const id = component.id.value;
       if (!Object.hasOwn(diff.dependency_counts, id)) continue;
@@ -62,6 +62,8 @@ export function proposeOperations(
       if (count > 0) dependencyCounts[id] = count;
     }
   }
+  // An instance whose picture changed does not keep the component's description (`export.reading.1`).
+  const needed = preview.ok ? lostDescriptions(base, preview.value.document).map((id) => id.value).filter((id) => !withheld.has(id)) : [];
   return {
     proposal_id: result.value.id,
     base_revision: result.value.base_revision,
@@ -78,6 +80,7 @@ export function proposeOperations(
     },
     ...told,
     ...withheld.notice,
+    ...(needed.length > 0 ? { needs_description: needed } : {}),
     operations_digest: canonicalJson(result.value.operations),
     requires_approval: Boolean(approvalGate && approvalGate.require_approval !== false),
     ...(approvalGate?.ttl_ms !== undefined ? { approval_ttl_ms: approvalGate.ttl_ms } : {}),

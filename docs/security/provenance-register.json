@@ -1,15 +1,15 @@
 {
   "schema": "layouthero-provenance-register/1",
-  "generatedAt": "2026-12-31T12:19:53.006Z",
+  "generatedAt": "2026-12-31T13:08:38.594Z",
   "baseCommit": "0000000000000000000000000000000000000000",
   "method": "pnpm-lock.yaml + Cargo.lock pins; licenses from installed package.json manifests and cached crate Cargo.toml; shipping crate graph from cargo tree -e normal (wasm32 lh-adapter and picture encoders + host lh-cli); materials from repo asset scan",
   "counts": {
-    "entries": 532,
-    "shipping": 186,
-    "approvedShipping": 186,
+    "entries": 534,
+    "shipping": 188,
+    "approvedShipping": 188,
     "excluded": 51,
     "unresolvedShipping": 0,
-    "assetFilesScanned": 71
+    "assetFilesScanned": 73
   },
   "gate": {
     "ok": true,
@@ -445,6 +445,30 @@
       "license": "AGPL-3.0-only",
       "licenseStatus": "approved",
       "distribution": "this repository (packages/core/src/__fixtures__/v41-paragraphs)",
+      "integrity": null,
+      "shipping": true
+    },
+    {
+      "id": "material:packages/core/src/__fixtures__/v41-reading",
+      "kind": "material",
+      "name": "Screen reader baseline: an invented design and its rendered picture (original)",
+      "version": null,
+      "author": "whereapp",
+      "license": "AGPL-3.0-only",
+      "licenseStatus": "approved",
+      "distribution": "this repository (packages/core/src/__fixtures__/v41-reading)",
+      "integrity": null,
+      "shipping": true
+    },
+    {
+      "id": "material:packages/core/src/__fixtures__/v41-structure",
+      "kind": "material",
+      "name": "Page structure baseline: an invented design and its rendered picture (original)",
+      "version": null,
+      "author": "whereapp",
+      "license": "AGPL-3.0-only",
+      "licenseStatus": "approved",
+      "distribution": "this repository (packages/core/src/__fixtures__/v41-structure)",
       "integrity": null,
       "shipping": true
     },

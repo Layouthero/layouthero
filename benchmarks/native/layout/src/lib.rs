@@ -274,6 +274,8 @@ pub struct LayoutEngine {
     emoji: bool,
     /// The language the document draws Japanese and Korean in (`text.cjk.1`).
     cjk: Option<lh_core::TextLanguage>,
+    /// The language chosen for the page of a node (`export.reading.1`), for the shaper.
+    languages: HashMap<Id, String>,
     /// Structural edit whose sibling dependencies are not locally provable.
     uncertain_pending: bool,
     uncertain_full_total: u64,
@@ -320,6 +322,7 @@ impl LayoutEngine {
             text_spans: HashMap::new(),
             emoji: false,
             cjk: None,
+            languages: HashMap::new(),
             uncertain_pending: false,
             uncertain_full_total: 0,
             diagnostics: Vec::new(),
@@ -460,13 +463,27 @@ impl LayoutEngine {
         }
     }
 
+    /// The language chosen for the page of `id`; never a guess. Call it before `add_node` /
+    /// `update_node`.
+    pub fn set_language(&mut self, id: &Id, language: Option<&str>) {
+        match language {
+            Some(language) => self.languages.insert(id.clone(), language.to_string()),
+            None => self.languages.remove(id),
+        };
+    }
+
     fn style_for(&self, node: &Node) -> lh_text::TextStyleOptions {
         let (spans, shown) = self.text_spans.get(&node.id).cloned().unwrap_or_default();
+        let characters = node
+            .text
+            .as_ref()
+            .map_or("", |body| body.characters.as_str());
         let style = text_style(node)
             .with_spans(spans)
             .with_shown(shown)
             .with_emoji(self.emoji && lh_text::has_emoji_font())
-            .with_cjk(self.cjk);
+            .with_cjk(self.cjk)
+            .with_page_language(characters, self.languages.get(&node.id).map(String::as_str));
         match self.token_texts.get(&node.id) {
             Some((height, spacing)) => {
                 let style = style.with_line_height(Some(*height));
@@ -2734,6 +2751,8 @@ mod tests {
             width_overrides: Vec::new(),
             opacity: None,
             clip_content: None,
+            element: None,
+            accessibility: None,
             icon: None,
             baseline_grid: None,
             layout_grids: Vec::new(),
@@ -4804,6 +4823,8 @@ mod tests {
             width_overrides: Vec::new(),
             opacity: None,
             clip_content: None,
+            element: None,
+            accessibility: None,
             icon: None,
             baseline_grid: None,
             layout_grids: Vec::new(),
@@ -5000,6 +5021,26 @@ mod tests {
             ..TextBody::default()
         });
         node
+    }
+
+    /// Layout measures a text in the language it is drawn in (`text.cjk.1`, `export.reading.1`).
+    #[test]
+    fn a_text_is_measured_in_its_own_language_before_that_of_its_page() {
+        let language = |characters: &str, own: Option<&str>| {
+            let mut node = pf03_text("said", characters);
+            node.text.as_mut().unwrap().language = own.and_then(lh_core::TextLanguage::from_tag);
+            let mut engine = LayoutEngine::new(200.0, 200.0);
+            engine.set_cjk(lh_core::TextLanguage::from_tag("zh-Hans"));
+            engine.set_language(&node.id, Some("ja"));
+            engine.style_for(&node).language
+        };
+        assert_eq!(language("\u{76f4}", Some("ko")).as_deref(), Some("ko"));
+        assert_eq!(
+            language("\u{76f4}", None),
+            None,
+            "the document says Chinese"
+        );
+        assert_eq!(language("Said", None).as_deref(), Some("ja"));
     }
 
     fn pf03_install(engine: &mut LayoutEngine, nodes: &[Node]) {

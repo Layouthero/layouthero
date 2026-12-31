@@ -3,17 +3,7 @@
 // requirement this collects the evidence the document has now and names what the changed document would lose.
 // Evidence that was missing before the change is not blamed on it.
 
-import {
-  documentInUse,
-  resolveInstance,
-  resolveNodePaint,
-  resolveNodeTypography,
-  sortedBreakpoints,
-  widthOverrideFor,
-  type BriefDocument,
-  type Document,
-  type Node,
-} from "@layouthero/core";
+import { componentsInUse, documentInUse, withShownElements, resolveInstance, resolveNodePaint, resolveNodeTypography, sortedBreakpoints, widthOverrideFor, type BriefDocument, type Document, type Node, controlRole } from "@layouthero/core";
 import { conflictRequirement, requirementMatchesCta, requirementNames, type BriefConflictRequirement } from "./brief-conflict";
 
 export type BriefResultConflictKind = "SCREEN_LOST" | "CONTENT_LOST" | "COLOUR_LOST" | "CTA_LOST" | "STATE_LOST" | "TEXT_TOO_SMALL";
@@ -63,7 +53,8 @@ function hexes(value: unknown, into: Set<string>): void {
 }
 
 /** What a person can see at one width; `rangeId` null: the widths without their own values. */
-function visibleAt(document: Document, rangeId: string | null): Visible {
+function visibleAt(stored: Document, rangeId: string | null): Visible {
+  const document = withShownElements(stored, componentsInUse(stored));
   const theme = document.manifest.artwork_theme ?? "light";
   const seen: Visible = { ids: new Set(), words: [], colours: new Set(), ctas: 0, sizes: new Map() };
   const note = (node: Node, id: string) => {
@@ -82,7 +73,7 @@ function visibleAt(document: Document, rangeId: string | null): Visible {
       if (!((rangeId ? widthOverrideFor(node, rangeId)?.set.visible : undefined) ?? node.visible)) return;
       seen.ids.add(id);
       note(node, id);
-      const cta = node.semantic_role === "button" || CTA_LAYER_RE.test(node.name);
+      const cta = controlRole(node) === "button" || CTA_LAYER_RE.test(node.name);
       if (cta && !insideCta) seen.ctas += 1;
       if (node.kind === "instance") {
         for (const part of resolveInstance(documentInUse(document), node, theme).resolved_nodes) if (part.node.visible) note(part.node, `${id}/${part.template_node_id.value}`);

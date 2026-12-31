@@ -65,6 +65,8 @@ export interface InlineTextEditorProps {
   nodeId: string;
   nodeName: string;
   pageId: string;
+  /** The chosen language of the page (`export.reading.1`), so that the field shapes letters as the canvas does. */
+  lang?: string | undefined;
   initialText: string;
   /** The drawn size, line height and side of the text, in document px. */
   fontSize: number;
@@ -149,6 +151,7 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
   nodeId,
   nodeName,
   pageId,
+  lang,
   initialText,
   fontSize,
   // The engine's height of a line without one of its own: `font_size * 1.2`.
@@ -951,7 +954,7 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
   return (
     <div
       ref={rootRef}
-      lang={language}
+      lang={language ?? lang}
       className="lh-canvas-inline-editor"
       data-inline-editor="true"
       data-inline-editor-id={nodeId}

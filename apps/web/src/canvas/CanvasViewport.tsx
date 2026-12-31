@@ -5262,6 +5262,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
               nodeId={inlineNode.id.value}
               nodeName={inlineNode.name}
               pageId={pageId}
+              lang={page?.language ?? document.manifest.language}
               initialText={inlineNode.text?.characters ?? ""}
               {...drawnText(document, inlineDrawn!)}
               fontFamily={engineFontFamily(drawnText(document, inlineDrawn!).fontId, inlineNode.surface?.text_composition?.fallback_font_id, document.script_fonts?.emoji)}

@@ -485,6 +485,11 @@ function describeOperation(op: Operation, index: number): OperationDescriptor {
       targetId = "document";
       label = `SetExportPresets ${op.presets.length}`;
       break;
+    case "SetLanguage":
+      targetId = op.page_id?.value ?? "document";
+      if (op.page_id) addRef("page", op.page_id.value);
+      label = `SetLanguage ${op.language ?? "guessed"}`;
+      break;
   }
 
   return { nodeId, index, kind: op.kind, targetId, creates, alsoCreates, references, targets, label };

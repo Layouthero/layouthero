@@ -129,6 +129,12 @@ export const TRAP_WAYS: Record<string, Way> = {
   },
   "a part of a pinned release": (trap) => { released(trap, true); },
   "a part of an old release": (trap) => { released(trap, false); },
+  "what a screen reader hears": () => ({ ...words("x"), element: { tag: "h1" }, accessibility: { label: "Zanzibar label" } }),
+  "the description of a picture": () => ({ kind: "image", asset_ref: null, accessibility: { alt: "Zanzibar picture" } }),
+  "what a screen reader hears of a private part": (trap) => {
+    card(trap, { ...words("x"), element: { tag: "h2" }, accessibility: { label: "Zanzibar label" } });
+    trap.layer("open-instance", instance("card"));
+  },
   "a link in Play": (trap) => {
     const page = trap.document.manifest.pages[0]!;
     page.prototype = { links: [{ id: parseId("zanzibar-link"), source_node_id: parseId("box"), trigger: "click", target_frame_id: parseId("zanzibar-layer") }] };

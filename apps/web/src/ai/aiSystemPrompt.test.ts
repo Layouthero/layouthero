@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DocumentStore, FORMAT_VERSION, createOwnerActor, parseId, type Document } from "@layouthero/core";
+import { CONTAINER_TAGS, DocumentStore, ELEMENT_ROLES, FORMAT_VERSION, TEXT_TAGS, createOwnerActor, parseId, type Document } from "@layouthero/core";
 import { OPERATION_COMMAND_LIST, ProposalEngine, validateOperationBatch } from "@layouthero/proposal";
 import { AI_PROMPT_OPERATION_KINDS, aiPromptExamples, buildOpenAiSystemPrompt } from "./aiSystemPrompt.ts";
 
@@ -24,6 +24,20 @@ describe("OpenAI-compatible system prompt", () => {
     for (const example of aiPromptExamples()) expect(prompt).toContain(JSON.stringify(example));
     expect(prompt).toContain('{"summary"');
     expect(parseId("x").value).toBe("x");
+  });
+
+  it("says which tags and roles a layer can take", () => {
+    const prompt = buildOpenAiSystemPrompt();
+    expect(prompt).toContain("patch.element");
+    expect(prompt).toContain("replaces the whole element record");
+    for (const word of [...TEXT_TAGS, ...CONTAINER_TAGS, ...ELEMENT_ROLES]) expect(prompt).toMatch(new RegExp(`\\b${word}\\b`));
+  });
+
+  it("says what a screen reader can be told, and that the record is replaced whole", () => {
+    const prompt = buildOpenAiSystemPrompt();
+    expect(prompt).toContain("patch.accessibility");
+    expect(prompt).toContain("replaces the whole record, so repeat the keys you keep");
+    for (const key of ['"alt"', '"label"', '"decorative"', '"selected"']) expect(prompt).toContain(key);
   });
 
   it("names the property by which a set follows the width", () => {

@@ -1,0 +1,43 @@
+/* What a layer is in the exported code (export.elements.1): the fields, the page outline and the mark. */
+/* The label stands above its list: "Automatic: ..." needs the whole width in the longer languages. */
+.lh-element-row { display: grid; gap: var(--space-1, 4px); font-size: var(--type-label-size, 12px); }
+.lh-element-row > select { width: 100%; min-width: 0; }
+.lh-element-check { display: inline-flex; align-items: center; gap: var(--space-1, 4px); font-size: var(--type-label-size, 12px); }
+/* What a screen reader hears, and the language of the pages (export.reading.1). */
+.lh-element-row > textarea { width: 100%; min-width: 0; resize: vertical; }
+.lh-element-row > input { width: 100%; min-width: 0; }
+.lh-language { display: grid; gap: var(--space-2, 8px); padding-block: var(--space-2, 8px); }
+.lh-element-mark { flex: none; padding: 0 5px; border: 1px solid var(--border, #d6dae5); border-radius: 4px; font-size: 12px; line-height: 1.5; color: var(--muted, #58637b); }
+/* The filter of the layers below stays at the top and paints a little above itself: room for that. */
+.lh-outline { font-size: var(--type-label-size, 12px); margin-bottom: var(--space-3, 12px); }
+.lh-outline > summary { cursor: pointer; padding: var(--space-2, 8px) 0; }
+/* A soft shade at the end that has more, drawn behind the rows: the list says that it scrolls. */
+.lh-outline ul {
+  margin: 0; padding: 0; list-style: none; max-height: min(22rem, 35vh); overflow-y: auto; border-block: 1px solid var(--line);
+  background:
+    linear-gradient(var(--panel) 40%, transparent) top / 100% 24px no-repeat local,
+    linear-gradient(transparent, var(--panel) 60%) bottom / 100% 24px no-repeat local,
+    linear-gradient(color-mix(in srgb, currentColor 16%, transparent), transparent) top / 100% 10px no-repeat scroll,
+    linear-gradient(transparent, color-mix(in srgb, currentColor 16%, transparent)) bottom / 100% 10px no-repeat scroll;
+}
+/* While the outline is open the panel holds still: the outline stays where it is and the layers scroll below it. */
+:is(.lh-design-panel-scroll, .lh-drawer-content):has(> .lh-outline[open]) { display: flex; flex-direction: column; }
+:is(.lh-design-panel-scroll, .lh-drawer-content) > .lh-outline[open] { flex: none; }
+:is(.lh-design-panel-scroll, .lh-drawer-content):has(> .lh-outline[open]) > .lh-layer-tree-wrap { flex: 1 0 0; min-height: 10rem; overflow-y: auto; scroll-padding-top: 48px; }
+:is(.lh-design-panel-scroll, .lh-drawer-content):has(> .lh-outline[open]) > .lh-layer-tree-wrap:has(.lh-page-sections-first) { scroll-padding-bottom: 72px; }
+/* Its parts keep their heights: it is the list that scrolls, not the rows that are squeezed. */
+:is(.lh-design-panel-scroll, .lh-drawer-content):has(> .lh-outline[open]) > .lh-layer-tree-wrap > * { flex-shrink: 0; }
+/* In a side panel the list takes what leaves the layers their room, however high the window and the pages above are. */
+.lh-design-panel-scroll:has(> .lh-outline[open]) { container-type: size; }
+.lh-design-panel-scroll > .lh-outline[open] ul { max-height: clamp(4rem, calc(100cqh - 15rem), 22rem); }
+/* A half screen of a phone has less room. */
+.lh-drawer--sheet .lh-outline ul { max-height: 9rem; }
+.lh-outline select { flex: none; width: auto; }
+.lh-outline li { display: flex; align-items: center; gap: var(--space-1, 4px); }
+.lh-outline-entry { display: flex; flex: 1; min-width: 0; align-items: center; gap: var(--space-2, 8px); padding: 4px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.lh-outline-entry[aria-current="true"] { background: var(--selection, #edeaff); }
+.lh-outline-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: 1.35; }
+@media (pointer: coarse) {
+  .lh-outline > summary, .lh-outline-entry, .lh-outline select, .lh-element-row > select, .lh-element-row > input, .lh-element-row > textarea, .lh-element-check { min-height: var(--touch-target, 44px); }
+  .lh-outline > summary { display: flex; align-items: center; }
+}

@@ -37,6 +37,7 @@ jobs:
         core/src/svgImportRejection.test.ts
         core/src/withoutPrivateLayers.test.ts
         export/src/exportScale.test.ts
+        export/src/siteChecks.test.ts
         export/src/svgBytes.test.ts
         quality/src/designSystem.test.ts
     steps:
@@ -130,6 +131,7 @@ jobs:
         src/canvas/variantSetEdits.test.ts
         src/export/exportWorker.browser.test.ts
         src/real/findInsert.real.browser.test.ts
+        src/routes/siteChecksCard.test.tsx
         src/real/seeThemAll.real.browser.test.ts
         src/real/pictureExport.real.browser.test.ts
         src/real/playMotion.real.browser.test.ts

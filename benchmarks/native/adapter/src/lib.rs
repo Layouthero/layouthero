@@ -152,7 +152,12 @@ pub fn run_responsive_oracle(doc: &Document) -> Result<ResponsiveOracleResult, A
         let mut engine = LayoutEngine::new(width as f32, 1000.0);
         engine.set_breakpoints(&doc.manifest.breakpoints);
         for page in &doc.manifest.pages {
+            let language = page
+                .language
+                .as_deref()
+                .or(doc.manifest.language.as_deref());
             for node in &page.nodes {
+                engine.set_language(&node.id, language);
                 let mut resolved_node = node.clone();
                 resolved_node.layout = resolve_node_layout(doc, node, artwork_theme);
                 if let Some(typography) = resolve_node_typography(doc, node, artwork_theme)
@@ -215,7 +220,12 @@ pub fn render_document(
     let mut engine = LayoutEngine::new(width, height);
     engine.set_breakpoints(&doc.manifest.breakpoints);
     for page in &doc.manifest.pages {
+        let language = page
+            .language
+            .as_deref()
+            .or(doc.manifest.language.as_deref());
         for node in &page.nodes {
+            engine.set_language(&node.id, language);
             engine.add_node(node, node.parent_id.clone());
         }
     }
@@ -378,6 +388,7 @@ mod tests {
                     export_areas: Vec::new(),
                     prototype: None,
                     canvas_color: None,
+                    language: None,
                     ordered_root_ids: vec![],
                     sections: Vec::new(),
                     guides: Vec::new(),
@@ -386,6 +397,7 @@ mod tests {
                 revision: 1,
                 artwork_theme: None,
                 breakpoints: Vec::new(),
+                language: None,
             },
             tokens: vec![],
             components: vec![],
@@ -474,6 +486,8 @@ mod tests {
                 width_overrides: Vec::new(),
                 opacity: None,
                 clip_content: None,
+                element: None,
+                accessibility: None,
                 icon: None,
                 baseline_grid: None,
                 layout_grids: Vec::new(),
@@ -619,6 +633,8 @@ mod tests {
                     width_overrides: Vec::new(),
                     opacity: None,
                     clip_content: None,
+                    element: None,
+                    accessibility: None,
                     icon: None,
                     baseline_grid: None,
                     layout_grids: Vec::new(),

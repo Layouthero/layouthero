@@ -55,6 +55,8 @@ import { gridRowsUsed, gridTracksError, sameRowTracks, storedGridLayout } from "
 import { normalizedStackOrder, stackOrderError } from "./layoutOrder";
 import { layoutItemSetError, normalizedAlignSelf, normalizedKeepsSpace, normalizedMargin, normalizedSizeRel, type AlignSelf, type Margin, type SizeRel } from "./layoutItem";
 import { opacityOperationIssue } from "./opacity";
+import { elementOperationIssue, normalizedElement, type ElementSettings } from "./elements";
+import { normalizedAccessibility, readingOperationIssue, type AccessibilitySettings } from "./reading";
 import { canvasColorError, normalizedPaintFields } from "./paintFields";
 import { cleanGuide, guidesError, type Guide, type GuideAxis } from "./guides";
 import type { Rgba } from "./surface";
@@ -322,6 +324,10 @@ export interface NodePatch {
   own_size?: OwnSize | null;
   /** All rows of the layer (`export.settings.1`); `null` and `[]` remove them. */
   export_settings?: ExportRow[] | null;
+  /** Tag and role in exported code (`export.elements.1`); replaces the whole record, `null` removes it. */
+  element?: ElementSettings | null;
+  /** Replaces what a screen reader hears of the layer; `null` removes it (export.reading.1). */
+  accessibility?: AccessibilitySettings | null;
   /** Drawing order among the siblings of an auto layout (`layout.order.1`); `null` and `0` remove it. */
   stack_order?: number | null;
 }
@@ -444,6 +450,13 @@ export interface OperationUpdateToken {
 export interface OperationDeleteToken {
   kind: "DeleteToken";
   id: Id;
+}
+
+/** The language of the project, or of one page when it differs; `null` leaves it to be guessed (export.reading.1). */
+export interface OperationSetLanguage {
+  kind: "SetLanguage";
+  page_id?: Id;
+  language: string | null;
 }
 
 export interface OperationSetArtworkTheme {
@@ -1035,6 +1048,7 @@ export type Operation =
   | OperationMoveTokenCollection
   | OperationMoveTokens
   | OperationSetArtworkTheme
+  | OperationSetLanguage
   | OperationBindToken
   | OperationBindItemToken
   | OperationCreateComponent
@@ -1312,7 +1326,9 @@ function isUnlockOnlyPatch(patch: NodePatch): boolean {
     patch.style === undefined &&
     patch.effect_style === undefined &&
     patch.variant_tokens === undefined &&
-    patch.own_size === undefined
+    patch.own_size === undefined &&
+    patch.element === undefined &&
+    patch.accessibility === undefined
   );
 }
 
@@ -1755,6 +1771,7 @@ function computePreviewDiff(prev: Document, next: Document): PreviewDiff {
       added_ids.push(nextEntry.page.id);
     } else if (
       prevEntry.page.name !== nextEntry.page.name ||
+      prevEntry.page.language !== nextEntry.page.language ||
       prevEntry.index !== nextEntry.index ||
       !sameCanonicalJson(prevEntry.page.sections ?? [], nextEntry.page.sections ?? []) ||
       !sameCanonicalJson(prevEntry.page.export_areas ?? [], nextEntry.page.export_areas ?? []) ||
@@ -1816,6 +1833,7 @@ function computePreviewDiff(prev: Document, next: Document): PreviewDiff {
     reordered(prevTokens, nextTokens) ||
     reordered(prevCollections, nextCollections) ||
     (prev.manifest.artwork_theme ?? "light") !== (next.manifest.artwork_theme ?? "light") ||
+    prev.manifest.language !== next.manifest.language ||
     !sameCanonicalJson(prev.manifest.breakpoints ?? [], next.manifest.breakpoints ?? [])
   ) {
     modified_ids.push(next.manifest.document_id);
@@ -1953,6 +1971,8 @@ function collectTargetIds(operations: Operation[]): Id[] {
       case "RemoveGuide":
         // A guide id is unique among its owner's guides only: the owner names what the operation aims at.
         return op.node_id ?? op.page_id;
+      case "SetLanguage":
+        return op.page_id ?? { value: "language" };
       case "CreateNode":
         return op.node.id;
       case "CreateToken":
@@ -3254,7 +3274,7 @@ export class DocumentStore {
     batchDeleted: Set<string>,
     batchUnlinked: BatchUnlinked
   ): CommandError | null {
-    const textIssue = textOperationIssue(doc, op) ?? opacityOperationIssue(doc, op);
+    const textIssue = textOperationIssue(doc, op) ?? opacityOperationIssue(doc, op) ?? elementOperationIssue(doc, op, () => componentsInUse(doc)) ?? readingOperationIssue(doc, op);
     if (textIssue) {
       return op.kind === "SetOverride"
         ? commandError("INVALID_OVERRIDE", textIssue, { instanceId: op.instance_id.value, key: op.key })
@@ -4718,6 +4738,17 @@ export class DocumentStore {
         rest.splice(at, 0, ...ids.map((id) => byId.get(id)!));
         doc.tokens = rest;
         changedIds.push(...op.ids.map((id) => deepClone(id)));
+        return null;
+      }
+      case "SetLanguage": {
+        const page = op.page_id ? doc.manifest.pages.find((item) => item.id.value === op.page_id!.value) : undefined;
+        if (op.page_id && !page) {
+          return commandError("NODE_NOT_FOUND", `Page ${op.page_id.value} not found`, { id: op.page_id.value });
+        }
+        const owner: { language?: string } = page ?? doc.manifest;
+        if (op.language === null) delete owner.language;
+        else owner.language = op.language;
+        changedIds.push(deepClone(op.page_id ?? doc.manifest.document_id));
         return null;
       }
       case "SetArtworkTheme": {
@@ -6416,6 +6447,16 @@ function applyNodePatchFields(node: Node, patch: NodePatch): void {
     } else {
       node.surface = normalizedPaintFields(cloned.surface);
     }
+  }
+  if (cloned.element !== undefined) {
+    const element = normalizedElement(cloned.element);
+    if (element) node.element = element;
+    else delete node.element;
+  }
+  if (cloned.accessibility !== undefined) {
+    const accessibility = normalizedAccessibility(cloned.accessibility);
+    if (accessibility) node.accessibility = accessibility;
+    else delete node.accessibility;
   }
   if (cloned.stack_order !== undefined) {
     // 0 is what a layer without the field has.

@@ -15,7 +15,7 @@ export interface PrivateLibrary {
   withoutWrites: Document;
 }
 
-const textField = /(?:^|\.)(text|name|characters|label|bullet|prefix|suffix)$/;
+const textField = /(?:^|\.)(text|name|characters|label|alt|title|description|bullet|prefix|suffix)$/;
 
 /** References are not inferred from literal words a person writes. */
 function named(value: unknown, ids: ReadonlySet<string>, into = new Set<string>()): Set<string> {

@@ -173,6 +173,17 @@ describe("replace with a component", () => {
     expect(inst.width_overrides).toEqual([{ range_ids: [{ value: "bp-1" }], set: { grid_cell: { column: 1, row: 1 } } }]);
   });
 
+  it("keeps the tag and the name for a screen reader, not the words for the old picture", () => {
+    const old = frame("old", [text("kid", "old")]);
+    old.element = { tag: "nav" };
+    old.accessibility = { label: "Main menu", alt: "A red car", selected: true };
+    const document = docWith([old, text("kid", "old")]);
+    const after = apply(document, replaceWithComponentCommand({ document, nodeIds: ["old"], componentId: "badge" }));
+    const inst = after.manifest.pages[0]!.nodes.find((n) => n.kind === "instance")!;
+    expect(inst.element).toEqual({ tag: "nav" });
+    expect(inst.accessibility).toEqual({ label: "Main menu", selected: true });
+  });
+
   it("removes and counts links that lead to the replaced frame", () => {
     const document = docWith([frame("home", []), frame("target", [])]);
     document.manifest.pages[0]!.prototype = {

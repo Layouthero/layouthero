@@ -99,6 +99,8 @@ export interface ExportContext {
   cutAtEdge?: ReadonlySet<string>;
   /** Modes of the pages being written: what the tokens depend on, the tokens layers use, and what elements say. */
   modes?: { axes: ModeAxes; used: ReadonlySet<string>; said: ModeMap[] };
+  /** Layers whose name is private; see `ExpandedDocument`. */
+  privateLayers?: ReadonlySet<string>;
   /** The language of the page being written. */
   language?: string;
   /** The looks of the controls of the page; absent where nothing draws one. */

@@ -3,12 +3,14 @@
 // looked at for them, and doing it now would change the bytes of old documents.
 // Mirrors `added_features.rs`.
 import { COMPONENT_DESCRIPTION_FEATURE, componentUsesDescription } from "./componentDescription";
+import { EXPORT_ELEMENTS_FEATURE, nodeUsesElement } from "./elements";
 import { componentUsesIcons, nodeUsesIcons } from "./icons";
 import { componentUsesProperties2 } from "./componentProperties";
 import { documentUsesComponentSets, documentUsesComponentStates, documentUsesWidthVariant, WIDTH_VARIANT_FEATURE } from "./componentSets";
 import { componentUsesGridTracks, nodeUsesGridTracks } from "./gridTracks";
 import { documentUsesPageGuides, nodeUsesGuides } from "./guides";
 import { EXPORT_SETTINGS_FEATURE, documentUsesExportSettings, nodeUsesExportSettings } from "./exportSettings";
+import { EXPORT_READING_FEATURE, documentUsesLanguage, nodeUsesAccessibility } from "./reading";
 import { componentUsesOpacity, nodeUsesOpacity } from "./opacity";
 import {
   documentUsesCanvasColor,
@@ -133,6 +135,8 @@ export const ADDED_FEATURES: readonly AddedFeature[] = [
   { name: ANIMATED_PICTURES_FEATURE, document: (document) => documentUsesAnimatedPictures(document) },
   { name: "guides.1", node: (node) => nodeUsesGuides(node), document: (document) => documentUsesPageGuides(document) },
   { name: "layout.grid-tracks.1", node: (node) => nodeUsesGridTracks(node), component: (component) => componentUsesGridTracks(component) },
+  { name: EXPORT_ELEMENTS_FEATURE, node: (node) => nodeUsesElement(node) },
+  { name: EXPORT_READING_FEATURE, node: (node) => nodeUsesAccessibility(node), document: (document) => documentUsesLanguage(document) },
 ];
 
 const NEW_LOOK_SUFFIXES = new Set(["surface.fills", "surface.strokes", "surface.shadows", "surface.blur", "surface.more_blur", "asset_ref", "style", "effect_style"]);

@@ -13,6 +13,7 @@ type ShownField = Exclude<keyof Node, "id"> | PatchOf<"UpdateNode", "patch"> | P
 
 /** Document fields of a layer that have a name for people. */
 const FIELDS = {
+  accessibility: "ai.field.accessibility",
   alias: "ai.field.alias",
   align_self: "ai.field.align_self",
   artwork_theme: "ai.field.artwork_theme",
@@ -22,6 +23,7 @@ const FIELDS = {
   children: "ai.field.children",
   clip_content: "ai.field.clip_content",
   component_ref: "ai.field.component_ref",
+  element: "ai.field.element",
   effect_style: "ai.field.effect_style",
   export_settings: "ai.field.export_settings",
   fill_color_opacity: "ai.field.fill_color_opacity",
@@ -90,11 +92,21 @@ function detailOf(t: Translate, operation: Operation): { text: string; color?: s
     }
     case "UpdateNode": {
       const { patch } = operation;
+      const quoted = (text: string) => ({ text: t("ai.op.quoted", { text: text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}…` : text }) });
       const characters = patch.text?.characters;
-      if (characters !== undefined) return { text: t("ai.op.quoted", { text: characters.length > MAX_TEXT ? `${characters.slice(0, MAX_TEXT)}…` : characters }) };
+      if (characters !== undefined) return quoted(characters);
+      // The words a screen reader will hear are accepted with the proposal, so they are shown.
+      if (patch.accessibility !== undefined) {
+        const said = patch.accessibility?.alt || patch.accessibility?.label;
+        if (said) return quoted(said);
+        if (patch.accessibility?.decorative) return { text: t("ai.value.decorative") };
+        if (!patch.accessibility) return { text: t("ai.value.none") };
+      }
       if (patch.paint?.kind === "solid") return solid(patch.paint);
       return { text: fieldNames(t, Object.keys(patch)) };
     }
+    case "SetLanguage":
+      return operation.language === null ? { text: t("ai.value.none") } : { text: operation.language };
     case "SetWidthOverride":
       return { text: fieldNames(t, Object.keys(operation.set)) };
     default:

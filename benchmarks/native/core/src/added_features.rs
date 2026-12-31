@@ -4,8 +4,8 @@
 //! Mirrors `addedFeatures.ts`.
 
 use crate::{
-    Component, Document, Node, editor_fields, export_settings, paint_fields, project_fonts,
-    variable_features,
+    Component, Document, Node, editor_fields, elements, export_settings, paint_fields,
+    project_fonts, reading, variable_features,
 };
 
 pub(crate) struct AddedFeature {
@@ -293,6 +293,18 @@ pub(crate) const ADDED_FEATURES: &[AddedFeature] = &[
         node: crate::grid_tracks::node_uses_grid_tracks,
         component: crate::grid_tracks::component_uses_grid_tracks,
         document: |_| false,
+    },
+    AddedFeature {
+        name: elements::EXPORT_ELEMENTS_FEATURE,
+        node: elements::node_uses_element,
+        component: paint_fields::no_component_field,
+        document: |_| false,
+    },
+    AddedFeature {
+        name: reading::EXPORT_READING_FEATURE,
+        node: reading::node_uses_accessibility,
+        component: paint_fields::no_component_field,
+        document: reading::document_uses_language,
     },
 ];
 

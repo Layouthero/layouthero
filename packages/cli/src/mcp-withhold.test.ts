@@ -134,7 +134,7 @@ describe("mcp serve leaves withheld layers out", () => {
     const listed = JSON.parse((await served.server.handleRequest(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" })))!)
       .result.tools.map((t: any) => t.name).sort();
     // A new tool must be sorted into one of these two lists.
-    const reading = ["audit", "colors", "inspect", "read", "reload"];
+    const reading = ["audit", "check_site", "colors", "inspect", "read", "reload"];
     // "icons" searches the built-in sets and otherwise proposes; it has its own case below.
     // `export_picture` reads too, but answers with a picture: mcp-picture-withheld.test.ts covers what it shows.
     // `export_all` and `export_assets` answer with files: exportAllSvg.test.ts and exportAssets.test.ts compare them.
@@ -403,7 +403,7 @@ it.each(["zz-hidden", "text"])("accepts a new layer name and text that spell the
   page.nodes[0]!.children[1] = hidden.id = parseId(hiddenId);
   hidden.visible = false;
   const served = await serve(false, document);
-  const title = layer({ id: "new-title", name: hiddenId, characters: hiddenId });
+  const title = { ...layer({ id: "new-title", name: hiddenId, characters: hiddenId }), accessibility: { label: hiddenId } };
   const reply = await call(served, "propose", { operations: [{ kind: "CreateNode", page_id: page.id, node: title }] });
   expect(reply.error).toBeUndefined();
   expect(reply.data.diff.added_ids).toEqual([{ value: "new-title" }]);

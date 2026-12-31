@@ -1,6 +1,7 @@
 // HTML/CSS semantic export — M4-02.
 // Converts LayoutHero Document to semantic HTML + CSS with tokens, layout, and diagnostics.
 import {
+  askedTag,
   onlyPrivateLetters,
   drawingBoxOf,
   iconOf,
@@ -53,6 +54,8 @@ import { needsOwnBox, type ExtraRule } from "./strokeBox";
 import { imageFillUrl, shadowCss, surfaceToCss } from "./surface";
 import { iconNoticeFiles } from "./iconNotice";
 import { drawingFrame, isNetworkNode, networkMask, networkSvg } from "./networkSvg";
+import { planElements, tagOf } from "./elements";
+import { spokenName, spokenOf, type Spoken } from "./reading";
 import { inStoredIds } from "./expandInstances";
 import { expandForExport, type ExportExpansion } from "./widthCopies";
 import { framesCutAtTheirEdge, roomBefore, fromPageOrigin, lookFromPageOrigin, onPage, pageOrigin } from "./pageOrigin";
@@ -490,7 +493,8 @@ function nodeStyleWithoutRoom(
     layout: resolveNodeLayout(document, authored, theme),
     ...(corners ? { surface: { ...authored.surface, corners } } : {}),
   };
-  const style: Record<string, string> = { boxSizing: "border-box", margin: "0", padding: "0", border: "0" };
+  // What the browser gives the element and the canvas does not draw. The styles of the layer come after.
+  const style: Record<string, string> = { boxSizing: "border-box", margin: "0", padding: "0", border: "0", ...elementStyle(node) };
   const anchored = isAnchoredChild(node, parent);
   const flow = isFlowChild(node, parent);
   const span = node.grid_span?.columns ?? 1;
@@ -525,7 +529,7 @@ function nodeStyleWithoutRoom(
     style.backgroundColor = color;
   }
   // A <button> has a grey background of its own.
-  if (node.semantic_role === "button" && !style.backgroundColor) style.backgroundColor = "transparent";
+  if (tagOf(node) === "button" && !style.backgroundColor) style.backgroundColor = "transparent";
   // A frame hides what its layers draw outside it. A path draws outside its own box, so it is not clipped.
   if (clipsContent(node) && node.children.length > 0 && !isNetworkNode(node)) style.overflow = "hidden";
 
@@ -615,6 +619,22 @@ function glassStyle(node: Node, style: Record<string, string>, opacity: string |
 const inlineStyle = (style: Record<string, string>): string =>
   escapeHtml(Object.entries(style).map(([key, value]) => `${toCssProperty(key)}:${value}`).join(";"));
 
+/** List markers, and the colour, lines and text settings a button or a link would take from the browser. */
+function elementStyle(node: Node): Record<string, string> {
+  switch (node.element?.tag) {
+    case "ul":
+    case "ol":
+    case "li":
+      return { listStyleType: "none" };
+    case "button":
+      return { color: "inherit", textAlign: "inherit", letterSpacing: "inherit", lineHeight: "inherit" };
+    case "a":
+      return { color: "inherit", textDecoration: "none" };
+    default:
+      return {};
+  }
+}
+
 /** The size the format writes for "no limit". */
 const NO_LIMIT = 100_000;
 
@@ -696,28 +716,8 @@ function escapeHtml(value: string): string {
     .replaceAll("'", "&#39;");
 }
 
-function semanticTag(node: Node): string {
-  switch (node.semantic_role) {
-    case "button":
-      return "button";
-    case "link":
-      return "a";
-    case "heading":
-      return "h2";
-    case "main":
-      return "main";
-    case "header":
-      return "header";
-    case "footer":
-      return "footer";
-    default:
-      if (node.kind === "text") return "p";
-      return "div";
-  }
-}
-
 /** Whether a link inside this layer would sit inside another link or a button, which HTML does not allow. */
-const isInteractive = (node: Node): boolean => ["a", "button"].includes(semanticTag(node));
+const isInteractive = (node: Node): boolean => ["a", "button"].includes(tagOf(node));
 
 /** The layers that lie inside a link or a button, themselves included. */
 function insideInteractive(document: Document, node: Node): boolean {
@@ -738,18 +738,19 @@ function underPhrasing(document: Document, node: Node): boolean {
   for (let left = nodes.size; at && left > 0; left -= 1) {
     const parent: string | undefined = at.parent_id?.value;
     at = parent === undefined ? undefined : nodes.get(parent);
-    if (at && ["a", "button", "h2"].includes(semanticTag(at))) return true;
+    const parentTag = at ? tagOf(at) : undefined;
+    if (parentTag && (parentTag === "a" || parentTag === "button" || /^h[1-6]$/.test(parentTag))) return true;
   }
   return false;
 }
 
 /** The blocks that neither a button nor a heading may hold, however deep. */
-const BLOCKS = new Set(["div", "p", "h2", "main", "header", "footer"]);
+const BLOCKS = new Set(["div", "p", "h1", "h2", "h3", "h4", "h5", "h6", "main", "header", "footer", "section", "article", "nav", "aside", "figure", "ul", "ol", "li", "form", "blockquote"]);
 
 /** What the layers inside this one stand in. */
 function withinLayer(node: Node, around: ExportContext["within"]): ExportContext["within"] {
-  const tag = semanticTag(node);
-  if (tag === "h2" || tag === "button") return { ...around, phrasing: true, ...(tag === "button" ? { button: true } : {}) };
+  const tag = tagOf(node);
+  if (/^h[1-6]$/.test(tag) || tag === "button") return { ...around, phrasing: true, ...(tag === "button" ? { button: true } : {}) };
   return tag === "a" ? { ...around, link: true } : around;
 }
 
@@ -762,7 +763,7 @@ const isNested = (tag: string, within: ExportContext["within"]): boolean =>
  * `span`: every layer there is laid out by its parent or by its place, so the browser draws it as a block all the same.
  */
 function placedElement(node: Node, control: ExportControl | undefined, element: string | undefined, context: ExportContext): { tag: string; attributes: Record<string, string> } {
-  const own = element ?? semanticTag(node);
+  const own = element ?? tagOf(node);
   const nested = isNested(own, context.within);
   const written = control
     ? controlElement(own, control, nested || (context.looks?.nested.has(control.id) ?? false))
@@ -803,14 +804,14 @@ const paragraphLinks = (pieces: readonly ParagraphPiece[]) =>
   }));
 
 /** The phrasing content of an element takes no `div` and no `p`. */
-const PHRASING = new Set(["p", "span", "button", "a", "h2"]);
+const PHRASING = new Set(["p", "span", "button", "a", "h1", "h2", "h3", "h4", "h5", "h6"]);
 
 /**
  * The element of a text layer and of each of its paragraphs, when paragraphs are blocks. A link or a button
  * cannot hold a list: a text with items is then a `div`, and says so.
  */
 function blockTags(node: Node, document: Document, diags: ExportDiagnostic[]): { element: string; block: "p" | "span" } {
-  let own = semanticTag(node);
+  let own = tagOf(node);
   if (isInteractive(node) && listItemsOf(node.text!).length > 0) {
     own = "div";
     diags.push({
@@ -976,7 +977,7 @@ function textHtml(
     if (spacing === undefined) html = `<span class="${name}__f">${html}</span>`;
   }
   if (webkitSign) rules.add(webkitSign);
-  const tag = PHRASING.has(element ?? semanticTag(node)) ? "span" : "div";
+  const tag = PHRASING.has(element ?? tagOf(node)) ? "span" : "div";
   const cutLine = cutLineRules(node, document, context);
   if (cutLine) html = `<${tag} class="${name}__b"><span class="${name}__e"></span><span class="${name}__s"></span>${html}</${tag}>`;
   for (const wrapper of [...wrappers].reverse()) {
@@ -995,7 +996,7 @@ function textHtml(
 }
 
 /** Whether the element of a text lays its content out as a column. */
-const isColumn = (node: Node) => node.semantic_role === "button" || textVerticalAlignOf(node.text) !== undefined || textTrimOf(node.text) !== undefined;
+const isColumn = (node: Node) => askedTag(node) === "button" || textVerticalAlignOf(node.text) !== undefined || textTrimOf(node.text) !== undefined;
 
 /** The same as arguments of `React.createElement`, and the element the text stands in. */
 function textJsx(layer: Node, document: Document, context: ExportContext, diags: ExportDiagnostic[]): { jsx: string; element?: string; rules: string[]; hidden?: boolean } {
@@ -1102,7 +1103,7 @@ function textJsx(layer: Node, document: Document, context: ExportContext, diags:
     if (spacing === undefined) jsx = inFill(jsx);
   }
   if (webkitSign) rules.add(webkitSign);
-  const tag = PHRASING.has(element ?? semanticTag(node)) ? "span" : "div";
+  const tag = PHRASING.has(element ?? tagOf(node)) ? "span" : "div";
   // The rule for WebKit is the one thing the style of the element cannot say: the box takes a class for it.
   const ragged = webkitRagged(node, cssClassName(node), clamped);
   if (ragged) rules.add(ragged);
@@ -1244,7 +1245,23 @@ const isIconDrawing = (node: Node): boolean => isNetworkNode(node) && drawingBox
  * is decoration.
  */
 function drawingLabel(node: Node): string | undefined {
-  return isIconDrawing(node) ? iconOf(node)?.label : undefined;
+  if (!isIconDrawing(node) || node.accessibility?.decorative) return undefined;
+  return spokenName(node) ?? iconOf(node)?.label;
+}
+
+/**
+ * What the element of a layer and the `<svg>` in it say. The record of a drawing in a plain box is what the
+ * drawing itself says; else the element says it, and the drawing keeps the label of its icon.
+ */
+function voice(node: Node, tag: string, drawing: boolean, document: Document, diags: ExportDiagnostic[]): { spoken: Spoken; drawingName: string | undefined } {
+  const role = node.element?.role;
+  const onDrawing = drawing && tag === "div" && role === undefined;
+  // Of a drawing that speaks itself, only being the chosen one is a matter of the element.
+  const asked = onDrawing ? { ...node, accessibility: node.accessibility?.selected ? { selected: true as const } : undefined } : node;
+  const spoken = spokenOf(asked, { tag, role, content: () => holdsContent(node, document) }, diags);
+  const own = isIconDrawing(node) ? iconOf(node)?.label : undefined;
+  const drawingName = node.accessibility?.decorative ? undefined : onDrawing ? (spokenName(node) ?? own) : own;
+  return { spoken, drawingName };
 }
 
 /** The color token that colors a drawing, and its value there; null when the layer's own color does. */
@@ -1332,21 +1349,21 @@ interface HtmlContent {
 }
 
 /** A drawing of a network layer as HTML, with the ground it blurs. */
-function drawingHtml(node: Node, drawing: string, glass: Glass): string {
+function drawingHtml(node: Node, drawing: string, glass: Glass, drawingName: string | undefined): string {
   const style = inlineStyle({ ...NETWORK_SVG_STYLE, ...glass.drawing });
   const ground = Object.keys(glass.ground).length > 0 ? `<span aria-hidden="true" style="${inlineStyle(glass.ground)}"></span>` : "";
   const frame = Object.entries(drawingFrame(node)).map(([key, value]) => `${key}="${value}"`).join(" ");
-  const label = drawingLabel(node);
-  const spoken = label ? `role="img" aria-label="${escapeHtml(label)}"` : 'aria-hidden="true"';
+  const spoken = drawingName ? `role="img" aria-label="${escapeHtml(drawingName)}"` : 'aria-hidden="true"';
   return `${ground}<svg ${frame} ${spoken} style="${style}">${drawing}</svg>`;
 }
 
 /** The words and the drawing of one layer; `glass` is what its declarations took from the drawing. */
-function ownHtml(node: Node, document: Document, context: ExportContext, diags: ExportDiagnostic[], glass: Glass): HtmlContent {
+function ownHtml(node: Node, document: Document, context: ExportContext, diags: ExportDiagnostic[], glass: Glass, drawingName?: string): HtmlContent {
   const text = node.text && "characters" in node.text ? textHtml(node, document, context, diags) : undefined;
   const drawing = networkDrawing(node, { ...context, document }, diags);
+  const name = drawing === null ? undefined : (drawingName ?? drawingLabel(node));
   return {
-    html: `${drawing === null ? "" : drawingHtml(node, drawing, glass)}${text?.html ?? ""}`,
+    html: `${drawing === null ? "" : drawingHtml(node, drawing, glass, name)}${text?.html ?? ""}`,
     rules: text?.rules ?? [],
     ...(text?.element ? { element: text.element } : {}),
     ...(text?.hidden ? { hidden: true } : {}),
@@ -1445,7 +1462,9 @@ function exportNode(
 
   // Under looks a layer can hold other words or another drawing: each stands once, and the rules show one.
   const looks = context.looks as Looks<HtmlContent> | undefined;
-  const variants = looks?.contents.get(node.id.value) ?? [ownHtml(node, document, context, diags, glass)];
+  const baseTag = tagOf(node);
+  const { spoken, drawingName } = voice(node, baseTag, isNetworkNode(node), document, diags);
+  const variants = looks?.contents.get(node.id.value) ?? [ownHtml(node, document, context, diags, glass, drawingName)];
   cssRules.push(...variants.flatMap((variant) => variant.rules).flatMap((item) => item.split("\n")));
   let innerHtml = variants.length > 1 ? variants.map((variant, index) => `<span class="lh__w lh__w${index}">${variant.html}</span>`).join("") : variants[0]!.html;
   innerHtml += childrenHtml;
@@ -1458,14 +1477,28 @@ function exportNode(
   const control = looks?.controls.get(node.id.value);
   const written = placedElement(node, control, element, context);
   const tag = written.tag;
-  const label = looks?.named.has(node.id.value) ? null : addedLabel(node, context.document);
+  const role = written.attributes.role ?? node.element?.role ?? spoken.role;
+  const empty = !hasWords(node, document);
+  const ariaLabel =
+    spoken.label !== undefined
+      ? spoken.label
+      : !looks?.named.has(node.id.value) && needsName(node, tag) && empty && !spoken.hidden
+        ? node.name
+        : null;
+  const hidden = spoken.hidden || (ariaLabel === null && saysNothing(node, variants, null, looks));
+  const extraAttrs = Object.entries(written.attributes)
+    .filter(([name]) => name !== "role")
+    .map(([name, value]) => ` ${name}="${value}"`)
+    .join("");
   // A link of a layer has no address, and an <a> without one takes no focus on its own.
   const roleAttrs =
-    (tag === "button" ? ' type="button"' : "") +
-    (tag === "a" && !control ? ' tabindex="0"' : "") +
-    Object.entries(written.attributes).map(([name, value]) => ` ${name}="${value}"`).join("") +
-    (label === null ? "" : ` aria-label="${escapeHtml(label)}"`) +
-    (saysNothing(node, variants, label, looks) ? ' aria-hidden="true"' : "");
+    (tag === "button" ? ` type="${node.element?.submit ? "submit" : "button"}"` : "") +
+    (role ? ` role="${escapeHtml(role)}"` : "") +
+    (tag === "a" && !control && !written.attributes.tabindex ? ' tabindex="0"' : "") +
+    extraAttrs +
+    (ariaLabel === null ? "" : ` aria-label="${escapeHtml(ariaLabel)}"`) +
+    (hidden ? ' aria-hidden="true"' : "") +
+    (spoken.selected ? ' aria-selected="true"' : "");
   const modeAttrs = modeWords(context, node.modes, () => modesAt(document, node));
   const language = cjkLanguageOfNode(node, document);
   const shown = shownByRange.has(node.id.value) || (looks?.layers.has(node.id.value) ?? false);
@@ -1475,19 +1508,33 @@ function exportNode(
   return { html, css: cssRules.join("\n"), diagnostics: diags };
 }
 
-/** Whether a screen reader finds words in the layer or in what it shows: a text or a labelled icon. A picture is written without words. */
-function speaks(node: Node, document: Document): boolean {
-  // A text of only private-use letters says nothing a screen reader can read.
+/** Whether words, controls or pictures with a name stand in the layer, which a screen reader would lose in a picture. */
+export function holdsContent(node: Node, document: Document): boolean {
   if (node.text && "characters" in node.text && textCharacters(node.text).trim() && !onlyPrivateLetters(textCharacters(node.text))) return true;
-  if (drawingLabel(node)) return true;
   const inside = new Set(node.children.map((child) => child.value));
   if (inside.size === 0) return false;
-  return document.manifest.pages.some((page) => page.nodes.some((child) => inside.has(child.id.value) && child.visible && speaks(child, document)));
+  return document.manifest.pages.some((page) =>
+    page.nodes.some((child) => {
+      if (!inside.has(child.id.value) || !child.visible) return false;
+      const tag = tagOf(child);
+      return tag === "button" || tag === "a" || spokenName(child) !== undefined || !!drawingLabel(child) || holdsContent(child, document);
+    }),
+  );
 }
 
-/** A button or a link with nothing to read out is named with its layer name; one that has words is read by them. */
-function addedLabel(node: Node, document: Document): string | null {
-  return (node.semantic_role === "button" || node.semantic_role === "link") && !speaks(node, document) ? node.name : null;
+/** Whether the layer or what is shown in it has words, or a picture with a name. */
+function hasWords(node: Node, document: Document): boolean {
+  if (node.text && "characters" in node.text && textCharacters(node.text).trim() && !onlyPrivateLetters(textCharacters(node.text))) return true;
+  if (drawingLabel(node) || spokenName(node) !== undefined) return true;
+  const inside = new Set(node.children.map((child) => child.value));
+  if (inside.size === 0) return false;
+  return document.manifest.pages.some((page) => page.nodes.some((child) => inside.has(child.id.value) && child.visible && hasWords(child, document)));
+}
+
+/** Whether an empty layer takes its name as its label: a button or a link. */
+function needsName(node: Node, tag: string): boolean {
+  if (node.element?.tag) return tag === "button" || tag === "a";
+  return tag === "button" || tag === "a" || node.semantic_role === "button" || node.semantic_role === "link";
 }
 
 function rootNodes(page: Page): Node[] {
@@ -1551,7 +1598,7 @@ function reactResponsiveCss(document: Document, context: ExportContext, alternat
 }
 
 const interactiveKind = (node: Node): "a" | "button" | null => {
-  const tag = semanticTag(node);
+  const tag = tagOf(node);
   return tag === "a" || tag === "button" ? tag : null;
 };
 
@@ -1680,10 +1727,11 @@ function modesOf(document: Document, context: ExportContext, also: readonly Node
 export function htmlParts(source: Document, options: ExportOptions, writeRule: NodeRuleWriter = oneRulePerNode, languages?: readonly string[], fitsWindow = false): HtmlParts {
   const spoken = languages ?? exportPages(source).map((page) => page.lang);
   const expanded = expandForExport(source);
-  const placed = fromPageOrigin(expanded.document);
+  const planned = planElements(fromPageOrigin(expanded.document), expanded.templateLayers);
+  const placed = planned.document;
   const rest = options.format === "html" ? withCaseAsCss(placed) : placed;
   const prepare = (document: Document) => {
-    const moved = lookFromPageOrigin(expanded.document, document);
+    const moved = planElements(lookFromPageOrigin(expanded.document, document), expanded.templateLayers).document;
     return options.format === "html" ? withCaseAsCss(moved) : moved;
   };
   const plan = statePlan(expanded.source, expanded, rest, prepare, expanded.choice);
@@ -1695,7 +1743,8 @@ export function htmlParts(source: Document, options: ExportOptions, writeRule: N
     componentMap: new Map(),
     cutAtEdge: framesCutAtTheirEdge(document),
     fitsWindow,
-    diagnostics: [...expanded.diagnostics, ...editorDifferences(expanded, [...(options.fonts ?? []), ...(options.projectFonts ?? [])], options.emojiFont, options.cjkFonts)],
+    privateLayers: expanded.privateLayers,
+    diagnostics: [...expanded.diagnostics, ...planned.diagnostics, ...editorDifferences(expanded, [...(options.fonts ?? []), ...(options.projectFonts ?? [])], options.emojiFont, options.cjkFonts)],
   };
 
   collectTokens(withLookNodes(document, alternativeNodes(expanded)), context);
@@ -1803,12 +1852,12 @@ interface ReactContent {
 }
 
 /** The words and the drawing of one layer; `glass` is what its declarations took from the drawing. */
-function ownReact(node: Node, document: Document, context: ExportContext, diags: ExportDiagnostic[], glass: Glass): ReactContent {
+function ownReact(node: Node, document: Document, context: ExportContext, diags: ExportDiagnostic[], glass: Glass, drawingName?: string): ReactContent {
   const drawing = networkDrawing(node, { ...context, document }, diags);
   let drawn = "";
   if (drawing !== null) {
     const frame = Object.entries(drawingFrame(node)).map(([key, value]) => `${key}: ${JSON.stringify(value)}`).join(", ");
-    const label = drawingLabel(node);
+    const label = drawingName ?? drawingLabel(node);
     const spoken = label ? `role: "img", "aria-label": ${JSON.stringify(label)}` : '"aria-hidden": true';
     const ground = Object.keys(glass.ground).length > 0 ? `React.createElement("span", { "aria-hidden": true, style: ${JSON.stringify(glass.ground)} }), ` : "";
     drawn = `${ground}React.createElement("svg", { ${frame}, ${spoken}, style: ${JSON.stringify({ ...NETWORK_SVG_STYLE, ...glass.drawing })}, dangerouslySetInnerHTML: { __html: ${JSON.stringify(drawing)} } })`;
@@ -1878,7 +1927,9 @@ function exportReactNode(
 
   // Under looks a layer can hold other words or another drawing: each stands once, and the rules show one.
   const looks = context.looks as Looks<ReactContent> | undefined;
-  const variants = looks?.contents.get(node.id.value) ?? [ownReact(node, document, context, diags, glass)];
+  const baseTag = tagOf(node);
+  const { spoken, drawingName } = voice(node, baseTag, isNetworkNode(node), document, diags);
+  const variants = looks?.contents.get(node.id.value) ?? [ownReact(node, document, context, diags, glass, drawingName)];
   const own =
     variants.length > 1
       ? variants.map((variant, index) => `React.createElement("span", { className: "lh__w lh__w${index}" }${variant.jsx ? `, ${variant.jsx}` : ""})`).join(", ")
@@ -1888,16 +1939,26 @@ function exportReactNode(
   const control = looks?.controls.get(node.id.value);
   const written = placedElement(node, control, element, context);
   const tag = written.tag;
-  const label = looks?.named.has(node.id.value) ? null : addedLabel(node, context.document);
+  const role = written.attributes.role ?? node.element?.role ?? spoken.role;
+  const empty = !hasWords(node, document);
+  const ariaLabel =
+    spoken.label !== undefined
+      ? spoken.label
+      : !looks?.named.has(node.id.value) && needsName(node, tag) && empty && !spoken.hidden
+        ? node.name
+        : null;
+  const hidden = spoken.hidden || (ariaLabel === null && saysNothing(node, variants, null, looks));
   const attrs = [
     `className: "lh-node lh-kind-${escapeCssIdent(node.kind)} lh-id-${escapeCssIdent(node.id.value)}${looks?.shared.has(node.id.value) ? ` ${looks.shared.get(node.id.value)}` : ""}"`,
     `style: ${styleObj}`,
-    ...(tag === "button" ? ['type: "button"'] : []),
+    ...(tag === "button" ? [`type: "${node.element?.submit ? "submit" : "button"}"`] : []),
     ...(cjkLanguageOfNode(node, document) ? [`lang: ${JSON.stringify(cjkLanguageOfNode(node, document))}`] : []),
-    ...(tag === "a" && !control ? ["tabIndex: 0"] : []),
-    ...Object.entries(written.attributes).map(([name, value]) => reactAttribute(name, value)),
-    ...(label === null ? [] : [`"aria-label": ${JSON.stringify(label)}`]),
-    ...(saysNothing(node, variants, label, looks) ? ['"aria-hidden": true'] : []),
+    ...(role ? [`role: ${JSON.stringify(role)}`] : []),
+    ...(tag === "a" && !control && !written.attributes.tabindex ? ["tabIndex: 0"] : []),
+    ...Object.entries(written.attributes).filter(([name]) => name !== "role").map(([name, value]) => reactAttribute(name, value)),
+    ...(ariaLabel === null ? [] : [`"aria-label": ${JSON.stringify(ariaLabel)}`]),
+    ...(hidden ? ['"aria-hidden": true'] : []),
+    ...(spoken.selected ? ['"aria-selected": true'] : []),
   ].join(", ");
   rules.push(...variants.flatMap((variant) => variant.rules));
   const allFilters = [...filters, ...(looks?.filtersOf(node.id.value) ?? [])];
@@ -1938,8 +1999,9 @@ function reactLooks(plan: StatePlan, context: ExportContext, languages: readonly
 /** What the React exports read: the layers with those only a look has, and the looks. Without states, the page. */
 function reactParts(source: Document, options: ExportOptions) {
   const expanded = expandForExport(source);
-  const rest = fromPageOrigin(expanded.document);
-  const plan = statePlan(expanded.source, expanded, rest, (document) => lookFromPageOrigin(expanded.document, document), expanded.choice);
+  const planned = planElements(fromPageOrigin(expanded.document), expanded.templateLayers);
+  const rest = planned.document;
+  const plan = statePlan(expanded.source, expanded, rest, (document) => planElements(lookFromPageOrigin(expanded.document, document), expanded.templateLayers).document, expanded.choice);
   const start = plan ? plan.document() : rest;
   const context: ExportContext = {
     document: start,
@@ -1947,6 +2009,7 @@ function reactParts(source: Document, options: ExportOptions) {
     tokenMap: new Map(),
     componentMap: new Map(),
     cutAtEdge: framesCutAtTheirEdge(start),
+    privateLayers: expanded.privateLayers,
     diagnostics: [],
   };
   modesOf(start, context, [...(plan?.lookNodes ?? []), ...alternativeNodes(expanded)]);
@@ -1957,7 +2020,7 @@ function reactParts(source: Document, options: ExportOptions) {
   // Writing the looks can add layers that only a combination of them has.
   const document = plan ? plan.document() : rest;
   context.document = document;
-  return { expanded, plan, looks, document, context };
+  return { expanded, plan, looks, document, context, plannedDiagnostics: planned.diagnostics };
 }
 
 /** The style sheet of the looks, for React, whose layers keep their declarations in `style`. */
@@ -1966,8 +2029,8 @@ function reactStateRules(looks: Looks<ReactContent>): string {
 }
 
 export function exportReact(source: Document, options: ExportOptions): ExportResult {
-  const { expanded, plan, looks, document, context } = reactParts(source, options);
-  const instanceDiagnostics = [...expanded.diagnostics, ...editorDifferences(expanded, [...(options.fonts ?? []), ...(options.projectFonts ?? [])], options.emojiFont, options.cjkFonts)];
+  const { expanded, plan, looks, document, context, plannedDiagnostics } = reactParts(source, options);
+  const instanceDiagnostics = [...expanded.diagnostics, ...plannedDiagnostics, ...editorDifferences(expanded, [...(options.fonts ?? []), ...(options.projectFonts ?? [])], options.emojiFont, options.cjkFonts)];
   const used = withLookNodes(document, [...(plan?.lookNodes ?? []), ...alternativeNodes(expanded)]);
 
   let componentCode = "";
@@ -1975,6 +2038,7 @@ export function exportReact(source: Document, options: ExportOptions): ExportRes
   let diagnostics: ExportDiagnostic[] = [...instanceDiagnostics];
 
   const languages = exportPages(source).map((page) => page.lang);
+  context.privateLayers = expanded.privateLayers;
   for (const [index, page] of document.manifest.pages.entries()) {
     context.language = languages[index];
     for (const root of rootNodes(page)) {
@@ -2035,7 +2099,7 @@ export interface NodeCssExport {
  */
 export function exportNodeCss(source: Document, options: ExportOptions): Map<string, NodeCssExport> {
   const expanded = expandForExport(source);
-  const document = fromPageOrigin(expanded.document);
+  const document = planElements(fromPageOrigin(expanded.document), expanded.templateLayers).document;
   // Keyed by the layers of the source document; expanded template layers have no entry of their own.
   const sourceIds = new Set(source.manifest.pages.flatMap((p) => p.nodes.map((n) => n.id.value)));
   const context: ExportContext = { document, options, tokenMap: new Map(), componentMap: new Map(), diagnostics: [] };

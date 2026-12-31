@@ -38,7 +38,9 @@ const secretLayers = (): Node[] => [
     stack_order: 47, align_self: "center", margin: { top: 47 }, keeps_space: true,
     size_rel: { width: { percent: 47.47, of: "parent" } }, grid_span: { columns: 4 }, grid_cell: { column: 4, row: 7, rows: 4, justify: "center", align: "end" },
     width_overrides: [{ range_ids: [id("phone")], set: { size: { width: 4747 }, text: { font_size: 47.47 }, margin: { top: 47.47 } } }],
+    accessibility: { label: "Quokka label 4747", selected: true },
     export_settings: [{ format: "png", size: { by: "width", value: 4747 }, quality: 47, lossless: false, prefix: "Quokka-", suffix: "-4747" }],
+    element: { tag: "button", submit: true },
   }),
   layer("zz-f-frame", {
     parent: "zz-private", name: "Quokka fields frame", kids: [], clip_content: false, asset_ref: PICTURE,
@@ -49,7 +51,7 @@ const secretLayers = (): Node[] => [
     baseline_grid: { offset: 47, step: 47, visible: true, typography_token_id: id("zz-token-type") },
     surface: { corners, fills, strokes, shadows, blur, more_blur: [{ kind: "background", radius: 47 }], blend: { mode: "multiply", isolated: true }, image_adjust: { exposure: 0.4747, saturation: 0.4747, contrast: 0.4747, decode: "ok", last_good: rgba }},
   }),
-  layer("zz-f-shape", { parent: "zz-private", name: "Quokka fields shape" }),
+  layer("zz-f-shape", { parent: "zz-private", name: "Quokka fields shape", accessibility: { alt: "Quokka alt", decorative: true } }),
   layer("zz-f-image", { parent: "zz-private", kind: "image", name: "Quokka fields image", asset_ref: PICTURE,  }),
   layer("zz-f-icon", { parent: "zz-private", name: "Quokka fields icon", icon: { set: "quokka-set", name: "quokka-glyph", version: "4747", license: "Quokka icon license", weight: "bold", label: "Quokka icon label", detached: true } }),
   layer("zz-f-other", { parent: "zz-private", kind: "instance", name: "Quokka other instance", component_ref: id("zz-comp-var") }),
@@ -74,6 +76,7 @@ export function everyFieldDocument(): Document {
   const board = nodes.find((node) => node.id.value === "board")!;
   board.guides = [{ id: id("g-1"), axis: "x", position: 8 }];
   const title = nodes.find((node) => node.id.value === "title")!;
+  title.accessibility = { label: "Leads to Walrus merger board" };
   title.export_settings = [{ format: "png", prefix: "Quokka private board-" }];
   title.text = { ...(title.text as object), runs: [{ start: 0, end: 3, link: "https://example.com/?from=Quokka%20salary%20line" }] } as never;
 
@@ -130,9 +133,11 @@ export function everyFieldDocument(): Document {
 
   const manifest = document.manifest;
   manifest.breakpoints = [{ id: id("phone"), name: "Phone, as in Quokka private board", min_width: 0, max_width: 500 }];
+  manifest.language = "en";
   const page = manifest.pages[0]!;
   page.sections = [{ id: id("sec-1"), name: "Quokka private board", frame_ids: [id("zz-private")] }, { id: id("sec-2"), name: "Main", frame_ids: [id("board"), id("zz-confidential")] }];
   page.export_areas = [{ id: id("area-1"), name: "Around Quokka private board", rect: { x: 0, y: 0, width: 100, height: 100 }, export_settings: [{ format: "png", suffix: "Walrus target" }] }];
+  page.language = "en";
   page.guides = [{ id: id("g-page"), axis: "y", position: 16 }];
   page.modes = { "zz-collection-secret": "zz-mode-b" };
   page.canvas_color = { r: 1, g: 2, b: 3, a: 255 };

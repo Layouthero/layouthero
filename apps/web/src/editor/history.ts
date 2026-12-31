@@ -90,6 +90,7 @@ const OPERATION_LABELS: Record<Operation["kind"], MessageKey> = {
   UpdateStyle: "history.op.UpdateStyle",
   DeleteStyle: "history.op.DeleteStyle",
   MoveStyle: "history.op.MoveStyle",
+  SetLanguage: "history.op.SetLanguage",
   BindToken: "history.op.BindToken",
   BindItemToken: "history.op.BindItemToken",
   CreateComponent: "history.op.CreateComponent",

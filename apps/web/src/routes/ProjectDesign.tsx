@@ -1,7 +1,7 @@
 import * as React from "react";
 import { snapshotView } from "@layouthero/core";
 import { createPortal } from "react-dom";
-import { Save } from "lucide-react";
+import { ArrowLeft, Save, X } from "lucide-react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { previewCanvasCommand } from "../canvas/connectCanvas";
 import { LocalProjectContext, type LocalProject } from "../components/LocalProjectContext";
@@ -324,6 +324,13 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
       )}
     </>
   );
+  const fromChecks = new URLSearchParams(location.search).get("from") === "checks";
+  const leaveChecks = () => {
+    const params = new URLSearchParams(location.search);
+    params.delete("from");
+    params.delete("check");
+    navigate(`${location.pathname}${params.size ? `?${params}` : ""}`, { replace: true });
+  };
   return (
     <>
       <DiskConflictDialog
@@ -335,6 +342,18 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
         onOpenDisk={() => editor.resolveDiskConflict("openDisk")}
         onCancel={editor.dismissDiskConflict}
       />
+      {fromChecks ? (
+        // A row above the work, in the page itself: a repair by hand takes its time, so the way back stays, and nothing lies on it.
+        <div data-testid="back-to-checks-bar" className="lh-back-bar">
+          <Button variant="ghost" size="compact" data-testid="back-to-checks" onClick={() => navigate(`/p/${projectId}/deliver#site-checks-heading`)}>
+            <ArrowLeft size={15} aria-hidden="true" />
+            {t("siteChecks.back")}
+          </Button>
+          <button type="button" className="lh-icon-btn" aria-label={t("editor.closeNotice")} title={t("editor.closeNotice")} onClick={leaveChecks}>
+            <X size={15} aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
       <StatusBarPortal>
         <StorageStatusLine state={storageState} />
         {failed ? null : <SaveDetails>{facts}</SaveDetails>}

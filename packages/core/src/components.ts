@@ -72,6 +72,8 @@ import { alignContentError, alignContentField } from "./layoutSpace";
 import { strokesTakeSpaceField } from "./strokeRoom";
 import { reverseError, reverseField, stackingError, stackingField } from "./layoutOrder";
 import { combinedOpacity, opacityError } from "./opacity";
+import { fittedElement, mergedElement } from "./elements";
+import { keptAccessibility, mergedAccessibility } from "./reading";
 import { instanceSurface } from "./paintFields";
 import { applyInstanceIcon, iconDrawingError, iconRefusal, type IconDrawing } from "./icons";
 import { textLayoutOf, type TextLayoutKey } from "./textLayout";
@@ -3509,6 +3511,13 @@ export function buildDetachedSubtree(
 
   for (const item of kept) {
     const concrete = deepClone(item.node);
+    // A layer that shows another picture than the component's takes no description along.
+    const template = component.nodes.find((node) => node.id.value === item.template_node_id.value);
+    if (template) {
+      const kept = keptAccessibility(concrete, template);
+      if (kept) concrete.accessibility = kept;
+      else delete concrete.accessibility;
+    }
     concrete.paint = item.effective_paint;
     concrete.layout = item.effective_layout;
     // A family from a variable is already written on the layer as the face it is drawn with.
@@ -3616,6 +3625,13 @@ export function buildDetachedSubtree(
       else if (faded) concrete.token_bindings = { ...(concrete.token_bindings ?? {}), opacity: { value: faded.value } };
       // The instance's own rows count before those of its component.
       if (instanceNode.export_settings?.length) concrete.export_settings = deepClone(instanceNode.export_settings);
+      const said = mergedAccessibility(instanceNode.accessibility, concrete.accessibility);
+      if (said) concrete.accessibility = said;
+      else delete concrete.accessibility;
+      // The instance's tag and role win over the component's; what the layer cannot hold is let go.
+      const element = fittedElement(concrete.kind, mergedElement(instanceNode.element, concrete.element));
+      if (element) concrete.element = element;
+      else delete concrete.element;
       // A variable must not show what is hidden: neither the component's on a copy that is switched off, nor the
       // copy's own where the main layer is hidden for good.
       const variable = concrete.token_bindings?.visible?.value;

@@ -22,6 +22,7 @@ pub mod detach_size;
 pub mod distribution;
 pub mod dtcg;
 pub mod editor_fields;
+pub mod elements;
 pub mod export_settings;
 pub mod gif;
 pub mod grid_place;
@@ -41,6 +42,7 @@ pub mod placement;
 pub mod project_fonts;
 pub mod prototype;
 pub mod push_impact;
+pub mod reading;
 pub mod script_fonts;
 pub mod slots;
 pub mod styles;
@@ -547,6 +549,20 @@ pub struct Node {
         deserialize_with = "surface::present"
     )]
     pub export_settings: Option<serde_json::Value>,
+    /// Tag and role in exported code (`export.elements.1`). Omitted: the export chooses.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "elements::deserialize_element"
+    )]
+    pub element: Option<serde_json::Value>,
+    /// What a screen reader hears of this layer (`export.reading.1`). Omitted when unused.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "reading::deserialize_accessibility"
+    )]
+    pub accessibility: Option<serde_json::Value>,
 }
 
 /// Unpublished text body carried on [`Node::text`] and on the wire.
@@ -968,6 +984,9 @@ pub struct Page {
     /// The modes the page is seen in, by collection (`tokens.modes.2`).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub modes: modes::ModeMap,
+    /// The language of this page, when it is not the project's (`export.reading.1`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -986,6 +1005,9 @@ pub struct Manifest {
     /// Document-level width ranges (`layout.width-overrides.1`), sorted by `min_width`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub breakpoints: Vec<width_overrides::BreakpointRange>,
+    /// The language chosen for the project, as a tag like `pl` (`export.reading.1`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1229,7 +1251,9 @@ pub fn validate_sized(document: &Document) -> Result<usize> {
         prototype::validate_page_prototype(page, &mut seen_ids)?;
         editor_fields::validate_page_fields(page, &mut seen_ids)?;
         paint_fields::validate_canvas_color(page.canvas_color)?;
+        refuse_language(page.language.as_deref())?;
     }
+    refuse_language(manifest.language.as_deref())?;
 
     for component in &document.components {
         validate_node_graph(
@@ -1471,6 +1495,26 @@ fn validate_node_fields(
     }
     editor_fields::validate_node_grids(node)?;
     export_settings::validate_node_rows(node)?;
+    if let Some(msg) = node
+        .element
+        .as_ref()
+        .and_then(|element| elements::element_error(node.kind, element))
+    {
+        return Err(ValidationError::InvalidFormat(format!(
+            "node {}: {msg}",
+            node.id
+        )));
+    }
+    if let Some(msg) = node
+        .accessibility
+        .as_ref()
+        .and_then(|record| reading::accessibility_error(node.kind, record))
+    {
+        return Err(ValidationError::InvalidFormat(format!(
+            "node {}: {msg}",
+            node.id
+        )));
+    }
     placement::validate_placement(node)?;
     if let Some(order) = node.stack_order
         && !(-99..=99).contains(&order)
@@ -1986,6 +2030,13 @@ pub fn from_json(s: &str) -> Result<Document> {
     Ok(document)
 }
 
+fn refuse_language(language: Option<&str>) -> std::result::Result<(), ValidationError> {
+    match language.and_then(reading::language_error) {
+        Some(msg) => Err(ValidationError::InvalidFormat(msg)),
+        None => Ok(()),
+    }
+}
+
 /// Every feature this build knows; the same list as `SUPPORTED_FORMAT_FEATURES` in the
 /// TypeScript core.
 pub const SUPPORTED_FORMAT_FEATURES: &[&str] = &[
@@ -2068,6 +2119,8 @@ pub const SUPPORTED_FORMAT_FEATURES: &[&str] = &[
     "guides.1",
     grid_tracks::GRID_TRACKS_FEATURE,
     grid_place::GRID_PLACE_FEATURE,
+    "export.elements.1",
+    "export.reading.1",
 ];
 
 /// Refuse a document that declares a feature this build does not have, instead of dropping what
@@ -2893,6 +2946,8 @@ mod tests {
             width_overrides: Vec::new(),
             opacity: None,
             clip_content: None,
+            element: None,
+            accessibility: None,
             icon: None,
             baseline_grid: None,
             layout_grids: Vec::new(),
@@ -2922,6 +2977,7 @@ mod tests {
                     export_areas: Vec::new(),
                     prototype: None,
                     canvas_color: None,
+                    language: None,
                     ordered_root_ids: vec![root],
                     sections: Vec::new(),
                     guides: Vec::new(),
@@ -2930,6 +2986,7 @@ mod tests {
                 revision: 1,
                 artwork_theme: None,
                 breakpoints: Vec::new(),
+                language: None,
             },
             tokens: vec![],
             components: vec![],
@@ -3158,6 +3215,7 @@ mod tests {
             export_areas: Vec::new(),
             prototype: None,
             canvas_color: None,
+            language: None,
             ordered_root_ids: vec![],
             sections: Vec::new(),
             guides: Vec::new(),

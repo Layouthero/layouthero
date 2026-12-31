@@ -4,6 +4,7 @@ import type { MessageKey, MessageParams } from "../i18n/index.ts";
 import { layerLabel } from "../i18n/shownName.ts";
 import { layerFlagsText, layerRowText } from "../i18n/layerKind.ts";
 import { NodeKindIcon } from "./NodeKindIcon.tsx";
+import "./element.css";
 import type { DropZone } from "./hierarchyCommand.ts";
 import type { Row } from "./LayerTree.tsx";
 
@@ -151,6 +152,7 @@ export const LayerRowView = React.memo(function LayerRowView({
           <SquareDashed size={13} aria-hidden="true" />
         </span>
       )}
+      {row.mark ? <span className="lh-element-mark" aria-hidden="true">{row.mark}</span> : null}
       {sectionName !== undefined ? <span className="lh-component-group-badge" title={sectionName} dir="auto">{sectionName}</span> : null}
       {flags ? <span className="lh-layer-flag">{flags}</span> : null}
       {row.hiddenBy === null ? null : (

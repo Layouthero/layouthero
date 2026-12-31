@@ -1,0 +1,113 @@
+{
+  "feature": "export.elements.1",
+  "load": [
+    {"name":"a heading on a text","kind":"text","element":{"tag":"h1"},"ok":true,"kept":{"tag":"h1"}},
+    {"name":"the last heading level","kind":"text","element":{"tag":"h6"},"ok":true,"kept":{"tag":"h6"}},
+    {"name":"a paragraph","kind":"text","element":{"tag":"p"},"ok":true,"kept":{"tag":"p"}},
+    {"name":"a span","kind":"text","element":{"tag":"span"},"ok":true,"kept":{"tag":"span"}},
+    {"name":"a quote","kind":"text","element":{"tag":"blockquote"},"ok":true,"kept":{"tag":"blockquote"}},
+    {"name":"a text that is a list item","kind":"text","element":{"tag":"li"},"ok":true,"kept":{"tag":"li"}},
+    {"name":"a text that is a button","kind":"text","element":{"tag":"button"},"ok":true,"kept":{"tag":"button"}},
+    {"name":"a text that is a link","kind":"text","element":{"tag":"a"},"ok":true,"kept":{"tag":"a"}},
+    {"name":"a frame that is a nav","kind":"frame","element":{"tag":"nav"},"ok":true,"kept":{"tag":"nav"}},
+    {"name":"a frame that is a section","kind":"frame","element":{"tag":"section"},"ok":true,"kept":{"tag":"section"}},
+    {"name":"a frame that is an article","kind":"frame","element":{"tag":"article"},"ok":true,"kept":{"tag":"article"}},
+    {"name":"a frame that is the main part","kind":"frame","element":{"tag":"main"},"ok":true,"kept":{"tag":"main"}},
+    {"name":"a frame that is a header","kind":"frame","element":{"tag":"header"},"ok":true,"kept":{"tag":"header"}},
+    {"name":"a frame that is a footer","kind":"frame","element":{"tag":"footer"},"ok":true,"kept":{"tag":"footer"}},
+    {"name":"a frame that is an aside","kind":"frame","element":{"tag":"aside"},"ok":true,"kept":{"tag":"aside"}},
+    {"name":"a frame that is a figure","kind":"frame","element":{"tag":"figure"},"ok":true,"kept":{"tag":"figure"}},
+    {"name":"a frame that is a list","kind":"frame","element":{"tag":"ul"},"ok":true,"kept":{"tag":"ul"}},
+    {"name":"a group that is a numbered list","kind":"group","element":{"tag":"ol"},"ok":true,"kept":{"tag":"ol"}},
+    {"name":"a frame that is a list item","kind":"frame","element":{"tag":"li"},"ok":true,"kept":{"tag":"li"}},
+    {"name":"a frame that is a form","kind":"frame","element":{"tag":"form"},"ok":true,"kept":{"tag":"form"}},
+    {"name":"a frame that is a button that sends","kind":"frame","element":{"tag":"button","submit":true},"ok":true,"kept":{"tag":"button","submit":true}},
+    {"name":"a frame that is a link","kind":"frame","element":{"tag":"a"},"ok":true,"kept":{"tag":"a"}},
+    {"name":"a plain division","kind":"frame","element":{"tag":"div"},"ok":true,"kept":{"tag":"div"}},
+    {"name":"a role on a picture","kind":"image","element":{"role":"img"},"ok":true,"kept":{"role":"img"}},
+    {"name":"a role on a rectangle","kind":"rect","element":{"role":"status"},"ok":true,"kept":{"role":"status"}},
+    {"name":"a role on an ellipse","kind":"ellipse","element":{"role":"alert"},"ok":true,"kept":{"role":"alert"}},
+    {"name":"a tag and a role","kind":"frame","element":{"tag":"nav","role":"search"},"ok":true,"kept":{"tag":"nav","role":"search"}},
+    {"name":"an instance takes a tag of a container","kind":"instance","element":{"tag":"nav"},"ok":true,"kept":{"tag":"nav"}},
+    {"name":"an instance takes a tag of a text","kind":"instance","element":{"tag":"h2"},"ok":true,"kept":{"tag":"h2"}},
+    {"name":"an instance of a button sends","kind":"instance","element":{"submit":true},"ok":true,"kept":{"submit":true}},
+    {"name":"submit false is the default","kind":"frame","element":{"tag":"button","submit":false},"ok":true,"kept":{"tag":"button"}},
+    {"name":"an empty record is nothing","kind":"frame","element":{},"ok":true,"kept":null},
+    {"name":"null is nothing","kind":"frame","element":null,"ok":true,"kept":null},
+    {"name":"a heading on a frame","kind":"frame","element":{"tag":"h1"},"ok":false},
+    {"name":"a nav on a text","kind":"text","element":{"tag":"nav"},"ok":false},
+    {"name":"a div on a text","kind":"text","element":{"tag":"div"},"ok":false},
+    {"name":"a tag on a picture","kind":"image","element":{"tag":"figure"},"ok":false},
+    {"name":"a tag on a rectangle","kind":"rect","element":{"tag":"button"},"ok":false},
+    {"name":"a tag on an ellipse","kind":"ellipse","element":{"tag":"div"},"ok":false},
+    {"name":"a tag the list does not have","kind":"frame","element":{"tag":"script"},"ok":false},
+    {"name":"a heading level that does not exist","kind":"text","element":{"tag":"h7"},"ok":false},
+    {"name":"a capital tag","kind":"text","element":{"tag":"H1"},"ok":false},
+    {"name":"a role the list does not have","kind":"frame","element":{"role":"banner"},"ok":false},
+    {"name":"a null tag","kind":"frame","element":{"tag":null},"ok":false},
+    {"name":"a null role","kind":"frame","element":{"role":null}, "ok":false},
+    {"name":"submit on a nav","kind":"frame","element":{"tag":"nav","submit":true},"ok":false},
+    {"name":"submit without a tag","kind":"frame","element":{"submit":true},"ok":false},
+    {"name":"submit as a word","kind":"frame","element":{"tag":"button","submit":"yes"},"ok":false},
+    {"name":"a key the record does not have","kind":"frame","element":{"tag":"nav","href":"/"},"ok":false},
+    {"name":"the record as a word","kind":"frame","element":"nav","ok":false},
+    {"name":"the record as a list","kind":"frame","element":["nav"],"ok":false}
+  ],
+  "commands": [
+    {"name":"set a heading","target":"title","element":{"tag":"h1"},"ok":true,"kept":{"tag":"h1"}},
+    {"name":"set a landmark","target":"card","element":{"tag":"nav"},"ok":true,"kept":{"tag":"nav"}},
+    {"name":"set a role alone","target":"photo","element":{"role":"img"},"ok":true,"kept":{"role":"img"}},
+    {"name":"null removes","target":"card","element":null,"ok":true,"kept":null},
+    {"name":"an empty record removes","target":"card","element":{},"ok":true,"kept":null},
+    {"name":"submit false is not written","target":"card","element":{"tag":"button","submit":false},"ok":true,"kept":{"tag":"button"}},
+    {"name":"a heading on a frame is refused","target":"card","element":{"tag":"h1"},"ok":false},
+    {"name":"a tag on a picture is refused","target":"photo","element":{"tag":"figure"},"ok":false},
+    {"name":"a key the record does not have is refused","target":"card","element":{"tag":"nav","href":"/"},"ok":false},
+    {"name":"a tag of a container on an instance of a frame","target":"one","element":{"tag":"li"},"ok":true,"kept":{"tag":"li"}},
+    {"name":"a tag of a text on an instance of a frame is refused","target":"one","element":{"tag":"h2"},"ok":false},
+    {"name":"an instance of a button may send","target":"one","element":{"tag":"button","submit":true},"ok":true,"kept":{"tag":"button","submit":true}}
+  ],
+  "detach": [
+    {"name":"a link over a button that sends stays a link","component":{"tag":"button","submit":true},"instance":{"tag":"a"},"kept":{"tag":"a"}},
+    {"name":"an instance of a button that sends keeps sending","component":{"tag":"button","submit":true},"instance":{"role":"tab"},"kept":{"tag":"button","role":"tab","submit":true}},
+    {"name":"a tag that does not fit is let go and the role stays","component":{"tag":"nav"},"instance":{"tag":"h2","role":"search"},"kept":{"role":"search"}},
+    {"name":"sending is let go where the layer is no button","component":{"tag":"nav"},"instance":{"submit":true},"kept":{"tag":"nav"}}
+  ],
+  "document": {
+    "components": [
+      {
+        "id": "card-component",
+        "name": "Card",
+        "root_node_id": "tpl",
+        "overrides_whitelist": ["paint"],
+        "nodes": [
+          {"asset_ref":null,"children":[],"component_ref":null,"element":{"tag":"article","role":"group"},"geometry":{"height":80,"rotation":0,"width":200,"x":0,"y":0},"id":"tpl","kind":"frame","layout":"none","locked":false,"max":[10000,10000],"min":[0,0],"name":"Card","overrides":{},"paint":{"solid":{"a":255,"b":255,"g":255,"r":255}},"parent_id":null,"semantic_role":null,"size_mode":["fixed","fixed"],"visible":true}
+        ]
+      }
+    ],
+    "manifest": {
+      "active_branch": null,
+      "created_at": "2026-12-26T00:00:00.000Z",
+      "document_id": "doc-structure",
+      "format_version": 1,
+      "pages": [
+        {
+          "id": "page-1",
+          "name": "Page 1",
+          "ordered_root_ids": ["card","title","photo","one"],
+          "nodes": [
+            {"asset_ref":null,"children":[],"component_ref":null,"geometry":{"height":200,"rotation":0,"width":300,"x":0,"y":0},"id":"card","kind":"frame","layout":"none","locked":false,"max":[10000,10000],"min":[0,0],"name":"card","overrides":{},"paint":"none","parent_id":null,"semantic_role":null,"size_mode":["fixed","fixed"],"visible":true},
+            {"asset_ref":null,"children":[],"component_ref":null,"geometry":{"height":30,"rotation":0,"width":300,"x":0,"y":220},"id":"title","kind":"text","layout":"none","locked":false,"max":[10000,10000],"min":[0,0],"name":"title","overrides":{},"paint":{"solid":{"a":255,"b":0,"g":0,"r":0}},"parent_id":null,"semantic_role":"heading","size_mode":["fixed","fixed"],"text":{"characters":"Title","font_id":"inter-regular-4.0","font_size":24},"visible":true},
+            {"asset_ref":null,"children":[],"component_ref":null,"geometry":{"height":100,"rotation":0,"width":100,"x":0,"y":260},"id":"photo","kind":"image","layout":"none","locked":false,"max":[10000,10000],"min":[0,0],"name":"photo","overrides":{},"paint":"none","parent_id":null,"semantic_role":null,"size_mode":["fixed","fixed"],"visible":true},
+            {"asset_ref":null,"children":[],"component_ref":"card-component","geometry":{"height":80,"rotation":0,"width":200,"x":0,"y":380},"id":"one","kind":"instance","layout":"none","locked":false,"max":[10000,10000],"min":[0,0],"name":"one","overrides":{},"paint":"none","parent_id":null,"semantic_role":null,"size_mode":["fixed","fixed"],"visible":true}
+          ]
+        }
+      ],
+      "project_id": "proj-structure",
+      "revision": 1,
+      "title": "structure",
+      "updated_at": "2026-12-26T00:00:00.000Z"
+    },
+    "tokens": []
+  }
+}

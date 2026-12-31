@@ -60,6 +60,8 @@ fn node(id: &str) -> Node {
         layout_grids: Vec::new(),
         fill_color_opacity: None,
         slot: None,
+        element: None,
+        accessibility: None,
         guides: Vec::new(),
         export_settings: None,
     }

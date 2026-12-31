@@ -14,6 +14,7 @@ import {
   textLanguageOf,
   type TextLanguage,
   textLineHeightOf,
+  withheldLayerIds,
   type Document,
   type Node,
   type TextAlign,
@@ -151,6 +152,8 @@ const NODE_FIELDS = [
   "paint",
   "opacity",
   "semantic_role",
+  "element",
+  "accessibility",
   "component_ref",
   "token_bindings",
   "variant",
@@ -328,6 +331,8 @@ export async function buildContextPreview(input: ContextPreviewInput): Promise<C
   const privateSet = new Set(input.privateLayerIds ?? []);
   const mandatoryIds = new Set(input.mandatory_ids ?? []);
   const maxTextChars = input.maxTextChars ?? DEFAULT_MAX_TEXT_CHARS;
+  // The words for a screen reader of a private or hidden layer are not sent, whatever the caller excludes.
+  const unsaid = new Set(withheldLayerIds(doc));
 
   // Layer roots in document order.
   const layerRoots: Node[] = [];
@@ -376,6 +381,7 @@ export async function buildContextPreview(input: ContextPreviewInput): Promise<C
       // Of the appearance only the names of its items go out, so that a token can be bound to one.
       const value = field === "items" ? (places.length > 0 ? places : undefined) : (node as unknown as Record<string, unknown>)[field];
       if (value === undefined) continue;
+      if (field === "accessibility" && (unsaid.has(node.id.value) || privateSet.has(node.id.value))) continue;
       const itemId = `field:${node.id.value}:${field}`;
       const cloned = structuredClone(value) as unknown;
       items.push({

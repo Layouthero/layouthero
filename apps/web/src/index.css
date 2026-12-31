@@ -3670,6 +3670,11 @@ body.dark .lh-editor-dialog { box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55); }
 .lh-main:has(.lh-design) > .lh-design { flex: 1 1 0; min-height: 520px; }
 /* A phone with a notice at the bottom still shows the tools without scrolling. */
 @media (max-width: 600px) { .lh-main:has(.lh-design) > .lh-design { min-height: 400px; } }
+/* The way back to the list a person came from. */
+.lh-main:has(.lh-design) > .lh-back-bar.lh-back-bar { display: flex; align-items: center; justify-content: space-between; margin: 0; padding: 4px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.lh-back-bar > .lh-icon-btn { flex: none; width: 28px; height: 28px; min-height: 0; border-color: transparent; background: none; color: var(--muted); }
+.lh-back-bar > .lh-icon-btn:hover { background: var(--hover); color: var(--text); }
+@media (pointer: coarse) { .lh-back-bar > .lh-icon-btn { width: var(--touch-target); height: var(--touch-target); } }
 /* Forma has no global sidebar in the editor: the stage bar and the brand link already reach every
    project, and the layers/pages panel needs the width (the sidebar stays in the mobile drawer). */
 .lh-body:has(.lh-design) > .lh-sidebar { display: none; }
@@ -6237,6 +6242,8 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; 
 .lh-inspector-section[data-section="more"] > .lh-inspector-section-body { gap: 0; }
 .lh-inspector-section[data-section="more"][open] > summary > .lh-inspector-note { display: none; }
 .lh-inspector-section > summary > .lh-inspector-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The note is a sentence of the user here: it is cut, the name of the section keeps its one line. */
+.lh-inspector-section[data-section="reading"] > summary > .lh-inspector-heading { flex: none; }
 .lh-surface-row > .lh-inspector-field { flex: 1 1 0; }
 
 .lh-inspector-panel .lh-surface { gap: 0; }
