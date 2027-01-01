@@ -13,6 +13,7 @@ import { documentFontAssets, syncRendererAssets } from "../canvas/rendererAssets
 import { MAX_RENDER_SURFACE, surfaceForPage } from "../canvas/surface.ts";
 import { isInsideFrame, type HotspotRect } from "./hotspots.ts";
 import { controlKey, controlsOfFrame, lookedDocument, shownDocument, type PlayControl } from "./controls.ts";
+import { cuttingFrames, shownPart } from "./shownPart.ts";
 import { pageHasTextLinks, textLinksInFrame, type PlayTextLink } from "./textLinks.ts";
 
 export interface DocumentFrame {
@@ -121,6 +122,12 @@ function layoutBoxes(renderer: RustRenderer, document: Document, page: Page): Ma
   return new Map(layoutOnly(renderer, withoutViewportFill(document, width, height), width, height).nodes.map((box) => [box.id, box]));
 }
 
+/** Where a layer is seen, from the corner of the frame; null when the frames around it show none of it. */
+function placedBox(box: ProjectedNode, frameRect: { x: number; y: number }, limits: readonly ProjectedNode[]): HotspotRect | null {
+  const seen = shownPart({ x: box.x, y: box.y, width: box.width, height: box.height, ...(box.rotation ? { rotation: box.rotation } : {}) }, limits);
+  return seen && { ...seen, x: seen.x - frameRect.x, y: seen.y - frameRect.y };
+}
+
 /**
  * The box of every control shown by this frame, by `controlKey`, in CSS px from the frame's corner.
  * Built once: the scene's ways are keyed by their stored ids, following the session ids a look
@@ -131,6 +138,8 @@ export function controlRectsFor(
   controls: readonly PlayControl[],
   frameRect: { x: number; y: number },
   sessionIds?: ReadonlyMap<string, string>,
+  /** The page of the frame: a control is pressed only where the frames around it show it. */
+  page?: Page,
 ): Record<string, HotspotRect> {
   const inverse = new Map([...(sessionIds ?? [])].map(([stored, session]) => [session, stored]));
   const storedId = (session: string): string => {
@@ -143,15 +152,18 @@ export function controlRectsFor(
     return current;
   };
   const byWay = new Map<string, ProjectedNode>();
-  const byId = new Map<string, ProjectedNode>();
+  const boxById = new Map<string, ProjectedNode>();
   for (const box of boxes) {
-    byId.set(box.id, box);
+    boxById.set(box.id, box);
     if (box.path) byWay.set(`${box.path[0]}/${box.path.slice(1).map(storedId).join("/")}`, box);
   }
+  const nodes = new Map(page?.nodes.map((node) => [node.id.value, node]) ?? []);
   const out: Record<string, HotspotRect> = {};
   for (const control of controls) {
-    const box = control.path.length === 0 ? byId.get(control.instanceId) : byWay.get(controlKey(control));
-    if (box) out[controlKey(control)] = { x: box.x - frameRect.x, y: box.y - frameRect.y, width: box.width, height: box.height };
+    const box = control.path.length === 0 ? boxById.get(control.instanceId) : byWay.get(controlKey(control));
+    const instance = nodes.get(control.instanceId);
+    const seen = box && placedBox(box, frameRect, instance ? cuttingFrames(nodes, boxById, instance) : []);
+    if (seen) out[controlKey(control)] = seen;
   }
   return out;
 }
@@ -176,12 +188,14 @@ function linkSourceRects(
   frameRect: { x: number; y: number },
 ): Record<string, HotspotRect> {
   const links = page.prototype?.links ?? [];
+  const nodes = new Map(page.nodes.map((entry) => [entry.id.value, entry]));
   const out: Record<string, HotspotRect> = {};
   for (const link of links) {
-    const source = page.nodes.find((entry) => entry.id.value === link.source_node_id.value);
+    const source = nodes.get(link.source_node_id.value);
     const box = source ? boxes.get(source.id.value) : undefined;
     if (!source || !box || !isInsideFrame(page, source, frame.id.value)) continue;
-    out[source.id.value] = { x: box.x - frameRect.x, y: box.y - frameRect.y, width: box.width, height: box.height };
+    const seen = placedBox(box, frameRect, cuttingFrames(nodes, boxes, source));
+    if (seen) out[source.id.value] = seen;
   }
   return out;
 }
@@ -463,7 +477,7 @@ export async function drawLookRegion(input: {
       grown: {
         width: rect.width,
         height: rect.height,
-        controlRects: controlRectsFor(boxes.values(), controlsOfFrame(input.document, input.frameId, input.variants), rect, applied.sessionIds),
+        controlRects: controlRectsFor(boxes.values(), controlsOfFrame(input.document, input.frameId, input.variants), rect, applied.sessionIds, page),
         nodeRects: linkSourceRects(boxes, page, node, rect),
         textLinks: pageHasTextLinks(page) ? textLinksInFrame(page, boxes.values(), input.frameId, rect) : [],
       },
@@ -574,7 +588,7 @@ export async function rasterizeFrame(input: {
   const controls = controlsOfFrame(input.document, input.frameId, {});
   const boxes = hasTextLinks || (page.prototype?.links ?? []).length > 0 || controls.length > 0 ? layoutBoxes(input.renderer, input.document, page) : new Map<string, ProjectedNode>();
   const nodeRects = linkSourceRects(boxes, page, node, rect);
-  const controlRects = controlRectsFor(boxes.values(), controls, rect);
+  const controlRects = controlRectsFor(boxes.values(), controls, rect, undefined, page);
   const textLinks = hasTextLinks ? textLinksInFrame(page, boxes.values(), input.frameId, rect) : [];
   const leftOut = result.warnings.flatMap((warning) => (warning.kind === "layers-left-out" ? warning.layers : []));
   return {

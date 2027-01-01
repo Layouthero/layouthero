@@ -155,6 +155,20 @@ export interface PlaySession {
   variants?: PlayVariants;
   /** The variant values at each `history` entry, so Back restores them. */
   variantHistory?: readonly PlayVariants[];
+  /** Scroll place of the viewport for `current`, in shown px. Absent until a scroll is remembered. */
+  scroll?: number;
+  /** The scroll place at each `history` entry, so Back restores it. Absent until a scroll is remembered. */
+  scrollHistory?: readonly number[];
+}
+
+/** Remember the viewport's scroll place. Scrolling to the same place changes nothing. */
+export function setScroll(session: PlaySession, scrollTop: number): PlaySession {
+  if (session.scroll === scrollTop) return session;
+  return {
+    ...session,
+    scroll: scrollTop,
+    scrollHistory: session.scrollHistory ?? session.history.map(() => 0),
+  };
 }
 
 export function startPlay(frameId: string): PlaySession {
@@ -169,7 +183,17 @@ function step(
   variants: PlayVariants = session.variants ?? {},
 ): PlaySession {
   const history = [...session.history, session.current].slice(-MAX_PLAY_HISTORY);
-  const next: PlaySession = { start: session.start, current: frameId, history };
+  const next: PlaySession = {
+    start: session.start,
+    current: frameId,
+    history,
+    ...(session.scroll !== undefined ? { scroll: session.scroll } : {}),
+  };
+  // One scroll place per entry of `history`, or Back gives a frame the place of another step.
+  if (session.scroll !== undefined || session.scrollHistory !== undefined) {
+    const trail = session.scrollHistory ?? session.history.map(() => 0);
+    next.scrollHistory = [...trail, session.scroll ?? 0].slice(-MAX_PLAY_HISTORY);
+  }
   const stack = session.overlays ?? [];
   if (overlays.length > 0 || stack.length > 0 || session.overlayHistory) {
     const trail = session.overlayHistory ?? session.history.map(() => []);
@@ -195,7 +219,8 @@ export function setVariant(session: PlaySession, instanceId: string, values: Rea
 /** Follow a transition; open overlays close. Opening the frame already shown with none open changes nothing. */
 export function goTo(session: PlaySession, frameId: string): PlaySession {
   if (frameId === session.current && !session.overlays?.length) return session;
-  return step(session, frameId, []);
+  const next = step(session, frameId, []);
+  return next.scrollHistory === undefined ? next : { ...next, scroll: 0 };
 }
 
 /** Put a frame on top of the stack. Ignored when it is already the top one, or the stack is full. */
@@ -221,6 +246,10 @@ export function goBack(session: PlaySession): PlaySession {
   const previous = session.history[session.history.length - 1];
   if (previous === undefined) return session;
   const next: PlaySession = { ...session, current: previous, history: session.history.slice(0, -1) };
+  if (session.scrollHistory) {
+    next.scroll = session.scrollHistory[session.scrollHistory.length - 1] ?? 0;
+    next.scrollHistory = session.scrollHistory.slice(0, -1);
+  }
   if (session.overlayHistory) {
     next.overlays = session.overlayHistory[session.overlayHistory.length - 1] ?? [];
     next.overlayHistory = session.overlayHistory.slice(0, -1);

@@ -52,6 +52,7 @@ import {
   resolveTransitions,
   safeReturnPath,
   screensForFrame,
+  setScroll,
   setVariant,
   startPlay,
   type PlayOverlay,
@@ -312,14 +313,18 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
   grownShownRef.current = Boolean(grown);
   if (!grown) heldSpaceRef.current = measuredSpace;
   const [wider, taller] = grown && raster ? [grown.width / raster.width, grown.height / raster.height] : [1, 1];
-  // A new frame starts at its top. The leaving picture keeps the place where it was seen.
+  // A new frame starts at its top, or at the scroll place remembered for it. The leaving picture keeps the place where it was seen.
   React.useLayoutEffect(() => {
     const viewport = viewportRef.current;
-    if (!viewport || (viewport.scrollLeft === 0 && viewport.scrollTop === 0)) return;
+    if (!viewport) return;
+    const target = playRef.current?.scroll ?? 0;
+    if (viewport.scrollLeft === 0 && viewport.scrollTop === target) return;
     const ghost = ghostHostRef.current?.firstElementChild as HTMLElement | null | undefined;
     if (ghost && !ghost.style.transform) ghost.style.transform = `translate(${-viewport.scrollLeft}px, ${-viewport.scrollTop}px)`;
-    viewport.scrollTo(0, 0);
-  }, [currentId]);
+    viewport.scrollTo(0, target);
+  // Re-run when the frame's picture arrives: before that the viewport has nothing to scroll to.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentId, shown?.ok ? shown.raster.frameId : null]);
   // A waiting dissolve starts once everything on the screen is drawn.
   React.useLayoutEffect(dissolve.settle);
 
@@ -379,7 +384,7 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
       const { instanceId, values } = hotspot.variant;
       if (!changesVariant(document, session, instanceId, values)) return;
       next = (from) => setVariant(from, instanceId, values);
-    } else next = (from) => goTo(from, hotspot.targetFrameId);
+    } else next = (from) => goTo(setScroll(from, viewportRef.current?.scrollTop ?? 0), hotspot.targetFrameId);
     if (next(session) === session) return;
     dissolve.begin(hotspot.transition);
     change(next);
@@ -536,7 +541,7 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
               title={t(canGoBack(play) ? "play.back" : "play.backDisabled")}
               onClick={() => {
                 dissolve.cancel();
-                update(goBack(play));
+                update(goBack(setScroll(play, viewportRef.current?.scrollTop ?? 0)));
               }}
               data-testid="play-back"
             >
@@ -634,7 +639,7 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
   const followTransition = (transition: PlayTransition) => {
     if (transition.blocked || !transition.targetFrameId) return;
     dissolve.cancel();
-    update(goTo(play, transition.targetFrameId));
+    update(goTo(setScroll(play, viewportRef.current?.scrollTop ?? 0), transition.targetFrameId));
   };
   const announcement = topFrameName !== null ? t("play.overlay.announce", { frame: topFrameName }) : t("play.announce", {
     frame: currentFrame.name,

@@ -2,6 +2,7 @@
 import { linkError, runsOf, type Page } from "@layouthero/core";
 import type { ProjectedNode } from "@layouthero/renderer";
 import { isInsideFrame, type HotspotRect } from "./hotspots.ts";
+import { cuttingFrames, shownPart } from "./shownPart.ts";
 
 /** One stretch of a link on one line, in CSS px from the corner of the frame. */
 export interface PlayTextLink extends HotspotRect {
@@ -35,13 +36,18 @@ export function textLinksInFrame(
   frameRect: { x: number; y: number },
 ): PlayTextLink[] {
   const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
+  const boxes = new Map([...sceneNodes].map((box) => [box.id, box]));
   const found: PlayTextLink[] = [];
-  for (const box of sceneNodes) {
+  for (const box of boxes.values()) {
     const node = byId.get(box.id);
     if (!box.links || !node || !isInsideFrame(page, node, frameId)) continue;
-    for (const { url, x, y, width, height, rotation } of box.links) {
+    const limits = cuttingFrames(byId, boxes, node);
+    for (const { url, ...at } of box.links) {
       // The engine loads no document with another address; nothing else is ever made a link.
       if (linkError(url) !== null) continue;
+      const seen = shownPart(at, limits);
+      if (!seen) continue;
+      const { x, y, width, height, rotation } = seen;
       found.push({ nodeId: box.id, url, x: x - frameRect.x, y: y - frameRect.y, width, height, ...(rotation ? { rotation } : {}) });
     }
   }

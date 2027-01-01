@@ -12,6 +12,7 @@ import { useI18n } from "../i18n/index.ts";
 import { variantValuesText, type HotspotRect, type PlayHotspot } from "./hotspots.ts";
 import { controlKey, type PlayControl } from "./controls.ts";
 import { BrokenLinkBadge } from "./BrokenLinkBadge.tsx";
+import { shownPart, uprightBox } from "./shownPart.ts";
 import "./hotspots.css";
 
 export interface HotspotOverlayProps {
@@ -60,7 +61,8 @@ const containsControl = (outer: PlayControl, inner: PlayControl): boolean =>
   outer.instanceId === inner.instanceId && outer.path.length <= inner.path.length && outer.path.every((segment, at) => inner.path[at] === segment);
 
 /** The smallest box that holds both. */
-const union = (a: HotspotRect, b: HotspotRect): HotspotRect => {
+const union = (one: HotspotRect, other: HotspotRect): HotspotRect => {
+  const [a, b] = [uprightBox(one), uprightBox(other)];
   const x = Math.min(a.x, b.x);
   const y = Math.min(a.y, b.y);
   return { x, y, width: Math.max(a.x + a.width, b.x + b.width) - x, height: Math.max(a.y + a.height, b.y + b.height) - y };
@@ -281,19 +283,14 @@ export const HotspotOverlay: React.FC<HotspotOverlayProps> = ({
               });
   };
 
-  const clamp = (rect: HotspotRect) => {
-    const x = Math.max(0, rect.x);
-    const y = Math.max(0, rect.y);
-    const width = Math.min(frameWidth, rect.x + rect.width) - x;
-    const height = Math.min(frameHeight, rect.y + rect.height) - y;
-    return width > 0 && height > 0 ? { x, y, width, height } : null;
-  };
+  const clamp = (rect: HotspotRect) => shownPart(rect, [{ x: 0, y: 0, width: frameWidth, height: frameHeight }]);
 
-  const styleOf = ({ x, y, width, height }: { x: number; y: number; width: number; height: number }): React.CSSProperties => ({
+  const styleOf = ({ x, y, width, height, rotation }: HotspotRect): React.CSSProperties => ({
     left: `${(x / frameWidth) * 100}%`,
     top: `${(y / frameHeight) * 100}%`,
     width: `${(width / frameWidth) * 100}%`,
     height: `${(height / frameHeight) * 100}%`,
+    ...(rotation ? { transform: `rotate(${rotation}deg)` } : {}),
   });
 
   const setFlag = React.useCallback(
@@ -317,7 +314,7 @@ export const HotspotOverlay: React.FC<HotspotOverlayProps> = ({
 
   // What is wrong is said beside the place, so the design under it stays seen: a red edge alone would not say it.
   const broken = (rect: NonNullable<ReturnType<typeof clamp>>, words: string, paint = 1) => (
-    <BrokenLinkBadge box={rect} frameWidth={frameWidth} frameHeight={frameHeight} zIndex={paint}>{words}</BrokenLinkBadge>
+    <BrokenLinkBadge box={uprightBox(rect)} frameWidth={frameWidth} frameHeight={frameHeight} zIndex={paint}>{words}</BrokenLinkBadge>
   );
 
   const renderHotspot = (hotspot: PlayHotspot, rect: NonNullable<ReturnType<typeof clamp>>, paint?: number) => (

@@ -355,7 +355,8 @@ export async function pack(document: Document, images: Uint8Array[] = []): Promi
 /** Opens the project list and gives the file to the app's own import. */
 export async function chooseFile(page: Page, base: string, file: Buffer | string, name = "file.lhproj"): Promise<void> {
   await page.goto(`${base}/projects`);
-  await page.getByTestId("library-trash").waitFor();
+  // The library sidebar is hidden by responsive CSS on a phone; its file input is still available.
+  await page.getByTestId("library-trash").waitFor({ state: "attached" });
   await archiveInput(page).setInputFiles(typeof file === "string" ? file : { name, mimeType: "application/octet-stream", buffer: file });
 }
 

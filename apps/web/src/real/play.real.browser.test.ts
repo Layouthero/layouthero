@@ -246,6 +246,64 @@ describe("the prototype preview on the real path", () => {
       expect(await scrolled()).toBe(0);
     }));
 
+  it("Back returns to the scroll place the frame was left at", { timeout: 120_000 }, () =>
+    inContext(async (page) => {
+      await importFile(page, app.base, await pack(withLinks(documentOf("Scroll back", [[
+        frame("Home", [0, 0, 390, 4000], RED),
+        layer("rect", "Next button", [40, 100, 200, 60], { inside: "Home", rgb: GREEN }),
+        frame("Other", [900, 0, 390, 4000], GREEN),
+      ]]), [link("l1", "Next button", "Other")], "Home")));
+      await openPreview(page);
+      await shows(page, "Home", RED);
+      const viewport = page.getByTestId("play-viewport");
+      const scrolled = () => viewport.evaluate((element) => element.scrollTop);
+      await viewport.evaluate((element) => { element.scrollTop = 3000; });
+      await until(scrolled, (top) => top === 3000, "scrolled down Home");
+      // A real click scrolls the hotspot into view first; press it where it stands instead.
+      await page.getByTestId("play-hotspot-l1").evaluate((element) => (element as HTMLElement).click());
+      await shows(page, "Other", GREEN);
+      expect(await scrolled()).toBe(0);
+      await page.getByTestId("play-back").click();
+      // The picture check samples the top corner, which a restored scroll puts off screen.
+      await until(() => page.getByTestId("play-frame-name").innerText(), (text) => text === "Frame: Home", "Home");
+      await until(scrolled, (top) => Math.abs(top - 3000) <= 2, "Back restores the scroll place");
+    }));
+
+  it("a link is pressed where its layer is seen: not past the frame that cuts it, and turned as the layer is", { timeout: 120_000 }, () =>
+    inContext(async (page) => {
+      await importFile(page, app.base, await pack(withLinks(documentOf("Where to press", [
+        [
+          frame("Home", [0, 0, 390, 700], RED),
+          frame("Window", [40, 100, 200, 100], [240, 240, 240], { inside: "Home" }),
+          layer("rect", "Wide", [100, 20, 230, 60], { inside: "Window", rgb: GREEN }),
+          layer("rect", "Gone", [20, 120, 60, 40], { inside: "Window", rgb: GREEN }),
+          layer("rect", "Turned", [40, 400, 200, 40], { inside: "Home", rgb: GREEN, geometry: { x: 40, y: 400, width: 200, height: 40, rotation: 90 } }),
+          frame("Details", [600, 0, 390, 700], BLUE),
+          frame("Done", [1200, 0, 390, 700], GREEN),
+        ],
+      ]), [link("wide", "Wide", "Details"), link("gone", "Gone", "Done"), link("turned", "Turned", "Done")], "Home")));
+      await openPreview(page);
+      await shows(page, "Home", RED);
+      await shot(page, "play-where-to-press");
+      const press = async (x: number, y: number) => {
+        const box = (await page.getByTestId("play-frame-img").first().boundingBox())!;
+        await page.mouse.click(box.x + (x / 390) * box.width, box.y + (y / 700) * box.height);
+      };
+      expect(await page.getByTestId("play-hotspot-gone").count()).toBe(0);
+      // Beside the frame that cuts it, and beside the turned layer, there is nothing to press.
+      for (const [x, y] of [[300, 150], [60, 420], [220, 420]] as const) {
+        await press(x, y);
+        await page.waitForTimeout(250);
+        expect(await page.getByTestId("play-frame-name").innerText(), `${x}, ${y}`).toBe("Frame: Home");
+      }
+      await press(200, 150);
+      await shows(page, "Details", BLUE);
+      await page.getByTestId("play-back").click();
+      await shows(page, "Home", RED);
+      await press(140, 335);
+      await shows(page, "Done", GREEN);
+    }));
+
   it("the picture of a frame and of an overlay has one pixel for every pixel of the screen, also after the window changes", { timeout: 120_000 }, () =>
     inContext(async (page) => {
       await page.setViewportSize({ width: 1440, height: 900 });

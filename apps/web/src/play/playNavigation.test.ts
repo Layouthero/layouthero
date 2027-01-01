@@ -13,6 +13,7 @@ import {
   resetPlay,
   resolveTransitions,
   safeReturnPath,
+  setScroll,
   setVariant,
   startPlay,
 } from "./playNavigation.ts";
@@ -110,6 +111,38 @@ describe("play session", () => {
     for (let i = 0; i < MAX_PLAY_HISTORY + 50; i += 1) session = goTo(session, i % 2 === 0 ? "fb" : "fa");
     expect(session.history).toHaveLength(MAX_PLAY_HISTORY);
     expect(session.start).toBe("fa");
+  });
+});
+
+describe("scroll places", () => {
+  it("remembers the scroll of the frame left behind and restores it on Back", () => {
+    let session = setScroll(startPlay("fa"), 300);
+    session = goTo(session, "fb");
+    expect(session.scroll).toBe(0);
+    session = setScroll(session, 50);
+    session = goTo(session, "fc");
+    expect(session.scroll).toBe(0);
+    session = goBack(session);
+    expect(session).toMatchObject({ current: "fb", scroll: 50 });
+    session = goBack(session);
+    expect(session).toMatchObject({ current: "fa", scroll: 300 });
+  });
+
+  it("keeps the scroll through overlays and variant changes, and Restart clears it", () => {
+    const start = setScroll(startPlay("fa"), 120);
+    const opened = openOverlay(start, { frameId: "m", linkId: "l", modal: true, position: "center" as const });
+    expect(opened.scroll).toBe(120);
+    const changed = setVariant(opened, "sw", { state: "on" });
+    expect(changed.scroll).toBe(120);
+    expect(resetPlay(changed)).toEqual(startPlay("fa"));
+  });
+
+  it("scrolling to the same place changes nothing, and Back without a remembered scroll stays put", () => {
+    const session = setScroll(startPlay("fa"), 10);
+    expect(setScroll(session, 10)).toBe(session);
+    const plain = goBack(goTo(startPlay("fa"), "fb"));
+    expect(plain).toMatchObject({ current: "fa", history: [] });
+    expect(plain.scroll).toBeUndefined();
   });
 });
 
