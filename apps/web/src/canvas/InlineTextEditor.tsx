@@ -14,6 +14,7 @@ import {
   utf16ToChar,
   type BidiResolver,
   type StyledRange,
+  type Document,
   type TextFormat,
   type TextListItem,
   type TextRunStyle,
@@ -61,7 +62,12 @@ import type { Camera, Rect } from "./types.ts";
 
 const cssColour = ({ r, g, b, a }: NonNullable<TextRunStyle["color"]>): string => `rgb(${r} ${g} ${b} / ${a / 255})`;
 
+/** The list of pages and places of the link field stands in the body, yet belongs to the text being written. */
+const inLinkList = (target: Node): boolean => target instanceof Element && target.closest("[data-link-picker]") !== null;
+
 export interface InlineTextEditorProps {
+  /** The project, for the link field's pages and places. */
+  document?: Document;
   nodeId: string;
   nodeName: string;
   pageId: string;
@@ -148,6 +154,7 @@ const SIZES_ITSELF = typeof CSS === "undefined" || typeof CSS.supports !== "func
  * on Control/Cmd+Enter, and on every way of leaving the editor except Escape and Cancel (P0-B-01).
  */
 export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
+  document,
   nodeId,
   nodeName,
   pageId,
@@ -370,7 +377,7 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
     const view = document?.defaultView;
     if (!document || !view) return;
     const press = (event: PointerEvent) => {
-      if (event.target instanceof Node && rootRef.current?.contains(event.target)) return;
+      if (event.target instanceof Node && (rootRef.current?.contains(event.target) || inLinkList(event.target))) return;
       // Taking the focus away makes the browser finish the composition with the characters shown.
       if (composingRef.current) (surfaceRef.current ?? textareaRef.current)?.blur();
       liveRef.current.leave();
@@ -759,7 +766,7 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
     if (swappingRef.current) return;
     const root = event.currentTarget;
     const next = event.relatedTarget as Node | null;
-    if (next && root.contains(next)) return;
+    if (next && (root.contains(next) || inLinkList(next))) return;
     const windowOnly = root.contains(root.ownerDocument.activeElement);
     if (composingRef.current) {
       leaveAfterCompositionRef.current = !windowOnly;
@@ -1023,6 +1030,7 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
             if (swappingRef.current) takeFocusRef.current = true;
             else (surfaceRef.current ?? textareaRef.current)?.focus();
           }}
+          document={document}
         />
       ) : null}
       {/* A press beside the text saves it and Escape drops it, so the buttons only show on touch and by keyboard.

@@ -231,6 +231,8 @@ export interface DesignProps {
   onOpenLayer?: (pageId: string, nodeId: string) => void;
   /** Opens the page where the files of the project are made; without it the export offers the project file only. */
   onDeliver?: (part: "files" | "images") => void;
+  /** Opens "Site settings"; without it the project menu does not offer them. */
+  onSiteSettings?: () => void;
   /** Asks for a new name of the project; without it the project menu does not offer one. */
   onRenameProject?: () => void;
   onDownloadRecovery?: () => Promise<boolean>;
@@ -247,7 +249,7 @@ export interface DesignProps {
   /** Set by the route when a page action navigates: Design puts focus back on the active page row. */
   pagesFocusRequest?: React.MutableRefObject<boolean>;
   /** V5-F11: the page actions, which the route owns beside the page list; here they are commands. */
-  pageActions?: { duplicate: () => void; deletePages: () => void };
+  pageActions?: { duplicate: () => void; deletePages: () => void; settings: () => void };
 }
 
 type FramePreset = "frame" | "mobile" | "desktop";
@@ -277,6 +279,7 @@ export const Design: React.FC<DesignProps> = ({
   onNavigate,
   onOpenLayer,
   onDeliver,
+  onSiteSettings,
   onDownloadRecovery,
   pagesHost,
   saveAction,
@@ -1785,11 +1788,13 @@ export const Design: React.FC<DesignProps> = ({
           windowCommand("design-system", t("design.checkDesignSystem"), () => setDesignSystem({ initialKey: null })),
           ...(hasPage && !safeMode ? [windowCommand("arrange-width", t("arrangeWidth.command"), () => setArrange({ rangeId: widthRangeId }))] : []),
           windowCommand("export-project", t("design.export"), handleExportLhproj),
+          ...(onSiteSettings ? [windowCommand("site-settings", t("siteSettings.title"), onSiteSettings)] : []),
           windowCommand("see-all-components", t("complib.viewAll"), openComponentsView),
           ...(pageActions
             ? [
                 windowCommand("duplicate-page", t("command.duplicatePage"), pageActions.duplicate),
                 windowCommand("delete-pages", t("command.deletePages"), pageActions.deletePages),
+                windowCommand("page-settings", t("pageSettings.title"), pageActions.settings),
               ]
             : []),
           ...(selection.length > 0 ? [windowCommand("move-to-page", t("command.moveToPage"), () => setMoveIds(selection))] : []),
@@ -1814,6 +1819,7 @@ export const Design: React.FC<DesignProps> = ({
           menuItem("find-replace"),
           menuItem("replace-color"),
           menuItem("design-system"),
+          ...(onSiteSettings ? [menuItem("site-settings")] : []),
           ...(onNavigate ? appItems(t, onNavigate) : []),
         ]
       : [];

@@ -10,6 +10,7 @@ import { mainLayerHidden,
   MAX_FRAME_LAYOUT_GRIDS,
   MAX_SQUARE_GRID_SIZE,
   MIN_SQUARE_GRID_SIZE,
+  linksTo,
   MAX_COORDINATE,
   MAX_GRID_COLUMNS,
   MAX_GRID_ROWS,
@@ -105,6 +106,7 @@ import { ReadingField } from "./ReadingField.tsx";
 import { ModeFields } from "./ModeFields.tsx";
 import { StyleFields } from "./StyleFields.tsx";
 import { storedDocumentOf } from "./boundValues.ts";
+import { LinkField } from "./LinkField.tsx";
 import { DEFAULT_CORNERS, buildRadiiCommand } from "./surfaceEdit.ts";
 import { ImageAdjustInspector } from "./ImageAdjustInspector.tsx";
 import { PrototypeInspector } from "./PrototypeInspector.tsx";
@@ -989,7 +991,8 @@ const InspectorBody: React.FC<InspectorPanelProps & Pick<WidthTargetProps, "rang
       return;
     }
     onSelectionChange([]);
-    reportInfo(t("inspector.removedLayer", { name: node!.name }));
+    const pointing = linksTo(document, [nodeId!]).length;
+    reportInfo(pointing > 0 ? `${t("inspector.removedLayer", { name: node!.name })} ${t("link.deletedCount", { count: pointing })}` : t("inspector.removedLayer", { name: node!.name }));
   }, [document, pageId, nodeId, onCommand, onSelectionChange, reportError, reportInfo, node, t]);
 
   const widthText = React.useContext(WidthTextContext);
@@ -2303,6 +2306,19 @@ const InspectorBody: React.FC<InspectorPanelProps & Pick<WidthTargetProps, "rang
       {/* What a layer is in the exported code and what a screen reader hears stand after its paint, before More. */}
       <ElementField key={`${nodeId}-element`} document={document} node={node} disabled={disabled} apply={apply} />
       <ReadingField key={`${nodeId}-reading`} document={document} node={node} disabled={disabled} apply={apply} />
+      {/* A layer's link to the site, for one chosen layer. Several chosen layers show no Link section. */}
+      <InspectorSection id="link" title={t("link.title")} open={Boolean(node.link)}>
+        <LinkField
+          key={`${nodeId}-link`}
+          document={document}
+          value={node.link ?? undefined}
+          disabled={disabled}
+          nodeId={node.id.value}
+          onCommit={(value) =>
+            apply({ ok: true, batch: { expected_revision: document.manifest.revision, operations: [{ kind: "UpdateNode", id: node.id, patch: { link: value ?? null } }] } })
+          }
+        />
+      </InspectorSection>
       {node.kind === "frame" ? (
         <>
           <HiddenHelps />

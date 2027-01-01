@@ -8,11 +8,14 @@ import {
   canReset,
   goBack,
   goTo,
+  goToPlace,
+  placeBehind,
   playableFrames,
   playPath,
   resetPlay,
   resolveTransitions,
   safeReturnPath,
+  scrollTopForLayer,
   setScroll,
   setVariant,
   startPlay,
@@ -116,8 +119,7 @@ describe("play session", () => {
 
 describe("scroll places", () => {
   it("remembers the scroll of the frame left behind and restores it on Back", () => {
-    let session = setScroll(startPlay("fa"), 300);
-    session = goTo(session, "fb");
+    let session = goTo(startPlay("fa"), "fb", 300);
     expect(session.scroll).toBe(0);
     session = setScroll(session, 50);
     session = goTo(session, "fc");
@@ -137,12 +139,44 @@ describe("scroll places", () => {
     expect(resetPlay(changed)).toEqual(startPlay("fa"));
   });
 
-  it("scrolling to the same place changes nothing, and Back without a remembered scroll stays put", () => {
+  it("a link to a place is one step, and every step keeps its own scroll place", () => {
+    let session = goToPlace(startPlay("fa"), [], { top: 40, left: 0, opener: "a" }, 900);
+    expect(session).toMatchObject({ current: "fa", history: ["fa"], scroll: 900 });
+    expect(placeBehind(session)?.opener).toBe("a");
+    session = goTo(session, "fb");
+    expect(placeBehind(session)).toBeNull();
+    session = openOverlay(session, { frameId: "m", linkId: "l", modal: true, position: "center" as const });
+    session = goBack(session);
+    session = goBack(session);
+    expect(session).toMatchObject({ current: "fa", scroll: 900 });
+    expect(placeBehind(session)?.opener).toBe("a");
+    session = goBack(session);
+    expect(session).toMatchObject({ current: "fa", scroll: 40, history: [] });
+    expect(placeBehind(session)).toBeNull();
+  });
+
+  it("a place step stays the same step when the oldest ones are forgotten", () => {
+    let session = startPlay("fa");
+    for (let i = 0; i < MAX_PLAY_HISTORY; i += 1) session = goTo(session, i % 2 === 0 ? "fb" : "fa");
+    session = goToPlace(session, [], { top: 0, left: 0, opener: "a" }, 10);
+    session = goTo(session, "fb");
+    session = goBack(session);
+    expect(placeBehind(session)?.opener).toBe("a");
+    expect(session.scrollHistory).toHaveLength(session.history.length);
+  });
+
+  it("scrolling to the same place changes nothing", () => {
     const session = setScroll(startPlay("fa"), 10);
     expect(setScroll(session, 10)).toBe(session);
-    const plain = goBack(goTo(startPlay("fa"), "fb"));
-    expect(plain).toMatchObject({ current: "fa", history: [] });
-    expect(plain.scroll).toBeUndefined();
+    expect(goTo(session, "fa", 15)).toBe(session);
+    expect(goBack(goTo(startPlay("fa"), "fb")).scroll).toBeUndefined();
+  });
+
+  it("puts the layer's top at the top of the visible area, clamped to the frame", () => {
+    expect(scrollTopForLayer(200, 1, 400, 1000)).toBe(200);
+    expect(scrollTopForLayer(950, 1, 400, 1000)).toBe(600);
+    expect(scrollTopForLayer(50, 2, 400, 200)).toBe(0);
+    expect(scrollTopForLayer(100, 0.5, 400, 2000)).toBe(50);
   });
 });
 

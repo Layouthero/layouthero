@@ -268,7 +268,7 @@ describe("pages in the built app", () => {
       await page.getByRole("button", { name: "Layers", exact: true }).click();
       await pageMenuButton(page).click();
       await shot(page, "menu-390");
-      expect(await page.getByRole("menu").getByRole("menuitem").count()).toBe(6);
+      expect(await page.getByRole("menu").getByRole("menuitem").count()).toBe(7);
       expect(await covered(page)).toEqual([]);
       await page.getByRole("menuitem", { name: "Delete pages…" }).click();
       const dialog = page.getByRole("dialog", { name: "Delete pages" });

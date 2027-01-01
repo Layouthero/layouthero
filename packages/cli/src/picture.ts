@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import { dirname, extname, join } from "node:path";
 import { PICTURE_FORMAT_NAMES, PICTURE_MIME_TYPES, pictureFileName, readPictureRequest, type Document, type LeftOutLayer, type PictureRequest, type PictureSource } from "@layouthero/core";
 import { imageType } from "./images";
-import { pictureFile, picturePrivacy, withheldFromPictures, type ImageProblem } from "@layouthero/export";
+import { pictureFile, pictureHoldsLinks, picturePrivacy, withheldFromPictures, type ImageProblem } from "@layouthero/export";
 import type { PictureLoss } from "@layouthero/export/src/picture";
 import { pictureEncoder, type LoadEncoder } from "@layouthero/export/src/encoders";
 import { McpImage, type McpTool } from "@layouthero/mcp";
@@ -173,6 +173,9 @@ export async function runPicture(input: PictureFrom, args: string[], out: string
   for (const loss of picture.losses ?? []) print(`  ${loss.name}: ${loss.what}, ${loss.shapes ? "kept as shapes" : loss.picture ? "as a picture inside" : "left out"}`);
   if (picture.fontsNotInside) print(`  ${FONTS_NOT_INSIDE}`);
   if (picture.textAsShapes) print(`  ${TEXT_AS_SHAPES}`);
+  if ((shown.request.format === "svg" || shown.request.format === "pdf") && pictureHoldsLinks(shown.document, shown.request.page_id, shown.request.source)) {
+    print("SVG and PDF have no links.");
+  }
 }
 
 const FONTS_NOT_INSIDE = "Text is written as text, without its fonts: another computer may draw it differently.";

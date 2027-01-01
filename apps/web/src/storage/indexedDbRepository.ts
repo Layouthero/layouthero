@@ -2446,6 +2446,9 @@ export class IndexedDbCheckpointRepository {
         copy.manifest.created_at = nowIso;
         copy.manifest.updated_at = nowIso;
         copy.manifest.revision = 1;
+        // A copy is a new project: it does not claim the source's address. The icon stays.
+        const droppedSiteUrl = copy.manifest.site?.url !== undefined;
+        if (copy.manifest.site) delete copy.manifest.site.url;
         const serialized = validateAndSerializeDocument(copy, newProjectId);
         if (!serialized.ok) return serialized;
 
@@ -2541,6 +2544,7 @@ export class IndexedDbCheckpointRepository {
           sourceRevision: rawSource.storageRevision,
           copiedAssetHashes: copiedRefs,
           titleAdjusted,
+          droppedSiteUrl,
         });
       },
     );
@@ -3649,6 +3653,9 @@ export class IndexedDbCheckpointRepository {
     }
 
     const copy = structuredClone(input.document);
+    // A copy is a new project: it does not claim the source's address. The icon stays.
+    const droppedSiteUrl = copy.manifest.site?.url !== undefined;
+    if (copy.manifest.site) delete copy.manifest.site.url;
     const reservedIds = collectDocumentIds(copy);
     reservedIds.add(input.sourceProjectId);
     if (input.newProjectId !== undefined) reservedIds.add(input.newProjectId);
@@ -3731,7 +3738,7 @@ export class IndexedDbCheckpointRepository {
     });
     if (!created.ok) return created;
 
-    return storageOk({ project: created.value, copiedAssetHashes: copiedRefs });
+    return storageOk({ project: created.value, copiedAssetHashes: copiedRefs, droppedSiteUrl });
   }
 
   async listProjectAssets(projectId: string): Promise<StorageResult<ProjectAssetList>> {
@@ -4539,10 +4546,18 @@ function collectAssetRefs(document: Document): string[] {
   };
   for (const page of document.manifest.pages) {
     addNodes(page.nodes);
+    // The social picture of a page is a stored file too (`site.search.1`).
+    const webImage = page.web?.image;
+    if (webImage && "asset_ref" in webImage && typeof webImage.asset_ref === "string" && webImage.asset_ref.length > 0) {
+      refs.add(webImage.asset_ref);
+    }
   }
   for (const component of document.components) {
     addNodes(component.nodes);
   }
+  // The site icon is a stored file too (`site.search.1`).
+  const siteIcon = document.manifest.site?.icon?.asset_ref;
+  if (typeof siteIcon === "string" && siteIcon.length > 0) refs.add(siteIcon);
   for (const font of document.fonts ?? []) refs.add(font.sha256);
   return [...refs].sort();
 }

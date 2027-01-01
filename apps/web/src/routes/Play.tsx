@@ -16,8 +16,11 @@ import { grownControls, LookLayer, underLook } from "../play/LookLayer.tsx";
 import { FrameChooser } from "../play/FrameChooser.tsx";
 import { HotspotOverlay, type PlayControlOverlay } from "../play/HotspotOverlay.tsx";
 import { controlKey, controlsOfFrame, layerOrderOf, paintOrderOf, shownDocument, type PlayControl } from "../play/controls.ts";
+import { LayerLinkOverlay } from "../play/LayerLinkOverlay.tsx";
 import { TextLinkOverlay } from "../play/TextLinkOverlay.tsx";
-import { distinctTextLinks } from "../play/textLinks.ts";
+import { WebLinkItem } from "../play/WebLinkItem.tsx";
+import { collectPlayWebLinks } from "../play/webLinks.ts";
+import type { LinkDestination } from "../play/linkDestination.ts";
 import {
   documentHasLinks,
   documentHasOverlayLinks,
@@ -46,12 +49,15 @@ import {
   closeOverlay,
   goBack,
   goTo,
+  goToPlace,
   openOverlay,
+  placeBehind,
   playableFrames,
   resetPlay,
   resolveTransitions,
   safeReturnPath,
   screensForFrame,
+  scrollTopForLayer,
   setScroll,
   setVariant,
   startPlay,
@@ -67,6 +73,21 @@ import { LeftOutNote } from "../components/LeftOutNote.tsx";
 export type PlayRasterize = (frameId: string, variants: PlayVariants) => Promise<FrameRasterResult>;
 
 const NO_VARIANTS: PlayVariants = {};
+
+/** The links of the frame, of an overlay and of the list beside them. */
+const PLACE_LINKS = ".lh-play-layerlink, .lh-play-textlink, .lh-play-weblink";
+
+/** Where a link stands, in words that still find it after its frame or overlay was drawn again. */
+function openerOf(element: HTMLElement | undefined): string | null {
+  const overlay = element?.closest<HTMLElement>("[data-overlay-depth]");
+  const scope = overlay
+    ? `[data-overlay-depth="${overlay.dataset.overlayDepth}"]`
+    : element?.closest(".lh-play-side")
+      ? ".lh-play-side"
+      : ".lh-play-screen > .lh-play-frame-wrap";
+  const at = element ? [...(element.closest(scope)?.querySelectorAll(PLACE_LINKS) ?? [])].indexOf(element) : -1;
+  return at < 0 ? null : JSON.stringify([scope, at]);
+}
 
 /** How long the places to press stay marked after a press beside them. */
 const HINT_MS = 900;
@@ -170,6 +191,8 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
   const dissolve = useDissolve(screenRef, ghostHostRef);
   // Restart also re-arms after_delay links on a frame that does not change.
   const [restarts, setRestarts] = React.useState(0);
+  /** A `node:` link still to scroll to once its frame is drawn. */
+  const [pendingTarget, setPendingTarget] = React.useState<{ frameId: string; nodeId: string } | null>(null);
   // Index of the highest modal overlay: everything below it is inert. -1 keeps the screen active.
   const lowestActive = overlays.reduce((found, entry, index) => (entry.modal ? index : found), -1);
   const screenInert = lowestActive >= 0;
@@ -327,6 +350,16 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
   }, [currentId, shown?.ok ? shown.raster.frameId : null]);
   // A waiting dissolve starts once everything on the screen is drawn.
   React.useLayoutEffect(dissolve.settle);
+  // Scroll to a `node:` target once its frame is drawn.
+  React.useEffect(() => {
+    if (!pendingTarget || !shown?.ok || shown.raster.frameId !== pendingTarget.frameId || !fitted || !space || !viewportRef.current) return;
+    const rect = grown?.allRects?.[pendingTarget.nodeId] ?? shown.raster.allRects?.[pendingTarget.nodeId];
+    setPendingTarget(null);
+    if (!rect) return;
+    const top = scrollTopForLayer(rect.y, fitted.scale, space.height, shown.raster.height);
+    viewportRef.current.scrollTo(0, top);
+    change((from) => setScroll(from, top));
+  }, [pendingTarget, shown, fitted, space, change]);
 
   // after_delay links fire once per visit: of the frame, or of the overlay that shows their layer.
   const firedRef = React.useRef<{ frameId: string | null; links: Map<string, string> }>({ frameId: null, links: new Map() });
@@ -384,7 +417,10 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
       const { instanceId, values } = hotspot.variant;
       if (!changesVariant(document, session, instanceId, values)) return;
       next = (from) => setVariant(from, instanceId, values);
-    } else next = (from) => goTo(setScroll(from, viewportRef.current?.scrollTop ?? 0), hotspot.targetFrameId);
+    } else {
+      const leaving = viewportRef.current?.scrollTop;
+      next = (from) => goTo(from, hotspot.targetFrameId, leaving);
+    }
     if (next(session) === session) return;
     dissolve.begin(hotspot.transition);
     change(next);
@@ -429,17 +465,23 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
     if (heading && window.document.activeElement === window.document.body) heading.focus();
   }, []);
   const openersRef = React.useRef(new Map<string, HTMLElement>());
+  /** A link to a place closed the overlays: the keyboard goes to the name of the frame, the view stays at the place. */
+  const landedRef = React.useRef(false);
   const shownRef = React.useRef<{ frameId: string; overlays: readonly PlayOverlay[] } | null>(null);
   React.useEffect(() => {
     const before = shownRef.current;
     shownRef.current = currentId ? { frameId: currentId, overlays } : null;
+    const landed = landedRef.current;
+    landedRef.current = false;
     if (!before || !currentId) return;
     let common = 0;
     while (common < before.overlays.length && before.overlays[common]!.linkId === overlays[common]?.linkId) common += 1;
     const frameChanged = before.frameId !== currentId;
     const topDialog = () =>
       stageRef.current?.querySelector<HTMLElement>(`[data-overlay-depth="${overlays.length - 1}"]`);
-    if (overlays.length > common) {
+    if (landed) {
+      headingRef.current?.focus({ preventScroll: true });
+    } else if (overlays.length > common) {
       topDialog()?.focus();
     } else if (before.overlays.length > common && !frameChanged) {
       const linkId = before.overlays[common]!.linkId;
@@ -454,6 +496,24 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
     // `overlays` is described by `overlayKey`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentId, overlayKey]);
+
+  // Back over a link to a place gives the keyboard back to that link. An overlay that comes back draws it
+  // a moment later, so it is looked for until it stands. Declared after the effect above: it has the last word.
+  const [returning, setReturning] = React.useState<{ opener: string } | null>(null);
+  React.useEffect(() => {
+    if (!returning) return;
+    const [scope, at] = JSON.parse(returning.opener) as [string, number];
+    let frame = 0;
+    let tries = 0;
+    const seek = () => {
+      const link = rootRef.current?.querySelector(scope)?.querySelectorAll<HTMLElement>(PLACE_LINKS)[at];
+      if (link) link.focus({ preventScroll: true });
+      else if ((tries += 1) < 300) frame = window.requestAnimationFrame(seek);
+      else headingRef.current?.focus({ preventScroll: true });
+    };
+    seek();
+    return () => window.cancelAnimationFrame(frame);
+  }, [returning]);
 
   const firstPage = document?.manifest.pages[0]?.id.value;
   const designHref = `/p/${encodeURIComponent(projectId)}${firstPage ? `/design/${encodeURIComponent(firstPage)}` : ""}`;
@@ -541,7 +601,12 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
               title={t(canGoBack(play) ? "play.back" : "play.backDisabled")}
               onClick={() => {
                 dissolve.cancel();
-                update(goBack(setScroll(play, viewportRef.current?.scrollTop ?? 0)));
+                const place = placeBehind(play);
+                const next = goBack(setScroll(play, viewportRef.current?.scrollTop ?? 0));
+                update(next);
+                // The frame stays, so nothing else moves the view.
+                if (place) viewportRef.current?.scrollTo(place.left, next.scroll ?? 0);
+                setReturning(place?.opener ? { opener: place.opener } : null);
               }}
               data-testid="play-back"
             >
@@ -557,6 +622,13 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
                 firedRef.current.links.clear();
                 setRestarts((count) => count + 1);
                 update(resetPlay(play));
+                setReturning(null);
+                // On the same frame nothing else moves the view, and this button is about to be disabled.
+                if (play.current === play.start) {
+                  const viewport = viewportRef.current;
+                  if (viewport) viewport.scrollTop = viewport.scrollLeft = 0;
+                  if (!play.overlays?.length) headingRef.current?.focus({ preventScroll: true });
+                }
               }}
               data-testid="play-restart"
             >
@@ -629,6 +701,36 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
     if (hotspot.action === "open_overlay") openersRef.current.set(hotspot.linkId, element);
     follow(hotspot);
   };
+  /** A site link (`links.site.1`) to a frame or a layer: like a prototype "navigate", without a transition. */
+  const followSiteLink = (link: { destination?: LinkDestination }, fromFrameId: string, element?: HTMLElement) => {
+    const destination = link.destination;
+    if (destination?.kind !== "frame" || !play) return;
+    const leaving = viewportRef.current?.scrollTop ?? 0;
+    if (destination.frameId === currentFrame.id && destination.targetNodeId) {
+      // A place on the screen already shown: the view moves there, as one step that Back undoes.
+      const rect = raster?.allRects?.[destination.targetNodeId];
+      const viewport = viewportRef.current;
+      if (!rect || !raster || !fitted || !space || !viewport) return;
+      const top = scrollTopForLayer(rect.y, fitted.scale, space.height, raster.height);
+      const open = play.overlays ?? [];
+      // A link in an overlay leads to the screen under it, so the overlays close.
+      const kept = fromFrameId === currentFrame.id ? open : [];
+      const from = { top: leaving, left: viewport.scrollLeft, opener: openerOf(element) };
+      // Nothing to move and nothing to close: there is nothing to go back from either.
+      if (kept.length === open.length && top === from.top && from.left === 0) return;
+      dissolve.cancel();
+      landedRef.current = kept.length !== open.length;
+      setReturning(null);
+      viewport.scrollTo(0, top);
+      change((session) => goToPlace(session, kept, from, top));
+      return;
+    }
+    // A place in the overlay that shows the link: an overlay is fitted to the window and does not scroll.
+    if (destination.frameId === fromFrameId) return;
+    if (destination.targetNodeId) setPendingTarget({ frameId: destination.frameId, nodeId: destination.targetNodeId });
+    dissolve.cancel();
+    change((from) => goTo(from, destination.frameId, leaving));
+  };
   const topOverlay = overlays[overlays.length - 1];
   const topFrameName = topOverlay ? frames.find((frame) => frame.id === topOverlay.frameId)?.name ?? topOverlay.frameId : null;
   const closeTop = () => {
@@ -639,7 +741,7 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
   const followTransition = (transition: PlayTransition) => {
     if (transition.blocked || !transition.targetFrameId) return;
     dissolve.cancel();
-    update(goTo(setScroll(play, viewportRef.current?.scrollTop ?? 0), transition.targetFrameId));
+    update(goTo(play, transition.targetFrameId, viewportRef.current?.scrollTop));
   };
   const announcement = topFrameName !== null ? t("play.overlay.announce", { frame: topFrameName }) : t("play.announce", {
     frame: currentFrame.name,
@@ -662,8 +764,10 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
 
   // Until the person decides, the frame has the whole window; the list is open only where nothing else leads further.
   const listOpen = listChoice ?? (hotspots.length === 0 && transitions.length > 0);
-  const webLinks = raster ? distinctTextLinks(raster.textLinks ?? [], raster.width, raster.height) : [];
+  const webLinks = raster ? collectPlayWebLinks(raster.textLinks ?? [], raster.layerLinks ?? [], raster.width, raster.height) : [];
   const linkCount = (hotspots.length || transitions.length) + webLinks.length;
+  // What the list beside the frame says is broken: the prototype's faults and the links shown here.
+  const problemCount = shownDiagnostics.length + webLinks.filter((link) => link.destination.kind === "none").length;
   const scrolls = Boolean(raster && fitted && space && (raster.width * wider * fitted.scale > space.width || raster.height * taller * fitted.scale > space.height));
   /** A press on nothing shows where one can press. A press that closes an overlay has done its work. */
   const showPlaces = (event: React.MouseEvent) => {
@@ -731,7 +835,7 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
         variant="ghost"
         size="compact"
         className="lh-play-list-button"
-        title={shownDiagnostics.length > 0 ? t("play.listProblems", { count: shownDiagnostics.length }) : t("play.list")}
+        title={problemCount > 0 ? t("play.listProblems", { count: problemCount }) : t("play.list")}
         aria-expanded={listOpen}
         aria-controls="play-side"
         onClick={() => {
@@ -741,10 +845,10 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
         data-testid="play-list-toggle"
       >
         <BarLabel icon={List} text={t("play.list")} />
-        <span className="lh-play-count" data-problems={shownDiagnostics.length > 0 || undefined} data-none={(shownDiagnostics.length === 0 && linkCount === 0) || undefined} aria-hidden="true">
-          {shownDiagnostics.length > 0 ? t("play.brokenLinks", { count: shownDiagnostics.length }) : linkCount}
+        <span className="lh-play-count" data-problems={problemCount > 0 || undefined} data-none={(problemCount === 0 && linkCount === 0) || undefined} aria-hidden="true">
+          {problemCount > 0 ? t("play.brokenLinks", { count: problemCount }) : linkCount}
         </span>
-        {shownDiagnostics.length > 0 ? <span className="lh-sr-only">{t("play.listProblems", { count: shownDiagnostics.length })}</span> : null}
+        {problemCount > 0 ? <span className="lh-sr-only">{t("play.listProblems", { count: problemCount })}</span> : null}
       </Button>
       {phone ? (
         helpText
@@ -893,23 +997,26 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
                   />
                   <LookLayer picture={lookRegion} />
                 </MotionPicture>
-                <HotspotOverlay
-                  // The variant key is left out: a variant change keeps the flags, and the
-                  // overlay above still ends them when it covers the control.
-                  frameId={`${currentFrame.id} ${overlayKey}`}
-                  hotspots={grown ? hotspotsForFrame(document!, currentFrame.id, grown.nodeRects, variants) : hotspots}
-                  frameWidth={grown?.width ?? shown.raster.width}
-                  frameHeight={grown?.height ?? shown.raster.height}
-                  grown={Boolean(grown)}
-                  onActivate={activateHotspot}
-                  canClose={overlays.length > 0}
-                  pointed={pointed}
-                  controls={grownControls(frameControls, grown)}
-                  orderOf={(nodeId) => frameLayerOrder.get(nodeId) ?? Number.MAX_SAFE_INTEGER}
-                  paintOrderOf={(nodeId) => framePaintOrder.get(nodeId) ?? Number.MAX_SAFE_INTEGER}
-                  onControlFlags={(control, flags) => handleControlFlags(currentFrame.id, control, flags)}
-                />
-                <TextLinkOverlay links={grown?.textLinks ?? shown.raster.textLinks ?? []} frameWidth={grown?.width ?? shown.raster.width} frameHeight={grown?.height ?? shown.raster.height} />
+                <div className="lh-play-areas">
+                  <LayerLinkOverlay links={grown?.layerLinks ?? shown.raster.layerLinks ?? []} frameWidth={grown?.width ?? shown.raster.width} frameHeight={grown?.height ?? shown.raster.height} frameId={currentFrame.id} paintOrderOf={(nodeId) => framePaintOrder.get(nodeId) ?? Number.MAX_SAFE_INTEGER} onFollow={followSiteLink} />
+                  <HotspotOverlay
+                    // The variant key is left out: a variant change keeps the flags, and the
+                    // overlay above still ends them when it covers the control.
+                    frameId={`${currentFrame.id} ${overlayKey}`}
+                    hotspots={grown ? hotspotsForFrame(document!, currentFrame.id, grown.nodeRects, variants) : hotspots}
+                    frameWidth={grown?.width ?? shown.raster.width}
+                    frameHeight={grown?.height ?? shown.raster.height}
+                    grown={Boolean(grown)}
+                    onActivate={activateHotspot}
+                    canClose={overlays.length > 0}
+                    pointed={pointed}
+                    controls={grownControls(frameControls, grown)}
+                    orderOf={(nodeId) => frameLayerOrder.get(nodeId) ?? Number.MAX_SAFE_INTEGER}
+                    paintOrderOf={(nodeId) => framePaintOrder.get(nodeId) ?? Number.MAX_SAFE_INTEGER}
+                    onControlFlags={(control, flags) => handleControlFlags(currentFrame.id, control, flags)}
+                  />
+                  <TextLinkOverlay links={grown?.textLinks ?? shown.raster.textLinks ?? []} frameWidth={grown?.width ?? shown.raster.width} frameHeight={grown?.height ?? shown.raster.height} frameId={currentFrame.id} paintOrderOf={(nodeId) => framePaintOrder.get(nodeId) ?? Number.MAX_SAFE_INTEGER} onFollow={followSiteLink} />
+                </div>
               </div>
             ) : shown ? (
               <p className="lh-brief-error" role="alert" data-testid="play-render-error">
@@ -941,6 +1048,7 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
                 errorText={(error) => renderErrorText(error, t)}
                 onActivate={activateHotspot}
                 onClose={closeTop}
+                onFollowSiteLink={followSiteLink}
               />
             ))}
           </div>
@@ -1073,9 +1181,7 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
                 <ul className="lh-play-transition-list">
                   {webLinks.map((link) => (
                     <li key={`${link.nodeId} ${link.url}`}>
-                      <a className="lh-play-weblink" href={link.url} target="_blank" rel="noopener noreferrer" aria-label={t("play.textLink", { url: link.url })}>
-                        {link.url}
-                      </a>
+                      <WebLinkItem name={link.name} destination={link.destination} fromFrameId={currentFrame.id} onFollow={(destination, _from, element) => followSiteLink({ destination }, currentFrame.id, element)} />
                     </li>
                   ))}
                 </ul>

@@ -2,6 +2,7 @@
 // (benchmarks/native/commands/tests/page_move.rs).
 import { describe, expect, it } from "vitest";
 import cases from "./__fixtures__/page-copy-cases.json";
+import linkCases from "./__fixtures__/page-copy-link-cases.json";
 import { DocumentStore, parseDocumentJson, parseId, type Document, type Node, type Operation, type Page } from "./index";
 
 function load(): Document {
@@ -81,6 +82,23 @@ describe("DuplicatePage", () => {
     expect(twin("label").surface!.mask!.mask_id).toBe(twin("back").id.value);
     expect(twin("screen1").surface!.boolean!.argument_ids).toEqual([twin("card").id.value, twin("inst").id.value]);
     expect(layer("label").surface!.mask!.mask_id).toBe("back");
+  });
+
+  it("points the links of the copy at the copied layers and at the copied page", () => {
+    const document = load();
+    for (const node of document.manifest.pages[0]!.nodes) {
+      const link = (linkCases.links as Record<string, string[]>)[node.id.value];
+      if (link) node.link = { to: link[0]! };
+    }
+    const before = JSON.stringify(document.manifest.pages[0]!.nodes);
+    const store = new DocumentStore({ document });
+    expect(duplicate(store)).toMatchObject({ ok: true });
+    const [original, copy] = store.getDocument().manifest.pages as [Page, Page];
+    const twin = (id: string) => copy.nodes[original.nodes.findIndex((node) => node.id.value === id)]!;
+    for (const [id, [, to]] of Object.entries(linkCases.links)) {
+      expect(twin(id).link!.to, id).toBe(to!.startsWith("node:@") ? `node:${twin(to!.slice(6)).id.value}` : to);
+    }
+    expect(JSON.stringify(original.nodes)).toBe(before);
   });
 
   // A field of a later release must come along without this command knowing it.

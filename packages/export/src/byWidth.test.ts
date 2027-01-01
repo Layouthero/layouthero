@@ -39,7 +39,7 @@ describe("a website that shows the frame that fits", () => {
 
   it("writes a file for every screen, with its frames only, each at the corner, and the rules that choose one", () => {
     const site = exportFittedWebsite(documentOf([...landing(), frame("about", "O nas", 2000, 1200, 500)]), { format: "html" })!;
-    expect(site.files.map((file) => file.path)).toEqual(["index.html", "index.css", "o-nas.html", "o-nas.css"]);
+    expect(site.files.map((file) => file.path)).toEqual(["index.html", "index.css", "index-o-nas.html", "index-o-nas.css"]);
     const [html, css, about] = site.files.map((file) => file.content);
     expect(html).toContain("<title>Landing – Shop</title>");
     expect(html).toContain("lh-logo");

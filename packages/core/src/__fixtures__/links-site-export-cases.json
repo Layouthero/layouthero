@@ -1,0 +1,244 @@
+{
+  "anchors": [
+    {
+      "name": "layer name as a slug, repeats in reading order and sections with no letters",
+      "documentId": "doc-anchors",
+      "layers": [
+        {
+          "id": "r1",
+          "name": "Hero"
+        },
+        {
+          "id": "m1",
+          "name": "Menu",
+          "parent": "r1"
+        },
+        {
+          "id": "m2",
+          "name": "Menu",
+          "parent": "r1"
+        },
+        {
+          "id": "x",
+          "name": "!!!",
+          "parent": "r1"
+        }
+      ],
+      "anchors": {
+        "r1": "hero",
+        "m1": "menu",
+        "m2": "menu-2",
+        "x": "section-4"
+      }
+    },
+    {
+      "name": "hidden and private layers take no anchor; reserved ids are avoided",
+      "documentId": "hero",
+      "layers": [
+        {
+          "id": "gone",
+          "name": "Hero",
+          "visible": false
+        },
+        {
+          "id": "secret",
+          "name": "Menu",
+          "private": true
+        },
+        {
+          "id": "shown",
+          "name": "Hero"
+        },
+        {
+          "id": "fx",
+          "name": "LH FX fx"
+        }
+      ],
+      "anchors": {
+        "shown": "hero-2",
+        "fx": "lh-fx-fx-2"
+      }
+    },
+    {
+      "name": "a hidden ancestor hides the layer; a section name avoids another section",
+      "documentId": "doc-hidden",
+      "layers": [
+        {
+          "id": "box",
+          "name": "Box",
+          "visible": false
+        },
+        {
+          "id": "inside",
+          "name": "Inside",
+          "parent": "box"
+        },
+        {
+          "id": "one",
+          "name": "???"
+        },
+        {
+          "id": "named",
+          "name": "Section 3"
+        }
+      ],
+      "anchors": {
+        "one": "section-3",
+        "named": "section-3-2"
+      }
+    }
+  ],
+  "resolver": [
+    {
+      "name": "page on the same page",
+      "target": "page:p1",
+      "from": "p1",
+      "result": {
+        "ok": true,
+        "href": "index.html"
+      }
+    },
+    {
+      "name": "page on another page",
+      "target": "page:p2",
+      "from": "p1",
+      "result": {
+        "ok": true,
+        "href": "o-nas.html"
+      }
+    },
+    {
+      "name": "page not written",
+      "target": "page:nope",
+      "from": "p1",
+      "result": {
+        "ok": false,
+        "reason": "page-not-written"
+      }
+    },
+    {
+      "name": "layer on the same page",
+      "target": "node:hero",
+      "from": "p1",
+      "result": {
+        "ok": true,
+        "href": "#hero",
+        "anchorOf": "hero"
+      }
+    },
+    {
+      "name": "layer on another page",
+      "target": "node:about-head",
+      "from": "p1",
+      "result": {
+        "ok": true,
+        "href": "o-nas.html#about",
+        "anchorOf": "about"
+      }
+    },
+    {
+      "name": "deleted layer",
+      "target": "node:deleted",
+      "from": "p1",
+      "result": {
+        "ok": false,
+        "reason": "node-missing"
+      }
+    },
+    {
+      "name": "hidden layer",
+      "target": "node:gone",
+      "from": "p1",
+      "result": {
+        "ok": false,
+        "reason": "node-hidden"
+      }
+    },
+    {
+      "name": "layer under a hidden layer",
+      "target": "node:gone-child",
+      "from": "p1",
+      "result": {
+        "ok": false,
+        "reason": "node-hidden"
+      }
+    },
+    {
+      "name": "private layer",
+      "target": "node:secret",
+      "from": "p1",
+      "result": {
+        "ok": false,
+        "reason": "node-private",
+        "privateTarget": true
+      }
+    },
+    {
+      "name": "layer inside a component",
+      "target": "node:tpl",
+      "from": "p1",
+      "result": {
+        "ok": false,
+        "reason": "node-in-instance"
+      }
+    },
+    {
+      "name": "address",
+      "target": "https://example.com/a",
+      "from": "p1",
+      "result": {
+        "ok": true,
+        "href": "https://example.com/a"
+      }
+    },
+    {
+      "name": "malformed target",
+      "target": "javascript:alert(1)",
+      "from": "p1",
+      "result": {
+        "ok": false,
+        "reason": "invalid"
+      }
+    }
+  ],
+  "newTabPhrases": [
+    {
+      "language": "en",
+      "text": " (opens in a new tab)"
+    },
+    {
+      "language": "pl",
+      "text": " (otwiera się w nowej karcie)"
+    },
+    {
+      "language": "de",
+      "text": " (öffnet in einem neuen Tab)"
+    },
+    {
+      "language": "fr",
+      "text": " (s'ouvre dans un nouvel onglet)"
+    },
+    {
+      "language": "es",
+      "text": " (se abre en una pestaña nueva)"
+    },
+    {
+      "language": "cs",
+      "text": " (otevře se v nové kartě)"
+    },
+    {
+      "language": "pl-PL",
+      "text": " (otwiera się w nowej karcie)"
+    },
+    {
+      "language": "ja",
+      "text": " (opens in a new tab)",
+      "lang": "en"
+    },
+    {
+      "language": "pt-BR",
+      "text": " (opens in a new tab)",
+      "lang": "en"
+    }
+  ]
+}

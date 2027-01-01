@@ -531,6 +531,20 @@ describe("layouthero picture as SVG", () => {
     expect(result.out).not.toContain("another computer");
   });
 
+  it("says once that SVG and PDF have no links when the chosen layers hold them", async () => {
+    const source = changed((nodes) => {
+      nodes[1]!.link = { to: "https://example.org/" };
+    });
+    const svgOut = path.join(dir, "linked.svg");
+    const svg = await run(source, "--layer", "card", "--out", svgOut);
+    expect(svg.out).toContain("SVG and PDF have no links.");
+    expect(svg.out.split("SVG and PDF have no links.").length - 1).toBe(1);
+    const png = await run(source, "--layer", "card", "--out", path.join(dir, "linked.png"));
+    expect(png.out).not.toContain("SVG and PDF have no links.");
+    const plain = await run(design(), "--layer", "card", "--out", path.join(dir, "plain.svg"));
+    expect(plain.out).not.toContain("SVG and PDF have no links.");
+  });
+
   it("writes no file when an image is missing, and refuses SVG settings for a PNG", async () => {
     const source = changed((nodes) => {
       nodes[1]!.surface = { fills: [{ id: "i", visible: true, opacity: 1, blend: "normal", paint: { kind: "image", asset_ref: "a".repeat(64), status: "ok" } }] };

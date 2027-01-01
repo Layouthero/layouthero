@@ -70,6 +70,8 @@ import {
   type DeepHit,
 } from "./deepSelect.ts";
 import { autoLayoutCommand } from "./autoLayout.ts";
+import { LinkBadge } from "./LinkBadge.tsx";
+import { describeLinkTarget, linkBadgeFor } from "./linkFieldLogic.ts";
 import { setFlagCommand } from "./nodeCommand.ts";
 import { groupSelectionCommand, makeWorld, stackCommand, ungroupSelectionCommand, worldRect, type StackMove } from "./hierarchyCommand.ts";
 import { centreOf, turnedBounds, uprightPoint } from "./turnedBox.ts";
@@ -813,6 +815,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   const [marqueeMode, setMarqueeMode] = React.useState<MarqueeMode>("intersect");
   /** The layers under the pointer, listed beside the click that asked for them. */
   const [hitList, setHitList] = React.useState<{ hits: DeepHit[]; left: number; top: number } | null>(null);
+  /** The layer under the pointer at rest, for the badge on a linked layer. */
+  const [hoveredId, setHoveredId] = React.useState<string | null>(null);
+  const hoveredRef = React.useRef<string | null>(null);
+  const pageHasLink = React.useMemo(() => page?.nodes.some((node) => node.link) ?? false, [page?.nodes]);
   const duplicateMemoryRef = React.useRef<DuplicateMemory | null>(null);
   const previousSelectionRef = React.useRef<string[]>([]);
   const [dragPreview, setDragPreview] = React.useState<{
@@ -3452,6 +3458,15 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     const gesture = gestureRef.current;
     if (!gesture) {
       if (tool === "select") guideTool.onHover(event, takesChosenLayer(world));
+      // The badge on a linked layer follows the pointer at rest, without re-rendering on every move.
+      if (pageHasLink && tool === "select" && event.pointerType !== "touch" && !panning && inlineEdit === null) {
+        const under = shownScene ? topmostSelectable(page, hitSceneNodes, world.x, world.y).id : null;
+        const hitId = under && byId(page.nodes).get(under)?.link ? under : null;
+        if (hitId !== hoveredRef.current) {
+          hoveredRef.current = hitId;
+          setHoveredId(hitId);
+        }
+      }
       // UX07: Alt-hover measure. Only while idle (no drag, no draft, no pan).
       if (event.altKey) {
         if (!altHeld) setAltHeld(true);
@@ -4537,6 +4552,15 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     return t("viewport.selection.many", { count: selection.length, names: `${names.join(", ")}${suffix}` });
   }, [drawnPage, page, selection, t]);
 
+  const linkBadgeLabel = (id: string): string | null => {
+    const node = byId(page.nodes).get(id);
+    if (!node?.link) return null;
+    const described = describeLinkTarget(document, node.link.to);
+    if (described.kind === "address") return described.url;
+    if (described.kind === "page") return described.broken ? t("link.brokenBody") : t("link.currentPage", { name: described.name });
+    if (described.kind === "node") return described.broken ? t("link.brokenBody") : t("link.currentPlace", { name: described.name, page: described.pageName });
+    return node.link.to;
+  };
   const glyphNote = activeScene ? <MissingGlyphNotice page={page} diagnostics={activeScene.diagnostics} onShow={showLayer} document={document} onDrawEmoji={onDrawEmoji} onDrawCjk={onDrawCjk} /> : null;
   const zoomItem = (id: string, label: string, onSelect: () => void, more?: Partial<ZoomMenuItem>): ZoomMenuItem => ({ id, label, shortcut: bindingText(id), onSelect, ...more });
   const zoomItems: ZoomMenuItem[] = [
@@ -4604,6 +4628,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           >
             {dragPreview?.radii ? t("viewport.chip.radius", { radius: dragPreview.radii.every((radius) => radius === dragPreview.radii![0]) ? dragPreview.radii[0] : dragPreview.radii.join(" · ") }) : turning ? `${formatLocaleNumber(Math.round(box.rotation * 10) / 10, locale)}°` : `${chipSide(box.rect.width, locale)} × ${chipSide(box.rect.height, locale)}`}
           </span>
+        ) : null}
+        {held && box.id !== null && !panning && inlineEdit === null && dragPreview === null && linkBadgeFor(box.id, selection, hoveredId, Boolean(byId(page.nodes).get(box.id)?.link)) && linkBadgeLabel(box.id) ? (
+          <LinkBadge label={linkBadgeLabel(box.id)!} />
         ) : null}
       </div>
     );
@@ -4763,6 +4790,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           spacingTool.onPointerLeave();
           setOverSelected(false);
           setMeasureTargetId(null);
+          hoveredRef.current = null;
+          setHoveredId(null);
         }}
         onFocus={(event) => {
           if (event.target === event.currentTarget && lastKeyWasTab()) event.currentTarget.dataset.byTab = "";
@@ -5207,6 +5236,19 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
               {commonBox ? outline({ id: null, rect: commonBox, rotation: commonBox.rotation, interactive: commonInteractive }) : null}
             </>
           )}
+          {hoveredId && !selection.includes(hoveredId) && !panning && inlineEdit === null && dragPreview === null && linkBadgeFor(hoveredId, selection, hoveredId, Boolean(byId(page.nodes).get(hoveredId)?.link)) && linkBadgeLabel(hoveredId) && (() => {
+            const rect = boxForNode(hoveredId);
+            if (!rect) return null;
+            const origin = worldToScreen(camera, rect.x, rect.y);
+            return (
+              <div
+                className="lh-canvas-hover-badge"
+                style={{ left: origin.x, top: origin.y, width: Math.max(1, rect.width * camera.zoom), height: Math.max(1, rect.height * camera.zoom) }}
+              >
+                <LinkBadge label={linkBadgeLabel(hoveredId)!} />
+              </div>
+            );
+          })()}
           {draftRect ? (
             <div
               className={tool === "ellipse" ? "lh-canvas-draft lh-canvas-draft--ellipse" : "lh-canvas-draft"}
@@ -5258,6 +5300,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           ) : null}
           {inlineEdit && inlineNode && inlineRect ? (
             <InlineTextEditor
+              document={document}
               key={inlineEdit.key}
               nodeId={inlineNode.id.value}
               nodeName={inlineNode.name}

@@ -30,6 +30,7 @@ jobs:
         core/src/followComponents.test.ts
         core/src/fontFile.test.ts
         core/src/gif.fuzz.test.ts
+        core/src/linksFix7.test.ts
         core/src/pageCopy.test.ts
         core/src/pushImpact.test.ts
         core/src/renameLayers.test.ts
@@ -205,6 +206,7 @@ jobs:
       # What has to be the same in a second browser: the other jobs have only Chromium.
       - run: pnpm exec playwright install --with-deps firefox
       - run: pnpm --filter web exec vitest run svgBytes.browser gridTracksExport.browser widthVariant.browser
+      - run: pnpm --filter @layouthero/export exec vitest run linksBrowser byWidthLinks siteHead
       - run: cargo test --locked -p lh-text --test cjk_breaks --test cjk_chinese -- --ignored
       - run: node scripts/check-clean-tree.mjs
 

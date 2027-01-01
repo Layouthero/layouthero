@@ -3,7 +3,7 @@
 import * as React from "react";
 import { Fieldset } from "../components/Fieldset.tsx";
 import { PICTURE_FORMAT_NAMES, readPictureRequest, type Document, type PictureFormat, type PictureRequest, type PictureSource } from "@layouthero/core";
-import { picturePrivacy } from "@layouthero/export";
+import { pictureHoldsLinks, picturePrivacy } from "@layouthero/export";
 import { Button } from "../components/Button.tsx";
 import { ColourField } from "../components/ColourField.tsx";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
@@ -239,6 +239,11 @@ export function PictureExportDialog({ document, pageId, source, assets, includeP
           {made?.hidden ? (
             <p role="status" className="lh-picture-hint lh-picture-hidden" data-testid="picture-hidden">
               {t("picture.hiddenLeftOut", { names: made.hidden.join(", ") })}
+            </p>
+          ) : null}
+          {(svg || pdf) && drawnSource && pictureHoldsLinks(drawnDocument, pageId, drawnSource) ? (
+            <p role="status" className="lh-picture-hint" data-testid="picture-no-links">
+              {t("picture.noLinks")}
             </p>
           ) : null}
         </div>

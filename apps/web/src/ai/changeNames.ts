@@ -56,6 +56,7 @@ export function operationTargetName(t: Translate, op: Operation, names: Readonly
   const name = (id: string, kind = operationSubject(op.kind)) => subjectName(t, names, id, kind);
   if ("font" in op) return op.font.family || op.font.name || t("ai.subject.font");
   if ("sha256" in op) return name(op.sha256);
+  if (op.kind === "PutSiteFile" || op.kind === "DeleteSiteFile") return op.path;
   if (op.kind === "AddGuide" || op.kind === "UpdateGuide" || op.kind === "RemoveGuide") {
     return op.node_id ? name(op.node_id.value, "frame") : name(op.page_id.value, "page");
   }

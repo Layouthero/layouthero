@@ -31,6 +31,8 @@ export type QualityRuleId =
   | "WIDTH_INVALID"
   | "COORDINATE_OUT_OF_BOUNDS"
   | "PROTOTYPE_LINK_DANGLING_TARGET"
+  | "SITE_SEARCH_IMAGE_MISSING"
+  | "SITE_SEARCH_IMAGE_PRIVATE"
   | "VALUE_NOT_LINKED";
 
 export interface SafeFixPreview {

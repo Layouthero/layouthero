@@ -173,6 +173,13 @@ export const SUPPORTED_FORMAT_FEATURES = [
   // Node.accessibility and the language of the project and of a page (V5-W03). An older build would export
   // the pictures without their text and guess the language again, and drop both on its next save.
   "export.reading.1",
+  // Node.link and run link_new_tab / page: / node: targets (V5-W03). An older build would drop a
+  // layer link and draw a site link plain, so it refuses instead.
+  "links.site.1",
+  // manifest.site and page.web (V5-W03). An older build would drop both on its next save, so it refuses instead.
+  "site.search.1",
+  // manifest.site.files (V5-W03). An older build would drop custom site files on its next save, so it refuses instead.
+  "site.files.1",
 ] as const;
 
 export interface ArchiveMigrationOptions {

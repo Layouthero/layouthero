@@ -1,9 +1,10 @@
 // The small bar over a text that is being written: the style of the selected letters and the list of their lines.
 import * as React from "react";
 import { Bold, Italic, Link, List, ListIndentDecrease, ListIndentIncrease, ListOrdered, RemoveFormatting, SlidersHorizontal, Strikethrough, Subscript, Superscript, Underline } from "lucide-react";
-import { allFamilies, colorValueToHex, decorationThickness, familyFaces, isItalicFamily, scriptBox, underlineOffset, type TextColor, type TextFormat } from "@layouthero/core";
+import { allFamilies, colorValueToHex, decorationThickness, familyFaces, isItalicFamily, scriptBox, underlineOffset, type Document, type TextColor, type TextFormat } from "@layouthero/core";
 import { useI18n } from "../i18n/index.ts";
 import { CLEAR_FORMAT, formatRefusal, listDraft, paragraphAt, selectionLook, tabInList, toggleFormat, type DraftFaces, type FormatRefusal, type TextDraft, type TextSelection } from "./textDraft.ts";
+import { LinkField } from "./LinkField.tsx";
 
 export interface TextStyleBarProps {
   draft: TextDraft;
@@ -21,6 +22,8 @@ export interface TextStyleBarProps {
   onRefuse: (refusal: FormatRefusal | null) => void;
   /** Back to writing, with the selection as it was. */
   onDone: () => void;
+  /** The project, for the link field's pages and places. Without it the link panel keeps an address only. */
+  document?: Document;
   style?: React.CSSProperties;
   barRef?: React.Ref<HTMLDivElement>;
 }
@@ -32,12 +35,14 @@ const hexColour = (hex: string): TextColor => ({
   a: 255,
 });
 
-export const TextStyleBar: React.FC<TextStyleBarProps> = ({ draft, selection, faces, fontSize, colour, onFormat, onList, refusal, onRefuse, onDone, style, barRef }) => {
+export const TextStyleBar: React.FC<TextStyleBarProps> = ({ draft, selection, faces, fontSize, colour, onFormat, onList, refusal, onRefuse, onDone, style, barRef, document }) => {
   const { t } = useI18n();
   const id = React.useId();
   const look = selectionLook(draft, selection, faces);
   const [linking, setLinking] = React.useState(false);
   const linked = typeof look.link === "string" ? look.link : "";
+  const linkedRuns = draft.runs.filter((run) => run.start >= selection.start && run.end <= selection.end && run.link !== undefined);
+  const linkNewTab = linkedRuns.length > 0 && linkedRuns.every((run) => run.link_new_tab === true);
   const [address, setAddress] = React.useState(linked);
   const [size, setSize] = React.useState<string | null>(null);
   const [underlining, setUnderlining] = React.useState(false);
@@ -295,7 +300,20 @@ export const TextStyleBar: React.FC<TextStyleBarProps> = ({ draft, selection, fa
           </button>
         </div>
       ) : null}
-      {linking ? (
+      {linking && document ? (
+        <div className="lh-text-bar-link">
+          <LinkField
+            document={document}
+            value={linked ? { to: linked, ...(linkNewTab ? { new_tab: true as const } : {}) } : undefined}
+            onCommit={(value) => {
+              if (apply({ link: value?.to ?? null, link_new_tab: value?.new_tab ? true : null })) {
+                setLinking(false);
+                onDone();
+              }
+            }}
+          />
+        </div>
+      ) : linking ? (
         <div className="lh-text-bar-link">
           <label htmlFor={`${id}-address`}>{t("textStyle.address")}</label>
           <input

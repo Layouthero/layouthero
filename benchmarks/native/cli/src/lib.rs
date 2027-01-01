@@ -47,6 +47,7 @@ mod tests {
                         style: None,
                         modes_in_force: None,
                         modes: Default::default(),
+                        link: None,
                         id: root.clone(),
                         kind: NodeKind::Rect,
                         name: "r".to_string(),
@@ -99,6 +100,7 @@ mod tests {
                     prototype: None,
                     canvas_color: None,
                     language: None,
+                    web: None,
                     ordered_root_ids: vec![root],
                     sections: Vec::new(),
                     guides: Vec::new(),
@@ -108,6 +110,7 @@ mod tests {
                 artwork_theme: None,
                 breakpoints: Vec::new(),
                 language: None,
+                site: None,
             },
             tokens: vec![lh_core::Token {
                 mode_values: Default::default(),
@@ -134,6 +137,57 @@ mod tests {
             export_presets: None,
         };
         DocumentStore::new(doc).unwrap()
+    }
+
+    #[test]
+    fn apply_keeps_site_and_page_web_through_write_and_read() {
+        let mut doc: lh_core::Document =
+            lh_core::from_json(include_str!("../../core/fixtures/minimal.json")).unwrap();
+        let page_id = doc.manifest.pages[0].id.clone();
+        let mut store = DocumentStore::new(doc).unwrap();
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![
+                    Operation::SetSite {
+                        patch: serde_json::json!({ "url": "https://example.com/", "icon": { "asset_ref": "aa" } }),
+                    },
+                    Operation::SetPageWeb {
+                        id: page_id.clone(),
+                        patch: serde_json::json!({ "title": "Home", "image": { "node_id": "root" } }),
+                    },
+                ],
+            })
+            .unwrap();
+        let dir = std::env::temp_dir().join(format!("lh-cli-site-search-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("document.json");
+        write_document_atomic(&path, &store.current).unwrap();
+        let reopened = read_document(&path).unwrap();
+        fs::remove_dir_all(&dir).unwrap();
+        let whole = serde_json::to_value(&reopened).unwrap();
+        assert_eq!(
+            whole["manifest"]["site"]["url"],
+            serde_json::json!("https://example.com")
+        );
+        assert_eq!(
+            whole["manifest"]["site"]["icon"]["asset_ref"],
+            serde_json::json!("aa")
+        );
+        assert_eq!(
+            whole["manifest"]["pages"][0]["web"]["title"],
+            serde_json::json!("Home")
+        );
+        assert_eq!(
+            whole["manifest"]["pages"][0]["web"]["path"],
+            serde_json::json!("index")
+        );
+        assert_eq!(
+            whole["manifest"]["pages"][0]["web"]["image"]["node_id"],
+            serde_json::json!("root")
+        );
+        assert_eq!(reopened.manifest.pages[0].id, page_id);
     }
 
     #[test]

@@ -300,6 +300,7 @@ describe("operation kinds and sources", () => {
   // Adding an operation kind breaks this type until somebody has said whether it can name a layer
   // of a source. Every kind that can is followed by the scratch run; the rest return at the cheap look.
   const NAMES_A_LAYER: Record<Operation["kind"], boolean> = {
+    SetPageWeb: true, SetSite: false, PutSiteFile: false, DeleteSiteFile: false,
     AddProjectFont: false, BindItemToken: true, BindToken: true, ClearQualityReview: false, ClearWidthOverride: true,
     CreateComponent: false, CreateComponentSet: false, CreateExportArea: true, CreateInstance: true, CreateNode: true,
     CreatePage: false, CreatePrototypeLink: true, CreateSection: false, CreateStyle: false, CreateToken: false,

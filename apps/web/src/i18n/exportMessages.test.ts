@@ -264,7 +264,14 @@ const names: LayerNames = { layer: (id) => `L-${id}`, readable: (value) => value
 
 const isChild = (node: Node) => surfaces.some((other) => other.children.some((id) => id.value === node.id.value));
 const root = layer("root", { kind: "frame", children: surfaces.filter((node) => !isChild(node)).map((node) => node.id) });
-const real = [...[documentOf([root, ...surfaces]), instances, ranges, tokens, trimmed, listed, variables, fading, emoji, asian, tagged, unheard, hugging].flatMap(exported), ...exportHtml(documentOf([layer("plain", text("Kawa"))]), { format: "html", fonts: BUNDLED_FACES }).diagnostics, ...(await angularFills()), ...exportTokenFiles(tokens).diagnostics, ...exportTokenFiles(manyModes).diagnostics];
+const real = [
+  ...(() => {
+    const doc = documentOf([layer("tiny", text("Kawa"))]);
+    doc.manifest.site = { url: "https://example.com/sklep", icon: { asset_ref: "a".repeat(64) } };
+    doc.manifest.pages[0]!.web = { image: { asset_ref: "b".repeat(64) } };
+    return exportHtml(doc, { format: "html" }).diagnostics;
+  })(),
+  ...[documentOf([root, ...surfaces]), instances, ranges, tokens, trimmed, listed, variables, fading, emoji, asian, tagged, unheard, hugging].flatMap(exported), ...exportHtml(documentOf([layer("plain", text("Kawa"))]), { format: "html", fonts: BUNDLED_FACES }).diagnostics, ...exportHtml(documentOf([layer("gone", { ...text("Read on"), link: { to: "page:missing" } }), layer("nest", { ...text("Outer"), link: { to: "https://example.org" }, children: [parseId("inner")] }), layer("inner", { ...text("See more"), parent_id: parseId("nest"), link: { to: "https://example.org/in" } })]), { format: "html" }).diagnostics, ...(await angularFills()), ...exportTokenFiles(tokens).diagnostics, ...exportTokenFiles(manyModes).diagnostics];
 
 describe("the export's diagnostics in the chosen language", () => {
   it("says every sentence of real exports in Polish and in English, with the layer's name", () => {

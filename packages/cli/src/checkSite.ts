@@ -21,6 +21,9 @@ const RULE_NAMES: Record<SiteCheckRule, string> = {
   IMAGE_MISSING_ALT: "Picture with no alt text",
   CONTROL_MISSING_NAME: "Button or link with no name",
   LINK_NO_ADDRESS: "Link with no address",
+  LINK_TARGET_MISSING: "Link whose target is gone",
+  LINK_TARGET_PRIVATE: "Link to a private layer",
+  LINK_PLACE_ONE_WIDTH: "Link to a place of one width",
   HEADING_MISSING_H1: "No heading of the first level",
   HEADING_MULTIPLE_H1: "More than one heading of the first level",
   HEADING_SKIPPED_LEVEL: "A skipped heading level",
@@ -51,7 +54,13 @@ export function checkSiteSentence(finding: SiteFinding): string {
     case "CONTROL_MISSING_NAME":
       return `${quoted} is a ${finding.parts.tag === "a" ? "link" : "button"} with no name.`;
     case "LINK_NO_ADDRESS":
-      return `${quoted} is a link with no address: links get addresses later.`;
+      return `${quoted} is a link with no address.`;
+    case "LINK_TARGET_MISSING":
+      return `${quoted} has a link whose target is gone.`;
+    case "LINK_TARGET_PRIVATE":
+      return `${quoted} has a link to a private layer.`;
+    case "LINK_PLACE_ONE_WIDTH":
+      return `${quoted} has a link to a place that is not on every width of its screen.`;
     case "HEADING_MISSING_H1":
       return `Page “${finding.pageName}” has no h1.`;
     case "HEADING_MULTIPLE_H1":

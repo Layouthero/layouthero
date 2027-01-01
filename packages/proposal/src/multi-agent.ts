@@ -498,6 +498,10 @@ function requiredToolForOperation(op: Operation): AgentTool {
     case "SetProjectFontLicense":
     case "SetFallbackFonts":
     case "SetAnimatedPictures":
+    case "SetSite":
+    case "PutSiteFile":
+    case "DeleteSiteFile":
+    case "SetPageWeb":
       return "write_pages";
   }
 }
@@ -626,6 +630,10 @@ function operationTargets(op: Operation): {
     case "DuplicatePage":
     case "CreatePage":
     case "RenamePage":
+    case "SetPageWeb":
+    case "SetSite":
+    case "PutSiteFile":
+    case "DeleteSiteFile":
     case "SetPageCanvas":
     case "ReorderPage":
     case "DeletePage":

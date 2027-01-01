@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Page } from "playwright";
 import { parseId, type Document, type Node } from "@layouthero/core";
 import { documentOf, layer } from "../test/realDoc.ts";
-import { canvasOf, close, coloursOf, createBlank, cutOffByNextPage, draw, importFile, layerNames, pack, saved, select, startRealApp, storedProject, until, withScreen, type RealApp } from "../test/realApp.ts";
+import { canvasOf, close, coloursOf, createBlank, cutOffByNextPage, draw, importFile, layerNames, pack, saved, select, settledProject, startRealApp, storedProject, until, withScreen, type RealApp } from "../test/realApp.ts";
 import { largestDifference } from "../test/textWalk.ts";
 
 const SHOTS = process.env.LH_SHOTS;
@@ -113,7 +113,7 @@ describe("the prototype preview on the real path", () => {
       await shows(page, "Details", BLUE);
       await page.keyboard.press("Escape");
       await canvasOf(page).waitFor();
-      expect(JSON.stringify((await storedProject(page, id)).document)).toBe(before);
+      expect(JSON.stringify((await settledProject(page, id)).document)).toBe(before);
     }));
 
   it("P1-B-11: a project without a frame leads to the canvas, and the first frame can be played", { timeout: 120_000 }, () =>
@@ -182,7 +182,7 @@ describe("the prototype preview on the real path", () => {
       await page.keyboard.press("Escape");
       await canvasOf(page).waitFor();
       expect(await page.locator(".lh-header").first().isVisible()).toBe(true);
-      expect(JSON.stringify((await storedProject(page, id)).document)).toBe(before);
+      expect(JSON.stringify((await settledProject(page, id)).document)).toBe(before);
 
       // A phone-sized window gives the frame the room; the list opens on request.
       await page.setViewportSize({ width: 390, height: 844 });
@@ -209,7 +209,7 @@ describe("the prototype preview on the real path", () => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
     }));
 
-  it("P1-B-12: a tall frame scrolls by keyboard, an overlay opens where the person looks, and the next frame starts at its top", { timeout: 120_000 }, () =>
+  it("P1-B-12: a tall frame scrolls by keyboard, an overlay opens where the person looks, and Back restores the scroll place", { timeout: 120_000 }, () =>
     inContext(async (page) => {
       await page.setViewportSize({ width: 1440, height: 900 });
       await importFile(page, app.base, await pack(withLinks(documentOf("Tall", [[
@@ -241,32 +241,13 @@ describe("the prototype preview on the real path", () => {
       await page.keyboard.press("Escape");
       await dialog.waitFor({ state: "detached" });
       expect(await scrolled()).toBeGreaterThan(3000);
+      const leaving = await scrolled();
       await page.getByTestId("play-hotspot-l2").click();
       await shows(page, "Other", GREEN);
       expect(await scrolled()).toBe(0);
-    }));
-
-  it("Back returns to the scroll place the frame was left at", { timeout: 120_000 }, () =>
-    inContext(async (page) => {
-      await importFile(page, app.base, await pack(withLinks(documentOf("Scroll back", [[
-        frame("Home", [0, 0, 390, 4000], RED),
-        layer("rect", "Next button", [40, 100, 200, 60], { inside: "Home", rgb: GREEN }),
-        frame("Other", [900, 0, 390, 4000], GREEN),
-      ]]), [link("l1", "Next button", "Other")], "Home")));
-      await openPreview(page);
-      await shows(page, "Home", RED);
-      const viewport = page.getByTestId("play-viewport");
-      const scrolled = () => viewport.evaluate((element) => element.scrollTop);
-      await viewport.evaluate((element) => { element.scrollTop = 3000; });
-      await until(scrolled, (top) => top === 3000, "scrolled down Home");
-      // A real click scrolls the hotspot into view first; press it where it stands instead.
-      await page.getByTestId("play-hotspot-l1").evaluate((element) => (element as HTMLElement).click());
-      await shows(page, "Other", GREEN);
-      expect(await scrolled()).toBe(0);
       await page.getByTestId("play-back").click();
-      // The picture check samples the top corner, which a restored scroll puts off screen.
-      await until(() => page.getByTestId("play-frame-name").innerText(), (text) => text === "Frame: Home", "Home");
-      await until(scrolled, (top) => Math.abs(top - 3000) <= 2, "Back restores the scroll place");
+      await until(() => page.getByTestId("play-frame-name").innerText(), (text) => text === "Frame: Long", "Long");
+      await until(scrolled, (top) => Math.abs(top - leaving) <= 2, "Back restores the scroll place");
     }));
 
   it("a link is pressed where its layer is seen: not past the frame that cuts it, and turned as the layer is", { timeout: 120_000 }, () =>
@@ -396,7 +377,7 @@ describe("the prototype preview on the real path", () => {
       await canvasOf(page).waitFor();
       // The soft edge of a shadow may differ by one step of a colour; anything that moved differs by far more.
       await until(async () => largestDifference(page, seen, await canvasOf(page).screenshot()), (most) => most <= 2, "the same view of the canvas");
-      expect(JSON.stringify((await storedProject(page, id)).document)).toBe(before);
+      expect(JSON.stringify((await settledProject(page, id)).document)).toBe(before);
       // The focus comes back to the canvas, by the button and by Escape.
       const onCanvas = () => page.evaluate(() => document.activeElement?.matches("[role=application][data-camera]") === true);
       expect(await onCanvas()).toBe(true);

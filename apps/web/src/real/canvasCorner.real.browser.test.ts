@@ -103,10 +103,12 @@ describe("a frame drawn at the top left of an empty canvas", () => {
         expect(plain).toEqual(plainInPlay);
         expect(ellipse).not.toEqual(empty);
       });
-      // The React files of the same package begin at the same corner.
+      // The React file is no part of the website and begins at the same corner.
       const zip = await downloadOf(page, () => page.getByRole("button", { name: /^Download .*web-bundle\.zip$/ }).click());
-      const written = readZip(new Uint8Array(zip.bytes)).filter((entry) => /\.(tsx|css|html)$/.test(entry.path));
-      expect(written.map((entry) => entry.path.split(".").at(-1))).toContain("tsx");
+      await page.getByText(/^Single files/).click();
+      const react = await downloadOf(page, () => page.getByRole("button", { name: /^Download .*\.tsx$/ }).first().click());
+      const written = [...readZip(new Uint8Array(zip.bytes)).filter((entry) => /\.(css|html)$/.test(entry.path)), { path: react.name, bytes: react.bytes }];
+      expect(written.map((entry) => entry.path.split(".").at(-1))).toEqual(expect.arrayContaining(["css", "html", "tsx"]));
       for (const entry of written) expect(new TextDecoder().decode(entry.bytes), entry.path).not.toMatch(/\b(left|top): ?"?-\d/);
       expect(errors).toEqual([]);
     } catch (error) {

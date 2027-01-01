@@ -16,6 +16,7 @@ import { OverrideRow } from "./OverrideRow.tsx";
 import { TextAlignSelect } from "./TextParagraphFields.tsx";
 import { TextOverrideField } from "./TextOverrideField.tsx";
 import { IconLabelField } from "./IconLabelField.tsx";
+import { LinkField } from "./LinkField.tsx";
 import { readPaint } from "./variantRule.ts";
 import { overrideFieldLabel, overrideKeyLabel } from "./componentCommand.ts";
 import { IconSwapContext } from "./iconLibrary.ts";
@@ -69,8 +70,9 @@ export const InstanceWhitelistRow: React.FC<{
   const isLetterSpacing = key === "text.letter_spacing" || key.endsWith(".text.letter_spacing");
   const isOpacity = key === "opacity" || key.endsWith(".opacity");
   const isIcon = key === "icon" || key.endsWith(".icon");
+  const isLink = key === "link" || key.endsWith(".link");
   // The component also allows values this panel has no control for (a whole layout, a font id).
-  const hasControl = isIcon || isTextChars || isPaint || isFillToken || tokenProperty !== null || isVisible || isRadius || isTextAlign || isLineHeight || isLetterSpacing || isOpacity;
+  const hasControl = isIcon || isTextChars || isPaint || isFillToken || tokenProperty !== null || isVisible || isRadius || isTextAlign || isLineHeight || isLetterSpacing || isOpacity || isLink;
   if (!hasControl && !overridden) return null;
 
   const id = `${idPrefix}-ov-${key}`;
@@ -100,6 +102,17 @@ export const InstanceWhitelistRow: React.FC<{
           disabled={disabled}
           onCommit={(v) => onSet(key, v)}
           onClear={() => onReset(key)}
+        />
+      )}
+      {isLink && (
+        <LinkField
+          document={document}
+          // An override set to null takes the link away; without an override the component's link shows.
+          value={(overridden ? (value && typeof value === "object" ? value : undefined) : node.link) as { to: string; new_tab?: true } | undefined}
+          disabled={disabled}
+          inComponent
+          nodeId={template.id.value}
+          onCommit={(next) => onSet(key, next)}
         />
       )}
       {isIcon && (

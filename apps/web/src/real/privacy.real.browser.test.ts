@@ -12,7 +12,7 @@ import type { Page } from "playwright";
 import { decodeArchiveBytes, parseId, type Node } from "@layouthero/core";
 import { startStub, type StubOptions } from "../test/aiStubServer.ts";
 import { documentOf, layer, words } from "../test/realDoc.ts";
-import { canvasOf, close, coloursAt, cutOffByNextPage, exportProject, importFile, nodesOf, pack, readDb, startRealApp, storedProject, storedWhen, until, type RealApp } from "../test/realApp.ts";
+import { canvasOf, close, coloursAt, cutOffByNextPage, exportProject, importFile, nodesOf, pack, readDb, settledProject, startRealApp, storedProject, storedWhen, until, withScreen, type RealApp } from "../test/realApp.ts";
 import { openAddModel } from "../test/addModel.ts";
 
 let app: RealApp;
@@ -61,6 +61,8 @@ async function withModel(options: StubOptions, run: (page: Page, stub: Awaited<R
     await openRequest(page);
     await run(page, stub, id);
     expect(problems).toEqual([]);
+  } catch (error) {
+    throw await withScreen(page, error);
   } finally {
     await context.close();
     await stub.close();
@@ -101,7 +103,7 @@ describe("what leaves the app", () => {
       const body = JSON.stringify(sent[0]!.body);
       expect(body).toContain("Public words");
       for (const secret of ["Private words", "text-b", "frame-b"]) expect(body).not.toContain(secret);
-      expect((await storedProject(page, id)).document).toEqual(start.document);
+      expect((await settledProject(page, id)).document).toEqual(start.document);
 
       // Operation 3 (the instance) needs operation 2 (its component).
       expect(await page.getByTestId("proposal-op-2").innerText()).toContain("operation 2");
@@ -109,7 +111,7 @@ describe("what leaves the app", () => {
       if (!(await third.isDisabled())) {
         await third.click();
         await page.waitForTimeout(900);
-        expect((await storedProject(page, id)).document).toEqual(start.document);
+        expect((await settledProject(page, id)).document).toEqual(start.document);
       }
       await page.getByRole("button", { name: "Approve", exact: true }).click();
       const done = await storedWhen(page, id, (all) => all.some((item) => item.id.value === "made-by-ai"), "the whole set");
@@ -158,8 +160,8 @@ describe("what leaves the app", () => {
     });
     await new Promise<void>((resolve) => model.listen(0, "127.0.0.1", resolve));
     const context = await app.context();
+    const page = await context.newPage();
     try {
-      const page = await context.newPage();
       const id = await importFile(page, app.base, await pack(scene("Redirect")));
       await addProfile(page, `http://127.0.0.1:${(model.address() as AddressInfo).port}/v1`);
       await page.getByTestId("local-capabilities").waitFor();
@@ -176,6 +178,8 @@ describe("what leaves the app", () => {
       await addProfile(page, "http://models.example.com/v1");
       await page.getByRole("alert").first().waitFor();
       expect(app.outside).toEqual([]);
+    } catch (error) {
+      throw await withScreen(page, error);
     } finally {
       await context.close();
       for (const server of [elsewhere, model]) {

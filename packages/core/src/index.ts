@@ -30,7 +30,9 @@ import { layoutItemError, normalizedAlignSelf, normalizedKeepsSpace, normalizedM
 import { normalizedOwnSize, ownSizeError, type OwnSize } from "./ownSize";
 import { gridTrackFields, gridTracksError, type GridTrack } from "./gridTracks";
 import { elementError, normalizedElement, type ElementSettings } from "./elements";
+import { layerLinkError, normalizedLayerLink, type LayerLink } from "./links";
 import { accessibilityError, languageError, normalizedAccessibility, type AccessibilitySettings } from "./reading";
+import { normalizeSite, pageWebShapeError, readWirePageWeb, readWireSite, siteShapeError, wirePageWeb, type PageWeb, type SiteSettings } from "./siteSearch";
 import type { TextAlign } from "./textParagraph";
 import type { TextTrim, TextVerticalAlign, TextWrap } from "./textLayout";
 import { MAX_LIST_ITEMS_PER_DOCUMENT, listItemsOf, type TextListItem } from "./textLists";
@@ -411,6 +413,8 @@ export interface Node {
   export_settings?: ExportRow[];
   /** Tag and role in exported code (`export.elements.1`). Omitted: the export chooses. */
   element?: ElementSettings | null;
+  /** Where the layer goes on the site (`links.site.1`). Omitted: it goes nowhere. */
+  link?: LayerLink | null;
   /** What a screen reader hears of this layer (`export.reading.1`). */
   accessibility?: AccessibilitySettings | null;
 }
@@ -613,6 +617,8 @@ export interface Page {
   modes?: ModeMap | null;
   /** The language of this page, when it is not the project's (export.reading.1). */
   language?: string;
+  /** Search and sharing of this page (`site.search.1`). Absent when unused. */
+  web?: PageWeb;
 }
 
 export interface Manifest {
@@ -630,6 +636,8 @@ export interface Manifest {
   breakpoints?: BreakpointRange[];
   /** The language chosen for the project, as a tag like `pl` (export.reading.1). */
   language?: string;
+  /** Search and sharing of the whole site (`site.search.1`). Absent when unused. */
+  site?: SiteSettings;
 }
 
 /**
@@ -996,6 +1004,8 @@ function validateNodeStructure(raw: unknown, context: string): ValidationError |
   if (iconErr) return fail("INVALID_FORMAT", `${context}.${iconErr}`, { context });
   const elementErr = elementError(raw.kind, raw.element, context);
   if (elementErr) return fail("INVALID_FORMAT", elementErr, { context });
+  const linkErr = layerLinkError(raw.link, context);
+  if (linkErr) return fail("INVALID_FORMAT", linkErr, { context });
   const accessibilityErr = accessibilityError(raw.kind, raw.accessibility, context);
   if (accessibilityErr) return fail("INVALID_FORMAT", accessibilityErr, { context });
   const guideErr = guidesError(raw.guides, context, raw.kind);
@@ -1282,6 +1292,10 @@ function validateDocumentStructure(raw: unknown): ValidationError | null {
   }
   const languageErr = languageError(m.language, "manifest.language");
   if (languageErr) return fail("INVALID_FORMAT", languageErr);
+  if (m.site !== undefined && m.site !== null) {
+    const siteErr = siteShapeError(m.site, "manifest.site");
+    if (siteErr) return fail("INVALID_FORMAT", siteErr);
+  }
   const rangeErr = breakpointsError(m.breakpoints);
   if (rangeErr) {
     return fail("INVALID_FORMAT", rangeErr, { context: "manifest.breakpoints" });
@@ -1414,6 +1428,10 @@ function validateDocumentStructure(raw: unknown): ValidationError | null {
     }
     const languageErr = languageError(p.language, `manifest.pages[${pi}].language`);
     if (languageErr) return fail("INVALID_FORMAT", languageErr);
+    if (p.web !== undefined && p.web !== null) {
+      const webErr = pageWebShapeError(p.web, `manifest.pages[${pi}].web`);
+      if (webErr) return fail("INVALID_FORMAT", webErr);
+    }
   }
 
   if (!Array.isArray(raw.tokens)) {
@@ -1963,6 +1981,8 @@ function validateGeometry(node: Node): ValidationError | null {
   if (elementErr) {
     return fail("INVALID_FORMAT", elementErr, { nodeId: node.id.value });
   }
+  const linkErr = layerLinkError(node.link, `node ${node.id.value}`);
+  if (linkErr) return fail("INVALID_FORMAT", linkErr, { nodeId: node.id.value });
   const accessibilityErr = accessibilityError(node.kind, node.accessibility, `node ${node.id.value}`);
   if (accessibilityErr) {
     return fail("INVALID_FORMAT", accessibilityErr, { nodeId: node.id.value });
@@ -2587,6 +2607,8 @@ export function nodeToRustWire(node: DeepReadonly<Node>): Record<string, unknown
   if (gridCell) wire.grid_cell = gridCell;
   const element = normalizedElement(node.element);
   if (element) wire.element = element;
+  const link = normalizedLayerLink(node.link);
+  if (link) wire.link = link;
   const accessibility = normalizedAccessibility(node.accessibility);
   if (accessibility) wire.accessibility = accessibility;
   const widthOverrides = normalizedWidthOverrides(node.width_overrides as WidthOverride[] | null | undefined);
@@ -2650,6 +2672,8 @@ function documentToRustWire(document: DocumentSnapshot): Record<string, unknown>
       }
       if (page.modes && Object.keys(page.modes).length > 0) pw.modes = page.modes;
       if (page.language !== undefined) pw.language = page.language;
+      const web = wirePageWeb(page.web);
+      if (web) pw.web = web;
       if (page.prototype && (page.prototype.start_frame_id || page.prototype.links.length > 0)) {
         pw.prototype = {
           ...(page.prototype.start_frame_id
@@ -2682,6 +2706,8 @@ function documentToRustWire(document: DocumentSnapshot): Record<string, unknown>
     manifestWire.artwork_theme = document.manifest.artwork_theme;
   }
   if (document.manifest.language !== undefined) manifestWire.language = document.manifest.language;
+  const site = normalizeSite(document.manifest.site);
+  if (site) manifestWire.site = site;
   if (document.manifest.breakpoints && document.manifest.breakpoints.length > 0) {
     manifestWire.breakpoints = document.manifest.breakpoints.map((range) => ({
       id: range.id.value,
@@ -3353,7 +3379,10 @@ function readRustNode(raw: unknown, context: string): ValidationResult<Node> {
   const gridCell = normalizedGridCell(raw.grid_cell as GridCell | null | undefined);
   const elementErr = elementError(raw.kind, raw.element, context);
   if (elementErr) return err(fail("INVALID_FORMAT", elementErr, { context }));
+  const linkErr = layerLinkError(raw.link, context);
+  if (linkErr) return err(fail("INVALID_FORMAT", linkErr, { context }));
   const element = normalizedElement(raw.element as ElementSettings | null | undefined);
+  const link = normalizedLayerLink(raw.link as LayerLink | null | undefined);
   const accessibilityErr = accessibilityError(raw.kind, raw.accessibility, context);
   if (accessibilityErr) return err(fail("INVALID_FORMAT", accessibilityErr, { context }));
   const accessibility = normalizedAccessibility(raw.accessibility as AccessibilitySettings | null | undefined);
@@ -3411,6 +3440,7 @@ function readRustNode(raw: unknown, context: string): ValidationResult<Node> {
     ...(typeof raw.fill_color_opacity === "number" ? { fill_color_opacity: raw.fill_color_opacity } : {}),
     ...(raw.export_settings !== undefined ? { export_settings: normalizedExportRows(raw.export_settings as ExportRow[]) } : {}),
     ...(element !== undefined ? { element } : {}),
+    ...(link !== undefined ? { link } : {}),
     ...(accessibility !== undefined ? { accessibility } : {}),
   });
 }
@@ -3699,6 +3729,10 @@ function readRustPage(raw: unknown, index: number): ValidationResult<Page> {
     }
     prototype = { ...(startFrame ? { start_frame_id: startFrame } : {}), links };
   }
+  if (raw.web !== undefined && raw.web !== null) {
+    const webErr = pageWebShapeError(raw.web, `${context}.web`);
+    if (webErr) return err(fail("INVALID_FORMAT", webErr));
+  }
   const pageGuides = readRustGuides(raw.guides, context);
   if (!pageGuides.ok) return pageGuides;
   return ok({
@@ -3714,6 +3748,7 @@ function readRustPage(raw: unknown, index: number): ValidationResult<Page> {
     ...(raw.canvas_color !== undefined ? { canvas_color: raw.canvas_color as Rgba } : {}),
     ...(raw.modes !== undefined && raw.modes !== null ? { modes: raw.modes as ModeMap } : {}),
     ...(raw.language !== undefined && raw.language !== null ? { language: raw.language as string } : {}),
+    ...(raw.web !== undefined && raw.web !== null ? { web: readWirePageWeb(raw.web)! } : {}),
   });
 }
 
@@ -3874,6 +3909,10 @@ function rustWireToDocument(raw: Record<string, unknown>): ValidationResult<Docu
   if (!isPlainObject(manifestRaw)) {
     return err(fail("INVALID_TYPE", "Document.manifest must be an object"));
   }
+  if (manifestRaw.site !== undefined && manifestRaw.site !== null) {
+    const siteErr = siteShapeError(manifestRaw.site, "manifest.site");
+    if (siteErr) return err(fail("INVALID_FORMAT", siteErr));
+  }
   const documentId = readRustId(manifestRaw.document_id, "manifest.document_id");
   if (!documentId.ok) return documentId;
   const projectId = readRustId(manifestRaw.project_id, "manifest.project_id");
@@ -4009,6 +4048,7 @@ function rustWireToDocument(raw: Record<string, unknown>): ValidationResult<Docu
         : {}),
       ...(breakpoints !== undefined ? { breakpoints } : {}),
       ...(manifestRaw.language !== undefined && manifestRaw.language !== null ? { language: manifestRaw.language as string } : {}),
+      ...(() => { const site = manifestRaw.site !== undefined && manifestRaw.site !== null ? readWireSite(manifestRaw.site) : undefined; return site ? { site } : {}; })(),
     },
     tokens,
     components,
@@ -4860,6 +4900,9 @@ export {
   shownAccessibility,
   type AccessibilitySettings,
 } from "./reading";
+export * from "./links";
+export * from "./siteSearch";
+export * from "./siteFiles";
 export * from "./textParagraph";
 export * from "./opacity";
 export * from "./paintFields";

@@ -1,6 +1,6 @@
 {
   "schema": "layouthero.go14-route-matrix.v2",
-  "revision": "0.5.3",
+  "revision": "0.5.4",
   "sources": "c3bc16a2af13e64c670abdf31c4db2647b40ec5ab7c5b0dde06ec8ec7905ebfb",
   "routes": {
     "summary": {
@@ -149,7 +149,7 @@
           "observation": {
             "entry": "heading Projekty at /projects",
             "change": "none: listing of repository content (seeded one project)",
-            "output": "card \"GO14 Alfa\" links to /p/2dd45581-dd92-47e9-8fc9-082fd6c8abf0",
+            "output": "card \"GO14 Alfa\" links to /p/df42d521-92c5-4eed-896b-55f405b52fc9",
             "effects": []
           },
           "status": "partial",
@@ -1551,7 +1551,7 @@
           "observation": {
             "entry": "/p/:id/deliver",
             "change": "files made again after a change: index.css",
-            "output": "11 download control(s); the file of revision 2 has the new color",
+            "output": "12 download control(s); the file of revision 2 has the new color",
             "effects": [
               "file"
             ]
@@ -1651,7 +1651,7 @@
           "observation": {
             "entry": "recovery command on project card",
             "change": "file with the project and its document downloaded",
-            "output": "layouthero-recovery-1e086e94-0311-45da-86bc-7ee500826a4e.json",
+            "output": "layouthero-recovery-22d51731-f049-4e86-85d8-7bcf50aa6060.json",
             "effects": [
               "file"
             ]
@@ -1848,7 +1848,7 @@
           "observation": {
             "entry": "/p/:id/deliver",
             "change": "files made again after a change: index.css",
-            "output": "11 download control(s); the file of revision 2 has the new color",
+            "output": "12 download control(s); the file of revision 2 has the new color",
             "effects": [
               "file"
             ]

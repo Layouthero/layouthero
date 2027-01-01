@@ -16,6 +16,7 @@ import { safeText } from "./changePreview";
 import { readDesign, readValidDesign } from "./designFile";
 import { DocumentFile } from "./documentFile";
 import { cmdIcons, ICON_USAGE, loadIconSets } from "./icons";
+import { cmdSiteFiles, SITE_FILES_USAGE } from "./siteFiles";
 
 const EXIT_SUCCESS = 0;
 const EXIT_FATAL = 1;
@@ -62,6 +63,7 @@ function printUsage(): void {
     "  check-site <file> [--page <name>] [--screen <name>] [--engine <lh_adapter.wasm>] [--json]\n" +
     "                          Check the pages or screens the export writes, in words; never blocks (exit 0)\n" +
     ICON_USAGE +
+    SITE_FILES_USAGE +
     "  picture <design> (--layer <name|id>... | --area <name|id>) --out <file.png|jpg|webp|avif|svg|pdf>\n" +
     "               [--page <name|id>] [--scale <n> | --width <px> | --height <px>] [--quality <1-100>] [--lossless]\n" +
     "               [--background <#rrggbb|transparent>] [--resampling smooth|sharp|pixels] [--no-outside] [--no-frame-fill] [--trim]\n" +
@@ -293,12 +295,29 @@ async function cmdInspect(args: string[]): Promise<number> {
     }
     // The chosen languages (`export.reading.1`); a file without them prints as before.
     const pageLanguages = (doc.manifest?.pages ?? []).flatMap((page: any) => (page.language ? [[page.id.value ?? page.id, page.language]] : []));
+    // Search and sharing fields (`site.search.1`); a file without them prints as before.
+    const pageWeb = (doc.manifest?.pages ?? []).flatMap((page: any) =>
+      page.web
+        ? [{
+            id: page.id?.value ?? page.id,
+            name: page.name,
+            ...(page.web.path !== undefined ? { path: page.web.path } : {}),
+            ...(page.web.title !== undefined ? { title: page.web.title } : {}),
+            ...(page.web.description !== undefined ? { description: page.web.description } : {}),
+            ...(page.web.image ? { image: "asset_ref" in page.web.image ? { asset_ref: page.web.image.asset_ref } : { node_id: page.web.image.node_id?.value ?? page.web.image.node_id } } : {}),
+            ...(page.web.hidden === true ? { hidden: true } : {}),
+          }]
+        : [],
+    );
     printJson({
       documentId: doc.manifest?.document_id,
       revision: doc.manifest?.revision,
       title: doc.manifest?.title,
       ...(doc.manifest?.language ? { language: doc.manifest.language } : {}),
       ...(pageLanguages.length > 0 ? { pageLanguages: Object.fromEntries(pageLanguages) } : {}),
+      ...(() => { const site = doc.manifest?.site; if (!site) return {}; const { files: _files, ...rest } = site; return Object.keys(rest).length > 0 ? { site: rest } : {}; })(),
+      ...(doc.manifest?.site?.files?.length ? { siteFiles: doc.manifest.site.files.map((f: { path: string; text: string }) => ({ path: f.path, size: Buffer.byteLength(f.text, "utf8") })) } : {}),
+      ...(pageWeb.length > 0 ? { pageWeb } : {}),
       pageCount: doc.manifest?.pages?.length ?? 0,
       tokenCount: doc.tokens?.length ?? 0,
       componentCount: doc.components?.length ?? 0,
@@ -385,7 +404,7 @@ async function cmdExport(args: string[]): Promise<number> {
     const exported = forExport(document, args);
     const { exportHtml, exportReact, exportTailwind } = await import("@layouthero/export");
     if (!["html", "react", "tailwind"].includes(target ?? "")) throw new Error(`unknown export target "${target}"; use html, react or tailwind`);
-    const page = await (await import("./pageFiles")).pageFiles(exported.document, assets, engineFonts(flag(args, "--engine")), async () => openEngine(flag(args, "--engine")));
+    const page = await (await import("./pageFiles")).pageFiles(exported.document, assets, engineFonts(flag(args, "--engine")), async () => openEngine(flag(args, "--engine")), document);
     const doc = page.document;
     // The same options as the Deliver view's bundle.
     const base = { width: 1440, includeTokens: true, includeComponents: true, prettyPrint: true, ...page.options };
@@ -395,7 +414,7 @@ async function cmdExport(args: string[]): Promise<number> {
         : target === "tailwind"
         ? exportTailwind(doc, base)
         : exportHtml(doc, { ...base, format: "html" });
-    const files = page.with(result.files);
+    const files = page.with(result.files, result.siteFiles);
     const out = flag(args, "--out");
     if (out) writeInside(out, files);
     printJson({
@@ -485,7 +504,7 @@ async function cmdBundle(args: string[]): Promise<number> {
     const { assetsLeftOut, exportHtml, exportReact } = await import("@layouthero/export");
     // The inputs of `audit` on the same file, so both report the same quality findings.
     const quality = auditDocument(doc, { layoutProjections: await engineLayout(doc, undefined), ...(source ? { assetHashes: Object.keys(source.assets) } : {}) });
-    const page = await (await import("./pageFiles")).pageFiles(doc, source?.assets, engineFonts(undefined), async () => openEngine(undefined));
+    const page = await (await import("./pageFiles")).pageFiles(doc, source?.assets, engineFonts(undefined), async () => openEngine(undefined), document as Document);
     const html = exportHtml(page.document, { format: "html", width: 1440, ...page.options });
     const react = exportReact(page.document, { format: "react", width: 1440, ...page.options });
     const pages = page.with([...html.files, ...react.files]);
@@ -672,7 +691,7 @@ async function publishDirAtomic(staging: string, target: string): Promise<void> 
 }
 
 /** Tools that propose or save: they answer only while the file is still the one the server read. */
-const ASSERTS_FILE = new Set(["propose", "change_color", "rename_layers", "apply"]);
+const ASSERTS_FILE = new Set(["propose", "change_color", "rename_layers", "set_site_file", "delete_site_file", "apply"]);
 
 /** How long a regular expression of a client may run before it is stopped. */
 const PATTERN_TIME_MS = 2_000;
@@ -697,7 +716,7 @@ const runBounded = <T>(step: () => T): T => {
  */
 async function buildMcpServeServer(path: string, channel?: ApprovalChannel, remote = false, includeHidden = false) {
   const { ProposalEngine } = await import("@layouthero/proposal");
-  const { createMcpServer, buildDefaultTools, buildDocumentWideTools, buildInspectTool, buildValuesTool, buildIconTool, buildFontTools, withholding, mayTell } = await import("@layouthero/mcp");
+  const { createMcpServer, buildDefaultTools, buildDocumentWideTools, buildInspectTool, buildValuesTool, buildIconTool, buildFontTools, buildSiteFileTools, withholding, mayTell } = await import("@layouthero/mcp");
   const { letterSource } = await import("./fonts");
   const { createPermissionManager } = await import("@layouthero/permissions");
   const { generateHandoffReport } = await import("@layouthero/handoff");
@@ -739,6 +758,7 @@ async function buildMcpServeServer(path: string, channel?: ApprovalChannel, remo
     const offered = [
       ...defaults,
       ...buildDocumentWideTools(store, engine, { ...shared, runBounded }),
+      ...buildSiteFileTools(store, engine, shared),
     ];
     const connected = channel ? connectApprovals(offered, { channel, store, engine, approvals, actorId }) : { tools: offered, close: () => {} };
     const registered = connected.tools.map((tool) =>
@@ -1149,6 +1169,7 @@ const COMMANDS: Record<string, (args: string[]) => Promise<number>> = {
   "check-site": cmdCheckSite,
   code: cmdCode,
   icons: cmdIcons,
+  "site-files": cmdSiteFiles,
   mcp: async (args: string[]) => {
     if (args[0] === "serve") return cmdMcpServe(args.slice(1));
     if (args[0] === "approvals") return cmdMcpApprovals(args.slice(1));

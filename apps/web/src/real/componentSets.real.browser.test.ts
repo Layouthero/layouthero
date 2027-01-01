@@ -15,7 +15,7 @@ import { createComponentFromNodeCommand, createInstanceCommand } from "../canvas
 import { combineOperations, proposeCombine } from "../canvas/variantSetEdits.ts";
 import { measurePage } from "../test/pageConditions.ts";
 import { documentOf, layer, words } from "../test/realDoc.ts";
-import { canvasOf, close, coloursAt, cutOffByNextPage, importFile, nodesOf, pack, startRealApp, storedJson, storedJsonWhen, until, withScreen, type RealApp, type StoredDocument, type StoredNode } from "../test/realApp.ts";
+import { canvasOf, close, coloursAt, cutOffByNextPage, importFile, nodesOf, pack, settledJson, startRealApp, storedJson, storedJsonWhen, until, withScreen, type RealApp, type StoredDocument, type StoredNode } from "../test/realApp.ts";
 
 let app: RealApp;
 beforeAll(async () => {
@@ -207,7 +207,7 @@ describe("sets of variants, by hand", () => {
       await shot(page, "4-delete-variant");
       const untouched = (await storedJson(page, id)).revision;
       await asked.getByRole("button", { name: "Cancel" }).click();
-      expect((await storedJson(page, id)).revision).toBe(untouched);
+      expect((await settledJson(page, id)).revision).toBe(untouched);
       await set.getByRole("button", { name: "Delete variant" }).click();
       await asked.getByTestId("set-confirm").click();
       const after = await storedJsonWhen(page, id, (_, document) => setOf(document)!.members.length === 2, "the variant is gone");

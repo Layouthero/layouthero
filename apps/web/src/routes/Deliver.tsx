@@ -8,7 +8,7 @@ import { formatBytes } from "../components/formatBytes.ts";
 import { formatLocaleNumber } from "../i18n/format.ts";
 import { snapshotView, withoutPrivateLayers } from "@layouthero/core";
 import * as React from "react";
-import { Atom, ChevronLeft, ChevronRight, Code, Download, Eye, FileText, Globe, Image, type LucideIcon, MessageSquareWarning, MonitorSmartphone, Package, Wind } from "lucide-react";
+import { Atom, ChevronLeft, ChevronRight, Code, Download, Eye, FileText, Globe, Image, type LucideIcon, MessageSquareWarning, MonitorSmartphone, Package, Wind, Settings2 } from "lucide-react";
 import type { RustRenderer } from "@layouthero/renderer";
 import { Button } from "../components/Button";
 import { DesignNodeButton } from "../components/DesignNodeButton.tsx";
@@ -22,7 +22,11 @@ import { LocalProjectContext, type LocalProject } from "../components/LocalProje
 import { ExportAllCard } from "../export/rows/ExportAllCard.tsx";
 import { AssetsCard } from "../export/assets/AssetsCard.tsx";
 import { ExportAreasCard } from "./ExportAreasCard";
+import type { ProjectAssetDraft } from "../storage/types.ts";
 import { SiteChecksCard } from "./SiteChecksCard";
+import { applyCanvasCommand } from "../canvas/connectCanvas.ts";
+import { SiteSettingsDialog } from "../site/SiteSettingsDialog.tsx";
+import type { SiteApply } from "../site/siteFields.ts";
 import { useLiveDocument } from "./useLiveDocument";
 import { engineFontFiles } from "../canvas/engineFaces.ts";
 import { loadCanvasRenderer } from "../canvas/wasmArtifact.ts";
@@ -36,6 +40,7 @@ import {
   type ExportFileEntry,
   type ExportPackageRole,
 } from "../export/exportBundle";
+import { prototypeLinksOffSite } from "../export/prototypeOffSite.ts";
 
 export interface DeliverProps {
   loadRenderer?: (signal?: AbortSignal) => Promise<RustRenderer>;
@@ -76,6 +81,7 @@ function DeliverStaticCards() {
 }
 
 /** What a person takes away, by what it is for. The website that fits the window comes before the one that does not. */
+
 const PACKAGE_GROUPS: ReadonlyArray<{ id: "publish" | "develop" | "keep"; packages: ReadonlyArray<[ExportPackageRole, LucideIcon]> }> = [
   { id: "publish", packages: [["web-fit", MonitorSmartphone], ["web", Globe]] },
   { id: "develop", packages: [["react", Atom], ["tailwind", Wind], ["handoff", FileText]] },
@@ -106,9 +112,11 @@ function DeliverWorkspace({
   project: LocalProject;
   loadRenderer?: DeliverProps["loadRenderer"];
 }) {
-  const { t, locale } = useI18n();
+  const { t, tCount, locale } = useI18n();
   // The checks card counts from the live document (revision changes), not from the export bundle.
-  const [liveDocument] = useLiveDocument(project);
+  const [liveDocument, refreshDocument] = useLiveDocument(project);
+  const [siteSettings, setSiteSettings] = React.useState(false);
+  const siteFilesCount = liveDocument.manifest.site?.files?.length ?? 0;
   const [state, setState] = React.useState<DeliverState>({
     status: "idle",
     bundle: null,
@@ -166,6 +174,19 @@ function DeliverWorkspace({
   const changeIncludePrivate = (next: boolean) => {
     setIncludePrivate(next);
     void generate(next);
+  };
+
+  const siteAssets = React.useMemo(() => ({ load: () => project.session.listAssets(), save: (draft: ProjectAssetDraft) => project.session.putAsset(draft) }), [project]);
+  // The page has no editor session: the change goes to the store, is saved, and the files are made again.
+  const applySite: SiteApply = (batch) => {
+    const { commands, session } = project;
+    const result = applyCanvasCommand(commands, { ...batch, expected_revision: commands.getRevision() });
+    if (!result.ok) return result;
+    session.markDirty(snapshotView(commands.getSnapshot()), commands.exportHistory(), typeof session.getNamedPoints === "function" ? session.getNamedPoints() : []);
+    void session.save();
+    refreshDocument();
+    void generate(includePrivate);
+    return result;
   };
 
   const downloadFile = (file: ExportFileEntry) => {
@@ -425,6 +446,7 @@ function DeliverWorkspace({
       )}
       <StageView name="files" className="lh-deliver-layout">
         <SiteChecksCard project={project} document={liveDocument} />
+        <SiteSettingsDialog open={siteSettings} document={liveDocument} assets={siteAssets} onApply={applySite} onClose={() => setSiteSettings(false)} />
         <article className="lh-deliver-card" aria-labelledby="deliver-export-heading">
           <h2 id="deliver-export-heading">{t("deliver.export.title")}</h2>
           {bundle ? (
@@ -476,6 +498,24 @@ function DeliverWorkspace({
                         </li>
                       ) : null}
                     </ul>
+                    {group.id === "publish" ? (
+                      <div className="lh-site-row">
+                        <Button variant="ghost" size="compact" className="lh-site-open" onClick={() => setSiteSettings(true)}>
+                          <Settings2 size={15} aria-hidden="true" />
+                          {t("siteSettings.title")}
+                        </Button>
+                        {siteFilesCount > 0 ? (
+                          <Button variant="ghost" size="compact" data-testid="deliver-site-files" onClick={() => setSiteSettings(true)}>
+                            {tCount("deliver.siteFiles", siteFilesCount)}
+                          </Button>
+                        ) : null}
+                      </div>
+                    ) : null}
+                    {group.id === "publish" && prototypeLinksOffSite(liveDocument) > 0 ? (
+                      <p className="lh-hint" data-testid="deliver-prototype-off-site">
+                        {tCount("deliver.prototypeOffSite", prototypeLinksOffSite(liveDocument))}
+                      </p>
+                    ) : null}
                   </section>
                 ))}
                 <details className="lh-export-single">

@@ -71,6 +71,7 @@ fn make_node(
         opacity: None,
         clip_content: None,
         element: None,
+        link: None,
         accessibility: None,
         icon: None,
         baseline_grid: None,
@@ -537,6 +538,7 @@ fn build_oracle_document() -> Document {
     Document {
         styles: Default::default(),
         manifest: Manifest {
+            site: None,
             format_version: lh_core::FORMAT_VERSION,
             document_id: Id::parse("c2-01-oracle-doc").unwrap(),
             project_id: Id::parse("c2-01-oracle-proj").unwrap(),
@@ -544,6 +546,7 @@ fn build_oracle_document() -> Document {
             created_at: "2026-12-17T22:00:00Z".to_string(),
             updated_at: "2026-12-18T00:00:00Z".to_string(),
             pages: vec![Page {
+                web: None,
                 modes: Default::default(),
                 id: Id::parse("page-main").unwrap(),
                 name: "Main".to_string(),

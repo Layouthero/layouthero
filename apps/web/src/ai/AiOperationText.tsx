@@ -66,6 +66,7 @@ const FIELDS = {
   variant_tokens: "ai.field.variant_tokens",
   visible: "ai.field.visible",
   width_overrides: "ai.field.width_overrides",
+  link: "ai.field.link",
 } as const satisfies Record<ShownField, MessageKey> & Record<string, MessageKey>;
 
 /** The names for people, each once. A field without one is "other settings": it is never left out, and never shown as it is stored. */
@@ -157,16 +158,23 @@ function guideDetail(
   return { text: parts.filter(Boolean).join(", "), ...(color ? { color } : {}) };
 }
 
+function siteFileBefore(before: Document | null | undefined, path: string): string | undefined {
+  const lower = path.toLowerCase();
+  return before?.manifest.site?.files?.find((file) => file.path.toLowerCase() === lower)?.text;
+}
+
 export function AiOperationText({ operation, names, before }: {
   operation: Operation;
   names: ReadonlyMap<string, string>;
-  /** The document the proposal starts from: says which guide a change is about. */
+  /** The document the proposal starts from: says which guide or site file a change is about. */
   before?: Document | null;
 }): React.ReactElement {
   const { t, locale } = useI18n();
   const guide = isGuideOperation(operation) ? operation : null;
   const subject = guide ? guideOwner(t, guide.page_id, guide.node_id, names) : operationTargetName(t, operation, names, before);
   const detail = guide ? guideDetail(t, locale, guide, before, names) : detailOf(t, operation);
+  const isSiteFile = operation.kind === "PutSiteFile" || operation.kind === "DeleteSiteFile";
+  const previousFileText = isSiteFile ? siteFileBefore(before, operation.path) : undefined;
   return (
     <span className="lh-op" data-operation={operation.kind}>
       {t(`history.op.${operation.kind}`)}
@@ -183,6 +191,22 @@ export function AiOperationText({ operation, names, before }: {
             {detail.text}
           </span>
         </>
+      ) : null}
+      {isSiteFile ? (
+        <span className="lh-op-file-diff">
+          {" "}
+          <span className="lh-op-file-side" data-side="before">
+            <strong>{t("ai.op.siteFile.before")}</strong>{" "}
+            {previousFileText !== undefined ? <pre className="lh-op-file-text" tabIndex={0}>{previousFileText}</pre> : <span>{t("ai.value.none")}</span>}
+          </span>
+          {operation.kind === "PutSiteFile" ? (
+            <span className="lh-op-file-side" data-side="after">
+              {" "}
+              <strong>{t("ai.op.siteFile.after")}</strong>{" "}
+              <pre className="lh-op-file-text" tabIndex={0}>{operation.text}</pre>
+            </span>
+          ) : null}
+        </span>
       ) : null}
     </span>
   );

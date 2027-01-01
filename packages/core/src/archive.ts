@@ -168,9 +168,15 @@ function readDocumentStructure(document: unknown): {
     }
   }
 
+  // The site icon and a page's social picture are stored files too (`site.search.1`):
+  // an archive without them is incomplete, as with a picture used only as a fill.
+  const siteIcon = isPlainObject(manifest.site) && isPlainObject(manifest.site.icon) ? manifest.site.icon.asset_ref : undefined;
+  if (typeof siteIcon === "string" && siteIcon.length > 0) dependencies.assets.add(siteIcon);
   const pages = Array.isArray(manifest.pages) ? manifest.pages : [];
   for (const page of pages) {
     if (!isPlainObject(page) || !Array.isArray(page.nodes)) continue;
+    const webImage = isPlainObject(page.web) && isPlainObject(page.web.image) ? page.web.image.asset_ref : undefined;
+    if (typeof webImage === "string" && webImage.length > 0) dependencies.assets.add(webImage);
     for (const node of page.nodes) collectNodeDependencies(node, dependencies);
   }
   // Files of project fonts are assets too: an archive without one is incomplete.

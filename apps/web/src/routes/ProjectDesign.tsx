@@ -10,6 +10,8 @@ import { focusCanvas } from "../components/regions.ts";
 import { PreviewButton, renameOnProjectList } from "../components/StageProjectBar.tsx";
 import { StatePanel } from "../components/StatePanel.tsx";
 import { PageBar } from "../editor/PageBar.tsx";
+import { PageSettingsDialog } from "../site/PageSettingsDialog.tsx";
+import { SiteSettingsDialog } from "../site/SiteSettingsDialog.tsx";
 import { DeletePagesDialog, DuplicatePageDialog } from "../editor/PageDialogs.tsx";
 import { duplicatePageCommand } from "../canvas/pageActions.ts";
 import { StatusBarPortal } from "../components/StatusBar.tsx";
@@ -80,6 +82,10 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
   const pagesFocusRequest = React.useRef(false);
   // V5-F11: the window of a page action. The list and the commands of the palette open the same one.
   const [pageWindow, setPageWindow] = React.useState<{ remove: readonly string[] } | { copy: string; broken: readonly string[] } | null>(null);
+
+  // The page whose "Page settings" are open.
+  const [settingsPage, setSettingsPage] = React.useState<string | null>(null);
+  const [siteSettings, setSiteSettings] = React.useState(false);
 
   const assetPersistence = React.useMemo<DesignAssetPersistence>(() => ({
     load: () => session.listAssets(),
@@ -376,9 +382,19 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
           onNotify={editor.notify}
           onDuplicate={(pageId) => makeCopy(pageId, false)}
           onDeletePages={deletePages}
+          onPageSettings={setSettingsPage}
         />,
         pagesHost,
       )}
+      <PageSettingsDialog
+        pageId={settingsPage}
+        document={document}
+        assets={assetPersistence}
+        onApply={editor.apply}
+        onClose={() => setSettingsPage(null)}
+        onOpenSiteSettings={() => setSiteSettings(true)}
+      />
+      <SiteSettingsDialog open={siteSettings} document={document} assets={assetPersistence} onApply={editor.apply} onClose={() => setSiteSettings(false)} />
       <DeletePagesDialog
         open={pageWindow && "remove" in pageWindow ? pageWindow.remove : null}
         document={document}
@@ -400,7 +416,7 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
         key={page.id.value}
         assistantSession={assistant}
         pagesHost={pagesHost}
-        pageActions={{ duplicate: () => makeCopy(page.id.value, false), deletePages: () => deletePages([page.id.value]) }}
+        pageActions={{ duplicate: () => makeCopy(page.id.value, false), deletePages: () => deletePages([page.id.value]), settings: () => setSettingsPage(page.id.value) }}
         saveAction={{ button: saveButton, disabled: saveDisabled, run: () => editor.save() }}
         previewButton={<PreviewButton onClick={openPrototypePreview} />}
         pagesFocusRequest={pagesFocusRequest}
@@ -418,6 +434,7 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
         onNavigate={navigate}
         onOpenLayer={(nextPageId, nodeId) => navigate(`/p/${projectId}/design/${encodeURIComponent(nextPageId)}?node=${encodeURIComponent(nodeId)}`)}
         onDeliver={(part) => navigate(`/p/${projectId}/deliver${part === "images" ? "#deliver-export-areas-heading" : ""}`)}
+        onSiteSettings={() => setSiteSettings(true)}
         onRenameProject={() => void renameOnProjectList(session, projectId, `${location.pathname}${location.search}`, navigate)}
         onOpenCopyProject={(projectId, pageId) => navigate(`/p/${projectId}/design/${pageId}`)}
         onDownloadRecovery={() => downloadRecovery(session, project.opened.projectId)}

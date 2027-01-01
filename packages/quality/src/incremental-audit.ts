@@ -237,7 +237,12 @@ export function issueScopeKey(issue: QualityIssue, fingerprints: IncrementalAudi
  * Rules that look at the whole document even when a part is checked: one finding stands for every place of its
  * cause. Such a finding is replaced at every check of a part and never kept beside the new one.
  */
-const CHECKED_WHOLE: ReadonlySet<QualityIssue["ruleId"]> = new Set(["CONTROL_NO_FOCUS_STATE", "MISSING_ASSET"]);
+const CHECKED_WHOLE: ReadonlySet<QualityIssue["ruleId"]> = new Set([
+  "CONTROL_NO_FOCUS_STATE",
+  "MISSING_ASSET",
+  "SITE_SEARCH_IMAGE_MISSING",
+  "SITE_SEARCH_IMAGE_PRIVATE",
+]);
 
 /** True for a finding that a check of any part computes again, wherever its layers are. */
 export function isCheckedWhole(issue: QualityIssue): boolean {

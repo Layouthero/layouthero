@@ -12,7 +12,7 @@ import { buildMcpServeServer, cmdMcpConnect } from "./index";
 import { assertSafeSpec, nodeStdioLauncher, safeChildEnv } from "./stdioLauncher";
 
 const pkgDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const REAL_TOOLS = ["apply", "audit", "change_color", "check_site", "colors", "export_all", "export_assets", "export_picture", "icons", "inspect", "missing_fonts", "propose", "read", "reject", "reload", "rename_layers", "replace_fonts", "undo", "values"];
+const REAL_TOOLS = ["apply", "audit", "change_color", "check_site", "colors", "delete_site_file", "export_all", "export_assets", "export_picture", "icons", "inspect", "list_site_files", "missing_fonts", "propose", "read", "read_site_file", "reject", "reload", "rename_layers", "replace_fonts", "set_site_file", "undo", "values"];
 
 const rect = (id: string) => ({
   id: parseId(id), kind: "rect", name: id, parent_id: null, children: [], visible: true, locked: false,

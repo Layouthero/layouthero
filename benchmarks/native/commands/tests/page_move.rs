@@ -222,6 +222,50 @@ fn a_copied_page_points_its_masks_and_boolean_shapes_at_the_copies() {
     );
 }
 
+/// The core of the editor reads the same cases (`pageCopy.test.ts`).
+#[test]
+fn a_copied_page_points_its_links_at_the_copies() {
+    let fixture: Value = serde_json::from_str(COPIES).unwrap();
+    let cases: Value = serde_json::from_str(include_str!(
+        "../../../../packages/core/src/__fixtures__/page-copy-link-cases.json"
+    ))
+    .unwrap();
+    let links = cases["links"].as_object().unwrap();
+    let mut document = bare(&fixture["document"]);
+    for node in document["manifest"]["pages"][0]["nodes"]
+        .as_array_mut()
+        .unwrap()
+    {
+        if let Some(link) = links.get(node["id"].as_str().unwrap()) {
+            node["link"] = json!({"to": link[0]});
+        }
+    }
+    let loaded = lh_core::from_json(&document.to_string()).unwrap();
+    let mut store = DocumentStore::new(loaded).unwrap();
+    apply(
+        &mut store,
+        &json!([{"kind": "DuplicatePage", "id": "p-a", "new_id": "p-c", "name": "A copy"}]),
+    )
+    .unwrap();
+    let pages = written(&store)["manifest"]["pages"].clone();
+    let nodes = |page: usize| pages[page]["nodes"].as_array().unwrap().clone();
+    let (original, copy) = (nodes(0), nodes(1));
+    let twin = |id: &str| {
+        let at = original.iter().position(|node| node["id"] == id).unwrap();
+        copy[at].clone()
+    };
+    for (id, link) in links {
+        let to = link[1].as_str().unwrap();
+        let expected = match to.strip_prefix("node:@") {
+            Some(layer) => format!("node:{}", twin(layer)["id"].as_str().unwrap()),
+            None => to.to_string(),
+        };
+        assert_eq!(twin(id)["link"]["to"], json!(expected), "{id}");
+    }
+    let card = original.iter().find(|node| node["id"] == "card").unwrap();
+    assert_eq!(card["link"]["to"], "node:screen2");
+}
+
 /// What the format got after 0.4.11 was first written stays with a page that is copied.
 #[test]
 fn a_copied_page_keeps_its_modes_areas_guides_and_sections() {

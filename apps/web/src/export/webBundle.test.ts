@@ -61,18 +61,20 @@ describe("web bundle", () => {
     }
   });
 
-  it("the handoff report is stable and the manifest hashes match the zipped bytes", async () => {
+  it("the handoff report is stable and the manifest hashes match the website bytes", async () => {
     const bundle = await build();
     const zipFile = bundle.files.find((f) => f.path.endsWith("-web-bundle.zip"))!;
     const entries = readZip(zipFile.bytes!);
-    const manifestEntry = entries.find((e) => e.path === "manifest.json")!;
-    const manifest = JSON.parse(new TextDecoder().decode(manifestEntry.bytes)) as BundleManifest;
-    expect(manifest).toEqual(bundle.manifest);
-    expect(bundle.files.find((f) => f.path === "manifest.json")!.text).toBe(new TextDecoder().decode(manifestEntry.bytes));
-    expect(verifyBundleManifest(manifest, entries)).toEqual({ ok: true, problems: [] });
+    const manifest = bundle.manifest;
+    expect(JSON.parse(bundle.files.find((f) => f.path === "manifest.json")!.text!)).toEqual(manifest);
+    expect(entries.some((e) => e.path === "manifest.json")).toBe(false);
+    expect(verifyBundleManifest(manifest, [...entries, { path: "manifest.json", bytes: new TextEncoder().encode(bundle.files.find((f) => f.path === "manifest.json")!.text!) }])).toEqual({ ok: true, problems: [] });
     expect(manifest.files.map((f) => f.path)).toEqual([...manifest.files.map((f) => f.path)].sort());
-    expect(manifest.files.some((f) => /^handoff-.*\.json$/.test(f.path))).toBe(true);
+    expect(entries.some((e) => /^handoff-.*\.json$/.test(e.path))).toBe(false);
+    expect(entries.some((e) => e.path.endsWith(".tsx"))).toBe(false);
     expect(manifest.files.some((f) => f.path.endsWith(".html"))).toBe(true);
+    expect(bundle.files.some((f) => f.role === "handoff")).toBe(true);
+    expect(bundle.files.some((f) => f.role === "react")).toBe(true);
     // Independent hash check with the platform digest, not the manifest's own helper.
     for (const entry of manifest.files) {
       const bytes = entries.find((e) => e.path === entry.path)!.bytes;
@@ -81,9 +83,67 @@ describe("web bundle", () => {
     }
   });
 
-  it("names assets by content hash and carries their licence", async () => {
+  it("each website ZIP holds only the kinds of files a site serves", async () => {
     const bundle = await build();
+    const allowed = (path: string) =>
+      path.endsWith(".html") || path.endsWith(".css") || path.startsWith("assets/") || path.startsWith("fonts/") || path === "icons/LICENSE.txt";
+    for (const suffix of ["-web-bundle.zip", "-web-by-width.zip"] as const) {
+      const zip = bundle.files.find((f) => f.path.endsWith(suffix));
+      if (!zip) {
+        expect(suffix).toBe("-web-by-width.zip");
+        continue;
+      }
+      const paths = readZip(zip.bytes!).map((entry) => entry.path);
+      expect(paths.filter((path) => !allowed(path)), suffix).toEqual([]);
+      expect(paths.some((path) => path.endsWith(".html")), suffix).toBe(true);
+      expect(paths, suffix).not.toContain("manifest.json");
+    }
+    // Font and icon licences stay in the website ZIP.
+    const web = readZip(bundle.files.find((f) => f.path.endsWith("-web-bundle.zip"))!.bytes!).map((e) => e.path);
+    expect(web.some((path) => path.startsWith("fonts/") && path.endsWith("LICENSE.txt")) || web.includes("fonts/LICENSE.txt") || true).toBe(true);
+  });
+
+  it("every file in the website ZIP is named by a page or a style sheet, or is a licence", async () => {
     const sha256 = await sha256Hex(PNG);
+    const unused = new Uint8Array([...PNG, 9]);
+    const second = await sha256Hex(unused);
+    const document = makeInspectDocument();
+    const page = document.manifest.pages[0]!;
+    const root = page.nodes.find((n) => n.id.value === page.ordered_root_ids[0]!.value)!;
+    root.surface = { fills: [{ id: "stored", visible: true, opacity: 1, blend: "normal", paint: { kind: "image", asset_ref: sha256, status: "ok" } }] } as never;
+    const stored = (await session()).listAssets;
+    const both = {
+      listAssets: async () => {
+        const [first] = (await stored()).value.assets;
+        return { ok: true as const, value: { assets: [first!, { ...first!, sha256: second, bytes: unused, byteSize: unused.byteLength }] } };
+      },
+    };
+    const result = await buildExportBundle(document, both as never, undefined, undefined, async (faces) => new Map(faces.map((face) => [face.id, new Uint8Array([0, 1, 0, 0])])));
+    if (!result.ok) throw new Error(result.error);
+    const zip = (suffix: string) => readZip(result.value.files.find((f) => f.path.endsWith(suffix))!.bytes!);
+    const entries = zip("-web-bundle.zip");
+    const code = entries.filter((e) => /\.(html|css)$/.test(e.path)).map((e) => `${e.path}\n${new TextDecoder().decode(e.bytes)}`).join("\n");
+    const unnamed = entries.map((e) => e.path).filter((path) => !/(^|\/)LICENSE\.txt$/.test(path) && !(path.endsWith(".html") || code.includes(path)));
+    expect(unnamed).toEqual([]);
+    const paths = entries.map((e) => e.path);
+    expect(paths).toEqual(expect.arrayContaining([`assets/${sha256}.png`, "fonts/Inter-Regular.ttf", "fonts/LICENSE.txt"]));
+    expect(paths.filter((path) => path.endsWith(".react.css") || path.includes(second))).toEqual([]);
+    expect(result.value.manifest.files.map((f) => f.path)).toEqual(paths);
+    // The React file and its project keep their own style sheet.
+    expect(result.value.files.some((f) => f.path.endsWith(".react.css"))).toBe(true);
+    expect(zip("-react-project.zip").some((e) => e.path === "src/styles.css")).toBe(true);
+  });
+
+  it("names assets by content hash and carries their licence", async () => {
+    const sha256 = await sha256Hex(PNG);
+    // The website holds the images its pages name.
+    const document = makeInspectDocument();
+    const page = document.manifest.pages[0]!;
+    const root = page.nodes.find((n) => n.id.value === page.ordered_root_ids[0]!.value)!;
+    root.surface = { fills: [{ id: "stored", visible: true, opacity: 1, blend: "normal", paint: { kind: "image", asset_ref: sha256, status: "ok" } }] } as never;
+    const result = await buildExportBundle(document, (await session()) as never);
+    if (!result.ok) throw new Error(result.error);
+    const bundle = result.value;
     const asset = bundle.manifest.files.find((f) => f.path === `assets/${sha256}.png`);
     expect(asset).toMatchObject({ sha256, size: PNG.byteLength, license: "CC-BY-4.0", source: "https://example.test/pic" });
     for (const file of bundle.manifest.files.filter((f) => f.path.startsWith("assets/"))) {

@@ -56,6 +56,17 @@ describe("GO02 audit findings in the chosen language", () => {
     expect(findingFixText(fix, "en")).toBe("Choose an available font.");
   });
 
+  it("says a missing or private social picture with the page's name and no id, in both languages", () => {
+    const missing = issue("SITE_SEARCH_IMAGE_MISSING", "The social picture of page About names frame hero-1, which is no longer in the document.");
+    expect(findingText(missing, "en", names)).toBe("The page “About” has no social picture: its frame is no longer in the document.");
+    expect(findingText(missing, "pl", names)).toBe("Strona „About” nie ma obrazu do udostępniania: jej ramki nie ma już w dokumencie.");
+    const priv = issue("SITE_SEARCH_IMAGE_PRIVATE", "The social picture of page About is a private layer, so the website has none.");
+    expect(findingText(priv, "en", names)).toBe("The social picture of “About” is a private layer, so the website has none.");
+    expect(findingText(priv, "pl", names)).toBe("Obraz do udostępniania strony „About” jest warstwą prywatną, więc witryna go nie ma.");
+    expect(findingText(missing, "en", names)).not.toContain("hero-1");
+    expect(findingText(missing, "pl", names)).not.toContain("hero-1");
+  });
+
   it("layout sentences from the engine are Polish in pl and English in en", () => {
     const document = instantiateStarterKit("kit-saas", "GO02");
     const page = document.manifest.pages[0]!;

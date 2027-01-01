@@ -2,6 +2,7 @@
 // HTML/CSS and React export from LayoutHero Document model.
 import type { BundledFace, ProjectFont, Document, Id, FontVerticalMetrics, ModeMap, CjkFont } from "@layouthero/core";
 import type { ModeAxes } from "./modeCss";
+import type { SiteLinks } from "./siteLinks";
 
 export type ExportFormat = "html" | "react" | "tailwind";
 
@@ -23,6 +24,35 @@ export interface CutPlace {
   height: number;
   /** The last line that is drawn ends a paragraph: nothing of its own paragraph is left out. */
   ends: boolean;
+}
+
+/** A binary file the website writes beside its pages: the site icon and social pictures. */
+export interface ExportBinaryFile {
+  path: string;
+  bytes: Uint8Array;
+  mimeType: string;
+}
+
+/** Site and sharing files prepared for one export. */
+export interface PreparedSite {
+  files: ExportBinaryFile[];
+  diagnostics: ExportDiagnostic[];
+  iconPath?: string;
+  /** The written social picture path of each page, by page id. */
+  imagePaths: Record<string, string>;
+}
+
+/** The head tags of one exported page that come from site and page web fields. */
+export interface PageHeadMeta {
+  description?: string;
+  ogTitle?: string;
+  ogDescription?: string;
+  ogType?: "website";
+  ogUrl?: string;
+  ogImage?: string;
+  canonical?: string;
+  icon?: string;
+  robotsNoindex?: true;
 }
 
 export interface ExportOptions {
@@ -60,6 +90,8 @@ export interface ExportOptions {
   cutPlaces?: Readonly<Record<string, CutPlace>>;
   /** The asset references, as they stand in the document, of the moving pictures that play: a GIF with two or more frames in `animated_pictures`. A layer or a fill with one swaps in its still under reduced motion. */
   animatedPictures?: ReadonlySet<string>;
+  /** Site icon, social pictures and their notes, prepared by this package's `prepareSite`; without it the export says what it could not write. */
+  site?: PreparedSite;
 }
 
 export interface ExportDiagnostic {
@@ -81,6 +113,8 @@ export interface ExportResult {
   revision: number;
   documentId: Id;
   files: Array<{ path: string; content: string }>;
+  /** Binary site files: the site icon and social pictures. */
+  siteFiles?: ExportBinaryFile[];
   diagnostics: ExportDiagnostic[];
   provenance: ExportProvenance[];
   supported: boolean;
@@ -109,6 +143,16 @@ export interface ExportContext {
   within?: { phrasing?: boolean; link?: boolean; button?: boolean };
   /** Whether a layer has rules of its own for a width range. */
   ranged?: (id: string) => boolean;
+  /** The pages and anchors of the export; every exporter reads links here. */
+  siteLinks?: SiteLinks;
+  /** The page whose file is being written. */
+  pageId?: string;
+  /** Page instance of a layer that comes from a component, to name the instance in a finding. */
+  templateLayers?: ReadonlyMap<string, Id>;
+  /** Site-link findings already written, so one link is reported once. */
+  reportedSiteLinks?: Set<string>;
+  /** Whether a page wrote a link reset, which its stylesheet then carries. */
+  usedSiteLinkReset?: boolean;
 }
 
 export const SUPPORTED_NODE_KINDS = new Set(["frame", "group", "rect", "ellipse", "text", "image", "instance"]);

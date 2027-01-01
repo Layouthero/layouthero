@@ -1058,7 +1058,14 @@ pub fn publish_library_release(document: &mut Document, version: &str) -> Result
     if !version_ok(version) {
         return Err(format!("invalid library version {version}"));
     }
-    let content_hash = library_content_hash(&document.components, &document.component_sets);
+    // A published library holds no internal links, so the hash is of the stripped snapshot.
+    let mut snapshot = document.components.clone();
+    for component in &mut snapshot {
+        let _ = crate::links::without_site_links_in_component(component, &|target| {
+            !crate::links::is_site_target(target)
+        });
+    }
+    let content_hash = library_content_hash(&snapshot, &document.component_sets);
     if let Some(existing) = document.library.as_ref().and_then(|library| {
         library
             .releases
@@ -1074,7 +1081,7 @@ pub fn publish_library_release(document: &mut Document, version: &str) -> Result
     }
     let mut release = create_release(
         version,
-        &document.components,
+        &snapshot,
         document
             .library
             .as_ref()
@@ -1215,6 +1222,7 @@ mod tests {
             opacity: None,
             clip_content: None,
             element: None,
+            link: None,
             accessibility: None,
             icon: None,
             baseline_grid: None,
@@ -1351,6 +1359,7 @@ mod tests {
                     prototype: None,
                     canvas_color: None,
                     language: None,
+                    web: None,
                     ordered_root_ids: Vec::new(),
                     sections: Vec::new(),
                     guides: Vec::new(),
@@ -1360,6 +1369,7 @@ mod tests {
                 artwork_theme: None,
                 breakpoints: Vec::new(),
                 language: None,
+                site: None,
             },
             tokens: Vec::new(),
             components,

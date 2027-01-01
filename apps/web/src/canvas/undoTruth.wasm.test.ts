@@ -55,6 +55,9 @@ function rich(seed: number): Document {
   attempt({ kind: "CreateSection", page_id: id("pg"), id: id("sec"), name: "Section", frame_ids: [roots()[3]!] });
   attempt({ kind: "AddGuide", page_id: id("pg"), guide: { id: id("guide"), axis: "x", position: 40 } });
   attempt({ kind: "CreateExportArea", page_id: id("pg"), id: id("area"), name: "Area", rect: { x: 0, y: 0, width: 100, height: 80 } });
+  attempt({ kind: "SetSite", patch: { url: "https://example.com" } });
+  attempt({ kind: "PutSiteFile", path: "llms.txt", text: "one" });
+  attempt({ kind: "SetPageWeb", id: id("pg2"), patch: { path: "second", title: "Second" } });
   attempt({ kind: "SetExportPresets", presets: [{ id: id("preset"), name: "Web", rows: [{ format: "png" }] }] });
   attempt({ kind: "CreatePrototypeLink", page_id: id("pg"), id: id("link"), source_node_id: roots()[4]!, trigger: "click", target_frame_id: roots()[5]! });
   attempt({ kind: "SetPrototypeStartFrame", page_id: id("pg"), frame_id: roots()[4]! });
@@ -175,6 +178,10 @@ function candidates(d: Document): Record<string, Operation[]> {
     DeleteTokenCollection: each(collections, (c) => [{ kind: "DeleteTokenCollection", id: c.id }, { kind: "DeleteTokenCollection", id: c.id, detach: true }]),
     MoveTokenCollection: each(collections, (c) => [{ kind: "MoveTokenCollection", id: c.id, before: null }, { kind: "MoveTokenCollection", id: c.id, before: collections[0]!.id }]),
     MoveTokens: each(tokens, (t) => [{ kind: "MoveTokens", ids: [t.id], before: null }, { kind: "MoveTokens", ids: [t.id], before: tokens[0]!.id }]),
+    SetSite: [{ kind: "SetSite", patch: { url: "https://example.org", hidden: true } }, { kind: "SetSite", patch: { url: null, icon: null, hidden: null } }],
+    SetPageWeb: each(pages, (p) => [{ kind: "SetPageWeb", id: p.id, patch: { path: "other", title: "Title", description: "Words", image: { node_id: page.ordered_root_ids[0]! }, hidden: true } }, { kind: "SetPageWeb", id: p.id, patch: { path: null, title: null, description: null, image: null, hidden: false } }]),
+    PutSiteFile: [{ kind: "PutSiteFile", path: "llms.txt", text: "two" }, { kind: "PutSiteFile", path: "ads.txt", text: "one" }],
+    DeleteSiteFile: each(d.manifest.site?.files ?? [], (file) => ({ kind: "DeleteSiteFile", path: file.path })),
     SetArtworkTheme: [{ kind: "SetArtworkTheme", theme: "dark" }, { kind: "SetArtworkTheme", theme: "light" }],
     SetLanguage: [{ kind: "SetLanguage", language: "de" }, { kind: "SetLanguage", language: null }, { kind: "SetLanguage", page_id: pid, language: "pl" }],
     BindToken: each(some, (n) => tokens.slice(0, 6).flatMap((t): Operation[] => (["fill", "gap", "opacity", "width"] as const).map((property) => ({ kind: "BindToken", node_id: n.id, property, token_id: t.id }))).concat([{ kind: "BindToken", node_id: n.id, property: "fill", token_id: null }])),

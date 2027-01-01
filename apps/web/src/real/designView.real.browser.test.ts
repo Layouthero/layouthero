@@ -344,7 +344,7 @@ describe("P1-B-16 on the built app", () => {
       await project.focus();
       await page.keyboard.press("Enter");
       // Only Chromium opens a file on the disk, so only there the menu offers it.
-      expect(await page.getByRole("menuitem").evaluateAll((items) => items.map((item) => item.querySelector("span")?.textContent))).toEqual(["Rename project…", "Save", "History…", ...(app.engine === "chromium" ? ["Open file…"] : []), "Save as…", "Import…", "Assets…", "Find & replace…", "Replace a color…", "Check against the design system…", "All projects", "Settings"]);
+      expect(await page.getByRole("menuitem").evaluateAll((items) => items.map((item) => item.querySelector("span")?.textContent))).toEqual(["Rename project…", "Save", "History…", ...(app.engine === "chromium" ? ["Open file…"] : []), "Save as…", "Import…", "Assets…", "Find & replace…", "Replace a color…", "Check against the design system…", "Site settings", "All projects", "Settings"]);
       await page.keyboard.press("ArrowDown");
       await page.keyboard.press("Enter");
       await page.getByRole("dialog", { name: "History" }).waitFor();

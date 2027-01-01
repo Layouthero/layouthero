@@ -1,0 +1,15 @@
+{
+  "files": [
+    {
+      "name": "search",
+      "file": "packages/core/src/__fixtures__/v54-search/search.lhproj",
+      "origin": "scripts/v5-w03/make-search-set.ts",
+      "stored": "search.json",
+      "pictures": [],
+      "features": [
+        "document.format.1",
+        "site.search.1"
+      ]
+    }
+  ]
+}

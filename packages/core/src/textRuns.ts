@@ -4,6 +4,7 @@
 // Unicode scalar values, as the engine does, not UTF-16 units. Normal form: sorted, no overlaps, no empty ranges,
 // every range says something, equal neighbours merged. `format_version` stays 1.
 // Design: docs/production-plan/evidence/V5-F02/DESIGN.md. Mirrors `text_runs.rs`.
+import { parseLinkTarget } from "./links";
 import { textListsIssue } from "./textLists";
 import type { TextBody } from "./index";
 import type { ProjectFont } from "./projectFonts";
@@ -12,7 +13,7 @@ import { BUNDLED_FACES, bundledFace, drawnFace, isInter, styleFace, type DrawnFa
 export const TEXT_RUNS_FEATURE = "text.runs.1";
 export const MAX_RUNS_PER_TEXT = 1000;
 export const MAX_RUNS_PER_DOCUMENT = 20_000;
-export const MAX_LINK_CHARS = 2048;
+export { MAX_LINK_CHARS } from "./links";
 const MAX_RUN_FAMILY_CHARS = 80;
 const MAX_RUN_SIZE = 1_000_000_000;
 export const MAX_UNDERLINE = 1000;
@@ -45,6 +46,8 @@ export interface TextRunStyle {
   underline_offset?: number;
   underline_color?: TextColor;
   link?: string;
+  /** A new tab holds the link; only beside an address link. */
+  link_new_tab?: true;
 }
 
 export type TextCase = "upper" | "lower" | "title";
@@ -70,6 +73,7 @@ export interface TextFormat {
   underline_offset?: number | null;
   underline_color?: TextColor | null;
   link?: string | null;
+  link_new_tab?: boolean | null;
 }
 
 export const TEXT_STYLE_KEYS = [
@@ -86,6 +90,7 @@ export const TEXT_STYLE_KEYS = [
   "underline_offset",
   "underline_color",
   "link",
+  "link_new_tab",
 ] as const satisfies readonly (keyof TextRunStyle)[];
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -169,17 +174,10 @@ export function wholeCharacters(text: string, start: number, end: number): [numb
 
 // ── Values ───────────────────────────────────────────────────────────────────
 
-const LINK_SCHEME = /^(?:https?:\/\/[^/?#]|mailto:.|tel:.)/iu;
-const LINK_FORBIDDEN = /[\s\p{Cc}\p{Cs}"<>\\`\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/u;
-
-/** Null when `value` may be the address of a link. Everything else is refused, so no exporter or player meets it. */
+/** Null when `value` may be a link target: an address, `page:<id>` or `node:<id>`. Everything else is refused. */
 export function linkError(value: unknown): string | null {
-  if (typeof value !== "string" || value.length === 0) return "a link needs an address";
-  if (value.length > 2 * MAX_LINK_CHARS || charLength(value) > MAX_LINK_CHARS) {
-    return `a link can have at most ${MAX_LINK_CHARS} characters`;
-  }
-  if (LINK_FORBIDDEN.test(value)) return "a link cannot have spaces, controls, quotes, angle brackets or a backslash";
-  return LINK_SCHEME.test(value) ? null : "a link starts with http://, https://, mailto: or tel:";
+  const parsed = parseLinkTarget(value);
+  return parsed.ok ? null : parsed.error;
 }
 
 const channel = (value: unknown): boolean => Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 255;
@@ -214,6 +212,7 @@ const CHECKS: Record<(typeof TEXT_STYLE_KEYS)[number], (value: unknown) => boole
   underline_offset: (value) => typeof value === "number" && value >= -MAX_UNDERLINE && value <= MAX_UNDERLINE,
   underline_color: colourIsValid,
   link: (value) => linkError(value) === null,
+  link_new_tab: (value) => value === true,
 };
 
 const isStyleKey = (key: string): key is (typeof TEXT_STYLE_KEYS)[number] => (TEXT_STYLE_KEYS as readonly string[]).includes(key);
@@ -229,6 +228,10 @@ export function textFormatError(format: unknown): string | null {
       const issue = linkError(value);
       if (issue) return issue;
     } else if (!CHECKS[key](value)) return `format.${key} is not valid`;
+  }
+  if (format["link_new_tab"] === true && format["link"] !== undefined && format["link"] !== null) {
+    const parsed = parseLinkTarget(format["link"]);
+    if (!parsed.ok || parsed.kind !== "address") return "format.link_new_tab is only beside an address link";
   }
   return null;
 }
@@ -282,6 +285,10 @@ export function runsError(runs: unknown, characters: string): string | null {
       if (key === "start" || key === "end") continue;
       if (!isStyleKey(key)) return `${at}.${key} is not a text style this version knows`;
       if (!CHECKS[key](value)) return `${at}.${key} is not valid`;
+    }
+    if (run["link_new_tab"] === true) {
+      const target = typeof run["link"] === "string" ? parseLinkTarget(run["link"]) : null;
+      if (!target?.ok || target.kind !== "address") return `${at}.link_new_tab is only beside an address link`;
     }
     if (run["underline"] !== true && UNDERLINE_LOOK.some((look) => run[look] !== undefined)) return `${at} styles an underline it does not have`;
     const key = styleKey(run as unknown as StyledRange);
@@ -362,6 +369,11 @@ function withFormat(style: TextRunStyle, format: TextFormat): TextRunStyle {
     if (value === null || ((key === "underline" || key === "strikethrough") && value === false)) delete next[key];
     else next[key] = value;
   }
+  if (format.link === null || format.link_new_tab === null || format.link_new_tab === false) delete next["link_new_tab"];
+  if (next["link_new_tab"] === true) {
+    const target = typeof next["link"] === "string" ? parseLinkTarget(next["link"]) : null;
+    if (!target?.ok || target.kind !== "address") delete next["link_new_tab"];
+  }
   // A look given to an underline draws one; an underline taken away takes its look along.
   const off = format.underline === false || format.underline === null;
   if (!off && UNDERLINE_LOOK.some((look) => format[look] !== undefined && format[look] !== null)) next["underline"] = true;
@@ -396,7 +408,12 @@ export function spliceRuns(runs: readonly StyledRange[], at: number, removed: nu
   const source = removed > 0 ? styles[at] : (before ?? after);
   let added: TextRunStyle = { ...source };
   delete added.link;
-  if (before?.link !== undefined && before.link === after?.link) added = { ...added, link: before.link };
+  delete added.link_new_tab;
+  // Two letters of one address are still two links when one opens in a new tab: typed text
+  // between them takes no mark of either.
+  if (before?.link !== undefined && before.link === after?.link && (before.link_new_tab === true) === (after.link_new_tab === true)) {
+    added = { ...added, link: before.link, ...(before.link_new_tab === true ? { link_new_tab: true } : {}) };
+  }
   const next = [...styles.slice(0, at), ...new Array<TextRunStyle>(inserted).fill(added), ...styles.slice(at + removed)];
   return fromCharacters(next);
 }
@@ -412,9 +429,10 @@ export function replaceInRuns(runs: readonly StyledRange[], places: readonly { s
   for (const { start, end } of places) {
     for (; at < start; at += 1) next.push(styles[at]!);
     let style: TextRunStyle = styles[start] ?? {};
-    if (style.link !== undefined && styles.slice(start, end).some((letter) => letter.link !== style.link)) {
+    if (style.link !== undefined && styles.slice(start, end).some((letter) => letter.link !== style.link || (letter.link_new_tab === true) !== (style.link_new_tab === true))) {
       style = { ...style };
       delete style.link;
+      delete style.link_new_tab;
     }
     for (let i = 0; i < inserted; i += 1) next.push(style);
     at = end;

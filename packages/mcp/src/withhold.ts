@@ -154,8 +154,9 @@ export function withholding(document: Document, options: WithheldOptions = {}): 
         if (!other) stand.set(id, (other = `absent-${crypto.randomUUID()}`));
         return other;
       };
-      // A layer is named by an id, by a key such as "<layer>.text", or by a path "<instance>/<layer>/<key>".
-      const text = (value: string): string => (held(value) ? swap(value) : value.split(/([./])/).map(swap).join(""));
+      // A layer is named by an id, by a key such as "<layer>.text", by a path "<instance>/<layer>/<key>", or by a link "node:<layer>".
+      const text = (value: string): string =>
+        held(value) ? swap(value) : value.startsWith("node:") ? `node:${text(value.slice(5))}` : value.split(/([./])/).map(swap).join("");
       const walk = (value: unknown, field?: string): unknown => {
         if (typeof value === "string") return text(value);
         if (Array.isArray(value)) return value.map((item) => walk(item));

@@ -54,7 +54,10 @@ const rasterize: PlayRasterize = async (frameId) => ({
   ok: true,
   raster: {
     frameId, src: "data:image/png;base64,iVBORw0KGgo=", width: 200, height: 120, scale: 2,
-    ...(frameId === "fa" ? { nodeRects: { btn: { x: 20, y: 30, width: 60, height: 24 } } } : {}),
+    ...(frameId === "fa" ? {
+      nodeRects: { btn: { x: 20, y: 30, width: 60, height: 24 } },
+      layerLinks: [{ nodeId: "fa", layerId: "fa", name: "Ramka A", url: "page:page-1", x: 0, y: 0, width: 200, height: 120, destination: { kind: "frame" as const, frameId: "fb", targetNodeId: undefined, targetName: "Ramka B" } }],
+    } : {}),
   },
 });
 
@@ -99,6 +102,24 @@ describe("Play with prototype links", () => {
     expect(await screen.findByTestId("play-hotspot-l1")).toBeInTheDocument();
   });
 
+  it("a site link around a prototype hotspot comes first in the DOM, so the hotspot wins under the pointer", async () => {
+    await renderPlay(doc({ start: "fa", links: [link("l1", "click", "fb")] }));
+    await waitFor(() => expect(frameName()).toHaveTextContent("Ramka: Ramka A"));
+    const layerLink = await screen.findByTestId("play-layerlink-fa");
+    const hotspot = screen.getByTestId("play-hotspot-l1");
+    expect(layerLink.compareDocumentPosition(hotspot) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(layerLink.tabIndex).toBeGreaterThanOrEqual(0);
+    expect(hotspot.tabIndex).toBeGreaterThanOrEqual(0);
+  });
+
+  it("following a site link moves focus to the frame that opened", async () => {
+    const user = userEvent.setup();
+    await renderPlay(doc({ start: "fa", links: [link("l1", "click", "fb")] }));
+    await user.click(await screen.findByTestId("play-layerlink-fa"));
+    await waitFor(() => expect(frameName()).toHaveTextContent("Ramka: Ramka B"));
+    expect(document.activeElement).toBe(frameName());
+  });
+
   it("?frame= overrides the stored start frame", async () => {
     await renderPlay(doc({ start: "fa", links: [link("l1", "click", "fb")] }), "?frame=fb");
     await waitFor(() => expect(frameName()).toHaveTextContent("Ramka: Ramka B"));
@@ -108,8 +129,8 @@ describe("Play with prototype links", () => {
     const user = userEvent.setup();
     await renderPlay(doc({ start: "fa", links: [link("l1", "click", "fb")] }));
     const hotspot = await screen.findByTestId("play-hotspot-l1");
-    // Size, the list switch, What the preview shows, End preview (Back and Restart are disabled)
-    for (let i = 0; i < 5; i += 1) await user.tab();
+    // Size, the list switch, What the preview shows, End preview, then the layer link around it (Back and Restart are disabled)
+    for (let i = 0; i < 6; i += 1) await user.tab();
     expect(document.activeElement).toBe(hotspot);
     expect(hotspot).toHaveAccessibleName("Przejdź do: Ramka B (Przycisk)");
     await user.keyboard("{Enter}");

@@ -498,6 +498,10 @@ function splitChanges(operations: readonly Operation[], base: Document): BranchC
       case "SetLanguage":
         add(op.page_id?.value ?? documentId, "language", op);
         break;
+      case "PutSiteFile":
+      case "DeleteSiteFile":
+        add(`site-file:${op.path.toLowerCase()}`, "site_file", op);
+        break;
       case "DefineBreakpoint":
         // Ranges must not overlap, so the whole list is one value: two branches that add ranges clash.
         add(documentId, "breakpoints", op);

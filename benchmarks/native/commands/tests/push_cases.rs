@@ -156,6 +156,7 @@ fn field_of(node: &lh_core::Node, field: &str) -> Value {
             .expect("language"),
         "style" => json!(node.style),
         "opacity" => json!(node.opacity),
+        "link" => json!(node.link),
         "icon" => serde_json::to_value(&node.icon).expect("icon")["name"].clone(),
         "bindings" => {
             let mut bindings = serde_json::to_value(&node.token_bindings).expect("bindings");

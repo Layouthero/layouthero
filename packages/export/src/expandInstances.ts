@@ -11,6 +11,7 @@ import {
   isPrivateLayer,
   keptAccessibility,
   mergedAccessibility,
+  normalizedLayerLink,
   cutId,
   parseId,
   resolveInstance,
@@ -237,6 +238,12 @@ function expand(document: Document, instance: Node, content: readonly Node[], re
       // Slot fill layers placed inside the instance on the page stay its children.
       const own = new Set(layer.children.map((c) => c.value));
       layer.children = [...layer.children, ...instance.children.filter((c) => !own.has(c.value) && !inFrame.has(c.value))];
+      // The instance's own link, when it has one, wins over the component's or its override.
+      if (instance.link !== undefined) {
+        const link = normalizedLayerLink(instance.link);
+        if (link) layer.link = link;
+        else delete layer.link;
+      }
       // The instance fades its component's picture, whatever the component says itself.
       const opacity = combinedOpacity(instance, item.node);
       if (opacity !== undefined) layer.opacity = opacity;

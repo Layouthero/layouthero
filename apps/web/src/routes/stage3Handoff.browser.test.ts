@@ -182,9 +182,10 @@ describe("Deliver handoff in Chromium (M4-02.02, M4-02.03, M4-03.01, M4-05.01)",
           return new Uint8Array(fs.readFileSync(file));
         };
         const entries = readZip(await download("-web-bundle.zip"));
-        const manifestEntry = entries.find((entry) => entry.path === "manifest.json");
-        expect(manifestEntry).toBeDefined();
-        const manifest = JSON.parse(new TextDecoder().decode(manifestEntry!.bytes)) as BundleManifest;
+        expect(entries.some((entry) => entry.path === "manifest.json")).toBe(false);
+        expect(entries.some((entry) => entry.path.endsWith(".tsx"))).toBe(false);
+        expect(entries.some((entry) => /^handoff-.*\.json$/.test(entry.path))).toBe(false);
+        const manifest = JSON.parse(new TextDecoder().decode(await download("manifest.json"))) as BundleManifest;
         expect(manifest.schema).toBe("layouthero.bundle-manifest/1");
         expect(manifest.files.length).toBeGreaterThanOrEqual(3);
         expect(verifyBundleManifest(manifest, entries)).toEqual({ ok: true, problems: [] });

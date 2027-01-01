@@ -200,6 +200,7 @@ const ROOT_PROPERTY_NAMES: &[&str] = &[
     "radius",
     "opacity",
     "icon",
+    "link",
     "text",
     "text.characters",
     "text.font_size",
@@ -817,6 +818,13 @@ pub fn validate_property_value(
         "radius" => parse_non_negative_scalar(value, "radius").map(|_| ()),
         "opacity" => parse_opacity(value).map(|_| ()),
         "icon" => crate::icons::parse_icon_drawing(value).map(|_| ()),
+        "link" => {
+            if value.is_null() {
+                Ok(())
+            } else {
+                crate::links::layer_link_error(value).map_or(Ok(()), Err)
+            }
+        }
         "text" => parse_text_body_override(value).map(|_| ()),
         "text.characters" => {
             if value.is_string() {
@@ -967,6 +975,17 @@ pub fn apply_property_to_node(
             let _ = parse_typography_value(value)?;
             node.overrides
                 .insert("typography".to_string(), value.clone());
+            Ok(())
+        }
+        "link" => {
+            if value.is_null() {
+                node.link = None;
+                return Ok(());
+            }
+            if let Some(issue) = crate::links::layer_link_error(value) {
+                return Err(issue);
+            }
+            node.link = crate::links::normalized_layer_link(value.clone());
             Ok(())
         }
         "icon" => {
@@ -4032,6 +4051,10 @@ pub fn build_detached_subtree(
                 instance_node.accessibility.as_ref(),
                 concrete.accessibility.as_ref(),
             );
+            // The instance's own link, when it has one, is written into the layer it becomes.
+            if let Some(link) = &instance_node.link {
+                concrete.link = crate::links::normalized_layer_link(link.clone());
+            }
             // The instance's tag and role win over the component's; what the layer cannot hold is let go.
             concrete.element = crate::elements::fitted(
                 concrete.kind,
@@ -4152,6 +4175,7 @@ mod tests {
             opacity: None,
             clip_content: None,
             element: None,
+            link: None,
             accessibility: None,
             icon: None,
             baseline_grid: None,
@@ -4280,6 +4304,7 @@ mod tests {
                     prototype: None,
                     canvas_color: None,
                     language: None,
+                    web: None,
                     ordered_root_ids: vec![
                         Id::parse("inst-1").unwrap(),
                         Id::parse("inst-2").unwrap(),
@@ -4292,6 +4317,7 @@ mod tests {
                 artwork_theme: Some(ArtworkTheme::Light),
                 breakpoints: Vec::new(),
                 language: None,
+                site: None,
             },
             tokens: vec![
                 Token {
@@ -5020,6 +5046,7 @@ mod tests {
                     prototype: None,
                     canvas_color: None,
                     language: None,
+                    web: None,
                     ordered_root_ids: vec![
                         Id::parse("frame-section").unwrap(),
                         Id::parse("frame-toolbar").unwrap(),
@@ -5034,6 +5061,7 @@ mod tests {
                 artwork_theme: Some(ArtworkTheme::Light),
                 breakpoints: Vec::new(),
                 language: None,
+                site: None,
             },
             tokens: Vec::new(),
             components: vec![icon, button, card],

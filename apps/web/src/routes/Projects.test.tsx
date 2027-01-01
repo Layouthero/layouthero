@@ -510,6 +510,31 @@ describe("Projects route (M1-07)", () => {
     }
   });
 
+  it("says both when a duplicated project loses its site address and its name is taken", async () => {
+    const repository = createTestRepository();
+    const sourceDoc = documentWithEllipse();
+    const withSite = structuredClone(sourceDoc.value);
+    withSite.manifest.site = { url: "https://example.com" };
+    const source = await repository.createProject({ title: "Projekt z adresem", initialDocument: withSite });
+    if (!source.ok) throw new Error(source.error.message);
+    renderApp(repository);
+    await waitFor(() => expect(screen.getAllByTestId("project-card")).toHaveLength(1));
+    const duplicate = async () => {
+      const card = screen.getAllByTestId("project-card").find((item) => item.getAttribute("data-project-id") === source.value.projectId)!;
+      openProjectMenu(card);
+      fireEvent.click(within(card).getByTestId("duplicate-project-button"));
+      const dialog = screen.getByRole("dialog", { name: /Duplikuj projekt/i });
+      fireEvent.click(within(dialog).getByTestId("duplicate-dialog-save"));
+    };
+    await duplicate();
+    await waitFor(() => expect(screen.getAllByTestId("project-card")).toHaveLength(2));
+    expect(screen.getByTestId("projects-notice")).toHaveTextContent(/adresu witryny oryginału/);
+    await duplicate();
+    await waitFor(() => expect(screen.getAllByTestId("project-card")).toHaveLength(3));
+    expect(screen.getByTestId("projects-notice")).toHaveTextContent(/unikalny numer/);
+    expect(screen.getByTestId("projects-notice")).toHaveTextContent(/adresu witryny oryginału/);
+  });
+
   it("edits project title and artwork theme in the Projects settings drawer, keeps copy settings independent, and preserves them through reload, trash and occupied-name restore", async () => {
     const repository = createTestRepository();
     const sourceDoc = documentWithEllipse();

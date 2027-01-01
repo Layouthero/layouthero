@@ -143,6 +143,10 @@ export function findingText(
       return t("finding.outOfBounds", { layer, field: message.split(" ")[0] ?? "" });
     case "WIDTH_INVALID":
       return t("finding.sizeInvalid", { layer });
+    case "SITE_SEARCH_IMAGE_MISSING":
+      return t("finding.siteSearchMissing", { page: /^The social picture of page (.*?) names frame /.exec(message)?.[1] ?? "—" });
+    case "SITE_SEARCH_IMAGE_PRIVATE":
+      return t("finding.siteSearchPrivate", { page: /^The social picture of page (.*?) is a private layer/.exec(message)?.[1] ?? "—" });
     case "VALUE_NOT_LINKED": {
       const [, label = "", , count = ""] = /^Value (\S+) \((\S+)\) is written by hand in (\d+) place/.exec(message) ?? [];
       return t("finding.valueNotLinked", { label, count });

@@ -374,6 +374,7 @@ mod tests {
         let doc = Document {
             styles: Default::default(),
             manifest: Manifest {
+                site: None,
                 format_version: lh_core::FORMAT_VERSION,
                 document_id: Id::new(),
                 project_id: Id::new(),
@@ -381,6 +382,7 @@ mod tests {
                 created_at: "0".to_string(),
                 updated_at: "0".to_string(),
                 pages: vec![Page {
+                    web: None,
                     modes: Default::default(),
                     id: Id::new(),
                     name: "Empty".to_string(),
@@ -487,6 +489,7 @@ mod tests {
                 opacity: None,
                 clip_content: None,
                 element: None,
+                link: None,
                 accessibility: None,
                 icon: None,
                 baseline_grid: None,
@@ -634,6 +637,7 @@ mod tests {
                     opacity: None,
                     clip_content: None,
                     element: None,
+                    link: None,
                     accessibility: None,
                     icon: None,
                     baseline_grid: None,

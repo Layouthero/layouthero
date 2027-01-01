@@ -253,3 +253,32 @@ describe("letter case, superscript and subscript", () => {
     expect(scriptBox(1, "sub")).toEqual({ size: 1, rise: -1 });
   });
 });
+
+describe("link_new_tab beside a neighbour", () => {
+  const address = "https://example.com";
+  it("typing between two marks of one address with different link_new_tab takes no mark", () => {
+    const runs = [
+      { start: 0, end: 2, link: address, link_new_tab: true as const },
+      { start: 2, end: 4, link: address },
+    ];
+    // The typed letter is unstyled, so it appears as no run at all.
+    expect(spliceRuns(runs, 2, 0, 1)).toEqual([
+      { start: 0, end: 2, link: address, link_new_tab: true },
+      { start: 3, end: 5, link: address },
+    ]);
+  });
+  it("typing inside one mark keeps its link_new_tab", () => {
+    const runs = [{ start: 0, end: 4, link: address, link_new_tab: true as const }];
+    expect(spliceRuns(runs, 2, 0, 1)).toEqual([{ start: 0, end: 5, link: address, link_new_tab: true }]);
+  });
+  it("replacing across the seam takes no mark", () => {
+    const runs = [
+      { start: 0, end: 2, link: address, link_new_tab: true as const },
+      { start: 2, end: 4, link: address },
+    ];
+    expect(replaceInRuns(runs, [{ start: 1, end: 3 }], 1)).toEqual([
+      { start: 0, end: 1, link: address, link_new_tab: true },
+      { start: 2, end: 3, link: address },
+    ]);
+  });
+});

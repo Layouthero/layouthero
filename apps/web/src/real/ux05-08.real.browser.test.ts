@@ -5,7 +5,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from "vitest";
 import type { Page } from "playwright";
-import { NEEDS_DEVTOOLS, canvasOf, close, coloursAt, createBlank, cutOffByNextPage, draw, layerNames, nodesOf, pointAt, saved, select, startRealApp, storedJson as storedProject, storedJsonWhen as storedWhen, until, type RealApp, type StoredNode } from "../test/realApp.ts";
+import { NEEDS_DEVTOOLS, canvasOf, close, coloursAt, createBlank, cutOffByNextPage, draw, layerNames, nodesOf, pointAt, saved, select, settledJson, startRealApp, storedJson as storedProject, storedJsonWhen as storedWhen, until, type RealApp, type StoredNode } from "../test/realApp.ts";
 
 let app: RealApp;
 beforeAll(async () => {
@@ -147,8 +147,7 @@ describe("UX recheck on the real path, UX05–UX08", () => {
     await drag(page, [340, 170], [420, 260], false);
     await page.keyboard.press("Escape");
     await page.mouse.up();
-    await page.waitForTimeout(300);
-    expect(JSON.stringify((await storedProject(page, id)).document)).toBe(before);
+    expect(JSON.stringify((await settledJson(page, id)).document)).toBe(before);
 
     // Locked and hidden: the canvas does not pick them and Delete does not remove them.
     await row(page, "Rectangle 2").hover();
@@ -162,11 +161,17 @@ describe("UX recheck on the real path, UX05–UX08", () => {
     await clickAt(page, 80, 70, { double: true });
     expect(await selectedNames(page)).not.toEqual(expect.arrayContaining(["Rectangle 1"]));
     expect(await selectedNames(page)).not.toEqual(expect.arrayContaining(["Rectangle 2"]));
+    // A press on the locked row chooses nothing; the list has the focus, and Delete there is about that row.
     await row(page, "Rectangle 2").click({ force: true });
-    await canvasOf(page).focus();
     await page.keyboard.press("Delete");
-    await page.waitForTimeout(400);
-    expect(JSON.stringify(nodesOf((await storedProject(page, id)).document))).toBe(guarded);
+    await page.getByText("Can't delete: Rectangle 2 is locked.").first().waitFor({ state: "attached" });
+    expect(JSON.stringify(nodesOf((await settledJson(page, id)).document))).toBe(guarded);
+    // On the canvas a press on the locked layer leaves nothing chosen that Delete could take.
+    await canvasOf(page).focus();
+    await clickAt(page, 340, 170);
+    expect(await selectedNames(page)).toEqual([]);
+    await page.keyboard.press("Delete");
+    expect(JSON.stringify(nodesOf((await settledJson(page, id)).document))).toBe(guarded);
     await end();
   });
 
@@ -298,7 +303,7 @@ describe("UX recheck on the real path, UX05–UX08", () => {
     await canvasOf(page).focus();
     await page.keyboard.press("ControlOrMeta+v");
     await page.waitForTimeout(800);
-    expect(nodesOf((await storedProject(page, other)).document)).toHaveLength(1);
+    expect(nodesOf((await settledJson(page, other)).document)).toHaveLength(1);
     expect(await page.locator("main").innerText()).toMatch(/file is missing|Rejected clipboard data|No supported data/);
     await end();
   });
@@ -351,7 +356,7 @@ describe("UX recheck on the real path, UX05–UX08", () => {
     await until(camera, (value) => value[0] !== x1, "Space pan");
     const empty = await until(async () => coloursAt(page, [[-250, -200], [-400, -200], [340, 30]]), (colours) => close(colours[1]!, [255, 255, 255], 2) && close(colours[2]!, [217, 217, 227], 2), "layers drawn");
     expect(close(empty[0]!, [255, 255, 255], 2), "no trail beside the frame").toBe(false);
-    expect(JSON.stringify((await storedProject(page, id)).document)).toBe(before);
+    expect(JSON.stringify((await settledJson(page, id)).document)).toBe(before);
 
     // Resize from the corner with Shift keeps the proportion.
     await row(page, "Rectangle 1").click();
@@ -390,8 +395,7 @@ describe("UX recheck on the real path, UX05–UX08", () => {
       await page.mouse.move(ax + 3 / zoom * zoom, ay + 0.5, { steps: 4 });
       await page.mouse.up();
       if (withKey) await page.keyboard.up("ControlOrMeta");
-      await page.waitForTimeout(500);
-      const at = byName(nodesOf((await storedProject(page, id)).document), "Rectangle 1").geometry.x;
+      const at = byName(nodesOf((await settledJson(page, id)).document), "Rectangle 1").geometry.x;
       if (at !== 300) {
         await canvas.focus();
         await undo(page);
@@ -408,8 +412,7 @@ describe("UX recheck on the real path, UX05–UX08", () => {
     await drag(page, [340, 170], [400, 260], false);
     await canvas.evaluate((element) => element.dispatchEvent(new PointerEvent("pointercancel", { bubbles: true, pointerId: 1 })));
     await page.mouse.up();
-    await page.waitForTimeout(400);
-    expect(JSON.stringify((await storedProject(page, id)).document)).toBe(steady);
+    expect(JSON.stringify((await settledJson(page, id)).document)).toBe(steady);
     await row(page, "Rectangle 2").click();
     await drag(page, [340, 170], [400, 260]);
     await storedWhen(page, id, (nodes) => byName(nodes, "Rectangle 2").geometry.x > 340, "the next drag moves");

@@ -221,6 +221,54 @@ describe("ED19 move section between documents", () => {
     expect(await files("proj-move-dst")).toEqual([sha256]);
   });
 
+  it("keeps the site icon and the page web picture on a move, and copies the icon with a project", async () => {
+    const repo = createRepo(new MockIndexedDbEnvironment(), "tab-ed19-site-search");
+    const sha256 = await sha256Hex(PNG_BYTES);
+    const frame = makeNode("frame-src", "Frame Hero", { kind: "frame" });
+    const source = makeDoc({ projectId: "proj-move-src", documentId: "doc-move-src", pageId: "page-src", nodes: [frame], sectionId: "section-hero", sectionFrameId: "frame-src" });
+    source.manifest.site = { url: "https://example.com", icon: { asset_ref: sha256 } };
+    const target = makeDoc({ projectId: "proj-move-dst", documentId: "doc-move-dst", pageId: "page-dst", nodes: [makeNode("keep-dst", "Existing layer")] });
+    target.manifest.pages[0]!.web = { path: "index", image: { asset_ref: sha256 } };
+    const created = [
+      await repo.createProject({ projectId: "proj-move-src", documentId: "doc-move-src", title: "Source", initialDocument: source, initialAssets: [{ bytes: PNG_BYTES, sha256, mimeType: "image/png", width: 1, height: 1 }] }),
+      await repo.createProject({ projectId: "proj-move-dst", documentId: "doc-move-dst", title: "Target", initialDocument: target, initialAssets: [{ bytes: PNG_BYTES, sha256, mimeType: "image/png", width: 1, height: 1 }] }),
+    ];
+    expect(created.map((project) => project.ok)).toEqual([true, true]);
+    const duplicated = await repo.duplicateProject({ projectId: "proj-move-src", expectedRevision: 1, newProjectId: "proj-copy" });
+    expect(duplicated.ok && duplicated.value.copiedAssetHashes).toEqual([sha256]);
+    const moved = await moveSectionBetweenDocuments({ repository: repo, ...moveInput });
+    expect(moved.ok).toBe(true);
+    const opened = await repo.open("proj-move-dst");
+    expect(opened.ok && opened.value.document.manifest.pages[0]!.web).toEqual({ path: "index", image: { asset_ref: sha256 } });
+  });
+
+  it("a duplicated project loses the site address but keeps the icon", async () => {
+    const repo = createRepo(new MockIndexedDbEnvironment(), "tab-ed19-duplicate-site");
+    const sha256 = await sha256Hex(PNG_BYTES);
+    const source = makeDoc({ projectId: "proj-move-src", documentId: "doc-move-src", pageId: "page-src", nodes: [makeNode("keep", "Keep")] });
+    source.manifest.site = { url: "https://example.com", icon: { asset_ref: sha256 } };
+    const created = await repo.createProject({ projectId: "proj-move-src", documentId: "doc-move-src", title: "Source", initialDocument: source, initialAssets: [{ bytes: PNG_BYTES, sha256, mimeType: "image/png", width: 1, height: 1 }] });
+    expect(created.ok).toBe(true);
+    const duplicated = await repo.duplicateProject({ projectId: "proj-move-src", expectedRevision: 1, newProjectId: "proj-copy" });
+    expect(duplicated.ok).toBe(true);
+    if (!duplicated.ok) return;
+    expect(duplicated.value.droppedSiteUrl).toBe(true);
+    expect(duplicated.value.project.document.manifest.site).toEqual({ icon: { asset_ref: sha256 } });
+  });
+
+  it("a duplicated project keeps custom site files while dropping the site address", async () => {
+    const repo = createRepo(new MockIndexedDbEnvironment(), "tab-ed19-duplicate-site-files");
+    const source = makeDoc({ projectId: "proj-move-src", documentId: "doc-move-src", pageId: "page-src", nodes: [makeNode("keep", "Keep")] });
+    source.manifest.site = { url: "https://example.com", files: [{ path: "llms.txt", text: "hi" }] };
+    const created = await repo.createProject({ projectId: "proj-move-src", documentId: "doc-move-src", title: "Source", initialDocument: source });
+    expect(created.ok).toBe(true);
+    const duplicated = await repo.duplicateProject({ projectId: "proj-move-src", expectedRevision: 1, newProjectId: "proj-copy" });
+    expect(duplicated.ok).toBe(true);
+    if (!duplicated.ok) return;
+    expect(duplicated.value.droppedSiteUrl).toBe(true);
+    expect(duplicated.value.project.document.manifest.site).toEqual({ files: [{ path: "llms.txt", text: "hi" }] });
+  });
+
   it("takes along the picture a look value of an instance names", async () => {
     const repo = createRepo(new MockIndexedDbEnvironment(), "tab-ed19-look");
     const sha256 = await sha256Hex(PNG_BYTES);

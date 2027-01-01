@@ -107,7 +107,7 @@ describe("SiteChecksCard", () => {
     renderCard(makeProject(faultyDocument()), faultyDocument());
     await waitFor(() => expect(screen.getByTestId("site-checks-summary")).toBeInTheDocument());
     expect(screen.getByTestId("site-checks-summary").textContent).toContain("2 errors");
-    expect(screen.getByTestId("site-checks-summary").textContent).toContain("2 notes");
+    expect(screen.getByTestId("site-checks-summary").textContent).toContain("1 note");
     const rows = screen.getAllByTestId("site-check-row");
     expect(rows.map((row) => row.dataset.rule)).toEqual(
       expect.arrayContaining(["IMAGE_MISSING_ALT", "CONTROL_MISSING_NAME", "LINK_NO_ADDRESS", "LANGUAGE_NOT_CHOSEN"]),
@@ -117,8 +117,8 @@ describe("SiteChecksCard", () => {
     expect(pictureRow.textContent).toContain("Page 1");
     expect(pictureRow.textContent).not.toContain("bare-pic");
     const linkRow = rows.find((row) => row.dataset.rule === "LINK_NO_ADDRESS")!;
-    expect(linkRow.dataset.level).toBe("note");
-    expect(linkRow.textContent).toContain("links get addresses later");
+    expect(linkRow.dataset.level).toBe("warning");
+    expect(linkRow.textContent).toContain("no address");
   });
 
   it("keeps the list closed at first and opens it on demand", async () => {

@@ -8,6 +8,7 @@ import { effectiveArtworkTheme, resolveToken, type Document } from "@layouthero/
 import { iconNoticeFiles } from "./iconNotice";
 import { cssClassName, htmlPage, htmlParts, resolveTokenValue, type NodeCssLine, type NodeRuleWriter } from "./html";
 import { exportPages } from "./pages";
+import { EMPTY_PREPARED_SITE, pageHead, siteDocumentFiles, unpreparedSiteNotes } from "./siteSharing";
 import { rulesCss } from "./stateRules";
 import { stateUtilities } from "./stateUtilities";
 import type { ExportDiagnostic, ExportOptions, ExportResult } from "./types";
@@ -252,9 +253,15 @@ export function exportTailwind(source: Document, options: Omit<ExportOptions, "f
     };
   };
 
+  const prepared = options.site ?? EMPTY_PREPARED_SITE;
   const parts = htmlParts(source, { ...options, format: "tailwind" }, writeRule);
   const { document } = parts;
   const pages = exportPages(source);
+  const siteDocs = siteDocumentFiles(
+    source,
+    pages.map((page, index) => ({ id: source.manifest.pages[index]?.id.value ?? page.document.manifest.pages[0]!.id.value, slug: page.slug, page: source.manifest.pages[index] ?? page.document.manifest.pages[0]! })),
+    pages.map((page, index) => ({ path: `${page.slug}.html`, pageName: (source.manifest.pages[index] ?? page.document.manifest.pages[0]!).name })),
+  );
   // The rules of the looks that are no classes come last, as in the HTML export.
   const stateCss = parts.lookCss + rulesCss(states.left(parts.stateRules), parts.stateWords);
   // Tokens a layer uses although the theme cannot hold them keep the variable of the HTML export.
@@ -267,7 +274,7 @@ export function exportTailwind(source: Document, options: Omit<ExportOptions, "f
     const value = name && token ? resolveTokenValue(document, token.id, choice) : null;
     return value && CLASS_VALUE.test(value) ? `  --${THEME_NAMESPACE[token!.kind.kind]}-${name}: ${value};\n` : null;
   });
-  const diagnostics: ExportDiagnostic[] = [...parts.diagnostics, ...theme.diagnostics];
+  const diagnostics: ExportDiagnostic[] = [...parts.diagnostics, ...theme.diagnostics, ...prepared.diagnostics, ...siteDocs.diagnostics, ...(options.site === undefined ? unpreparedSiteNotes(source) : [])];
   for (const [property, { example, layers }] of arbitrary) {
     diagnostics.push({
       ruleId: "TAILWIND_ARBITRARY_PROPERTY",
@@ -312,11 +319,17 @@ export function exportTailwind(source: Document, options: Omit<ExportOptions, "f
     files: [
       { path: "MAPPING.md", content: mapping(diagnostics) },
       { path: "README.md", content: README(revision, pages, parts.fontCss !== "") },
-      ...pages.map((page, index) => ({ path: `${page.slug}.html`, content: htmlPage(page, ['<link rel="stylesheet" href="styles.css">'], parts.bodies[index] ?? "") })),
+      ...pages.map((page, index) => {
+        const sourcePage = source.manifest.pages[index] ?? page.document.manifest.pages[0]!;
+        const head = pageHead(source, sourcePage, page.slug, page.title, prepared);
+        return { path: `${page.slug}.html`, content: htmlPage({ title: head.title, lang: page.lang, meta: head.meta }, ['<link rel="stylesheet" href="styles.css">'], parts.bodies[index] ?? "") };
+      }),
+      ...siteDocs.files,
       { path: "package.json", content: `${JSON.stringify(pkg, null, 2)}\n` },
       { path: "tailwind.css", content: styles },
       ...iconNoticeFiles(source),
     ],
+    ...(() => { const siteFiles = [...prepared.files, ...siteDocs.customFiles]; return siteFiles.length > 0 ? { siteFiles } : {}; })(),
     diagnostics,
     provenance: parts.provenance,
     supported: !diagnostics.some((d) => d.severity === "error"),

@@ -101,6 +101,7 @@ const NODE_KEYS_SHAPES: &[&str] = &[
     "baseline_grid",
     "export_settings",
     "element",
+    "link",
     "accessibility",
 ];
 
@@ -339,6 +340,7 @@ const NODE_KEYS: &[&str] = &[
     "baseline_grid",
     "export_settings",
     "element",
+    "link",
     "accessibility",
 ];
 
@@ -371,6 +373,8 @@ const MANIFEST_KEYS: &[&str] = &[
     "breakpoints",
     "language",
     "required_features",
+    // Site settings for search and sharing (`site.search.1`): known, and never drawn.
+    "site",
 ];
 
 const PAGE_KEYS: &[&str] = &[
@@ -386,6 +390,8 @@ const PAGE_KEYS: &[&str] = &[
     "guides",
     "sections",
     "export_areas",
+    // Web settings for search and sharing (`site.search.1`): known, and never drawn.
+    "web",
 ];
 
 const TOKEN_KEYS: &[&str] = &[
@@ -468,6 +474,11 @@ pub struct SceneNode {
     /// Where the slots of an instance stand (`components.slots.2`). Absent for every other layer.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub slots: Vec<SceneSlot>,
+    /// Where the layers inside an instance that have a link stand (`links.site.1`): those layers have no scene node
+    /// of their own. Cut by the frames around them. Absent otherwise, so the scene JSON of every other node is
+    /// unchanged.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub inner_links: Vec<SceneInnerLink>,
     /// The way of ids from the page instance to a nested instance: the page instance's id, then
     /// the template layer ids down to the instance layer. Only on a nested instance, whose id
     /// (`<instance>__<layer>`) cannot be built again safely.
@@ -478,6 +489,23 @@ pub struct SceneNode {
     /// so the scene JSON of every other node is unchanged.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spill: Option<SceneBox>,
+}
+
+/// The link of one layer inside an instance, where the engine drew that layer: canvas px, an upright box turned
+/// by `rotation` degrees about its own centre.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SceneInnerLink {
+    /// The id of the layer in the component (of the nested one, for a layer of a nested instance).
+    pub layer: String,
+    pub url: String,
+    /// The words of a text, or the name of the layer.
+    pub name: String,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    #[serde(skip_serializing_if = "is_upright")]
+    pub rotation: f32,
 }
 
 /// An upright box in canvas px.
@@ -2432,6 +2460,7 @@ impl ProjectionSession {
                     hit,
                     links: Vec::new(),
                     slots: Vec::new(),
+                    inner_links: Vec::new(),
                     path: None,
                     spill: None,
                 };
@@ -2455,10 +2484,12 @@ impl ProjectionSession {
                     }
                     let mut any_painted = false;
                     let mut links = Vec::new();
+                    let mut inner_links = Vec::new();
                     let mut inside = Vec::new();
                     if paint_node && let Some(expansion) = instance_expansions.get(node.id.as_str())
                     {
                         for (layer, _) in &expansion.layout_nodes {
+                            let before = links.len();
                             let painted = attach_template_layer(
                                 &mut tree,
                                 layer,
@@ -2472,6 +2503,29 @@ impl ProjectionSession {
                                 &mut diagnostics,
                                 &mut links,
                             );
+                            // The frames around a layer cut its link as they cut its picture.
+                            let cut: Vec<SceneLink> = links
+                                .drain(before..)
+                                .filter_map(|mut link| {
+                                    let at = Geometry {
+                                        x: link.x,
+                                        y: link.y,
+                                        width: link.width,
+                                        height: link.height,
+                                        rotation: link.rotation,
+                                    };
+                                    let at = cut_to_frames(&tree, &layer.id, &at)?;
+                                    (link.x, link.y, link.width, link.height, link.rotation) =
+                                        (at.x, at.y, at.width, at.height, at.rotation);
+                                    Some(link)
+                                })
+                                .collect();
+                            links.extend(cut);
+                            if layer.id != node.id
+                                && let Some(link) = inner_link(&tree, layer, expansion)
+                            {
+                                inner_links.push(link);
+                            }
                             any_painted |= painted;
                             if painted && let Some(at) = tree.placed(&layer.id) {
                                 inside.push(turned_edges(&at));
@@ -2480,6 +2534,7 @@ impl ProjectionSession {
                     }
                     let mut drawn = scene_node(any_painted, None);
                     drawn.links = links;
+                    drawn.inner_links = inner_links;
                     if let Some(expansion) = instance_expansions.get(node.id.as_str()) {
                         drawn.slots = place_slots(&tree, &expansion.slot_frames, !paint_node)
                             .into_iter()
@@ -3846,6 +3901,12 @@ impl<'a> PaintTree<'a> {
         }
     }
 
+    /// The layer around this one.
+    fn parent_of(&self, id: &Id) -> Option<&PaintLayer<'_>> {
+        let parent = self.layers.get(id.as_str())?.node.parent_id.as_ref()?;
+        self.layers.get(parent.as_str())
+    }
+
     fn placed(&self, id: &Id) -> Option<Geometry> {
         self.layers.get(id.as_str())?.placed
     }
@@ -4508,6 +4569,14 @@ fn expand_instance(
                 )
             {
                 // The nested component's root takes the place of the instance node.
+                if let Some(link) = lnode.link.as_ref()
+                    && let Some((root, _)) = child
+                        .layout_nodes
+                        .iter_mut()
+                        .find(|(node, _)| node.id == lnode.id)
+                {
+                    root.link = Some(link.clone());
+                }
                 let way = std::mem::take(&mut child.nested);
                 nested.push((lnode.id.clone(), vec![item.template_node_id.clone()]));
                 for (synth, sub) in way {
@@ -4752,6 +4821,93 @@ fn attach_template_layer(
         tree.set_look(&layer.id, look.paint.clone(), contours);
     }
     painted
+}
+
+/// The box of `at`, a part of the layer `id`, as the frames around the layer leave it: `None` when nothing is left.
+/// A turned box that reaches past a frame becomes the upright box of what is left of it.
+fn cut_to_frames(tree: &PaintTree<'_>, id: &Id, at: &Geometry) -> Option<Geometry> {
+    let [mut left, mut top, mut right, mut bottom] = turned_edges(at);
+    let whole = [left, top, right, bottom];
+    let mut around = tree.parent_of(id);
+    let mut steps = 0;
+    while let Some(layer) = around {
+        if let Some(frame) = layer.placed
+            && layer.node.clips_content()
+        {
+            let edges = turned_edges(&frame);
+            left = left.max(edges[0]);
+            top = top.max(edges[1]);
+            right = right.min(edges[2]);
+            bottom = bottom.min(edges[3]);
+        }
+        steps += 1;
+        around = layer
+            .node
+            .parent_id
+            .as_ref()
+            .filter(|_| steps < 1000)
+            .and_then(|parent| tree.layers.get(parent.as_str()));
+    }
+    if right - left <= 0.01 || bottom - top <= 0.01 {
+        return None;
+    }
+    let uncut = [left, top, right, bottom]
+        .iter()
+        .zip(whole)
+        .all(|(a, b)| (a - b).abs() <= 0.01);
+    Some(if uncut {
+        *at
+    } else {
+        Geometry {
+            x: left,
+            y: top,
+            width: right - left,
+            height: bottom - top,
+            rotation: 0.0,
+        }
+    })
+}
+
+/// The link of a layer inside an instance, where that layer was placed; `None` for a layer without one and for a
+/// layer that is not seen.
+fn inner_link(
+    tree: &PaintTree<'_>,
+    layer: &Node,
+    expansion: &InstanceExpansion,
+) -> Option<SceneInnerLink> {
+    let url = layer.link.as_ref()?.get("to")?.as_str()?;
+    let look = expansion.looks.get(layer.id.as_str())?;
+    let placed = tree.placed(&layer.id)?;
+    let mut around = tree.layers.get(layer.id.as_str());
+    let mut steps = 0;
+    while let Some(at) = around {
+        if !at.node.visible || at.in_hidden_layer || at.withheld {
+            return None;
+        }
+        steps += 1;
+        around = at
+            .node
+            .parent_id
+            .as_ref()
+            .filter(|_| steps < 1000)
+            .and_then(|parent| tree.layers.get(parent.as_str()));
+    }
+    let at = cut_to_frames(tree, &layer.id, &placed)?;
+    let words = layer
+        .text
+        .as_ref()
+        .map(|text| text.characters.trim())
+        .filter(|words| !words.is_empty());
+    Some(SceneInnerLink {
+        layer: look.template_id.as_str().to_string(),
+        url: url.to_string(),
+        name: words.unwrap_or(&layer.name).to_string(),
+        x: at.x,
+        y: at.y,
+        width: at.width,
+        height: at.height,
+        rotation: at.rotation,
+    })
 }
 
 /// The face a typography token is drawn with, and whether it is a substitute: a family with no
@@ -8202,6 +8358,7 @@ mod d05_region_tests {
         let mut nodes = vec![SceneNode {
             links: Vec::new(),
             slots: Vec::new(),
+            inner_links: Vec::new(),
             path: None,
             spill: Some(SceneBox {
                 x: 1.0,

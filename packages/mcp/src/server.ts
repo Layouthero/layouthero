@@ -1,7 +1,7 @@
 // MCP server — M3-07 / C3-05.
 // JSON-RPC 2.0 over stdio and remote (HTTP/SSE). Discovers versioned
 // read/propose/apply/reject/undo/render tools; tool scopes are enforced.
-import { gifInfo, pictureRefs, isTrackedGrid, guidesToWire, privateLetterLabels, boundValuesRows, canonicalJson, type DocumentStore, describeSlot, inspectSelectionValues, instanceSlotReport, itemPlaces, lookSectionsForLayer, parseId, parsePropertyPath, propertyTargets, selectionValues, type Component, type ComponentProperty, type ComponentSlot, type Document, type Node } from "@layouthero/core";
+import { gifInfo, pictureRefs, isTrackedGrid, guidesToWire, privateLetterLabels, boundValuesRows, canonicalJson, type DocumentStore, describeSlot, inspectSelectionValues, instanceSlotReport, itemPlaces, lookSectionsForLayer, parseId, parsePropertyPath, propertyTargets, selectionValues, siteFileByteLength, type Component, type ComponentProperty, type ComponentSlot, type Document, type Node } from "@layouthero/core";
 import type { Provider } from "@layouthero/provider";
 import {
   ProposalEngine,
@@ -669,6 +669,15 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
       const { library, document: reading } = withheld;
       const knownLayers = doc.components.flatMap((component) => component.nodes.map((node) => node.id.value));
       const withheldIds = new Set([...knownLayers.filter(withheld.has), ...library.layers]);
+      const withheldPages = new Set(
+        doc.manifest.pages.filter((page) => page.nodes.length > 0 && page.nodes.every((node) => withheld.has(node.id.value))).map((page) => page.id.value),
+      );
+      const shownTarget = (target: string) =>
+        target.startsWith("node:") && withheld.has(target.slice(5))
+          ? "private layer"
+          : target.startsWith("page:") && withheldPages.has(target.slice(5))
+            ? "private page"
+            : target;
       const chosen = Array.isArray(args.values_of) ? args.values_of.filter((id): id is string => typeof id === "string") : [];
       const shown = doc.manifest.pages.map((page) => ({
         page,
@@ -727,6 +736,19 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
           ...(node.layout_grids?.length ? { layout_grids: node.layout_grids.map(({ id, ...grid }) => ({ id: id.value, ...grid })) } : {}),
           // A write replaces the whole record, so an agent has to see it (`export.elements.1`).
           ...(node.element ? { element: node.element } : {}),
+          ...((node as Node).link ? { link: { ...(node as Node).link, to: shownTarget((node as Node).link!.to) } } : {}),
+          ...((node as Node).text?.runs?.some((run) => run.link !== undefined)
+            ? {
+                runs: (node as Node).text!.runs!
+                  .filter((run) => run.link !== undefined)
+                  .map((run) => ({
+                    start: run.start,
+                    end: run.end,
+                    link: shownTarget(run.link!),
+                    ...(run.link_new_tab === true ? { link_new_tab: true as const } : {}),
+                  })),
+              }
+            : {}),
           ...(node.accessibility && !withheld.has(node.id.value) ? { accessibility: node.accessibility } : {}),
         })),
       }));
@@ -738,6 +760,7 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
         revision: store.getRevision(),
         title: doc.manifest.title,
         ...(doc.manifest.language ? { language: doc.manifest.language } : {}),
+        ...(doc.manifest.site?.files?.length ? { site_files: doc.manifest.site.files.map((file) => ({ path: file.path, size: siteFileByteLength(file.text) })) } : {}),
         page_count: doc.manifest.pages.length,
         token_count: reading.tokens.length,
         component_count: doc.components.filter((component) => !withheld.has(component.root_node_id.value) && !library.components.has(component.id.value)).length,

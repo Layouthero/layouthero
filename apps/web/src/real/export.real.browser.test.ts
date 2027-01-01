@@ -14,7 +14,7 @@ import type { Page } from "playwright";
 import type { Node } from "@layouthero/core";
 import { readZip } from "../export/zip.ts";
 import { documentOf, layer, words } from "../test/realDoc.ts";
-import { canvasOf, close, coloursAt, coloursOf, cutOffByNextPage, downloadOf, importFile, nodesOf, pack, saved, select, startRealApp, storedProject, storedWhen, takePictures, until, withScreen, type RealApp } from "../test/realApp.ts";
+import { canvasOf, close, coloursAt, coloursOf, cutOffByNextPage, downloadOf, importFile, nodesOf, pack, saved, select, settledProject, startRealApp, storedProject, storedWhen, takePictures, until, withScreen, type RealApp } from "../test/realApp.ts";
 
 let app: RealApp;
 beforeAll(async () => {
@@ -122,6 +122,11 @@ describe("private layers on the Deliver page", () => {
       expect(webText).not.toContain("Top secret text");
       expect(webText).not.toContain("Secret heading");
       expect(webText).not.toContain("Secret red");
+      // The React file is no part of the website, so it is read on its own.
+      await page.getByText(/^Single files/).click();
+      const react = (await downloadOf(page, () => page.getByRole("button", { name: /^Download .*\.tsx$/ }).first().click())).bytes.toString("utf8");
+      expect(react).toContain("export");
+      for (const secret of ["Top secret text", "Secret heading", "Secret red"]) expect(react).not.toContain(secret);
       const projectFile = await downloadOf(page, () => filesView.locator('button[data-download$=".lhproj"]').first().click());
       const projectContents = projectText(projectFile.bytes);
       expect(projectContents).toContain("Top secret text");
@@ -332,7 +337,7 @@ describe("exported pictures on the real path", () => {
       await last.click();
       await page.getByRole("alert").first().waitFor();
       await page.waitForTimeout(900);
-      expect((await storedProject(page, id)).document).toEqual(before);
+      expect((await settledProject(page, id)).document).toEqual(before);
       await page.getByLabel("Fill 1: type").selectOption({ label: "Solid" });
       await storedWhen(page, id, (all) => !JSON.stringify(all[0]!.surface).includes("gradient"), "a plain colour by choice");
     }));

@@ -52,6 +52,9 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({ open, onClose, tit
     });
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
+      // With one dialog opened from another, the keys belong to the one in front: the last on the page.
+      const overlays = document.querySelectorAll(".lh-modal-overlay");
+      if (overlays[overlays.length - 1] !== dialog.parentElement) return;
       if (event.key === "Escape") {
         event.preventDefault();
         onCloseRef.current();

@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Page } from "playwright";
 import { parseId, type Node } from "@layouthero/core";
 import { boxDocument, boxNode } from "../export/layoutBoxes.test.util.ts";
-import { canvasOf, cutOffByNextPage, importFile, pack, pointAt, startRealApp, storedProject, until, withScreen, type RealApp } from "../test/realApp.ts";
+import { canvasOf, cutOffByNextPage, importFile, pack, pointAt, settledProject, startRealApp, storedProject, until, withScreen, type RealApp } from "../test/realApp.ts";
 
 const OUT = process.env.SHOTS ?? (process.env.V5F08_WRITE === "1" ? path.resolve("../../docs/production-plan/evidence/V5-F08") : null);
 
@@ -114,7 +114,7 @@ describe("the card: precise moves", () => {
       await page.keyboard.up("ArrowRight");
       await page.keyboard.up("ControlOrMeta");
       await geometryIs(page, id, "card", { width: 202.5 });
-      expect((await storedProject(page, id)).document.manifest.revision).toBe(before + 2);
+      expect((await settledProject(page, id)).document.manifest.revision).toBe(before + 2);
       await page.keyboard.press("ControlOrMeta+z");
       await geometryIs(page, id, "card", { width: 200 });
 

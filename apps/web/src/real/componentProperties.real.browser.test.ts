@@ -15,7 +15,7 @@ import { createComponentFromNodeCommand, createInstanceCommand } from "../canvas
 import { addChoice, addProperty, setPreferred, templateLayerOf } from "../canvas/componentPropertyEdits.ts";
 import { measurePage } from "../test/pageConditions.ts";
 import { documentOf, layer, words } from "../test/realDoc.ts";
-import { canvasOf, close, coloursAt, cutOffByNextPage, importFile, nodesOf, pack, saved, select, startRealApp, storedJson, storedJsonWhen, until, withScreen, type RealApp, type StoredDocument, type StoredNode } from "../test/realApp.ts";
+import { canvasOf, close, coloursAt, cutOffByNextPage, importFile, nodesOf, pack, saved, select, settledJson, startRealApp, storedJson, storedJsonWhen, until, withScreen, type RealApp, type StoredDocument, type StoredNode } from "../test/realApp.ts";
 
 let app: RealApp;
 beforeAll(async () => {
@@ -143,7 +143,7 @@ describe("component properties, by hand", () => {
       await page.keyboard.press("ArrowDown");
       await page.keyboard.press("Escape");
       await walked.locator("select").selectOption("new:text");
-      expect((await storedJson(page, id)).revision).toBe(start);
+      expect((await settledJson(page, id)).revision).toBe(start);
       await walked.locator("select").focus();
       // Safari on a Mac skips buttons with Tab unless the person asks for them; Option+Tab goes to every control.
       await page.keyboard.press(app.engine === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab");
@@ -228,7 +228,7 @@ describe("component properties, by hand", () => {
       await shot(page, "4-removal-list");
       await dialog.getByRole("button", { name: "Cancel" }).click();
       await dialog.waitFor({ state: "detached" });
-      expect((await storedJson(page, id)).revision).toBe(before);
+      expect((await settledJson(page, id)).revision).toBe(before);
       await list(page).getByRole("button", { name: "Remove the property Label" }).click();
       await page.getByTestId("property-change-confirm").click();
       const removed = await storedJsonWhen(page, id, (_, document) => componentNamed(document, "Button").properties!.length === 3, "removed");

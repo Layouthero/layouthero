@@ -7,6 +7,7 @@ import {
   documentInUse,
   instanceSizeRel,
   withheldLayerIds,
+  withoutPrivateLayers,
   type Document,
   type Node,
   type Page,
@@ -21,11 +22,12 @@ import {
   type LayoutProjection,
   type QualityIssue,
 } from "@layouthero/quality";
-import { pageOfScreen, screensOf, type FittedScreen } from "./byWidth";
+import { buildFittedSiteLinks, pageOfScreen, placeOnlyAtSomeWidths, screensOf, type FittedScreen } from "./byWidth";
 import { planElements, tagOf } from "./elements";
 import { expandInstances } from "./expandInstances";
 import { holdsContent } from "./html";
 import { spokenName, spokenOf } from "./reading";
+import { buildSiteLinks } from "./siteLinks";
 
 export type SiteCheckLevel = "error" | "warning" | "note";
 
@@ -36,7 +38,8 @@ const QUALITY_RULES = [
 
 /** Every rule a finding can have: whoever lists findings has words for each of these. */
 export const SITE_CHECK_RULES = [
-  "IMAGE_MISSING_ALT", "CONTROL_MISSING_NAME", "LINK_NO_ADDRESS", "NESTED_CONTROL", "LIST_NOT_KEPT",
+  "IMAGE_MISSING_ALT", "CONTROL_MISSING_NAME", "LINK_NO_ADDRESS", "LINK_TARGET_MISSING", "LINK_TARGET_PRIVATE",
+  "LINK_PLACE_ONE_WIDTH", "NESTED_CONTROL", "LIST_NOT_KEPT",
   "HEADING_MISSING_H1", "HEADING_MULTIPLE_H1", "HEADING_SKIPPED_LEVEL", "MULTIPLE_MAIN", "LANGUAGE_NOT_CHOSEN",
   ...QUALITY_RULES,
 ] as const;
@@ -93,10 +96,12 @@ function targets(document: Document, options: SiteCheckOptions): Target[] {
   const used = documentInUse(document);
   if (options.page !== undefined && options.screen !== undefined) throw new Error("check one of a page or a screen, not both");
   if (options.screen !== undefined) {
-    const found = used.manifest.pages.flatMap((page) =>
-      screensOf(used, page)
+    // Screens are those of the document without its private layers: the name of a private frame is said nowhere.
+    const shown = withoutPrivateLayers(used).document;
+    const found = shown.manifest.pages.flatMap((page) =>
+      screensOf(shown, page)
         .filter((screen) => screen.name === options.screen || screen.name.toLowerCase() === options.screen!.toLowerCase())
-        .map((screen) => ({ page, screen })),
+        .map((screen) => ({ page: used.manifest.pages.find((item) => item.id.value === page.id.value)!, screen })),
     );
     if (found.length === 0) throw new Error(`unknown screen "${options.screen}"`);
     return found.map(({ page, screen }) => ({
@@ -163,7 +168,7 @@ function pictureWithoutName(node: Node, planned: Document): boolean {
   return false;
 }
 
-function structuralFindings(target: Target): SiteFinding[] {
+function structuralFindings(target: Target, site: Document): SiteFinding[] {
   const expanded = expandInstances(target.document);
   const planned = planElements(expanded.document, expanded.templateLayers);
   const page = planned.document.manifest.pages[0]!;
@@ -224,6 +229,46 @@ function structuralFindings(target: Target): SiteFinding[] {
     });
   }
 
+
+  const hasSiteLink = site.manifest.pages.some((page) => page.nodes.some((node) => node.link?.to !== undefined || node.text?.runs?.some((run) => run.link !== undefined)));
+  // A screen is checked as the website for different widths writes it: a layer beside the screens is in no file.
+  const siteLinks = !hasSiteLink ? undefined : target.screen ? buildFittedSiteLinks(documentInUse(site), "") : buildSiteLinks(site);
+  const pageId = target.page.id.value;
+  const checkTarget = (node: Node, to: string | undefined): void => {
+    if (to === undefined || to.trim() === "") {
+      push("LINK_NO_ADDRESS", "warning", node, {});
+      return;
+    }
+    if (!siteLinks) {
+      push("LINK_TARGET_MISSING", "warning", node, {});
+      return;
+    }
+    const result = siteLinks.resolve(to, pageId);
+    if (result.ok) {
+      // A place that lives on one width of a screen: the website for different widths opens that screen at its top
+      // at the other widths. The finding names the layer that holds the link, never a private target.
+      if (result.kind === "node" && result.nodeId !== undefined && placeOnlyAtSomeWidths(site, result.nodeId)) {
+        push("LINK_PLACE_ONE_WIDTH", "warning", node, {});
+      }
+      return;
+    }
+    if (result.reason === "invalid") {
+      push("LINK_NO_ADDRESS", "warning", node, {});
+      return;
+    }
+    if (result.reason === "node-private" || result.privateTarget) {
+      // The private target is never named, by id, name, slug or anchor.
+      push("LINK_TARGET_PRIVATE", "warning", node, {});
+      return;
+    }
+    push("LINK_TARGET_MISSING", "warning", node, {});
+  };
+  /** A layer written as a link holds its address itself: the export writes the words inside it without theirs. */
+  const checkLayerAddress = (node: Node): void => {
+    if (node.link?.to !== undefined) checkTarget(node, node.link.to);
+    else push("LINK_NO_ADDRESS", "warning", node, {});
+  };
+
   const headings: { node: Node; level: number }[] = [];
   let mains = 0;
   const visit = (id: string, controlAncestor: Node | null): void => {
@@ -235,9 +280,7 @@ function structuralFindings(target: Target): SiteFinding[] {
       if (controlAncestor) push("NESTED_CONTROL", "warning", node);
       const spoken = spokenOf(node, { tag, role: node.element?.role, content: () => holdsContent(node, planned.document) }, []);
       if (spoken.label === undefined && !hasWords(node, byId)) push("CONTROL_MISSING_NAME", "error", node, { tag });
-      // A person cannot give a link an address before 0.5.4, so an error nobody can repair is wrong:
-      // a note. The words "links get addresses later" stand in the catalogs and the command line.
-      if (tag === "a") push("LINK_NO_ADDRESS", "note", node, { tag });
+      if (tag === "a") checkLayerAddress(node);
     }
     const heading = /^h([1-6])$/.exec(tag);
     if (heading) headings.push({ node, level: Number(heading[1]) });
@@ -245,7 +288,13 @@ function structuralFindings(target: Target): SiteFinding[] {
       mains += 1;
       if (mains > 1) push("MULTIPLE_MAIN", "warning", node, { count: mains });
     }
-    for (const child of node.children) visit(child.value, tag === "button" || tag === "a" ? node : controlAncestor);
+    if (node.link?.to !== undefined && tag !== "a") checkTarget(node, node.link.to);
+    // Inside a link or a button the export writes no word link; one that leads nowhere is broken all the same.
+    const dropped = tag === "a" || tag === "button" || controlAncestor !== null;
+    for (const run of node.text?.runs ?? []) {
+      if (run.link !== undefined && (!dropped || siteLinks?.resolve(run.link, pageId).ok !== true)) checkTarget(node, run.link);
+    }
+    for (const child of node.children) visit(child.value, tag === "button" || tag === "a" || node.link?.to !== undefined ? node : controlAncestor);
   };
   for (const root of page.ordered_root_ids) visit(root.value, null);
 
@@ -341,7 +390,7 @@ export function checkSite(document: Document, options: SiteCheckOptions = {}): S
   const languagePages = new Set<string>();
   for (const target of targets(document, options)) {
     const layers = new Map(target.document.manifest.pages.flatMap((page) => page.nodes).map((node) => [node.id.value, node]));
-    for (const finding of [...structuralFindings(target), ...qualityFindings(target, options)]) {
+    for (const finding of [...structuralFindings(target, document), ...qualityFindings(target, options)]) {
       // Whatever lies in a private layer is private too, so the layer around a named one may be named.
       const parent = layers.get(layers.get(finding.layerId ?? "")?.parent_id?.value ?? "");
       findings.push(finding.layerName !== undefined && parent ? { ...finding, parentName: parent.name } : finding);

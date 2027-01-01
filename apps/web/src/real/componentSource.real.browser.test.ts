@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Page } from "playwright";
 import { DocumentStore, parseId, type Component, type Document, type Node, type Operation } from "@layouthero/core";
 import { documentOf, layer, words } from "../test/realDoc.ts";
-import { canvasOf, close, coloursAt, cutOffByNextPage, exportProject, importFile, nodesOf, pack, saved, select, startRealApp, storedJson, storedJsonWhen, until, withScreen, type RealApp, type StoredDocument, type StoredNode } from "../test/realApp.ts";
+import { canvasOf, close, coloursAt, cutOffByNextPage, exportProject, importFile, nodesOf, pack, saved, select, settledJson, startRealApp, storedJson, storedJsonWhen, until, withScreen, type RealApp, type StoredDocument, type StoredNode } from "../test/realApp.ts";
 
 // A busy computer: what is typed or chosen here has to stay while the app is still catching up.
 process.env.LH_LATE ||= "400";
@@ -260,7 +260,7 @@ describe("the source of a component", () => {
       expect((await dialog.getByTestId("source-losses").innerText()).split("\n").map((line) => line.trim()).filter(Boolean)).toEqual(["Override “chip-label — text”, instances: 1", "Second on Page 1"]);
       const before = JSON.stringify((await storedJson(page, id)).document);
       await dialog.getByRole("button", { name: "Cancel" }).click();
-      expect(JSON.stringify((await storedJson(page, id)).document)).toBe(before);
+      expect(JSON.stringify((await settledJson(page, id)).document)).toBe(before);
       await updateButton(page).click();
       await dialog.getByTestId("source-update-confirm").click();
       const after = await storedJsonWhen(page, id, (all) => Object.keys(byName(all, "Second").overrides as object).length === 0, "the override went with its layer");

@@ -3,7 +3,7 @@ import { carryRanges } from "./rangeMove.ts";
 import { canvasEdits } from "./drawnRange.ts";
 import { percentsLeftBehind, releasePercent } from "./percentByHand.ts";
 import { isLaidOut } from "./shownGeometry.ts";
-import { brokenLinks, componentsBySource, componentSource, createId, defaultModeId, pickForPageMove, splitLinks, withheldLayerIds, type Document, type Id, type Node, type Page, type PrototypeLink, withFollowingComponents, type Operation } from "@layouthero/core";
+import { brokenPrototypeLinks, componentsBySource, componentSource, createId, defaultModeId, linksTo, pickForPageMove, splitLinks, withheldLayerIds, type Document, type Id, type Node, type Page, type PrototypeLink, withFollowingComponents, type Operation } from "@layouthero/core";
 import { translateNow } from "../i18n/index.ts";
 import { withFittedGroups } from "./groupFit.ts";
 import { MAX_PAGE_NAME_LENGTH } from "./pageCommand.ts";
@@ -47,7 +47,7 @@ export function duplicatePageCommand(input: { document: Document; pageId: string
     ok: true,
     pageId: id.value,
     name,
-    broken: brokenLinks(page).map((link) => linkName(page, link)),
+    broken: brokenPrototypeLinks(page).map((link) => linkName(page, link)),
     batch: {
       expected_revision: input.document.manifest.revision,
       idempotency_key: `duplicate-page:${page.id.value}:${id.value}`,
@@ -65,6 +65,14 @@ export interface PageAtStake {
   components: string[];
 }
 
+/** How many links lead to the pages `ids` or to layers on them from what stays when those pages go. */
+export function linksLeadingIn(document: Document, ids: readonly string[]): number {
+  const gone = document.manifest.pages.filter((page) => ids.includes(page.id.value));
+  const layers = gone.flatMap((page) => page.nodes.map((node) => node.id.value));
+  const leaving = new Set(layers);
+  return linksTo(document, [...gone.map((page) => page.id.value), ...layers]).filter((place) => place.component_id !== undefined || !leaving.has(place.node_id!)).length;
+}
+
 export function pagesAtStake(document: Document): PageAtStake[] {
   const sources = new Map<string, string[]>();
   for (const component of document.components) {
@@ -75,7 +83,7 @@ export function pagesAtStake(document: Document): PageAtStake[] {
     id: page.id.value,
     name: page.name,
     layers: page.nodes.length,
-    links: page.prototype?.links.length ?? 0,
+    links: (page.prototype?.links.length ?? 0) + linksTo(document, [page.id.value, ...page.nodes.map((node) => node.id.value)]).length,
     components: sources.get(page.id.value) ?? [],
   }));
 }

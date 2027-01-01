@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { BrowserContextOptions, Page } from "playwright";
 import { parseId, type Component, type Node } from "@layouthero/core";
 import { documentOf, layer, words } from "../test/realDoc.ts";
-import { cutOffByNextPage, importFile, layerNames, pack, select, startRealApp, storedProject, storedWhen, withScreen, type RealApp } from "../test/realApp.ts";
+import { cutOffByNextPage, importFile, layerNames, pack, select, settledProject, startRealApp, storedProject, storedWhen, withScreen, type RealApp } from "../test/realApp.ts";
 
 let app: RealApp;
 beforeAll(async () => {
@@ -104,11 +104,15 @@ describe("the canvas stays behind the view", () => {
       await page.locator(".lh-canvas-root").first().waitFor();
       await select(page, "Keep me");
       await openView(page);
-      await page.keyboard.press("Delete");
-      await page.keyboard.press("Backspace");
-      await page.keyboard.press(`${process.platform === "darwin" ? "Meta" : "Control"}+d`);
-      await page.waitForTimeout(300);
-      const stored = await storedProject(page, id);
+      const twice = `${process.platform === "darwin" ? "Meta" : "Control"}+d`;
+      // The view gives the focus to its search field; the same keys are tried on one of its buttons too.
+      await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe("INPUT");
+      for (const key of ["Delete", "Backspace", twice]) await page.keyboard.press(key);
+      await page.getByTestId("components-view-back").focus();
+      // The WebKit of the tests goes one page back on Backspace outside a field, on any page, so it is left out there.
+      for (const key of app.engine === "webkit" ? ["Delete", twice] : ["Delete", "Backspace", twice]) await page.keyboard.press(key);
+      expect(await page.getByTestId("components-view").isVisible()).toBe(true);
+      const stored = await settledProject(page, id);
       const nodes = stored.document.manifest.pages.flatMap((item) => item.nodes);
       expect(nodes.map((node) => node.name)).toEqual(["Keep me"]);
     }));
@@ -126,7 +130,7 @@ describe("the canvas stays behind the view", () => {
       await page.getByTestId("component-card-badge").click();
       await page.keyboard.press("ControlOrMeta+v");
       await page.waitForTimeout(500);
-      const behind = await storedProject(page, id);
+      const behind = await settledProject(page, id);
       expect(behind.document.manifest.pages.flatMap((item) => item.nodes).map((node) => node.name)).toEqual(["Pasted once"]);
       await page.getByTestId("components-view-back").click();
       await page.locator(".lh-canvas-root").first().waitFor();

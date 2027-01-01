@@ -36,6 +36,20 @@ export interface ProjectedLink {
   rotation?: number;
 }
 
+/** The link of one layer inside an instance: an upright box in canvas px, turned by `rotation` degrees about its centre. */
+export interface ProjectedInnerLink {
+  /** The id of the layer in its component. */
+  layer: string;
+  url: string;
+  /** The words of a text, or the name of the layer. */
+  name: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation?: number;
+}
+
 /** The box is upright; the picture shows it turned by `rotation` degrees about its centre. */
 export interface ProjectedNode {
   id: string;
@@ -50,6 +64,8 @@ export interface ProjectedNode {
   hit?: NodeHitShape;
   /** Where the links of a text stand (`text.runs.1`), in the px of this box. */
   links?: ProjectedLink[];
+  /** The layers inside an instance that have a link (`links.site.1`), where the engine drew them. Only on an instance. */
+  innerLinks?: ProjectedInnerLink[];
   /** The way of ids from the page instance to a nested instance. Only on a nested instance. */
   path?: string[];
   /**
