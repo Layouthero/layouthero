@@ -24,6 +24,8 @@ export interface HotspotRect {
   y: number;
   width: number;
   height: number;
+  /** Degrees about the centre of the box; absent when upright. */
+  rotation?: number;
 }
 
 export interface PlayHotspot {

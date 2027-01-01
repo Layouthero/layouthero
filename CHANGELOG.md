@@ -1,7 +1,9 @@
 # Changelog
 
-## 0.5.3, pre-alpha, 2026-12-31
+## 0.5.3, pre-alpha, 2027-01-01
 
+- **Fixed in the preview**: Back restores the scroll position. A clipped link only responds inside its frame, and the clickable area follows the rotation of its layer.
+- **Fixed on phones**: Long names wrap inside messages and the component inspector.
 - **Tags and headings**: say what a layer is on the web page, such as a heading of a level, navigation, a list, a form or a button. HTML, React and Tailwind exports write it, and the page looks as before.
 - **Page outline**: see the headings and landmarks of a page in order, jump to any of them and change a heading's level there.
 - **Screen readers**: give pictures alt text or mark them decorative, and name buttons, links, landmarks and drawings. The exports carry it.
