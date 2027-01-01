@@ -14,7 +14,6 @@ export interface PlannedFeature {
 }
 
 export const PLANNED_FORMAT_FEATURES: readonly PlannedFeature[] = [
-  { name: "shapes.1", card: "V5-F07", fields: "polygon, star, arrow and arc layers" },
   { name: "node.flip.1", card: "V5-F07", fields: "a mirrored layer" },
   { name: "node.aspect-lock.1", card: "V5-F07", fields: "locked proportions of a layer" },
   { name: "paint.image-crop.1", card: "V5-F07", fields: "the part of an image a layer shows" },

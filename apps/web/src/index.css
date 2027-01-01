@@ -3405,6 +3405,10 @@ kbd { direction: ltr; unicode-bidi: isolate; }
   .lh-menu-pop--context > .lh-menu-item[data-span="1"] > span:has(+ .lh-menu-short) { display: none; }
   .lh-menu-pop--context > .lh-menu-item[data-span="1"] > .lh-menu-short { display: block; }
 }
+@media (pointer: coarse) and (max-width: 700px) {
+  .lh-menu-pop--context > .lh-menu-sep { margin-block: 2px; }
+  .lh-menu-pop--context > .lh-menu-item[data-span="1"] { padding-block: 4px; gap: 2px; }
+}
 /* On a phone it comes from the lower edge, over everything, and scrolls in itself. */
 @media (pointer: coarse) and (max-width: 700px) {
   .lh-menu-pop--context:is(*, :has(> [data-span])) {
@@ -5009,10 +5013,18 @@ h2.lh-page-bar-label {
   .lh-canvas-toolbar { align-items: center; padding-bottom: 2px; }
   .lh-tool-pill {
     flex-wrap: nowrap;
-    justify-content: safe center;
+    /* The scroll starts at the first tool: centering clips the start of an
+       overflowing row in some engines, so every tool stays whole or reachable. */
+    justify-content: flex-start;
     overflow-x: auto;
     scrollbar-width: thin;
-    max-width: calc(100% - var(--space-3));
+    max-width: calc(100% - 2 * var(--space-3));
+    background:
+      linear-gradient(to right, var(--bg) 30%, transparent) left center / 28px 100% no-repeat local,
+      linear-gradient(to left, var(--bg) 30%, transparent) right center / 28px 100% no-repeat local,
+      radial-gradient(farthest-side at 0 50%, color-mix(in srgb, var(--text) 24%, transparent), transparent) left center / 10px 100% no-repeat scroll,
+      radial-gradient(farthest-side at 100% 50%, color-mix(in srgb, var(--text) 24%, transparent), transparent) right center / 10px 100% no-repeat scroll,
+      var(--panel);
   }
   .lh-tool-pill .lh-tool,
   .lh-tool-pill .lh-tool-pill-sep { flex: none; }
@@ -6034,19 +6046,24 @@ div.lh-reading-note > ul { display: grid; gap: 1px; margin: 0; padding: 0; list-
 }
 /* Beside the assistant the canvas of a small window has room for one row of tools without gaps. */
 @media (min-width: 1000px) and (max-width: 1100px) and (pointer: fine) { .lh-design .lh-tool-pill { gap: 0; } .lh-design .lh-tool-pill .lh-tool.lh-button { width: 26px; } }
-/* With a mouse on a window as narrow as a phone the tools and the commands share one row: the fourteen buttons take its width. */
-@media (max-width: 420px) and (pointer: fine) { .lh-design .lh-tool-pill .lh-tool.lh-button { width: clamp(24px, calc((100vw - 30px) / 14), 32px); min-width: 0; padding: 0; } }
-/* Where twelve buttons for a finger have no room, the shapes share one button. On a phone everything stays in one row;
-   between the panels of a tablet it does too, until the assistant takes the room for it. */
+/* With a mouse on a window as narrow as a phone the tools and the commands share one row: the thirteen buttons take its width. */
+@media (max-width: 420px) and (pointer: fine) { .lh-design .lh-tool-pill .lh-tool.lh-button { width: clamp(24px, calc((100vw - 34px) / 13), 32px); min-width: 0; padding: 0; } }
+/* Where the canvas is narrow the shapes share one button. Between the two panels of a tablet the tools
+   stand in one row, or in two beside the assistant; they do not scroll, which would cut off the list that
+   opens above them. On a phone the row scrolls from the first tool, or the first and last tools stand
+   half outside. */
 @media (pointer: coarse) { :root { --tools-room: 76px; } }
-@media (max-width: 600px) and (pointer: coarse) {
-  .lh-design .lh-tool-pill { flex-wrap: nowrap; justify-content: center; overflow: visible; }
+@media (max-width: 600px) {
+  .lh-design .lh-tool-pill { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; }
 }
 @media (max-width: 350px) and (pointer: coarse) {
-  .lh-design .lh-tool-pill { max-width: 100%; padding: 4px 1px; border-inline: 0; }
+  .lh-design .lh-tool-pill { left: 4px; transform: none; max-width: calc(100% - 8px); padding: 4px 1px; border-inline: 0; }
 }
 .lh-tool-pill .lh-menu { flex: none; }
-.lh-tool-pill .lh-menu-pop { bottom: calc(100% + 10px); inset-inline: 0 auto; }
+/* The row of tools scrolls on a phone and would cut the list off, so the list stands over the window. */
+.lh-menu-pop--over { position: fixed; inset: var(--menu-y, 0) auto auto var(--menu-x, 0); max-height: calc(100vh - 8px); overflow-y: auto; }
+/* A long list of tools stands in two columns: in one, its top lies under the bars of a short phone. */
+.lh-menu-pop--over:has(> :nth-child(5)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 248px; }
 .lh-tool-shapes { position: relative; }
 /* The corner says that more is behind the button. */
 .lh-tool-shapes::after { content: ""; position: absolute; inset-inline-end: 5px; bottom: 5px; border: 2.5px solid; border-color: transparent currentColor currentColor transparent; opacity: 0.7; }

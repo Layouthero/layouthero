@@ -137,6 +137,7 @@ jobs:
         src/real/pictureExport.real.browser.test.ts
         src/real/playMotion.real.browser.test.ts
         src/real/reviewBusy.real.browser.test.ts
+        src/canvas/pencilFit.test.ts
         src/real/codeEdit.real.browser.test.ts
         src/canvas/codeEdit/parse.test.ts
         src/canvas/arrangeWidth.wasm.test.ts

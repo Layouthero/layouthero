@@ -7,7 +7,7 @@ import type { StdioChannel, StdioLauncher, StdioSpec } from "@layouthero/mcp-cli
 
 /** A server that sends more than this without a line break is stopped before it fills the memory. */
 export const MAX_LINE_CHARS = 4 * 1024 * 1024;
-const SAFE_ENV_KEYS = ["PATH", "LANG", "LC_ALL", "TZ"];
+const SAFE_ENV_KEYS = ["PATH", "LANG", "LC_ALL", "TZ", "LAYOUTHERO_ENGINE_WASM"];
 
 export function safeChildEnv(source: NodeJS.ProcessEnv = process.env): Record<string, string> {
   const env: Record<string, string> = {};

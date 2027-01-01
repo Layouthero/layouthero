@@ -35,6 +35,7 @@
     "path_open": true,
     "on_content": true,
     "drawing_box": { "width": 24, "height": 24, "line_width": 2, "line_fixed": true },
+    "path_box": { "width": 24, "height": 24 },
     "fill_rule": "nonzero"
   },
   "stroke": {
@@ -51,7 +52,9 @@
     "paint": { "kind": "image", "asset_ref": "a", "status": "ok" },
     "color_token": "t",
     "color_opacity": 0.5,
-    "width_token": "w"
+    "width_token": "w",
+    "start_head": "circle",
+    "end_head": "arrow"
   },
   "fill": {
     "id": "f",

@@ -809,6 +809,7 @@ name = "lh-adapter"
 version = "0.1.0"
 dependencies = [
  "flate2",
+ "image",
  "lh-core",
  "lh-layout",
  "lh-render",
@@ -910,6 +911,7 @@ version = "0.1.0"
 dependencies = [
  "gif",
  "image",
+ "kurbo",
  "lh-core",
  "lh-layout",
  "lh-text",

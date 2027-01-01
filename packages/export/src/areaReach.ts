@@ -1,6 +1,6 @@
 // What reaches into an export area. A picture of one grows to keep shadows whole, and that room is for them:
 // a layer of which nothing reaches into the area itself is not to appear there.
-import { shadowExportBounds, turnedBounds, type Document, type Node } from "@layouthero/core";
+import { shadowExportBounds, stretchedSurface, turnedBounds, type Document, type Node } from "@layouthero/core";
 import { expandInstances, pageLayerOf } from "./expandInstances";
 import type { InkBox } from "./shadowBounds";
 
@@ -14,7 +14,8 @@ const MITER_LIMIT = 4;
  * How far the points of a drawn path, the handles of its curves included, leave a box of this size. They keep their
  * places when the box is resized, so a path can be drawn well outside it.
  */
-function pathOverhang({ surface }: Node, { width, height }: Size): number {
+function pathOverhang(node: Node, { width, height }: Size): number {
+  const surface = node.surface && stretchedSurface(node.surface, width, height);
   let [x, y] = [0, 0];
   const take = (point: { x: number; y: number }) => {
     x = Math.max(x, -point.x, point.x - width);

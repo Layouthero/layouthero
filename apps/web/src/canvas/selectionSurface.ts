@@ -18,6 +18,8 @@ import { translateNow, type MessageKey } from "../i18n/index.ts";
 import { groupSelectionCommand } from "./hierarchyCommand.ts";
 import { previewDocument } from "./previewDocument.ts";
 import { byId } from "./byId.ts";
+import { buildPathJoin, pathJoinReason } from "./pathJoin.ts";
+import { flattenReason, outlineStrokeReason } from "./outlineStroke.ts";
 import { paintOrder, selectionBlockIn, topmostIds } from "./selection.ts";
 import { cloneSurface, newSolidFill } from "./surfaceEdit.ts";
 import type { CanvasBatch, SceneBox } from "./types.ts";
@@ -35,7 +37,10 @@ export type SelectionSurfaceActionId =
   | "bool-subtract"
   | "bool-intersect"
   | "bool-xor"
-  | "bool-release";
+  | "bool-release"
+  | "path-join"
+  | "outline-stroke"
+  | "flatten";
 
 export const SELECTION_SURFACE_ACTIONS: readonly SelectionSurfaceActionId[] = [
   "mask-make",
@@ -46,6 +51,9 @@ export const SELECTION_SURFACE_ACTIONS: readonly SelectionSurfaceActionId[] = [
   "bool-intersect",
   "bool-xor",
   "bool-release",
+  "path-join",
+  "outline-stroke",
+  "flatten",
 ];
 
 export type SelectionSurfaceAvailability = Record<SelectionSurfaceActionId, MessageKey | null>;
@@ -166,6 +174,9 @@ export function selectionSurfaceAvailability(
     "bool-intersect": key,
     "bool-xor": key,
     "bool-release": key,
+    "path-join": key,
+    "outline-stroke": key,
+    flatten: key,
   });
   if (selection.length === 0) return none("surface.cmd.noSelection");
   if (missing || nodes.length === 0) return none("surface.cmd.noSelection");
@@ -186,6 +197,9 @@ export function selectionSurfaceAvailability(
     "bool-intersect": booleanReason,
     "bool-xor": booleanReason,
     "bool-release": single?.surface?.boolean ? null : "surface.cmd.noBoolean",
+    "path-join": pathJoinReason(nodes),
+    "outline-stroke": outlineStrokeReason(nodes),
+    flatten: flattenReason(nodes),
   };
 }
 
@@ -204,6 +218,7 @@ export function buildSelectionSurfaceCommand(
   const reason = availability[id];
   if (reason) return { ok: false, message: reason, reasonKey: reason };
   const { nodes } = selectedNodes(document, pageId, selection);
+  if (id === "path-join") return buildPathJoin(document, nodes, sceneNodes);
   const edits: Array<{ node: Node; surface: NodeSurface | null }> = [];
   const operations: Operation[] = [];
   let working = structuredClone(document);

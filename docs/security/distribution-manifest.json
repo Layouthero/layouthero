@@ -1,6 +1,6 @@
 {
   "schema": "layouthero-distribution-manifest/1",
-  "generatedAt": "2027-01-01T14:14:21.169Z",
+  "generatedAt": "2027-01-01T20:27:55.136Z",
   "baseCommit": "0000000000000000000000000000000000000000",
   "components": [
     {
@@ -436,6 +436,18 @@
       "shipping": true
     },
     {
+      "id": "material:packages/core/src/__fixtures__/v41-path-box",
+      "kind": "material",
+      "name": "Stretched paths baseline: an invented design and its rendered picture (original)",
+      "version": null,
+      "author": "whereapp",
+      "license": "AGPL-3.0-only",
+      "licenseStatus": "approved",
+      "distribution": "this repository (packages/core/src/__fixtures__/v41-path-box)",
+      "integrity": null,
+      "shipping": true
+    },
+    {
       "id": "material:packages/core/src/__fixtures__/v41-reading",
       "kind": "material",
       "name": "Screen reader baseline: an invented design and its rendered picture (original)",
@@ -444,6 +456,18 @@
       "license": "AGPL-3.0-only",
       "licenseStatus": "approved",
       "distribution": "this repository (packages/core/src/__fixtures__/v41-reading)",
+      "integrity": null,
+      "shipping": true
+    },
+    {
+      "id": "material:packages/core/src/__fixtures__/v41-shapes",
+      "kind": "material",
+      "name": "Shapes baseline: an invented design and its rendered picture (original)",
+      "version": null,
+      "author": "whereapp",
+      "license": "AGPL-3.0-only",
+      "licenseStatus": "approved",
+      "distribution": "this repository (packages/core/src/__fixtures__/v41-shapes)",
       "integrity": null,
       "shipping": true
     },
@@ -1024,6 +1048,18 @@
       "shipping": true
     },
     {
+      "id": "pkg:cargo/kurbo@0.13.1",
+      "kind": "crate",
+      "name": "kurbo",
+      "version": "0.13.1",
+      "author": null,
+      "license": "Apache-2.0 OR MIT",
+      "licenseStatus": "approved",
+      "distribution": "crates.io (version pinned in Cargo.lock)",
+      "integrity": "4b60dfc32f652b926df6192e55525b16d186c69d47876c3ead4da5cc9f8450e2",
+      "shipping": true
+    },
+    {
       "id": "pkg:cargo/lebe@0.5.3",
       "kind": "crate",
       "name": "lebe",
@@ -1417,6 +1453,18 @@
       "licenseStatus": "approved",
       "distribution": "crates.io (version pinned in Cargo.lock)",
       "integrity": "60769b8b31b2a9f263dae2776c37b1b28ae246943cf719eb6946a1db05128a61",
+      "shipping": true
+    },
+    {
+      "id": "pkg:cargo/polycool@0.4.0",
+      "kind": "crate",
+      "name": "polycool",
+      "version": "0.4.0",
+      "author": null,
+      "license": "MIT OR Apache-2.0",
+      "licenseStatus": "approved",
+      "distribution": "crates.io (version pinned in Cargo.lock)",
+      "integrity": "50596ddc09eb5ad5f75cacd40209568e66df71baf86e1499a0e99c4cff12a5a6",
       "shipping": true
     },
     {

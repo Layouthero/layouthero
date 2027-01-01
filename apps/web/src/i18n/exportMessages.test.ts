@@ -76,6 +76,7 @@ const surfaces: Node[] = [
   layer("group", { kind: "frame", children: [parseId("child-1"), parseId("child-2")], ...surface({ blend: { mode: "multiply", isolated: false } }) }),
   layer("child-1"), layer("child-2"),
   layer("vector-stroke", surface({ strokes: [stroke()], path_open: true })),
+  layer("headed-fluid", { size_mode: ["fill", "fixed"], ...surface({ strokes: [stroke({ end_head: "arrow" })], path_open: true, curves: [{ id: "c1", p0: { x: 0, y: 50 }, c1: { x: 0, y: 50 }, c2: { x: 200, y: 50 }, p1: { x: 200, y: 50 } }] }) }),
   layer("dash", surface({ strokes: [stroke({ dash: [9, 2, 1] })] })),
   layer("two-dashes", surface({ strokes: [stroke({ dash: [8, 4], cap: "round" }), stroke({ id: "s2", dash: [8, 4], cap: "square" })] })),
   layer("join", surface({ strokes: [stroke({ join: "bevel" })] })),

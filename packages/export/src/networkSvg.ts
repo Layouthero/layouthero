@@ -2,18 +2,25 @@
 // (benchmarks/native/render/src/surface_path.rs): the closed regions are filled as one shape, a stroke
 // layer covers its runs once, edges of closed regions form one joined run, every other edge is a run
 // of its own with its own caps, inner/outer alignment applies to closed runs only. Whatever SVG
-// cannot repeat is reported, never dropped without a word.
+// cannot repeat is reported, never dropped without a word. A shape (`shapes.1`) is the path of its
+// outline; the heads of a stroke are filled marks, in one coat with their line.
 import {
   blurDraws,
   collapseGradientToSolid,
   drawingBoxOf,
   drawingScale,
   fitDrawing,
+  hasHeads,
+  hasOpenRun,
+  headGeometry,
   isKnownBlend,
   sampleGradient,
+  stretchedNode,
+  withShapeOutline,
   type CubicCurve,
   type FillLayer,
   type Gradient,
+  type HeadMark,
   type Node,
   type NodeSurface,
   type Rgba,
@@ -47,16 +54,20 @@ export function imageLayerAsset(node: Node): string | null {
 }
 
 /**
- * True when the engine draws the node along a path instead of its box: a curve or a network edge
- * (its `has_path_geometry`). Text keeps its glyphs (and its loss report).
+ * True when the engine draws the node along a path instead of its box: a shape, a curve or a network
+ * edge (its `has_path_geometry`). Text keeps its glyphs (and its loss report).
  */
 export function isNetworkNode(node: Node): boolean {
   // An image layer paints its picture in its box, whatever path it carries.
   if (node.kind === "text" || imageLayerAsset(node)) return false;
+  if (node.shape) return true;
   return (node.surface?.curves?.length ?? 0) > 0 || (node.surface?.network?.edges.length ?? 0) > 0;
 }
 
-/** The size attributes of the `<svg>` that holds a drawing: px of the box, or all of a box that the page works out. */
+/** A shape whose box follows its parent, its content or the width of the page: its drawing follows the box too. */
+const stretches = (node: Node): boolean => Boolean(node.shape || node.surface?.path_box) && boxFollowsAtSomeWidth(node);
+
+/** The size attributes of the `<svg>` that holds a drawing: px of the box, or all of a box that stretches. */
 export function drawingFrame(node: Node): Record<string, string | number> {
   const { width, height } = node.geometry;
   const grid = drawingBoxOf(node.surface);
@@ -66,12 +77,12 @@ export function drawingFrame(node: Node): Record<string, string | number> {
     const [across, down] = [grid.width * scale, grid.height * scale];
     return { width: "100%", height: "100%", viewBox: `${num((width - across) / 2)} ${num((height - down) / 2)} ${num(across)} ${num(down)}` };
   }
-  return { width, height };
+  return stretches(node) ? { width: "100%", height: "100%", viewBox: `0 0 ${num(width)} ${num(height)}`, preserveAspectRatio: "none" } : { width, height };
 }
 
 /** The surface without everything the network SVG draws, so CSS does not paint the box as well. */
 export function surfaceWithoutNetwork(surface: NodeSurface): NodeSurface {
-  return { ...surface, fills: null, strokes: null, shadows: null, corners: null, curves: null, network: null, path_open: null, drawing_box: null, fill_rule: null };
+  return { ...surface, fills: null, strokes: null, shadows: null, corners: null, curves: null, network: null, path_open: null, drawing_box: null, fill_rule: null, path_box: null };
 }
 
 /**
@@ -229,6 +240,12 @@ function dashArray(dash: readonly number[], length: number): string | null {
   return pattern.map(num).join(" ");
 }
 
+function headMarkup(mark: HeadMark, color: string, spread: number): string {
+  const edge = spread > 0 ? ` stroke="${color}" stroke-width="${num(spread * 2)}" stroke-linejoin="round"` : "";
+  if (mark.kind === "circle") return `<circle cx="${num(mark.center.x)}" cy="${num(mark.center.y)}" r="${num(mark.radius)}" fill="${color}"${edge}/>`;
+  return `<path d="M${mark.points.map(at).join("L")}Z" fill="${color}"${edge}/>`;
+}
+
 export interface NetworkSvg {
   /** Markup inside the `<svg>` element, in node-local px. */
   inner: string;
@@ -244,11 +261,13 @@ export interface NetworkSvg {
  */
 export function networkSvg(authored: Node, imageUrl: (assetRef: string) => string, rasters?: Record<string, RasterFillRef>, ink?: string, framed = true): NetworkSvg {
   const { width: w, height: h, rotation } = authored.geometry;
-  // A drawing on a grid (an icon) is fitted to the box first, as the engine does.
+  // A drawing on a grid (an icon) is fitted to the box first, as the engine does; a shape is its outline.
   const fitted = fitDrawing(authored.surface, authored.paint, w, h);
-  const node: Node = fitted ? { ...authored, ...fitted } : authored;
-  // The line of an icon grows with its grid, unless it is said to keep its width. A file of its own is not stretched.
-  const kept = boxFollowsAtSomeWidth(authored) && drawingBoxOf(authored.surface)?.line_fixed === true;
+  // Points written for another size are drawn times box/path_box (`paint.path-box.1`).
+  const node: Node = fitted ? { ...authored, ...fitted } : stretchedNode(withShapeOutline(authored));
+  // In a box that stretches, lines keep their width. A file of its own is not stretched.
+  // The line of an icon grows with its grid, unless it is said to keep its width.
+  const kept = stretches(authored) || (boxFollowsAtSomeWidth(authored) && drawingBoxOf(authored.surface)?.line_fixed === true);
   const unscaled = framed && kept ? ' vector-effect="non-scaling-stroke"' : "";
   const surface = node.surface ?? {};
   // Outlines that cut holes into each other stay one shape; others never do.
@@ -274,6 +293,9 @@ export function networkSvg(authored: Node, imageUrl: (assetRef: string) => strin
   }
   const strokes = visible.filter((s) => (s.paint ? !broken(s) : s.color.a > 0));
   const shadows = (surface.shadows ?? []).filter((s) => s.visible && s.color.a > 0);
+  if (strokes.some(hasHeads) && hasOpenRun(surface) && boxFollowsAtSomeWidth(node)) {
+    report("warning", "SURFACE_NETWORK_HEAD_SIZE", `The line ${node.id.value} has heads and a size that changes; it is exported for the ${num(w)}x${num(h)} box.`, "Give the line a fixed size.");
+  }
 
   // Bounds first: masks need a user-space box that holds everything they may cover.
   const points = runs.flatMap((run) => run.points);
@@ -312,10 +334,16 @@ export function networkSvg(authored: Node, imageUrl: (assetRef: string) => strin
   const strokeMarkup = (stroke: StrokeLayer, thickness: number, color: string, whole = false, only: readonly Run[] = runs, aligned?: true): string => {
     const styled = (d: string, width: number, dash: string | null, extra = "") =>
       `<path d="${d}" fill="none" stroke="${color}" stroke-width="${num(width)}" stroke-linecap="${stroke.cap}" stroke-linejoin="${stroke.join}" stroke-miterlimit="${MITER_LIMIT}"${dash ? ` stroke-dasharray="${dash}"` : ""}${unscaled}${extra}/>`;
+    // A stroke with heads runs along a path that stops inside each of them.
+    const headed = hasHeads(stroke) ? headGeometry(surface, stroke.thickness, stroke.start_head, stroke.end_head) : null;
+    const line = headed ? geometryOf({ ...surface, ...headed.surface }) : { runs, regions, shared };
+    // A part of the shape is asked for by itself: its closed runs have no heads, its open runs are the shortened ones.
+    const closedOnly = only !== runs && only.every((run) => regions.includes(run));
+    const drawnRuns = !headed || closedOnly ? only : only === runs ? line.runs : line.runs.filter((run) => !line.regions.includes(run));
     const centered = new Map<string, string[]>();
     let out = "";
     let oneSided = false;
-    for (const run of only) {
+    for (const run of drawnRuns) {
       if (run.length === 0 && stroke.cap !== "round") continue; // the engine draws no dot for butt/square caps
       const dash = dashArray(stroke.dash, run.length);
       const d = dash ? run.cut : run.d;
@@ -324,15 +352,18 @@ export function networkSvg(authored: Node, imageUrl: (assetRef: string) => strin
         centered.set(dash ?? "", [...(centered.get(dash ?? "") ?? []), d]);
         continue;
       }
-      const index = regions.indexOf(run);
+      const index = (drawnRuns === only ? regions : line.regions).indexOf(run);
       oneSided ||= !dash;
       const inner = () => (together ? clipToArea() : clipTo(index));
       const outer = () => (together ? maskOutArea() : maskOut(index));
       out += styled(d, thickness * 2, dash, align === "inner" ? ` clip-path="${inner()}"` : whole ? "" : ` mask="${outer()}"`);
     }
     // Two one-sided strokes meet on a shared edge; without this line anti-aliasing leaves a pale seam.
-    if (oneSided && shared.length > 0) out += styled(shared.join(""), Math.min(2, thickness * 2), null);
+    if (oneSided && line.shared.length > 0) out += styled(line.shared.join(""), Math.min(2, thickness * 2), null);
     for (const [dash, list] of centered) out += styled(list.join(""), thickness, dash || null);
+    // Heads keep the size of their stroke; the spread of a shadow grows their edge.
+    const spread = (thickness - stroke.thickness) / 2;
+    for (const mark of (closedOnly ? undefined : headed?.marks) ?? []) out += headMarkup(mark, color, spread);
     return out;
   };
 

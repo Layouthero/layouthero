@@ -35,6 +35,7 @@ Format: - <ecosystem>:<name>@<version> | <declared licence> | <licence texts> | 
 - cargo:either@1.19.0 | MIT OR Apache-2.0 | T-954f335b8baf(LICENSE-APACHE) T-fdd1c2117bcf(LICENSE-MIT) | https://github.com/rayon-rs/either
 - cargo:equator@0.4.2 | MIT | T-fcda9ee8d6c9(LICENSE) | https://github.com/sarah-ek/equator/
 - cargo:equator-macro@0.4.2 | MIT | T-fcda9ee8d6c9(LICENSE) | https://github.com/sarah-ek/equator/
+- cargo:euclid@0.22.14 | MIT OR Apache-2.0 | T-954f335b8baf(LICENSE-APACHE) T-3bfacc197ff2(LICENSE-MIT) | https://github.com/servo/euclid
 - cargo:exr@1.74.3 | BSD-3-Clause | T-31d256205452(LICENSE.md) | https://github.com/johannesvollmer/exrs
 - cargo:fax@0.2.7 | MIT | T-153e780a0397(LICENSE) | https://github.com/pdf-rs/fax
 - cargo:fdeflate@0.3.7 | MIT OR Apache-2.0 | T-4bf96504d6e8(LICENSE-APACHE) T-77949ead506e(LICENSE-MIT) | https://github.com/image-rs/fdeflate
@@ -51,6 +52,7 @@ Format: - <ecosystem>:<name>@<version> | <declared licence> | <licence texts> | 
 - cargo:itertools@0.14.0 | MIT OR Apache-2.0 | T-954f335b8baf(LICENSE-APACHE) T-fdd1c2117bcf(LICENSE-MIT) | https://github.com/rust-itertools/itertools
 - cargo:itoa@1.0.19 | MIT OR Apache-2.0 | T-85ad950cce87(LICENSE-APACHE) T-30fefc3a7d6a(LICENSE-MIT) | https://github.com/dtolnay/itoa
 - cargo:js-sys@0.3.107 | MIT OR Apache-2.0 | T-954f335b8baf(LICENSE-APACHE) T-84e1bbfebd74(LICENSE-MIT) | https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/js-sys
+- cargo:kurbo@0.13.1 | Apache-2.0 OR MIT | T-283ea6cc2997(LICENSE-APACHE) T-0e297345cbd9(LICENSE-MIT) | https://github.com/linebender/kurbo
 - cargo:lebe@0.5.3 | BSD-3-Clause | T-2ac8da4536fb(LICENSE-BSD-3-Clause) | https://github.com/johannesvollmer/lebe
 - cargo:libc@0.2.191 | MIT OR Apache-2.0 | T-85ad950cce87(LICENSE-APACHE) T-c96302294382(LICENSE-MIT) | https://github.com/rust-lang/libc
 - cargo:libm@0.2.16 | MIT | T-5f5535fee8ec(LICENSE.txt) | https://github.com/rust-lang/compiler-builtins
@@ -74,6 +76,7 @@ Format: - <ecosystem>:<name>@<version> | <declared licence> | <licence texts> | 
 - cargo:pastey@0.1.1 | MIT OR Apache-2.0 | T-85ad950cce87(LICENSE-APACHE) T-30fefc3a7d6a(LICENSE-MIT) | https://github.com/as1100k/pastey
 - cargo:pin-project-lite@0.2.19 | Apache-2.0 OR MIT | T-4bf96504d6e8(LICENSE-APACHE) T-30fefc3a7d6a(LICENSE-MIT) | https://github.com/taiki-e/pin-project-lite
 - cargo:png@0.18.1 | MIT OR Apache-2.0 | T-954f335b8baf(LICENSE-APACHE) T-80cdd90699e4(LICENSE-MIT) | https://github.com/image-rs/image-png
+- cargo:polycool@0.4.0 | MIT OR Apache-2.0 | T-283ea6cc2997(LICENSE-APACHE) T-0e297345cbd9(LICENSE-MIT) | https://github.com/linebender/kurbo
 - cargo:proc-macro2@1.0.107 | MIT OR Apache-2.0 | T-85ad950cce87(LICENSE-APACHE) T-30fefc3a7d6a(LICENSE-MIT) | https://github.com/dtolnay/proc-macro2
 - cargo:profiling@1.0.18 | MIT OR Apache-2.0 | no licence file in the published source; declared licence above | https://github.com/aclysma/profiling
 - cargo:profiling-procmacros@1.0.18 | MIT OR Apache-2.0 | no licence file in the published source; declared licence above | https://github.com/aclysma/profiling
@@ -161,6 +164,33 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+----- T-0e297345cbd9 -----
+Copyright (c) 2018 Raph Levien
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
 
 ----- T-0e3cbff251c1 -----
 Apache License
@@ -1295,6 +1325,33 @@ authorization of the copyright holder.
 
 ----- T-39cf2da102e4 -----
 Copyright (c) 2017 Brian Langenberger
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+----- T-3bfacc197ff2 -----
+Copyright (c) 2012-2013 Mozilla Foundation
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated

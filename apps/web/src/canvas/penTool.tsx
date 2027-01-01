@@ -4,12 +4,14 @@
 // ED30: a draft that starts or ends on a vertex or edge of a stored network (or straight path) is a
 // branch instead: ONE UpdateNode batch on that layer. Mod held keeps the paths separate.
 // The Line tool (`line`) is the same path with two points, drawn by one drag like a rectangle.
+// The Arrow tool is that line with a head at its end (`line.head`).
 
 import * as React from "react";
-import type { ApplyResult, ColorValue, CommandResult, Document, NodeSurface, Page, Paint, PreviewResult, Vec2 } from "@layouthero/core";
+import type { ApplyResult, ColorValue, CommandResult, Document, NodeSurface, Page, Paint, PreviewResult, StrokeHead, Vec2 } from "@layouthero/core";
 import { shownPage } from "./drawnRange.ts";
 import { useI18n } from "../i18n/index.ts";
 import { dropFinder } from "./dropTarget.ts";
+import { nextNumber } from "./shapeTools.ts";
 import { createRectCommand } from "./frameCommand.ts";
 import { colourAt, newLayerPaint, placeAt, putInFrame } from "./newLayer.ts";
 import {
@@ -20,13 +22,12 @@ import {
   buildPenPath,
   dragLastHandle,
   hitsFirstAnchor,
-  isStraightLine,
   removeLastAnchor,
   type PenAnchor,
 } from "./penPath.ts";
 import { screenToWorld, worldToScreen } from "./camera.ts";
 import { buildNetworkCommand, isPlain, networkSurface, penTargetAt, worldOrigin, type PenHit } from "./networkCommand.ts";
-import { addBranch, hasNetwork, shiftNetwork, type NetworkTarget } from "./networkEdit.ts";
+import { addBranch, shiftNetwork, type NetworkTarget } from "./networkEdit.ts";
 import { EDIT_SEGMENT_TOLERANCE_PX } from "./pathEdit.ts";
 import { isFlagOn } from "../rollout/flags.ts";
 import { newSolidFill } from "./surfaceEdit.ts";
@@ -37,7 +38,7 @@ import type { Camera, CanvasBatch, SceneBox } from "./types.ts";
 export interface PenToolOptions {
   enabled: boolean;
   /** The Line tool: a drag draws one straight line, a click one of `clickedLength`; then `onDone`. */
-  line?: { clickedLength: number; onDone: () => void };
+  line?: { clickedLength: number; onDone: () => void; head?: StrokeHead };
   document: Document;
   pageId: string;
   page: Page | null;
@@ -194,11 +195,12 @@ export function usePenTool(options: PenToolOptions): PenTool {
         return;
       }
       if (!o.page) return;
-      const count = o.page.nodes.filter((node) => (o.line ? isStraightLine(node.surface) : (node.surface?.curves?.length ?? 0) > 0 || hasNetwork(node))).length;
+      const head = o.line?.head;
+      const name = (n: number) => say(head ? "shape.name.arrow" : o.line ? "pen.lineName" : "pen.name", { n });
       const created = createRectCommand({
         document: o.document,
         pageId: o.pageId,
-        name: say(o.line ? "pen.lineName" : "pen.name", { n: count + 1 }),
+        name: name(nextNumber(o.page, name)),
         geometry: built.geometry,
       });
       if (!created.ok) {
@@ -207,7 +209,8 @@ export function usePenTool(options: PenToolOptions): PenTool {
       }
       const nodes = o.sceneNodes ?? [];
       const [first] = list;
-      const surface = shownOn(built.surface, colourAt(o.document, o.page, nodes, first!.x, first!.y));
+      const shown = shownOn(built.surface, colourAt(o.document, o.page, nodes, first!.x, first!.y));
+      const surface = head ? { ...shown, strokes: shown.strokes?.map((stroke) => ({ ...stroke, end_head: head })) ?? [] } : shown;
       const operations = created.batch.operations.map((op) =>
         op.kind === "CreateNode" ? { ...op, node: { ...op.node, paint: TRANSPARENT, surface } } : op,
       );
@@ -231,7 +234,7 @@ export function usePenTool(options: PenToolOptions): PenTool {
       o.onDrawn?.(created.nodeId);
       o.onSelectionChange([created.nodeId]);
       if (o.line) {
-        o.report(say("pen.report.lineDone", { revision: applied.value.revision }));
+        o.report(say(head ? "pen.report.arrowDone" : "pen.report.lineDone", { revision: applied.value.revision }));
         o.line.onDone();
         return;
       }
@@ -265,7 +268,7 @@ export function usePenTool(options: PenToolOptions): PenTool {
       } else cancel();
       setConnect(null);
     }
-    if (!wasEnabled.current && options.enabled) options.report(tRef.current(optionsRef.current.line ? "pen.report.lineActive" : "pen.report.active"));
+    if (!wasEnabled.current && options.enabled) options.report(tRef.current(optionsRef.current.line?.head ? "pen.report.arrowActive" : optionsRef.current.line ? "pen.report.lineActive" : "pen.report.active"));
     wasEnabled.current = options.enabled;
   }, [options.enabled, options.report, finish, cancel]);
 

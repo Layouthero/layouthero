@@ -173,6 +173,10 @@ export const SUPPORTED_FORMAT_FEATURES = [
   // Node.accessibility and the language of the project and of a page (V5-W03). An older build would export
   // the pictures without their text and guess the language again, and drop both on its next save.
   "export.reading.1",
+  // V5-F07: polygons, stars, arcs (Node.shape) and heads on strokes. An older build would draw the box or a bare line.
+  "shapes.1",
+  // V5-F07: NodeSurface.path_box, the size a path's points were written for. An older build would not stretch them.
+  "paint.path-box.1",
   // Node.link and run link_new_tab / page: / node: targets (V5-W03). An older build would drop a
   // layer link and draw a site link plain, so it refuses instead.
   "links.site.1",

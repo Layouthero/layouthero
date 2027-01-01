@@ -45,6 +45,17 @@ describe("a copied style and the paint fields", () => {
     expect(style.fields.strokes).toEqual([stroke()]);
   });
 
+  it("carries the heads of a line to another line, and drops them where there is no path", () => {
+    const curves = [{ id: "c", p0: { x: 0, y: 0 }, c1: { x: 3, y: 0 }, c2: { x: 7, y: 0 }, p1: { x: 10, y: 0 } }];
+    const headed = stroke({ align: "center", start_head: "circle", end_head: "arrow" });
+    const source = node("rect", { surface: { curves, path_open: true, strokes: [headed] } });
+    const line = paste(source, node("rect", { surface: { curves, path_open: true } }));
+    expect(line.patch.surface?.strokes).toEqual([headed]);
+    const box = paste(source, node("rect"));
+    expect(box.patch.surface?.strokes).toEqual([stroke({ align: "center" })]);
+    expect(box.skipped).toContain("surface.strokes.heads");
+  });
+
   it("carries whether a frame clips, to frames", () => {
     const open = node("frame", { clip_content: false });
     expect(paste(open, node("frame")).patch.clip_content).toBe(false);

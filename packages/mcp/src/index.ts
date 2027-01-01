@@ -20,4 +20,6 @@ export type { Withholding, Disguised } from "./withhold";
 export { buildFontTools, type FontLettersSource } from "./fonts";
 export { buildSiteFileTools } from "./siteFiles";
 export { guardArguments, guardResult, McpImage, MAX_REQUEST_CHARS, SERVER_INSTRUCTIONS, UNTRUSTED_NOTICE } from "./guard";
+export { buildShapeTool, insertShapeOperations, setShapeOperations, SHAPE_KINDS, type ShapeInsert, type ShapeValues } from "./shapes";
 export { buildIconTool, iconResults, insertIconOperations, namedDrawing, parseIconColor, swapIconOperations, MAX_ICON_HITS, type IconResult, type IconPlace } from "./icons";
+export { buildOutlineTool, type OutlineEngine, type OutlinePlanResult } from "./outline";

@@ -89,6 +89,7 @@ fn main() {
         slot: None,
         guides: Vec::new(),
         export_settings: None,
+        shape: None,
     };
 
     let mut doc = lh_core::Document {
@@ -209,6 +210,7 @@ fn main() {
                 slot: None,
                 guides: Vec::new(),
                 export_settings: None,
+                shape: None,
             });
         }
         let frame_node = Node {
@@ -285,6 +287,7 @@ fn main() {
             slot: None,
             guides: Vec::new(),
             export_settings: None,
+            shape: None,
         };
         all_leaves.extend(leaves);
         all_frames.push(frame_node);

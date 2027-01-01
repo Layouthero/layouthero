@@ -224,7 +224,7 @@ export const ROUTE_DECLARATIONS: readonly RouteDeclaration[] = [
     probe: "textInspector",
     gaps: ["font, weight, alignment and line height are in the inspector but not probed here", "only the fonts that come with the app", "token reference binding and export/reload persistence not probed"],
   }),
-  row("23", PROBED, "/p/:id/design/:pageId shape tool + vector inspector", "rect created via Prostokąt (R) + Enter and resized; seeded Bezier curve split via VectorInspector and undone", "Prostokąt 2 geometry updated in document; curve c1 splits into c1-a/c1-b and undo restores c1", {
+  row("23", PROBED, "/p/:id/design/:pageId shape tool + vector inspector", "rect created via Prostokąt (R) + Enter and resized; seeded Bezier curve split via VectorInspector and undone", "Prostokąt 1 geometry updated in document; curve c1 splits into c1-a/c1-b and undo restores c1", {
     probe: "vectorShape",
     gaps: ["pen, snapping and other shapes are tested in drawing.real.browser.test.ts, not here", "fill/stroke and geometry round-trip across export not probed"],
   }),

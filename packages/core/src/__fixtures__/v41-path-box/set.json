@@ -1,0 +1,21 @@
+{
+  "files": [
+    {
+      "name": "paths",
+      "file": "packages/core/src/__fixtures__/v41-path-box/paths.lhproj",
+      "origin": "scripts/v5-f07/make-path-box-set.ts",
+      "stored": "paths.json",
+      "pictures": [
+        "paths.png"
+      ],
+      "features": [
+        "document.format.1",
+        "paint.curves",
+        "paint.network",
+        "paint.path-box.1",
+        "paint.strokes",
+        "shapes.1"
+      ]
+    }
+  ]
+}

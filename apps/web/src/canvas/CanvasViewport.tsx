@@ -11,7 +11,7 @@ import { ariaShortcut, buildEditorCommands, defaultShortcutFor, formatShortcut, 
 import { createKeyDispatcher } from "../editor/keyDispatch.ts";
 import { eventToCombo, ownCommandsFor, resolveBinding } from "../editor/keymap.ts";
 import { getKeymapSnapshot, useKeymap } from "../preferences.ts";
-import { withHiddenCopies, DEFAULT_ICON_SIZE, iconLayer, type IconDrawing, type TextLanguage, textLanguageOf } from "@layouthero/core";
+import { withHiddenCopies, DEFAULT_ICON_SIZE, DEFAULT_LINE_THICKNESS, DEFAULT_SHAPES, iconLayer, type IconDrawing, type TextLanguage, textLanguageOf } from "@layouthero/core";
 import type { ApplyResult, ClipboardPagePlace, CommandResult, CornerRadii, Document, Node, Operation, Page, PreviewResult, TextBody } from "@layouthero/core";
 import { CommandError, PINNED_FONT_ID, componentsInUse, effectiveArtworkTheme, resolveNodeCorners, resolveNodeTypography, runsOf,
   carryListItems,
@@ -55,6 +55,10 @@ import { MissingGlyphNotice } from "./MissingGlyphNotice.tsx";
 import { useMediaQuery } from "../components/useMediaQuery.ts";
 import { hexOf } from "../components/colour.ts";
 import { GradientHandles } from "./GradientHandles.tsx";
+import { ShapeDraft } from "./ShapeDraft.tsx";
+import { ShapeHandles } from "./ShapeHandles.tsx";
+import { createShapeCommand, isShapeTool, nextNumber, type ShapeTool } from "./shapeTools.ts";
+import { useShapeConvert } from "./useShapeConvert.tsx";
 import { readOpacityKey, type FirstDigit } from "./opacityKeys.ts";
 import { opacityCommand } from "./opacityCommand.ts";
 import { swapPaintOperations } from "./swapPaint.ts";
@@ -201,6 +205,8 @@ import { documentFontAssets, syncRendererAssets, type RendererAssetEntry } from 
 import type { Camera, CanvasBatch, CanvasTool, Rect, SceneBox } from "./types.ts";
 import { usePenTool } from "./penTool.tsx";
 import { useSliceTool } from "./slice/sliceTool.tsx";
+import { usePencilTool } from "./pencilTool.tsx";
+import { drawnPaths } from "./drawnPath.ts";
 import { usePathEdit } from "./pathEditTool.tsx";
 import { useNetworkEdit } from "./networkEditTool.tsx";
 import { loadCanvasRenderer } from "./wasmArtifact.ts";
@@ -524,6 +530,8 @@ export interface CanvasActions {
   insertIcon: (drawing: IconDrawing, at?: { x: number; y: number }) => string | null;
   /** A symbol of an icon font: at the end of the selected text in the same face, or as a new 24 px text layer. */
   insertSymbol: (choice: SymbolChoice) => string | null;
+  /** V5-F07: a new arrow, polygon or star where it can be seen. */
+  insertShape: (kind: ShapeTool | "arrow") => void;
   selectAll: () => void;
   /** P1-B-05: where layers are drawn now, for the clipboard. */
   pagePlaces: (ids: readonly string[]) => Map<string, ClipboardPagePlace>;
@@ -642,7 +650,7 @@ function chipSide(value: number, locale: Locale): string {
 
 /** Registry commands a chrome-less viewport handles itself. */
 const VIEWPORT_COMMAND_IDS: ReadonlySet<string> = new Set([
-  "select", "frame", "rect", "ellipse", "line", "text", "hand", "pen",
+  "select", "frame", "rect", "ellipse", "line", "arrow", "polygon", "star", "text", "hand", "pen", "pencil",
   "duplicate", "delete", "outline", "pixel-snap", "swap-paint",
   "preview-320", "preview-390", "preview-768", "preview-1440",
   "zoom-in", "zoom-out", "fit-page", "fit-selection",
@@ -953,7 +961,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   const ranged = Boolean(document.manifest.breakpoints?.length && page?.nodes.some((node) => node.width_overrides?.length));
   const rangeScene = ranged ? (shownScene?.nodes ?? null) : null;
   const asShown = React.useMemo(() => (page ? shownPage(document, page, rangeScene) : null), [document, page, rangeScene]);
-  const drawnPage = React.useMemo(() => {
+  const pageInRange = React.useMemo(() => {
     if (!shown || !page) return shown;
     let next = shown;
     if (ranged) {
@@ -966,8 +974,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     return next;
   }, [document, page, ranged, rangeScene, shown]);
   const seen = React.useMemo(
-    () => (hidden && drawnPage ? { ...drawnPage, nodes: drawnPage.nodes.map((node) => (hidden.has(node.id.value) ? { ...node, visible: false } : node)) } : drawnPage),
-    [drawnPage, hidden],
+    () => (hidden && pageInRange ? { ...pageInRange, nodes: pageInRange.nodes.map((node) => (hidden.has(node.id.value) ? { ...node, visible: false } : node)) } : pageInRange),
+    [pageInRange, hidden],
   );
   const imageLayers = React.useMemo(
     () => (seen && sceneNodes ? collectImageLayers(seen, sceneNodes) : []),
@@ -2191,20 +2199,23 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
   /** What a drawing tool makes: the layer in its frame, with a fill that shows there (P1-B-06). */
   const newLayer = React.useCallback(
-    (kind: "frame" | "rect" | "ellipse" | "text", rect: Rect, place: NewLayerPlace) => {
+    (kind: "frame" | "rect" | "ellipse" | "text" | ShapeTool, rect: Rect, place: NewLayerPlace) => {
       if (!page) return null;
       const nodes = shownScene?.nodes ?? [];
       const under = colourAt(document, page, nodes, rect.x + rect.width / 2, rect.y + rect.height / 2);
-      const name = { frame: nextFrameName, rect: nextRectName, ellipse: nextEllipseName, text: nextTextName }[kind](page);
-      const built = createNodeCommand({ document, pageId, name, kind, geometry: rect, paint: newLayerPaint(kind, under, place.parentId === null), grids: newFrameGrids(rect.width, rect.height) });
+      const paint = newLayerPaint(isShapeTool(kind) ? "rect" : kind, under, place.parentId === null);
+      const shapeName = (n: number) => t(`shape.name.${kind as ShapeTool}`, { n });
+      const built = isShapeTool(kind)
+        ? createShapeCommand({ document, pageId, name: shapeName(nextNumber(page, shapeName)), shape: DEFAULT_SHAPES[kind], geometry: rect, paint })
+        : createNodeCommand({ document, pageId, name: { frame: nextFrameName, rect: nextRectName, ellipse: nextEllipseName, text: nextTextName }[kind](page), kind, geometry: rect, paint, grids: newFrameGrids(rect.width, rect.height) });
       if (!built.ok) report(built.message);
       return built.ok ? { nodeId: built.nodeId, batch: putInFrame(built.batch, page, nodes, place, rect) } : null;
     },
-    [document, page, pageId, report, shownScene],
+    [document, page, pageId, report, shownScene, t],
   );
 
   const commitCreatedNode = React.useCallback(
-    (kind: "frame" | "rect" | "ellipse", geometry: Rect, place: NewLayerPlace) => {
+    (kind: "frame" | "rect" | "ellipse" | ShapeTool, geometry: Rect, place: NewLayerPlace) => {
       const built = newLayer(kind, geometry, place);
       if (!built) return;
       const batch: CanvasBatch = { ...built.batch, idempotency_key: `create-${kind}:${built.nodeId}` };
@@ -2222,7 +2233,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         return;
       }
       onSelectionChange([built.nodeId]);
-      const label = t(({ frame: "viewport.kind.frame", rect: "viewport.kind.rectangle", ellipse: "viewport.kind.ellipse" } as const)[kind]);
+      const label = t(({ frame: "viewport.kind.frame", rect: "viewport.kind.rectangle", ellipse: "viewport.kind.ellipse", polygon: "viewport.kind.polygon", star: "viewport.kind.star" } as const)[kind]);
       report(t("viewport.report.created", { label, revision: applied.value.revision }));
       // P1-B-07: one use, then back to selecting.
       onToolChange("select");
@@ -2302,12 +2313,16 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     snapEnabled,
     pixelSnap: pixelSnapEnabled,
   };
-  const pen = usePenTool({ ...drawing, enabled: tool === "pen" });
-  const line = usePenTool({ ...drawing, enabled: tool === "line", line: { clickedLength: CLICKED_SIZE, onDone: () => onToolChange("select") } });
+  // The editors of paths work on the points as they are drawn (`paint.path-box.1`).
+  const drawnPage = React.useMemo(() => drawnPaths(page, activeScene?.nodes ?? null), [page, activeScene?.nodes]);
+  const pen = usePenTool({ ...drawing, page: drawnPage, enabled: tool === "pen" });
+  const line = usePenTool({ ...drawing, page: drawnPage, enabled: tool === "line", line: { clickedLength: CLICKED_SIZE, onDone: () => onToolChange("select") } });
+  const arrow = usePenTool({ ...drawing, page: drawnPage, enabled: tool === "arrow", line: { clickedLength: CLICKED_SIZE, head: "arrow", onDone: () => onToolChange("select") } });
+  const pencil = usePencilTool({ ...drawing, page: drawnPage, enabled: tool === "pencil" });
   /** Between the two panels there is room for it among the tools above the canvas. */
   const noteInBar = useMediaQuery("(min-width: 1280px)", false);
   const touch = useMediaQuery("(pointer: coarse)", false);
-  const pathTool = tool === "pen" ? pen : tool === "line" ? line : null;
+  const pathTool = tool === "pen" ? pen : tool === "line" ? line : tool === "arrow" ? arrow : null;
   const slice = useSliceTool({
     enabled: tool === "slice",
     document,
@@ -2325,7 +2340,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     enabled: tool === "select",
     document,
     pageId,
-    page,
+    page: drawnPage,
     camera,
     sceneNodes: activeScene?.nodes ?? null,
     selection,
@@ -2334,15 +2349,20 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     onCommand,
     onPreview,
     onSelectionChange,
+    onClickOutside: (world) => {
+      const id = page ? topmostSelectable(page, hitSceneNodes, world.x, world.y).id : null;
+      onSelectionChange(id ? [id] : []);
+    },
     report,
   });
 
+  const shapeConvert = useShapeConvert({ document, page, sceneNodes: activeScene?.nodes ?? null, onCommand, onPreview, report, enter: pathEdit.enter });
   // ED30: the same for a vector network (see networkEditTool.tsx).
   const networkEdit = useNetworkEdit({
     enabled: tool === "select",
     document,
     pageId,
-    page,
+    page: drawnPage,
     camera,
     sceneNodes: activeScene?.nodes ?? null,
     selection,
@@ -2530,12 +2550,13 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     "lh-canvas-view",
     panning ? "lh-canvas-view--hand" : "",
     tool === "frame" && !panning ? "lh-canvas-view--frame" : "",
-    tool === "rect" && !panning ? "lh-canvas-view--rect" : "",
+    (tool === "rect" || isShapeTool(tool)) && !panning ? "lh-canvas-view--rect" : "",
     tool === "ellipse" && !panning ? "lh-canvas-view--ellipse" : "",
     tool === "text" && !panning ? "lh-canvas-view--text" : "",
     tool === "slice" && !panning ? "lh-canvas-view--rect" : "",
     tool === "zoom" && !panning ? (altHeld ? "lh-canvas-view--zoom lh-canvas-view--zoom-out" : "lh-canvas-view--zoom") : "",
-    pathTool && !panning ? "lh-canvas-view--pen" : "",
+    (pathTool || tool === "pencil") && !panning ? "lh-canvas-view--pen" : "",
+    tool === "pencil" && !panning ? "lh-canvas-view--pencil" : "",
     page.canvas_color ? "lh-canvas-view--colored" : "",
     loading ? "lh-canvas-view--loading" : "",
     guideTool.hover && tool === "select" && !panning ? `lh-canvas-view--guide-${guideTool.hover}` : "",
@@ -2866,6 +2887,17 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     if (zoomTool.onPointerDown(event)) return;
     const world = pointFromEvent(event);
     if (guideTool.onRulerDown(event)) return;
+    if (tool === "pencil") {
+      if (pencil.pointerId !== null && event.pointerId !== pencil.pointerId) {
+        // A second finger drops the stroke and pans, as with any two-finger gesture.
+        pencil.cancel();
+        report(t("pencil.report.secondFinger"));
+        panRef.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, camera };
+        return;
+      }
+      pencil.onPointerDown(event);
+      return;
+    }
     if (pathTool) {
       pathTool.onPointerDown(event);
       return;
@@ -2878,7 +2910,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     }
     if (tool === "select" && pathEdit.onPointerDown(event)) return;
     if (tool === "select" && networkEdit.onPointerDown(event)) return;
-    if (tool === "frame" || tool === "rect" || tool === "ellipse" || tool === "text") {
+    if (tool === "frame" || tool === "rect" || tool === "ellipse" || tool === "text" || isShapeTool(tool)) {
       const snapped = drawnPoint(world, isSnapOverride(event));
       setDraft({
         x0: snapped.x,
@@ -3435,6 +3467,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     if (guideTool.onPointerMove(event)) return;
     if (spacingTool.onPointerMove(event)) return;
     if (trackTool.onPointerMove(event)) return;
+    if (tool === "pencil" && pencil.pointerId === event.pointerId) {
+      pencil.onPointerMove(event);
+      return;
+    }
     if (pathTool) {
       pathTool.onPointerMove(event);
       return;
@@ -3541,6 +3577,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     if (guideTool.onPointerUp(event)) return;
     if (spacingTool.onPointerUp(event)) return;
     if (trackTool.onPointerUp(event)) return;
+    if (tool === "pencil" && pencil.pointerId === event.pointerId) {
+      pencil.onPointerUp(event);
+      return;
+    }
     if (pathTool) {
       pathTool.onPointerUp(event);
       return;
@@ -3574,7 +3614,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         report(t("viewport.report.dragTiny"));
         return;
       }
-      if (tool === "rect" || tool === "ellipse" || tool === "frame") commitCreatedNode(tool, placed, drawnInRef.current);
+      if (tool === "rect" || tool === "ellipse" || tool === "frame" || isShapeTool(tool)) commitCreatedNode(tool, placed, drawnInRef.current);
       return;
     }
 
@@ -3816,6 +3856,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     if (spacingTool.onKeyDown(event)) return;
     if (trackTool.onKeyDown(event)) return;
     if (guideTool.onKeyDown(event)) return;
+    if (tool === "pencil" && pencil.onKeyDown(event)) return;
     if (pathTool?.onKeyDown(event)) return;
     if (slice.onKeyDown(event)) return;
     if (tool === "select" && pathEdit.onKeyDown(event)) return;
@@ -3886,6 +3927,12 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           openInlineEditor(selected.id.value);
           return;
         }
+        // V5-F07: Enter asks for the points of a shape, as it does for a path.
+        if (selected && shapeConvert.ask(selected)) {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
       }
       if (tool === "select") {
         // Into the frame or group: all its layers that can be selected.
@@ -3902,7 +3949,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           return;
         }
       }
-      if (tool === "frame" || tool === "rect" || tool === "ellipse" || tool === "line" || tool === "text") {
+      if (tool === "frame" || tool === "rect" || tool === "ellipse" || tool === "line" || tool === "arrow" || tool === "text" || isShapeTool(tool)) {
         event.preventDefault();
         event.stopPropagation();
         const bounds = boundsForPage(seen!, activeScene?.nodes ?? null);
@@ -3918,7 +3965,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
               : { width: 96, height: 96 };
         const onPage: NewLayerPlace = { parentId: null, before: null, line: null };
         if (tool === "text") beginNewText({ ...origin, width: 1, height: NEW_TEXT_LINE }, onPage, false);
-        else if (tool === "line") line.drawLine(origin, { x: origin.x + CLICKED_SIZE, y: origin.y });
+        else if (tool === "line" || tool === "arrow") (tool === "line" ? line : arrow).drawLine(origin, { x: origin.x + CLICKED_SIZE, y: origin.y });
         else commitCreatedNode(tool, { ...origin, ...size }, onPage);
       }
     }
@@ -3959,6 +4006,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       if (node?.kind === "text") {
         openInlineEditor(hit.id);
       }
+      if (node && shapeConvert.ask(node)) return;
       if (node && pathEdit.canEdit(node)) pathEdit.enter(node.id.value);
       else if (node && networkEdit.canEdit(node)) networkEdit.enter(node.id.value);
       return;
@@ -4067,6 +4115,15 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     const spot = freeSpot({ page: asShown!, sceneNodes: shownScene?.nodes ?? null, view: worldInSight(), selection, size });
     const node = newSymbolNode(choice, 0, 0);
     return insertAt({ expected_revision: document.manifest.revision, operations: [{ kind: "CreateNode", node, page_id: page.id }] }, node.name, spot);
+  };
+
+  const insertShape: CanvasActions["insertShape"] = (kind) => {
+    if (editLocked) return;
+    const size = { width: CLICKED_SIZE, height: kind === "arrow" ? DEFAULT_LINE_THICKNESS : CLICKED_SIZE };
+    const spot = freeSpot({ page, sceneNodes: shownScene?.nodes ?? null, view: worldInSight(), selection, size });
+    if (kind === "arrow") arrow.drawLine({ x: spot.rect.x, y: spot.rect.y }, { x: spot.rect.x + spot.rect.width, y: spot.rect.y });
+    else commitCreatedNode(kind, spot.rect, spot.place);
+    viewRef.current?.focus({ preventScroll: true });
   };
 
   /** Puts the one new layer of every batch into the frame that takes them, in one undo step, and selects them. */
@@ -4426,6 +4483,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     drop: dropLayers,
     insertIcon,
     insertSymbol,
+    insertShape,
     selectAll,
     pagePlaces: (ids) => {
       const world = makeWorld(page, shownScene?.nodes ?? null);
@@ -4463,6 +4521,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       drop: (layers, at, animatedHashes) => canvasActionsRef.current?.drop(layers, at, animatedHashes) ?? null,
       insertIcon: (drawing, at) => (canvasActionsRef.current ? canvasActionsRef.current.insertIcon(drawing, at) : ""),
       insertSymbol: (choice) => canvasActionsRef.current?.insertSymbol(choice) ?? "",
+      insertShape: (kind) => canvasActionsRef.current?.insertShape(kind),
       zoomIn: () => canvasActionsRef.current?.zoomIn(),
       zoomOut: () => canvasActionsRef.current?.zoomOut(),
       fitPage: () => canvasActionsRef.current?.fitPage(),
@@ -4535,7 +4594,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     }
     if (selection.length === 1) {
       // Said as it is drawn: the width range can hide the layer or give it another size.
-      const node = drawnPage?.nodes.find((item) => item.id.value === selection[0]);
+      const node = pageInRange?.nodes.find((item) => item.id.value === selection[0]);
       if (!node) return t("viewport.selection.gone");
       const flags = [
         node.locked ? t("viewport.selection.locked") : null,
@@ -4550,7 +4609,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       .map((id) => layerWord(byId(page.nodes).get(id)?.name ?? id));
     const suffix = selection.length > 5 ? t("viewport.selection.more", { count: selection.length - 5 }) : "";
     return t("viewport.selection.many", { count: selection.length, names: `${names.join(", ")}${suffix}` });
-  }, [drawnPage, page, selection, t]);
+  }, [pageInRange, page, selection, t]);
 
   const linkBadgeLabel = (id: string): string | null => {
     const node = byId(page.nodes).get(id);
@@ -4771,6 +4830,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           networkEdit.onPointerCancel();
           line.cancel();
           slice.cancel();
+          pencil.cancel();
         }}
         onDoubleClick={onDoubleClick}
         onContextMenu={onContextMenu}
@@ -5251,7 +5311,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           })()}
           {draftRect ? (
             <div
-              className={tool === "ellipse" ? "lh-canvas-draft lh-canvas-draft--ellipse" : "lh-canvas-draft"}
+              className={tool === "ellipse" ? "lh-canvas-draft lh-canvas-draft--ellipse" : isShapeTool(tool) ? "lh-canvas-draft lh-canvas-draft--shape" : "lh-canvas-draft"}
               style={{
                 left: worldToScreen(camera, draftRect.x, draftRect.y).x,
                 top: worldToScreen(camera, draftRect.x, draftRect.y).y,
@@ -5259,6 +5319,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
                 height: draftRect.height * camera.zoom,
               }}
             >
+              {isShapeTool(tool) ? <ShapeDraft shape={DEFAULT_SHAPES[tool]} width={draftRect.width} height={draftRect.height} /> : null}
               <span className="lh-canvas-chip" aria-hidden="true">
                 {Math.round(draftRect.width)} × {Math.round(draftRect.height)}
               </span>
@@ -5268,8 +5329,26 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           {pen.overlay}
           {line.overlay}
           {trackTool.overlay}
+          {arrow.overlay}
+          {pencil.overlay}
+          {pencil.smoothingBar}
           {pathEdit.overlay}
+          {pathEdit.bar}
           {networkEdit.overlay}
+          <ShapeHandles
+            enabled={tool === "select" && !editLocked && !panning && !dragPreview && !draft && pathEdit.editingId === null}
+            document={document}
+            pageId={pageId}
+            selection={selection}
+            camera={camera}
+            boxOf={boxForNode}
+            rotationOf={rotationForNode}
+            touch={touch}
+            viewRef={viewRef}
+            onCommand={onCommand}
+            onPreview={onPreview}
+            report={report}
+          />
           <GradientHandles
             enabled={tool === "select" && !editLocked}
             document={document}
@@ -5568,6 +5647,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         {activeScene ? <CanvasNotes page={page} diagnostics={activeScene.diagnostics} nodes={activeScene.nodes} onShow={showLayer} /> : null}
         {renderer && activeScene ? <p className="lh-sr-only">{t("viewport.rendererReady")}</p> : null}
       </div>
+      {shapeConvert.dialog}
     </div>
   );
 };

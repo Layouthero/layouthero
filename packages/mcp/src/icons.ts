@@ -14,6 +14,7 @@ import {
   type IconDrawing,
   type IconSet,
   type Operation,
+  type Page,
   type Rgba,
 } from "@layouthero/core";
 import type { McpSession, McpTool } from "./types";
@@ -82,7 +83,8 @@ export interface IconPlace {
   parent_id?: string;
 }
 
-export function insertIconOperations(document: Document, drawing: IconDrawing, place: IconPlace = {}): { id: string; operations: Operation[] } {
+/** The page a new layer goes to: the one named, that of its parent, or the first. */
+export function pageForNew(document: Document, place: { page_id?: string; parent_id?: string }): Page {
   const { pages } = document.manifest;
   const parent = place.parent_id;
   const page = place.page_id
@@ -91,6 +93,12 @@ export function insertIconOperations(document: Document, drawing: IconDrawing, p
       ? pages.find((item) => item.nodes.some((node) => node.id.value === parent))
       : pages[0];
   if (!page) throw new Error(place.page_id ? `there is no page ${place.page_id}` : `there is no layer ${parent}`);
+  return page;
+}
+
+export function insertIconOperations(document: Document, drawing: IconDrawing, place: IconPlace = {}): { id: string; operations: Operation[] } {
+  const parent = place.parent_id;
+  const page = pageForNew(document, place);
   const size = place.size ?? DEFAULT_ICON_SIZE;
   if (!(Number.isFinite(size) && size > 0)) throw new Error("size must be above 0");
   const id = createId();

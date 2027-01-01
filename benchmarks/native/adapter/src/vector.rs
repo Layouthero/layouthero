@@ -16,7 +16,7 @@ use lh_core::{Geometry, NodeKind, Paint};
 use lh_render::assets::{self, AssetState, Bitmap};
 use lh_render::outline::{
     Cut as InkCut, Ink, PathOutline, Seg, box_outline, box_stroke, box_stroke_cover, clip_outline,
-    path_dashes, path_outline, shadow_outline, stroke_area, stroke_ends,
+    path_dashes, path_headed, path_outline, shadow_outline, stroke_area, stroke_ends,
 };
 use lh_render::{
     BooleanSpec, DisplayItem, Rasterizer, SurfaceFx, Transform, placement, to_png, with_resampling,
@@ -365,13 +365,7 @@ impl PathShape<'_> {
             }
         }
         for stroke in self.strokes {
-            let grown = StrokeLayer {
-                thickness: stroke.thickness + 2.0 * spread,
-                ..(*stroke).clone()
-            };
-            if grown.thickness > 0.0 {
-                out.extend(self.pens.nodes(&grown, fill, by));
-            }
+            out.extend(self.pens.nodes(stroke, spread, fill, by));
         }
         out
     }
@@ -388,7 +382,18 @@ struct PathStroke<'a> {
 }
 
 impl PathStroke<'_> {
-    fn nodes(&self, stroke: &StrokeLayer, fill: &Fill, by: (f32, f32)) -> Vec<Node> {
+    /// The stroke `spread` px of the layer wider on each side, or narrower when that is negative.
+    fn nodes(&self, stroke: &StrokeLayer, spread: f32, fill: &Fill, by: (f32, f32)) -> Vec<Node> {
+        if let Some(inks) = path_headed(self.surface, self.rect, self.transform, stroke, spread) {
+            return ink_nodes(self.layer, inks, fill, by);
+        }
+        let stroke = &StrokeLayer {
+            thickness: stroke.thickness + 2.0 * spread,
+            ..stroke.clone()
+        };
+        if stroke.thickness <= 0.0 {
+            return Vec::new();
+        }
         if let Some(inks) = path_dashes(self.surface, self.rect, self.transform, stroke) {
             return ink_nodes(self.layer, inks, fill, by);
         }
@@ -1443,7 +1448,7 @@ impl Writer<'_> {
             if let Some(paint) = stroke.paint.as_ref().filter(|paint| is_picture(paint)) {
                 let over = stroke_area(area, &wide);
                 if let Some(image) = self.image_paint(layer, paint, surface, over, 1.0, None) {
-                    let shapes = pens.nodes(stroke, &BLACK, (0.0, 0.0));
+                    let shapes = pens.nodes(stroke, 0.0, &BLACK, (0.0, 0.0));
                     painted.push(self.inside(shapes, vec![image]));
                 }
                 continue;
@@ -1456,7 +1461,7 @@ impl Writer<'_> {
                 Some(paint) => Self::fill(paint, 1.0, stroke_area(area, &wide), None),
             };
             if let Some(fill) = fill {
-                painted.extend(pens.nodes(stroke, &fill, (0.0, 0.0)));
+                painted.extend(pens.nodes(stroke, 0.0, &fill, (0.0, 0.0)));
             }
         }
         // An inner shadow is what the ink, moved and narrowed, leaves free of the ink.

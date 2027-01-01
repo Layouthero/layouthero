@@ -4,10 +4,11 @@ use crate::Transform;
 use crate::box_shape::{BoxShape, ClipShape};
 use crate::coverage::Piece;
 use crate::surface_path::{
-    Placement, Points, Run, RunStep, Subpath, dash_run, parse_cap, parse_join, path_geometry,
-    path_runs, side_ink, stroke_pieces,
+    Cap, Join as LineJoin, Placement, Points, Run, RunStep, Subpath, circle_ring, dash_run, headed,
+    parse_cap, parse_join, path_geometry, path_runs, side_ink, stroke_pieces, stroke_shapes,
 };
 use lh_core::icons::{fills_nonzero, fit_drawing};
+use lh_core::path_box::stretched_surface;
 use lh_core::surface::{NodeSurface, ShadowEffect, StrokeAlign, StrokeLayer};
 use lh_core::{Geometry, NodeKind, Paint};
 
@@ -491,6 +492,9 @@ pub fn path_outline(surface: &NodeSurface, rect: &Geometry, transform: &Transfor
         transform: *transform,
     };
     let (mut runs, mut regions) = (Vec::new(), Vec::new());
+    // Points written for another size are drawn times box/path_box (`paint.path-box.1`).
+    let stretched = stretched_surface(surface, rect.width, rect.height);
+    let surface = stretched.as_ref().unwrap_or(surface);
     // A drawing on a grid is drawn to fit its box.
     let fitted = fit_drawing(surface, &Paint::None, rect.width, rect.height);
     let surface = fitted.as_ref().map_or(surface, |(surface, _)| surface);
@@ -553,11 +557,94 @@ pub fn path_dashes(
     if stroke.dash.iter().all(|d| *d <= 0.0) {
         return None;
     }
+    let stretched = stretched_surface(surface, rect.width, rect.height);
+    let surface = stretched.as_ref().unwrap_or(surface);
     let mut runs = path_geometry(surface).subpaths;
     for point in runs.iter_mut().flat_map(|run| &mut run.points) {
         *point = placement.map(*point);
     }
     Some(dash_inks(&runs, fills_nonzero(surface), stroke, scale))
+}
+
+/// The pieces of a stroke with heads (`shapes.1`): the line that stops inside each head, and the
+/// heads with it in one shape, as the painter covers them. `spread` px of the layer widen it, or
+/// narrow it when negative; the heads keep the size of the stroke and only their edge moves.
+/// `None` for a stroke that has no head to draw.
+#[must_use]
+pub fn path_headed(
+    surface: &NodeSurface,
+    rect: &Geometry,
+    transform: &Transform,
+    stroke: &StrokeLayer,
+    spread: f32,
+) -> Option<Vec<Ink>> {
+    let stretched = stretched_surface(surface, rect.width, rect.height);
+    let surface = stretched.as_ref().unwrap_or(surface);
+    let heads = headed(surface, stroke)?;
+    if heads.polys.is_empty() && heads.discs.is_empty() {
+        return None;
+    }
+    let placement = Placement {
+        rect: *rect,
+        transform: *transform,
+    };
+    let scale = placement.length_scale();
+    let place =
+        |points: &[(f32, f32)]| -> Points { points.iter().map(|p| placement.map(*p)).collect() };
+    let mut marks: Vec<Piece> = heads
+        .polys
+        .iter()
+        .map(|poly| Piece::Poly(place(poly)))
+        .collect();
+    marks.extend(
+        heads
+            .discs
+            .iter()
+            .map(|(center, radius)| Piece::Disc(placement.map(*center), radius * scale)),
+    );
+    let edge: Vec<Piece> = heads
+        .polys
+        .iter()
+        .cloned()
+        .chain(heads.discs.iter().map(|(c, r)| circle_ring(*c, *r)))
+        .filter(|_| spread != 0.0)
+        .flat_map(|ring| {
+            let width = spread.abs() * scale;
+            stroke_shapes(&place(&ring), true, width, Cap::Butt, LineJoin::Round)
+        })
+        .collect();
+    let wider = StrokeLayer {
+        thickness: stroke.thickness + 2.0 * spread,
+        ..stroke.clone()
+    };
+    let mut runs = heads.runs;
+    for run in &mut runs {
+        run.points = place(&run.points);
+    }
+    let mut inks = if wider.thickness > 0.0 {
+        dash_inks(&runs, fills_nonzero(surface), &wider, scale)
+    } else {
+        Vec::new()
+    };
+    if spread < 0.0 {
+        inks.push(Ink {
+            path: pieces_path(&marks),
+            evenodd: false,
+            cut: Some(Cut::Outside(pieces_path(&edge))),
+        });
+        return Some(inks);
+    }
+    marks.extend(edge);
+    let marks = pieces_path(&marks);
+    match inks.iter_mut().find(|ink| ink.cut.is_none()) {
+        Some(line) => line.path.extend(marks),
+        None => inks.push(Ink {
+            path: marks,
+            evenodd: false,
+            cut: None,
+        }),
+    }
+    Some(inks)
 }
 
 /// The caps and joins of a stroke as the painter reads their names.

@@ -1,18 +1,13 @@
 /** D64: pure path building for the pen tool and the Vector inspector point edits. */
 import { describe, expect, it } from "vitest";
-import { validateSurfaceRaw, type CubicCurve } from "@layouthero/core";
+import { readRuns, validateSurfaceRaw } from "@layouthero/core";
 import { newSolidFill } from "./surfaceEdit.ts";
 import {
   addAnchor,
   buildPenPath,
-  canJoinEnds,
-  deletePoint,
   dragLastHandle,
   hitsFirstAnchor,
-  isClosedRun,
-  joinEnds,
   removeLastAnchor,
-  runPoints,
   type PenAnchor,
 } from "./penPath.ts";
 
@@ -37,6 +32,7 @@ describe("pen path building", () => {
     expect(built.ok).toBe(true);
     if (!built.ok) return;
     expect(built.closed).toBe(false);
+    expect(built.surface.path_box).toEqual({ width: built.geometry.width, height: built.geometry.height });
     expect(built.surface.path_open).toBe(true);
     expect(built.surface.curves).toHaveLength(1);
     const curve = built.surface.curves![0]!;
@@ -72,7 +68,7 @@ describe("pen path building", () => {
     const curves = built.surface.curves!;
     expect(curves).toHaveLength(3);
     expect(curves[2]!.p1).toEqual(curves[0]!.p0);
-    expect(isClosedRun(curves)).toBe(true);
+    expect(readRuns(curves)).toMatchObject([{ closed: true }]);
     expect(built.surface.fills).toEqual([newSolidFill([])]); // default fill, only for closed paths
   });
 
@@ -109,65 +105,3 @@ function open(...points: Array<[number, number]>): CubicCurve[] {
   if (!built.ok) throw new Error("bad fixture");
   return built.surface.curves!;
 }
-
-describe("vector inspector point edits", () => {
-  it("joinEnds closes an open run with a straight cubic", () => {
-    const curves = open([0, 0], [100, 0], [100, 100]);
-    expect(canJoinEnds(curves)).toBe(true);
-    const joined = joinEnds(curves)!;
-    expect(joined).toHaveLength(3);
-    expect(isClosedRun(joined)).toBe(true);
-    expect(new Set(joined.map((c) => c.id)).size).toBe(3);
-    expect(canJoinEnds(joined)).toBe(false);
-  });
-
-  it("joinEnds refuses a closed run and a broken run", () => {
-    expect(joinEnds(joinEnds(open([0, 0], [100, 0], [100, 100]))!)).toBeNull();
-    const broken = [...open([0, 0], [10, 0]), ...open([50, 50], [60, 60])];
-    expect(canJoinEnds(broken)).toBe(false);
-    expect(joinEnds(broken)).toBeNull();
-    expect(joinEnds([])).toBeNull();
-  });
-
-  it("runPoints lists anchors once, also for a closed run", () => {
-    const curves = open([0, 0], [100, 0], [100, 100]);
-    expect(runPoints(curves)).toHaveLength(3);
-    expect(runPoints(joinEnds(curves)!)).toHaveLength(3);
-  });
-
-  it("deletePoint merges the neighbours of an inner point and keeps the outer handles", () => {
-    const anchors = dragLastHandle(dragLastHandle(corners([0, 0], [50, 0]), { x: 60, y: 10 }), { x: 60, y: 10 });
-    const curves = buildPenPath([...anchors, ...corners([100, 100])], false);
-    if (!curves.ok) throw new Error("fixture");
-    const list = curves.surface.curves!;
-    const after = deletePoint(list, 1)!;
-    expect(after).toHaveLength(1);
-    expect(after[0]!.p0).toEqual(list[0]!.p0);
-    expect(after[0]!.c1).toEqual(list[0]!.c1);
-    expect(after[0]!.c2).toEqual(list[1]!.c2);
-    expect(after[0]!.p1).toEqual(list[1]!.p1);
-  });
-
-  it("deletePoint drops an end point of an open run", () => {
-    const curves = open([0, 0], [10, 0], [20, 0]);
-    expect(deletePoint(curves, 0)!.map((c) => c.p0.x)).toEqual([12]);
-    expect(deletePoint(curves, 2)!.map((c) => c.p1.x)).toEqual([12]);
-  });
-
-  it("deletePoint on a closed run keeps it closed, also for the start point", () => {
-    const closed = joinEnds(open([0, 0], [100, 0], [100, 100], [0, 100]))!;
-    expect(runPoints(closed)).toHaveLength(4);
-    for (const index of [0, 1, 3]) {
-      const next = deletePoint(closed, index)!;
-      expect(isClosedRun(next), `index ${index}`).toBe(true);
-      expect(runPoints(next)).toHaveLength(3);
-    }
-  });
-
-  it("deletePoint refuses to leave a degenerate path", () => {
-    expect(deletePoint(open([0, 0], [10, 0]), 0)).toBeNull();
-    const triangle = joinEnds(open([0, 0], [100, 0], [50, 80]))!;
-    expect(deletePoint(triangle, 0)).toBeNull();
-    expect(deletePoint(open([0, 0], [10, 0], [20, 0]), 5)).toBeNull();
-  });
-});

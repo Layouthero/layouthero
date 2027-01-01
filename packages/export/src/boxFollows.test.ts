@@ -2,7 +2,7 @@
 // gives it. What is written once for a box (a drawing, a cropped picture, an angular gradient) has to know.
 import { describe, expect, it } from "vitest";
 import { parseId, type Document, type Node } from "@layouthero/core";
-import { exportHtml } from "./index";
+import { exportHtml, exportReact } from "./index";
 import { angularGradientExport } from "./surface";
 
 const RED = { r: 200, g: 0, b: 0, a: 255 };
@@ -35,6 +35,20 @@ const html = (node: Node) => exportHtml(page(node), { format: "html" }).files.fi
 const svg = (node: Node) => /<svg [^>]*>/.exec(html(node))![0];
 
 describe("a drawing whose box is not the stored one", () => {
+  const shape = (over: Partial<Node>) => layer("a", { shape: { kind: "polygon", sides: 3 }, ...over });
+  const stretched = 'width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none"';
+
+  it("stretches with a percent size, also one a width range alone gives", () => {
+    expect(svg(shape({ size_rel: half }))).toContain(stretched);
+    expect(svg(shape({ width_overrides: ranged({ size_rel: half }) }))).toContain(stretched);
+    expect(exportReact(page(shape({ size_rel: half })), { format: "react" }).files[0]!.content).toContain('preserveAspectRatio: "none"');
+  });
+
+  it("stretches with the size a width range gives it", () => {
+    expect(svg(shape({ width_overrides: ranged({ size: { width: 200 } }) }))).toContain(stretched);
+    expect(svg(shape({ width_overrides: ranged({ margin: { left: 4 } }) }))).toContain('width="100" height="100"');
+  });
+
   it("fits an icon on its grid into the box it has, as the editor does", () => {
     const icon = layer("a", {
       geometry: { x: 0, y: 0, width: 96, height: 48, rotation: 0 }, size_rel: half,

@@ -99,6 +99,7 @@ fn build_fixture(node_count: usize, width: f32) -> (lh_core::Document, Vec<Id>) 
         slot: None,
         guides: Vec::new(),
         export_settings: None,
+        shape: None,
     };
 
     let mut doc = lh_core::Document {
@@ -215,6 +216,7 @@ fn build_fixture(node_count: usize, width: f32) -> (lh_core::Document, Vec<Id>) 
                 slot: None,
                 guides: Vec::new(),
                 export_settings: None,
+                shape: None,
             });
         }
         let frame_node = Node {
@@ -286,6 +288,7 @@ fn build_fixture(node_count: usize, width: f32) -> (lh_core::Document, Vec<Id>) 
             slot: None,
             guides: Vec::new(),
             export_settings: None,
+            shape: None,
         };
         root_children.push(fid.clone());
         all_leaves.extend(leaves);

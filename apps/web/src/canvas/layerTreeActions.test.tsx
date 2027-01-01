@@ -62,7 +62,7 @@ function fixtureDocument(): Document {
   return document;
 }
 
-function harness(opts: { onSelectOnCanvas?: (ids: string[]) => void; connected?: boolean; initialSelection?: string[]; onCopyPng?: (ids: string[]) => void; actions?: Partial<React.ComponentProps<typeof LayerTree>> } = {}) {
+function harness(opts: { onSelectOnCanvas?: (ids: string[]) => void; connected?: boolean; initialSelection?: string[]; onCopyPng?: (ids: string[]) => void; onOutlineStroke?: (ids: readonly string[]) => void; onFlatten?: (ids: readonly string[]) => void; actions?: Partial<React.ComponentProps<typeof LayerTree>> } = {}) {
   const store = new DocumentStore({ document: fixtureDocument() });
   const page = () => store.getDocument().manifest.pages[0]!;
   const byId = (id: string) => page().nodes.find((node) => node.id.value === id);
@@ -92,6 +92,10 @@ function harness(opts: { onSelectOnCanvas?: (ids: string[]) => void; connected?:
         }
         onSelectOnCanvas={opts.onSelectOnCanvas}
         onCopyPng={opts.onCopyPng}
+        onOutlineStroke={opts.onOutlineStroke}
+        onFlatten={opts.onFlatten}
+        outlineReason={null}
+        flattenReason={null}
         {...opts.actions}
       />
     );
@@ -596,6 +600,20 @@ describe("Cmd or Ctrl and the arrows in the layer tree", () => {
         expect(tree().getAttribute("aria-activedescendant"), key).toBe(active);
       }
     }
+  });
+});
+
+describe("layer menu outline and flatten", () => {
+  it("acts on the right-clicked row, not on the selection", () => {
+    const onOutlineStroke = vi.fn();
+    const onFlatten = vi.fn();
+    harness({ initialSelection: ["r3"], onOutlineStroke, onFlatten });
+    fireEvent.contextMenu(row("r2"), { clientX: 40, clientY: 60 });
+    fireEvent.click(screen.getByTestId("layer-menu-outline-stroke"));
+    expect(onOutlineStroke).toHaveBeenCalledWith(["r2"]);
+    fireEvent.contextMenu(row("r2"), { clientX: 40, clientY: 60 });
+    fireEvent.click(screen.getByTestId("layer-menu-flatten"));
+    expect(onFlatten).toHaveBeenCalledWith(["r2"]);
   });
 });
 

@@ -14,7 +14,7 @@ export interface Camera {
   zoom: number;
 }
 
-export type CanvasTool = "select" | "frame" | "rect" | "ellipse" | "line" | "text" | "hand" | "pen" | "slice" | "zoom";
+export type CanvasTool = "select" | "frame" | "rect" | "ellipse" | "line" | "arrow" | "polygon" | "star" | "text" | "hand" | "pen" | "pencil" | "slice" | "zoom";
 
 /** Batch passed to the session owner. `expected_revision` is the document revision at build time. */
 export interface CanvasBatch {

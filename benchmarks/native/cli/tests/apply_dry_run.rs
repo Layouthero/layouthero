@@ -459,6 +459,7 @@ fn limit_exceeded_is_uniform_across_inspect_apply_and_render() {
             slot: None,
             guides: Vec::new(),
             export_settings: None,
+            shape: None,
         });
         prev_id = Some(id);
     }

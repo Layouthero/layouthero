@@ -221,3 +221,37 @@ describeWasm("ED25: outer shadows are complete in the export (real renderer)", (
     }
   });
 });
+
+/** A level line from x=40 to x=80 with a triangle head at its start, turned to stand out of a tight area. */
+function lineWithHead(): Document {
+  const doc = documentWith([{ id: "line", name: "Line", rect: { x: 40, y: 20, width: 40, height: 40 } }]);
+  const node = doc.manifest.pages[0]!.nodes[0]!;
+  node.geometry = { x: 40, y: 20, width: 40, height: 40, rotation: 0 };
+  node.paint = { kind: "none" };
+  // The path stands upright at the left edge of the box, so its head reaches 2 widths past it.
+  node.surface = {
+    curves: [{ id: "c", p0: { x: 0, y: 0 }, c1: { x: 0, y: 13 }, c2: { x: 0, y: 27 }, p1: { x: 0, y: 40 } }],
+    path_open: true,
+    strokes: [{ id: "k", visible: true, thickness: 4, align: "center", cap: "butt", join: "miter", dash: [], color: { r: 0, g: 0, b: 255, a: 255 }, start_head: "triangle" }],
+  };
+  return doc;
+}
+
+describeWasm("export area that grows by stroke heads (real renderer)", () => {
+  it("includes a head that stands out of the box, and crops it when the area is kept exact", async () => {
+    const renderer = await openCanvasRenderer(new Uint8Array(fs.readFileSync(wasmPath)));
+    try {
+      const exact = await exportAreasToPng({ document: lineWithHead(), pageId: "pg", scale: 1, renderer });
+      const grown = await exportAreasToPng({ document: lineWithHead(), pageId: "pg", scale: 1, renderer, includeShadows: true });
+      expect(exact.ok && grown.ok).toBe(true);
+      if (!exact.ok || !grown.ok) return;
+      expect(decodePng(exact.files[0]!.bytes).width).toBe(40);
+      const png = decodePng(grown.files[0]!.bytes);
+      expect(png.width).toBe(48);
+      // 16 px below the tip the head is 16 px wide: x 32..48 of the page.
+      expect(pixelAt(png, 2, 14)).toEqual(BLUE);
+    } finally {
+      renderer.dispose();
+    }
+  });
+});

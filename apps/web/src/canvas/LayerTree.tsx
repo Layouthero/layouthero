@@ -92,6 +92,11 @@ export interface LayerTreeProps {
   onShowAll?: () => void;
   /** Opens the window that moves these layers to another page. */
   onMoveToPage?: (ids: string[]) => void;
+  /** Outline stroke / flatten, from the same commands as the canvas menu. */
+  onOutlineStroke?: (ids: readonly string[]) => void;
+  onFlatten?: (ids: readonly string[]) => void;
+  outlineReason?: string | null;
+  flattenReason?: string | null;
 }
 
 interface LayerMenuState {
@@ -258,6 +263,10 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
   changedOutside,
   onShowAll,
   onMoveToPage,
+  onOutlineStroke,
+  onFlatten,
+  outlineReason,
+  flattenReason,
 }) => {
   const { t, dir, locale } = useI18n();
   const componentSource = React.useContext(ComponentSourceContext);
@@ -1095,6 +1104,26 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
       run("group", "command.group", () => groupSelectionCommand({ document, pageId, selection: ids, sceneNodes }), true);
       run("frame-selection", "command.frameSelection", () => groupSelectionCommand({ document, pageId, selection: ids, sceneNodes, into: "frame" }));
       run("auto-layout", "command.autoLayout", () => autoLayoutCommand({ document, pageId, selection: ids, sceneNodes }));
+      if (onOutlineStroke) {
+        items.push({
+          id: "outline-stroke",
+          label: t("surface.cmd.outlineStroke"),
+          disabled: !row.editable || Boolean(outlineReason),
+          ...(outlineReason ? { title: outlineReason } : {}),
+          testId: "layer-menu-outline-stroke",
+          onSelect: () => onOutlineStroke(ids),
+        });
+      }
+      if (onFlatten) {
+        items.push({
+          id: "flatten",
+          label: t("surface.cmd.flatten"),
+          disabled: !row.editable || Boolean(flattenReason),
+          ...(flattenReason ? { title: flattenReason } : {}),
+          testId: "layer-menu-flatten",
+          onSelect: () => onFlatten(ids),
+        });
+      }
       if (detachTargets(document, pageId, ids).length > 0) {
         const locked = detachLockedReason(document, pageId, ids);
         const disabled = !row.editable || locked !== null;

@@ -50,6 +50,7 @@ import { exportPresetsError, exportRowsError, normalizedExportPresets, normalize
 import { normalizedPlacement, sizeModesForPlacement, type Placement } from "./placement";
 import { gridCellError, normalizedGridCell, type GridCell } from "./gridPlace";
 import { duplicatePage, moveToPage, type OperationDuplicatePage, type OperationMoveNodeToPage } from "./pageEdits";
+import { holdPathBox } from "./pathBox";
 import { gridSpanError, normalizedGridSpan, type GridSpan } from "./gridSpan";
 import { gridRowsUsed, gridTracksError, sameRowTracks, storedGridLayout } from "./gridTracks";
 import { normalizedStackOrder, stackOrderError } from "./layoutOrder";
@@ -63,6 +64,7 @@ import { MAX_SITE_FILES, MAX_SITE_FILES_TOTAL_BYTES, normalizeSiteFiles, siteFil
 import { canvasColorError, normalizedPaintFields } from "./paintFields";
 import { cleanGuide, guidesError, type Guide, type GuideAxis } from "./guides";
 import type { Rgba } from "./surface";
+import { normalizedShape, type LayerShape } from "./shapes";
 import { closeTextBlocks } from "./textLayout";
 import { MAX_LIST_ITEMS_PER_TEXT, formatList, keepListItems, listFormatError, listItemsOf, paragraphCount, type TextListFormat } from "./textLists";
 import { dropAbsentTextValues, textOperationIssue } from "./textParagraph";
@@ -331,6 +333,8 @@ export interface NodePatch {
   element?: ElementSettings | null;
   /** Replaces what a screen reader hears of the layer; `null` removes it (export.reading.1). */
   accessibility?: AccessibilitySettings | null;
+  /** A polygon, star or arc (`shapes.1`); `null` removes it. */
+  shape?: LayerShape | null;
   /** Where the layer goes on the site (`links.site.1`); replaces the whole record, `null` removes it. */
   link?: LayerLink | null;
   /** Drawing order among the siblings of an auto layout (`layout.order.1`); `null` and `0` remove it. */
@@ -4025,6 +4029,7 @@ export class DocumentStore {
         const newNode = deepClone(op.node);
         dropAbsentTextValues(newNode);
         if (newNode.layout) newNode.layout = storedGridLayout(newNode.layout, 0);
+        if (newNode.shape !== undefined) storeShape(newNode, newNode.shape);
         if (newNode.parent_id !== null) {
           const loc = findNodeContainer(doc, newNode.parent_id);
           if (!loc) {
@@ -4194,8 +4199,10 @@ export class DocumentStore {
         if (stackErr) return commandError("VALIDATION", stackErr, { id: op.id.value });
         const owned = node.own_size;
         const layoutBefore = node.layout;
+        const before = { ...node };
         applyNodePatchFields(node, op.patch);
         if (owned) followSizeAgain(doc, loc, node, owned, op.patch);
+        holdPathBox(before, node);
         if (op.patch.layout !== undefined) node.layout = storedLayoutOf(getContainerNodes(doc, loc), node, node.layout, [layoutBefore]);
         if (op.patch.surface !== undefined) {
           const outside = itemScopeError(doc, node, surface);
@@ -4451,6 +4458,7 @@ export class DocumentStore {
         const lockErr = ensureUnlocked(doc, loc, op.id);
         if (lockErr) return lockErr;
         const node = findNodeInContainer(doc, loc, op.id)!;
+        const before = { ...node };
         const placement = normalizedPlacement(op.placement);
         if (placement) {
           node.placement = placement;
@@ -4461,6 +4469,7 @@ export class DocumentStore {
         if (op.position) {
           node.geometry = { ...node.geometry, x: op.position.x, y: op.position.y };
         }
+        holdPathBox(before, node);
         changedIds.push(deepClone(op.id));
         return null;
       }
@@ -4646,6 +4655,9 @@ export class DocumentStore {
             set.layout = storedLayoutOf(getContainerNodes(doc, loc), node, set.layout, [node.layout, ...replaced]);
           }
           next = setOverrideValues(node.width_overrides, op.range_ids, set);
+          // A size for one width range stretches the path there, and leaves it as it was elsewhere.
+          const { size, size_mode, placement } = op.set;
+          holdPathBox(node, node, size !== undefined || size_mode !== undefined || placement !== undefined);
         } else {
           next = clearOverrideValues(node.width_overrides, op.range_ids, op.properties);
         }
@@ -5199,7 +5211,9 @@ export class DocumentStore {
             }
             const surface = targetNode.surface;
             const layoutBefore = targetNode.layout;
+            const before = { ...targetNode };
             applyNodePatchFields(targetNode, np.patch);
+            holdPathBox(before, targetNode);
             if (np.patch.layout !== undefined) targetNode.layout = storedLayoutOf(comp.nodes, targetNode, targetNode.layout, [layoutBefore]);
             if (np.patch.surface !== undefined) {
               const outside = itemScopeError(doc, targetNode, surface);
@@ -6550,6 +6564,13 @@ function storedLayoutOf(nodes: readonly Node[], node: Pick<Node, "children">, la
   return storedGridLayout(layout, gridRowsUsed(children, layout.columns));
 }
 
+/** A shape as it is stored (`shapes.1`). A value that is no record is left for validation to refuse. */
+function storeShape(node: Node, shape: unknown): void {
+  const kept = typeof shape === "object" && shape !== null ? normalizedShape(shape as LayerShape) : shape;
+  if (kept === undefined || kept === null) delete node.shape;
+  else node.shape = kept as LayerShape;
+}
+
 function applyNodePatchFields(node: Node, patch: NodePatch): void {
   const cloned = deepClone(patch);
   const textBefore = node.text;
@@ -6676,6 +6697,7 @@ function applyNodePatchFields(node: Node, patch: NodePatch): void {
   } else if (cloned.surface !== undefined) {
     markRedrawnIcon(drawingBefore, node);
   }
+  if (cloned.shape !== undefined) storeShape(node, cloned.shape);
 }
 
 function detachInstanceInDoc(

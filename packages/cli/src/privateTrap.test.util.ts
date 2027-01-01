@@ -25,6 +25,8 @@ export const QUESTIONS: Record<string, Args[]> = {
   missing_fonts: [{}],
   replace_fonts: [{ replacements: [{ from: "Missing Sans", family: "Inter" }] }],
   icons: [{ action: "search", query: "arrow" }, { action: "swap", layer_id: "open-instance", icon: "arrow-right" }],
+  shapes: [{ action: "insert", kind: "star", points: 5, page_id: "page-1" }, { action: "set", layer_ids: ["box"], sides: 5 }],
+  outline: [{ action: "stroke", layer_id: "box" }, { action: "flatten", layer_ids: ["box"] }, { action: "flatten", layer_ids: ["box", "open-instance"] }],
   propose: [
     { operations: [change("board")] }, { operations: [change("nobody")] }, { operations: [change("open-instance")] },
     { operations: [{ kind: "UpdateNode", id: parseId("box"), patch: { element: { tag: "h1" } } }] },

@@ -4184,6 +4184,7 @@ mod tests {
             slot: None,
             guides: Vec::new(),
             export_settings: None,
+            shape: None,
         }
     }
 

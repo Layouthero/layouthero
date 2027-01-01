@@ -864,6 +864,8 @@ mod tests {
                 dash: Vec::new(),
                 color: ink(200, 180),
                 dash_fit: None,
+                start_head: None,
+                end_head: None,
                 paint: None,
                 sides: None,
                 color_token: None,

@@ -41,7 +41,9 @@ export function nextTextName(page: Page): string {
 }
 
 function nextNodeName(page: Page, kind: Node["kind"]): string {
-  const count = page.nodes.filter((node) => node.kind === kind).length;
+  // A polygon, a star and a path are stored as rectangles, and are not counted as such.
+  const drawn = (node: Node) => Boolean(node.shape) || Boolean(node.surface?.network) || (node.surface?.curves?.length ?? 0) > 0;
+  const count = page.nodes.filter((node) => node.kind === kind && !(kind === "rect" && drawn(node))).length;
   const n = count + 1;
   switch (kind) {
     case "frame":

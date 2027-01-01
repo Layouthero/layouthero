@@ -84,6 +84,7 @@ const NODE_KEYS_SHAPES: &[&str] = &[
     "icon",
     "fill_color_opacity",
     "slot",
+    "shape",
     "placement",
     "grid_span",
     "stack_order",
@@ -323,6 +324,7 @@ const NODE_KEYS: &[&str] = &[
     "icon",
     "fill_color_opacity",
     "slot",
+    "shape",
     "placement",
     "grid_span",
     "stack_order",
@@ -642,9 +644,20 @@ pub struct SceneHit {
     pub discs: Vec<(f32, f32, f32)>,
 }
 
+/// What a layer with a shape draws in its laid-out box (`shapes.1`): its surface with the outline
+/// as curves. `None` for every other layer.
+fn outlined(node: &Node, placed: &Geometry) -> Option<NodeSurface> {
+    node.shape.as_ref().map(|shape| {
+        lh_core::shapes::shape_surface(shape, node.surface.as_ref(), placed.width, placed.height)
+    })
+}
+
 /// Hit shape of a path node, from the placement the painter uses.
 fn scene_hit(node: &Node, paint: &Paint, placed: &Geometry) -> Option<SceneHit> {
-    let surface = node.surface.as_ref()?;
+    let surface = match outlined(node, placed) {
+        Some(outline) => Cow::Owned(outline),
+        None => Cow::Borrowed(node.surface.as_ref()?),
+    };
     if node.kind == NodeKind::Text || image_asset(node).is_some() {
         return None;
     }
@@ -652,7 +665,7 @@ fn scene_hit(node: &Node, paint: &Paint, placed: &Geometry) -> Option<SceneHit> 
         rect: *placed,
         transform: Transform::identity(),
     };
-    let shape = lh_render::surface_path::hit_shape(surface, paint, &placement)?;
+    let shape = lh_render::surface_path::hit_shape(&surface, paint, &placement)?;
     Some(SceneHit {
         regions: shape.regions,
         polys: shape.polys,
@@ -760,6 +773,7 @@ const PATCHABLE_NODE_FIELDS: &[&str] = &[
     "layout",
     "surface",
     "opacity",
+    "shape",
     // A patch that changes only the drawing order of siblings.
     "stack_order",
     "align_self",
@@ -874,7 +888,16 @@ fn ink_margin(node: &Node) -> Option<f32> {
         if lh_render::surface_fx::has_unbounded_effect(surface) {
             return None;
         }
-        margin = lh_render::ink_margin(surface).max(0.0);
+        // The corners of a shape are sharp, so its joins stand out as those of a path do.
+        margin = if node.shape.is_some() {
+            lh_render::ink_margin(&NodeSurface {
+                computed_outline: true,
+                ..surface.clone()
+            })
+        } else {
+            lh_render::ink_margin(surface)
+        }
+        .max(0.0);
     }
     margin.is_finite().then_some(margin + AA_PAD)
 }
@@ -3770,6 +3793,8 @@ fn lift(item: &mut DisplayItem, mode: &mut Option<String>) -> Option<DisplayItem
             path_open: surface.path_open,
             drawing_box: surface.drawing_box.clone(),
             fill_rule: surface.fill_rule.clone(),
+            path_box: surface.path_box.clone(),
+            computed_outline: surface.computed_outline,
             ..NodeSurface::default()
         },
         transform: *transform,
@@ -3823,6 +3848,9 @@ impl<'a> PaintTree<'a> {
                 height: resolved.box_.height,
                 rotation: 0.0,
             });
+            if let Some(outline) = placed.as_ref().and_then(|placed| outlined(&node, placed)) {
+                node.to_mut().surface = Some(outline);
+            }
             layers.insert(
                 id,
                 PaintLayer {

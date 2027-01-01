@@ -18,11 +18,11 @@ const TEXT: Every<TextBody> = {
 const SURFACE: Every<NodeSurface> = {
   corners: true, fills: true, strokes: true, shadows: true, blur: true, more_blur: true, blend: true, mask: true, boolean: true,
   curves: true, network: true, image_adjust: true, text_composition: true, path_open: true, on_content: true,
-  drawing_box: true, fill_rule: true,
+  drawing_box: true, fill_rule: true, path_box: true,
 };
 const STROKE: Every<StrokeLayer> = {
   id: true, visible: true, thickness: true, align: true, cap: true, join: true, dash: true, color: true, sides: true,
-  dash_fit: true, paint: true, color_token: true, color_opacity: true, width_token: true,
+  dash_fit: true, paint: true, color_token: true, color_opacity: true, width_token: true, start_head: true, end_head: true,
 };
 const FILL: Every<FillLayer> = { id: true, visible: true, opacity: true, blend: true, paint: true };
 const SHADOW: Every<ShadowEffect> = {

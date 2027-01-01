@@ -503,6 +503,18 @@ describe("a proposal that creates a width range", () => {
     expect(buildProposalDependencyGraph([use], collectExistingIds(makeDoc())).ok).toBe(false);
   });
 
+  // `shape` is left out of a layer that has none: its absence is a value, not the whole layer.
+  it("a rename meanwhile is no overlap for a proposal that gives or takes a shape", () => {
+    for (const before of [{}, { shape: { kind: "star", points: 5, ratio: 0.5 } } as const]) {
+      const base = makeDoc();
+      Object.assign(base.manifest.pages[0]!.nodes.find((item) => item.id.value === "rect-1")!, before);
+      const current = structuredClone(base);
+      current.manifest.pages[0]!.nodes.find((item) => item.id.value === "rect-1")!.name = "renamed";
+      const shape = "shape" in before ? null : ({ kind: "polygon", sides: 3 } as const);
+      expect(staleOverlaps(base, current, [{ kind: "UpdateNode", id: id("rect-1"), patch: { shape } }])).toEqual([]);
+    }
+  });
+
   it("a range the document gained meanwhile is shown as a stale overlap", () => {
     const store = freshStore();
     const base = store.getDocument();

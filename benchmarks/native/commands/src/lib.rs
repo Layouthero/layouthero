@@ -35,6 +35,7 @@ use lh_core::modes::{
     ModeMap, ModeValue, ModesInUse, TokenMode, change_modes, mode_values_in, release_modes,
     release_using,
 };
+use lh_core::path_box::hold_path_box;
 use lh_core::placement::{AxisAnchor, Placement};
 use lh_core::slots::{carry_slot_content, slot_component, slots_of};
 use lh_core::styles::{SavedStyle, StyleField, detach_styles};
@@ -1168,6 +1169,13 @@ pub struct NodePatch {
         deserialize_with = "deserialize_double_option"
     )]
     pub accessibility: Option<Option<serde_json::Value>>,
+    /// A polygon, star or arc (`shapes.1`); `null` removes it.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub shape: Option<Option<serde_json::Value>>,
     /// Drawing order among the siblings of an auto layout (`layout.order.1`); `null` and `0`
     /// remove it. A `SetLayoutItem` command takes it over when that part lands.
     #[serde(
@@ -1211,6 +1219,7 @@ impl NodePatch {
             && self.export_settings.is_none()
             && self.element.is_none()
             && self.accessibility.is_none()
+            && self.shape.is_none()
             && self.stack_order.is_none()
     }
 }
@@ -3192,7 +3201,7 @@ impl DocumentStore {
                 }
                 let node = find_node_in_container_mut(doc, container, id)
                     .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
-                let text_before = node.text.clone();
+                let before = node.clone();
                 let surface_before = patch.surface.is_some().then(|| node.surface.clone());
                 if patch
                     .own_size
@@ -3205,7 +3214,6 @@ impl DocumentStore {
                     )));
                 }
                 let owned = node.own_size;
-                let layout_before = node.layout.clone();
                 apply_node_patch_fields(node, patch);
                 if let Some(owned) = owned {
                     follow_size_again(doc, container, id, owned, patch)?;
@@ -3215,16 +3223,17 @@ impl DocumentStore {
                 }
                 let node = find_node_in_container_mut(doc, container, id)
                     .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
-                text_runs::carry(text_before.as_ref(), node);
+                text_runs::carry(before.text.as_ref(), node);
                 if let Some(body) = node.text.as_mut() {
-                    lh_core::keep_list_items(text_before.as_ref(), body);
+                    lh_core::keep_list_items(before.text.as_ref(), body);
                 }
-                lh_core::close_blocks(text_before.as_ref(), node);
+                lh_core::close_blocks(before.text.as_ref(), node);
+                hold_path_box(&before, node, false);
                 if patch.layout.is_some()
                     && let Some(node) = find_node_in_container(doc, container, id)
                 {
                     let layout = node.layout.clone();
-                    let layout = stored_layout_of(doc, container, id, layout, &[&layout_before]);
+                    let layout = stored_layout_of(doc, container, id, layout, &[&before.layout]);
                     if let Some(node) = find_node_in_container_mut(doc, container, id) {
                         node.layout = layout;
                     }
@@ -3640,6 +3649,7 @@ impl DocumentStore {
                 ensure_unlocked(doc, container, id)?;
                 let node = find_node_in_container_mut(doc, container, id)
                     .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                let before = node.clone();
                 node.placement = *placement;
                 let fix = |anchor: Option<AxisAnchor>, mode: SizeMode| match anchor {
                     Some(anchor) if anchor.is_stretch() => SizeMode::Fill,
@@ -3654,6 +3664,7 @@ impl DocumentStore {
                     node.geometry.x = position.x;
                     node.geometry.y = position.y;
                 }
+                hold_path_box(&before, node, false);
                 changed_ids.push(id.clone());
                 Ok(())
             }
@@ -3768,6 +3779,12 @@ impl DocumentStore {
                         let mut set = set.clone();
                         set.layout = range_layout;
                         set_override_values(&mut node.width_overrides, range_ids, &set);
+                        // A size for one width range stretches the path there, and only there.
+                        let resized = set.size.is_some()
+                            || set.size_mode.is_some()
+                            || set.placement.is_some();
+                        let before = node.clone();
+                        hold_path_box(&before, node, resized);
                     }
                     Operation::ClearWidthOverride { properties, .. } => {
                         if let Some(unknown) = properties.iter().flatten().find(|p| {
@@ -4246,23 +4263,23 @@ impl DocumentStore {
                             .iter_mut()
                             .find(|n| n.id == np.id)
                             .ok_or_else(|| CommandError::NodeNotFound(np.id.clone()))?;
-                        let text_before = node.text.clone();
+                        let before = node.clone();
                         let surface_before =
                             np.patch.surface.is_some().then(|| node.surface.clone());
-                        let layout_before = node.layout.clone();
                         apply_node_patch_fields(node, &np.patch);
                         if let Some(before) = surface_before {
                             check_item_scopes(&doc.tokens, node, before.as_ref())?;
                         }
                         if let Some(body) = node.text.as_mut() {
-                            lh_core::keep_list_items(text_before.as_ref(), body);
+                            lh_core::keep_list_items(before.text.as_ref(), body);
                         }
-                        lh_core::close_blocks(text_before.as_ref(), node);
+                        lh_core::close_blocks(before.text.as_ref(), node);
+                        hold_path_box(&before, node, false);
                         if np.patch.layout.is_some() {
                             let container = Container::Component(comp_idx);
                             let layout = node.layout.clone();
                             let layout =
-                                stored_layout_of(doc, container, &np.id, layout, &[&layout_before]);
+                                stored_layout_of(doc, container, &np.id, layout, &[&before.layout]);
                             if let Some(node) = find_node_in_container_mut(doc, container, &np.id) {
                                 node.layout = layout;
                             }
@@ -4625,6 +4642,7 @@ impl DocumentStore {
                     slot: slot.clone(),
                     guides: Vec::new(),
                     export_settings: None,
+                    shape: None,
                 };
                 if let Some(pid) = parent_id {
                     let container = find_node_container(doc, pid)
@@ -5943,6 +5961,7 @@ fn stored_layout_of(
 fn new_layer(node: &Node) -> Node {
     let mut node = node.clone();
     node.layout = stored_grid_layout(node.layout, 0);
+    node.shape = lh_core::shapes::normalized_shape(node.shape);
     node
 }
 
@@ -6046,6 +6065,9 @@ fn apply_node_patch_fields(node: &mut Node, patch: &NodePatch) {
     }
     if let Some(modes) = &patch.modes {
         node.modes = modes.clone().unwrap_or_default();
+    }
+    if let Some(shape) = &patch.shape {
+        node.shape = lh_core::shapes::normalized_shape(shape.clone());
     }
     if let Some(opacity) = &patch.opacity {
         // 1 is what a layer without the field has.
@@ -7832,6 +7854,7 @@ mod tests {
             slot: None,
             guides: Vec::new(),
             export_settings: None,
+            shape: None,
         }
     }
 
@@ -8989,6 +9012,7 @@ mod tests {
                         layout_grids: None,
                         fill_color_opacity: None,
                         export_settings: None,
+                        shape: None,
                         stack_order: None,
                     },
                 }],
@@ -9047,6 +9071,7 @@ mod tests {
                         layout_grids: None,
                         fill_color_opacity: None,
                         export_settings: None,
+                        shape: None,
                         stack_order: None,
                     },
                 }],
@@ -9282,6 +9307,7 @@ mod tests {
                                     layout_grids: None,
                                     fill_color_opacity: None,
                                     export_settings: None,
+                                    shape: None,
                                     stack_order: None,
                                 },
                             });
@@ -9482,6 +9508,7 @@ mod tests {
                                 layout_grids: None,
                                 fill_color_opacity: None,
                                 export_settings: None,
+                                shape: None,
                                 stack_order: None,
                             },
                         },
@@ -9528,6 +9555,7 @@ mod tests {
                                 layout_grids: None,
                                 fill_color_opacity: None,
                                 export_settings: None,
+                                shape: None,
                                 stack_order: None,
                             },
                         },
@@ -9726,6 +9754,7 @@ mod tests {
                 layout_grids: None,
                 fill_color_opacity: None,
                 export_settings: None,
+                shape: None,
                 stack_order: None,
             },
         }];
@@ -10086,6 +10115,213 @@ mod tests {
         assert_ne!(store.current.manifest.pages, before.manifest.pages);
         store.undo().unwrap();
         assert_eq!(store.current.manifest.pages, before.manifest.pages);
+    }
+
+    /// `paint.path-box.1`: the size of an old path is written down as the cases the TypeScript commands run
+    /// too, and a `path_box` that cannot be is refused.
+    #[test]
+    fn a_path_box_is_written_as_the_shared_cases_say() {
+        let cases: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../packages/core/src/__fixtures__/shape-geometry-cases.json"
+        ))
+        .unwrap();
+        let cases = &cases["pathBox"];
+        let layer = |id: &str, kind: &str, parent: serde_json::Value| {
+            serde_json::json!({
+                "asset_ref": null, "children": [], "component_ref": null,
+                "geometry": {"x": 0, "y": 0, "width": 100, "height": 100, "rotation": 0},
+                "id": id, "kind": kind, "layout": "none", "locked": false, "max": [1000, 1000],
+                "min": [0, 0], "name": id, "overrides": {}, "paint": "none", "parent_id": parent,
+                "semantic_role": null, "size_mode": ["fixed", "fixed"], "visible": true,
+            })
+        };
+        let document = |layers: &[(String, serde_json::Value)]| {
+            let mut root = layer("root", "frame", serde_json::Value::Null);
+            root["children"] =
+                serde_json::json!(layers.iter().map(|(id, _)| id).collect::<Vec<_>>());
+            let mut nodes = vec![root];
+            for (id, surface) in layers {
+                let mut node = layer(id, "rect", "root".into());
+                node["surface"] = surface.clone();
+                nodes.push(node);
+            }
+            serde_json::json!({
+                "manifest": {
+                    "format_version": 1, "document_id": "d", "project_id": "p", "title": "T",
+                    "created_at": "2026-12-26T00:00:00Z", "updated_at": "2026-12-26T00:00:00Z",
+                    "pages": [{"id": "pg", "name": "P", "nodes": nodes, "ordered_root_ids": ["root"]}],
+                    "active_branch": null, "revision": 1,
+                    "breakpoints": [cases["commands"]["breakpoint"]],
+                },
+                "tokens": [], "components": [],
+            })
+            .to_string()
+        };
+        for case in cases["refusals"].as_array().unwrap() {
+            let layers = [("layer".to_string(), case["surface"].clone())];
+            let error = lh_core::from_json(&document(&layers))
+                .map_err(|e| e.to_string())
+                .and_then(|read| DocumentStore::new(read).map_err(|e| e.to_string()))
+                .err()
+                .unwrap_or_default();
+            assert!(error.contains("path_box"), "{}: {error}", case["name"]);
+        }
+        let commands = &cases["commands"];
+        let layers: Vec<(String, serde_json::Value)> = commands["layers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| (item["id"].as_str().unwrap().into(), item["surface"].clone()))
+            .collect();
+        let read = lh_core::from_json(&document(&layers)).unwrap();
+        let mut store = DocumentStore::new(read).unwrap();
+        for step in commands["steps"].as_array().unwrap() {
+            let id = ["update", "place", "override"]
+                .iter()
+                .find_map(|key| step[*key].as_str())
+                .unwrap();
+            let operation = if step["update"].is_string() {
+                serde_json::json!({"UpdateNode": {"id": id, "patch": step["patch"]}})
+            } else if step["place"].is_string() {
+                serde_json::json!({"SetPlacement": {"id": id, "placement": step["placement"]}})
+            } else {
+                serde_json::json!({"SetWidthOverride": {
+                    "id": id, "range_ids": [commands["breakpoint"]["id"]], "set": step["set"],
+                }})
+            };
+            let before = store.current.clone();
+            let result = store.apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![serde_json::from_value(operation).unwrap()],
+            });
+            match step["error"].as_str() {
+                Some(error) => {
+                    let message = result.unwrap_err().to_string();
+                    assert!(message.contains(error), "{step}: {message}");
+                    assert_eq!(store.current, before, "{step}");
+                }
+                None => assert!(result.is_ok(), "{step}: {result:?}"),
+            }
+            let node = store.current.manifest.pages[0]
+                .nodes
+                .iter()
+                .find(|node| node.id.as_str() == id)
+                .unwrap();
+            let stored = node
+                .surface
+                .as_ref()
+                .and_then(|surface| surface.path_box.clone())
+                .unwrap_or_default();
+            // The numbers, however they are written: 100 and 100.0 are one size.
+            let side = |value: &serde_json::Value, key: &str| value[key].as_f64();
+            for key in ["width", "height"] {
+                assert_eq!(side(&stored, key), side(&step["pathBox"], key), "{step}");
+            }
+            let written: serde_json::Value =
+                serde_json::from_str(&lh_core::to_json(&store.current).unwrap()).unwrap();
+            let named = written["manifest"]["required_features"]
+                .as_array()
+                .is_some_and(|names| {
+                    let box_name = lh_core::path_box::PATH_BOX_FEATURE;
+                    names.iter().any(|name| name == box_name)
+                });
+            assert_eq!(serde_json::json!(named), step["feature"], "{step}");
+        }
+    }
+
+    /// `shapes.1`: stored, removed and refused as the cases the TypeScript commands run too.
+    #[test]
+    fn shapes_are_patched_and_created_as_the_shared_cases_say() {
+        let cases: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../packages/core/src/__fixtures__/shape-geometry-cases.json"
+        ))
+        .unwrap();
+        let cases = &cases["commands"];
+        let layer = |id: &str, kind: &str, parent: serde_json::Value| {
+            serde_json::json!({
+                "asset_ref": null, "children": [], "component_ref": null,
+                "geometry": {"x": 0, "y": 0, "width": 100, "height": 100, "rotation": 0},
+                "id": id, "kind": kind, "layout": "none", "locked": false, "max": [1000, 1000],
+                "min": [0, 0], "name": id, "overrides": {}, "paint": "none", "parent_id": parent,
+                "semantic_role": null, "size_mode": ["fixed", "fixed"], "visible": true,
+            })
+        };
+        let text = |value: &serde_json::Value| value.as_str().unwrap().to_string();
+        let mut root = layer("root", "frame", serde_json::Value::Null);
+        let mut nodes = Vec::new();
+        for item in cases["layers"].as_array().unwrap() {
+            nodes.push(layer(
+                &text(&item["id"]),
+                &text(&item["kind"]),
+                "root".into(),
+            ));
+        }
+        root["children"] = nodes.iter().map(|node| node["id"].clone()).collect();
+        nodes.insert(0, root);
+        let document = serde_json::json!({
+            "manifest": {
+                "format_version": 1, "document_id": "d", "project_id": "p", "title": "T",
+                "created_at": "2026-12-26T00:00:00Z", "updated_at": "2026-12-26T00:00:00Z",
+                "pages": [{"id": "pg", "name": "P", "nodes": nodes, "ordered_root_ids": ["root"]}],
+                "active_branch": null, "revision": 1,
+            },
+            "tokens": [], "components": [],
+        });
+        let document = lh_core::from_json(&document.to_string()).unwrap();
+        let mut store = DocumentStore::new(document).unwrap();
+        for step in cases["steps"].as_array().unwrap() {
+            let (id, operation) = if let Some(id) = step["update"].as_str() {
+                let patch = &step["patch"];
+                (
+                    id.to_string(),
+                    serde_json::json!({"UpdateNode": {"id": id, "patch": patch}}),
+                )
+            } else {
+                let create = &step["create"];
+                let id = text(&create["id"]);
+                let mut node = layer(&id, &text(&create["kind"]), serde_json::Value::Null);
+                node["shape"] = create["shape"].clone();
+                (
+                    id,
+                    serde_json::json!({"CreateNode": {"node": node, "page_id": "pg"}}),
+                )
+            };
+            let before = store.current.clone();
+            let result = store.apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![serde_json::from_value(operation).unwrap()],
+            });
+            if let Some(error) = step["error"].as_str() {
+                let got = result.expect_err(&step.to_string()).to_string();
+                assert!(got.contains(error), "{step}: {got}");
+                assert_eq!(store.current, before, "{step}");
+                continue;
+            }
+            result.unwrap_or_else(|error| panic!("{step}: {error}"));
+            let stored = store.current.manifest.pages[0]
+                .nodes
+                .iter()
+                .find(|node| node.id.as_str() == id)
+                .unwrap();
+            assert_eq!(
+                stored.shape.as_ref().unwrap_or(&serde_json::Value::Null),
+                &step["shape"],
+                "{step}"
+            );
+            if let Some(features) = step.get("features") {
+                let written: serde_json::Value =
+                    serde_json::from_str(&lh_core::to_json(&store.current).unwrap()).unwrap();
+                let named: Vec<&serde_json::Value> = written["manifest"]["required_features"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|name| *name == lh_core::shapes::SHAPES_FEATURE)
+                    .collect();
+                assert_eq!(serde_json::json!(named), *features, "{step}");
+            }
+        }
     }
 
     #[test]

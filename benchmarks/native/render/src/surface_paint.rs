@@ -7,6 +7,7 @@ use crate::coverage::Mask;
 use crate::picture::{self, LayerPicture, Resampling};
 #[cfg(test)]
 use lh_core::Geometry;
+use lh_core::shapes::{drawn_reach, has_heads};
 use lh_core::surface::{
     FillPaint, ImageAdjust, ImageScaleMode, NodeSurface, Rgba, StrokeAlign, StrokeLayer,
     apply_image_adjust, sample_gradient,
@@ -49,8 +50,10 @@ pub fn ink_margin(surface: &NodeSurface) -> f32 {
     let mut margin = 0.0_f32;
     for stroke in surface.strokes.iter().flatten() {
         if stroke.visible {
-            // Around the letters of a text a sharp join stands out further than the width.
-            let sharp = surface.on_content == Some(true) && stroke.join == "miter";
+            // Around the letters of a text, and at the points of a shape, a sharp join stands
+            // out further than the width.
+            let sharp = (surface.on_content == Some(true) || surface.computed_outline)
+                && stroke.join == "miter";
             let reach = if sharp {
                 crate::surface_path::MITER_LIMIT
             } else {
@@ -58,6 +61,11 @@ pub fn ink_margin(surface: &NodeSurface) -> f32 {
             };
             margin = margin.max(outside(stroke) * reach);
         }
+    }
+    // Heads stand out further than the line they end, and cast their shadows from there.
+    if surface.strokes.iter().flatten().any(has_heads) {
+        let heads = drawn_reach(surface);
+        margin = margin.max(heads + shadows);
     }
     // A shadow of letters is cast by their strokes too, so it reaches beyond them.
     if surface.on_content == Some(true) {
@@ -1477,6 +1485,8 @@ mod tests {
             dash: vec![],
             color,
             dash_fit: None,
+            start_head: None,
+            end_head: None,
             paint: None,
             sides: None,
             color_token: None,

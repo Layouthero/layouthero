@@ -207,7 +207,7 @@ export async function createBlank(page: Page, base: string, title: string, waitF
 }
 
 /** The canvas once its engine is there; before that it takes no drawing. */
-export const canvasOf = (page: Page) => page.locator('[role="application"][aria-label*="Design canvas"]:not([aria-busy])');
+export const canvasOf = (page: Page) => page.locator('[role="application"]:is([aria-label*="Design canvas"], [aria-label*="Płótno projektu"]):not([aria-busy])');
 
 /** Draws with the tool on the given key, by mouse, from one canvas point to the other. */
 export async function draw(page: Page, key: "f" | "r" | "o" | "t", from: [number, number], to: [number, number]): Promise<void> {

@@ -4,6 +4,7 @@ import {
   documentInUse,
   MAX_COORDINATE,
   MAX_PARAGRAPH_PX,
+  MAX_SHAPE_RADIUS,
   MAX_TILE_SCALE,
   MAX_UNDERLINE,
   MIN_TILE_SCALE,
@@ -176,6 +177,8 @@ function scaleSurface(surface: NodeSurface, factor: number): NodeSurface {
     ...(surface.network
       ? { network: { ...surface.network, vertices: surface.network.vertices.map((v) => ({ ...v, x: f(v.x), y: f(v.y) })) } }
       : {}),
+    // The size the points were written for grows with them.
+    ...(surface.path_box ? { path_box: { width: f(surface.path_box.width), height: f(surface.path_box.height) } } : {}),
   };
 }
 
@@ -282,6 +285,11 @@ function scaleNode(node: Node, factor: number): Node {
     max: [scaleBound(node.max[0], factor), scaleBound(node.max[1], factor)],
     overrides,
     ...(node.surface ? { surface: scaleSurface(node.surface, factor) } : {}),
+    // The rounding of a shape's corners is a length; its other values are counts, angles and shares.
+    // Held at the largest a layer may carry, which its edges hold long before at any size that renders.
+    ...(node.shape && "radius" in node.shape && node.shape.radius !== undefined
+      ? { shape: { ...node.shape, radius: Math.min(MAX_SHAPE_RADIUS, scaleBound(node.shape.radius, factor)) } }
+      : {}),
     ...(node.text ? { text: scaleTextBody(node.text, factor) } : {}),
   };
 }

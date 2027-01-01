@@ -186,6 +186,21 @@ pub struct StrokeLayer {
         skip_serializing_if = "Option::is_none"
     )]
     pub paint: Option<FillPaint>,
+    /// What stands at the start of an open path (`shapes.1`): a word of
+    /// [`crate::shapes::STROKE_HEADS`].
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub start_head: Option<String>,
+    /// The same at its end.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub end_head: Option<String>,
     #[serde(
         default,
         deserialize_with = "present",
@@ -424,6 +439,13 @@ pub struct NodeSurface {
     /// `nonzero`: the closed outlines are filled together, so an inner one cuts a hole (`icons.1`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fill_rule: Option<serde_json::Value>,
+    /// The size the points were written for; they are drawn times box over `path_box` (`paint.path-box.1`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path_box: Option<serde_json::Value>,
+    /// The curves are the computed outline of a shape, so their straight sides may be drawn as
+    /// the lines they are. Never read from or written to a document.
+    #[serde(skip)]
+    pub computed_outline: bool,
 }
 
 /// The blend modes of fills and layers beside `normal`: the CSS words.
@@ -1199,7 +1221,9 @@ pub fn validate_surface(
             "surface.on_content must be true".to_string(),
         ));
     }
-    if let Some(msg) = crate::icons::drawing_box_error(surface.drawing_box.as_ref()) {
+    if let Some(msg) = crate::icons::drawing_box_error(surface.drawing_box.as_ref())
+        .or_else(|| crate::path_box::path_box_error(surface))
+    {
         return Err(ValidationError::InvalidFormat(msg));
     }
     if surface.path_open == Some(true) {
@@ -1367,6 +1391,19 @@ fn validate_stroke_fields(stroke: &StrokeLayer) -> Result<(), ValidationError> {
         && (fit != "corners" || !stroke.dash.iter().any(|d| *d > 0.0))
     {
         return invalid("stroke dash_fit must be \"corners\", on a stroke with dashes");
+    }
+    for (field, head) in [
+        ("start_head", &stroke.start_head),
+        ("end_head", &stroke.end_head),
+    ] {
+        if head
+            .as_ref()
+            .is_some_and(|word| !crate::shapes::STROKE_HEADS.contains(&word.as_str()))
+        {
+            return invalid(&format!(
+                "stroke {field} must be arrow, triangle, circle, diamond or bar"
+            ));
+        }
     }
     match &stroke.paint {
         Some(FillPaint::Solid { .. }) => {

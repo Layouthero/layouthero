@@ -15,12 +15,14 @@ pub mod assets;
 mod box_shape;
 mod coverage;
 mod faded;
+pub mod flatten;
 pub mod gif_motion;
 mod glyph_paint;
 pub mod outline;
 mod picture;
 pub use picture::{Resampling, with_resampling};
 pub mod surface_fx;
+pub mod surface_outline;
 mod surface_paint;
 pub mod surface_path;
 pub use box_shape::{Clip, ClipShape};
@@ -607,7 +609,9 @@ fn push_display_item(
                     clip: None,
                 });
             }
-            _ if node.surface.is_some() && !matches!(node.kind, NodeKind::Text) => {
+            _ if (node.surface.is_some() || node.shape.is_some())
+                && !matches!(node.kind, NodeKind::Text) =>
+            {
                 items.push(DisplayItem::Surface {
                     id: node.id.clone(),
                     rect: Geometry {
@@ -619,7 +623,15 @@ fn push_display_item(
                     },
                     paint: node.paint.clone(),
                     kind: node.kind,
-                    surface: node.surface.clone().unwrap_or_default(),
+                    surface: match &node.shape {
+                        Some(shape) => lh_core::shapes::shape_surface(
+                            shape,
+                            node.surface.as_ref(),
+                            b.width,
+                            b.height,
+                        ),
+                        None => node.surface.clone().unwrap_or_default(),
+                    },
                     transform: t,
                     clip: None,
                     image: None,
@@ -1614,6 +1626,8 @@ mod tests {
                 dash: Vec::new(),
                 color: color(20, 20, 90, 255),
                 dash_fit: None,
+                start_head: None,
+                end_head: None,
                 paint: None,
                 sides: None,
                 color_token: None,

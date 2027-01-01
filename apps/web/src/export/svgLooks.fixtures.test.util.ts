@@ -180,4 +180,32 @@ export const FEATURES: readonly Feature[] = [
         text("b", [8, 70, 184, 46], "Sale 🎉 now", 30, [250, 230, 120], {}, { on_content: true, strokes: [stroke("outer", 2, [0, 0, 0])] }),
       ]),
   },
+  {
+    name: "arrow heads: see-through, dashed, aligned and with shadows",
+    document: () =>
+      design([
+        layer("see", [20, 10, 140, 20], { curves: [side("a", [0, 10], [140, 10])], path_open: true, strokes: [stroke("center", 6, [20, 90, 160, 140], { start_head: "circle", end_head: "arrow" })] }),
+        layer("dash", [20, 40, 140, 20], { curves: [side("a", [0, 10], [140, 10])], path_open: true, strokes: [stroke("center", 4, [0, 0, 0], { dash: [9, 5], start_head: "bar", end_head: "triangle" })] }),
+        layer("cast", [20, 72, 60, 20], { curves: [side("a", [0, 10], [60, 10])], path_open: true, strokes: [stroke("center", 5, [200, 40, 40], { end_head: "diamond" })], shadows: [shadow("outer", 0, { spread: 3, offset_x: 8, offset_y: 12 })] }),
+        layer("thin", [110, 72, 60, 20], { curves: [side("a", [0, 10], [60, 10])], path_open: true, strokes: [stroke("center", 6, [0, 120, 80], { end_head: "triangle" })], shadows: [shadow("inner", 0, { spread: 1, offset_x: 2, offset_y: 2, color: color([255, 255, 255, 220]) })] }),
+        layer("painted", [20, 112, 150, 20], { curves: [side("a", [0, 10], [150, 10])], path_open: true, strokes: [stroke("center", 6, [0, 0, 0], { start_head: "arrow", end_head: "arrow", paint: gradient([[220, 0, 90], [0, 90, 220]]) })] }),
+      ]),
+  },
+  {
+    name: "a path written for another size, with soft shadows",
+    document: () =>
+      design([
+        layer("wide", [10, 10, 170, 50], { curves: square("a", 0, 0, 40), path_box: { width: 40, height: 40 }, fills: [fill(solidPaint([250, 220, 120]))], strokes: [stroke("outer", 3, [20, 20, 20])], shadows: [shadow("outer", 8)] }),
+        layer("tall", [20, 74, 60, 56], { curves: square("a", 0, 0, 200), path_box: { width: 200, height: 200 }, fills: [fill(solidPaint([200, 220, 250]))], shadows: [shadow("inner", 8)] }),
+        layer("line", [100, 80, 80, 40], { curves: [side("a", [0, 0], [20, 20])], path_box: { width: 20, height: 20 }, path_open: true, strokes: [stroke("center", 4, [0, 0, 0], { end_head: "arrow" })], shadows: [shadow("outer", 6)] }),
+      ]),
+  },
+  {
+    name: "a path written for another size, blurring what is behind it",
+    document: () =>
+      design([
+        ...behind(),
+        layer("glass", [10, 20, 180, 100], { curves: square("a", 0, 0, 40), path_box: { width: 40, height: 40 }, fills: [fill(solidPaint([255, 255, 255, 60]))], blur: { kind: "background", radius: 6 } }),
+      ]),
+  },
 ];

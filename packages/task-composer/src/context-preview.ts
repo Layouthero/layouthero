@@ -150,6 +150,7 @@ const NODE_FIELDS = [
   "layout",
   "size_mode",
   "paint",
+  "shape",
   "opacity",
   "semantic_role",
   "element",

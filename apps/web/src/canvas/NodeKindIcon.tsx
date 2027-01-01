@@ -1,6 +1,6 @@
 import * as React from "react";
 import type { Node } from "@layouthero/core";
-import { Circle, Columns2, Component, Diamond, Frame, Group, Image, LayoutGrid, PenTool, Rows2, Square, Type, WrapText, type LucideIcon } from "lucide-react";
+import { Circle, Columns2, Component, Diamond, Frame, Group, Image, LayoutGrid, PenTool, Pentagon, Rows2, Square, Star, Type, WrapText, type LucideIcon } from "lucide-react";
 
 const ICONS: Readonly<Record<string, LucideIcon>> = {
   frame: Frame,
@@ -11,6 +11,8 @@ const ICONS: Readonly<Record<string, LucideIcon>> = {
   image: Image,
   instance: Diamond,
   path: PenTool,
+  polygon: Pentagon,
+  star: Star,
   component: Component,
   "layout-row": Columns2,
   "layout-column": Rows2,
@@ -18,9 +20,10 @@ const ICONS: Readonly<Record<string, LucideIcon>> = {
   "layout-grid": LayoutGrid,
 };
 
-/** What a layer looks like to a user: its kind, "path" when it was drawn with the pen, or how a frame arranges what is in it. */
-export const pictureKind = (node: Pick<Node, "kind" | "layout" | "surface">): string => {
+/** What a layer looks like to a user: its kind, "path" when it was drawn with the pen, the shape it is, or how a frame arranges what is in it. */
+export const pictureKind = (node: Pick<Node, "kind" | "layout" | "shape" | "surface">): string => {
   if ((node.surface?.curves?.length ?? 0) > 0 || node.surface?.network) return "path";
+  if (node.shape?.kind === "polygon" || node.shape?.kind === "star") return node.shape.kind;
   return node.kind === "frame" && node.layout.kind !== "none" ? `layout-${node.layout.kind}` : node.kind;
 };
 

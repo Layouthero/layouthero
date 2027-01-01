@@ -39,12 +39,14 @@ pub mod modes;
 pub mod opacity;
 pub mod own_size;
 pub mod paint_fields;
+pub mod path_box;
 pub mod placement;
 pub mod project_fonts;
 pub mod prototype;
 pub mod push_impact;
 pub mod reading;
 pub mod script_fonts;
+pub mod shapes;
 pub mod site_files;
 pub mod site_search;
 pub mod slots;
@@ -573,6 +575,9 @@ pub struct Node {
         deserialize_with = "reading::deserialize_accessibility"
     )]
     pub accessibility: Option<serde_json::Value>,
+    /// A polygon, star or arc computed from the box (`shapes.1`). Omitted for every other layer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shape: Option<serde_json::Value>,
 }
 
 /// Unpublished text body carried on [`Node::text`] and on the wire.
@@ -1549,6 +1554,12 @@ fn validate_node_fields(
             node.id
         )));
     }
+    if let Some(msg) = shapes::shape_error(node.shape.as_ref(), node.kind, node.surface.as_ref()) {
+        return Err(ValidationError::InvalidFormat(format!(
+            "node {}: {msg}",
+            node.id
+        )));
+    }
     placement::validate_placement(node)?;
     if let Some(order) = node.stack_order
         && !(-99..=99).contains(&order)
@@ -2155,6 +2166,8 @@ pub const SUPPORTED_FORMAT_FEATURES: &[&str] = &[
     grid_place::GRID_PLACE_FEATURE,
     "export.elements.1",
     "export.reading.1",
+    "shapes.1",
+    path_box::PATH_BOX_FEATURE,
     "links.site.1",
     "site.search.1",
     "site.files.1",
@@ -2993,6 +3006,7 @@ mod tests {
             slot: None,
             guides: Vec::new(),
             export_settings: None,
+            shape: None,
         }
     }
 

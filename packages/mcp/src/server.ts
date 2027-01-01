@@ -750,6 +750,8 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
               }
             : {}),
           ...(node.accessibility && !withheld.has(node.id.value) ? { accessibility: node.accessibility } : {}),
+          // What `shapes` set changes; omitted for every other layer.
+          ...(node.shape ? { shape: node.shape } : {}),
         })),
       }));
       // With hidden layers included, what stays withheld is what is private or confidential.

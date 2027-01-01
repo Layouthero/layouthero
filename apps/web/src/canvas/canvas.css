@@ -107,6 +107,8 @@
 
 .lh-canvas-view--pen {
   cursor: crosshair;
+  /* A finger or stylus draws: the browser must not take the gesture over for scrolling. */
+  touch-action: none;
 }
 
 .lh-pen-overlay {
@@ -121,6 +123,68 @@
 .lh-pen-path {
   stroke: var(--accent, #5849d5);
   stroke-width: 1.5;
+}
+
+.lh-pencil-preview {
+  stroke: var(--accent, #5849d5);
+  stroke-width: 1.5;
+  fill: none;
+}
+
+/* The smoothing choice of the pencil, above the tools: the row at the top has no room for it between its two groups. */
+.lh-pencil-smoothing {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--space-3) + var(--tools-room, 56px));
+  transform: translateX(-50%);
+  z-index: 5;
+  /* The layer it lies in lets the pointer through to the canvas. */
+  pointer-events: auto;
+  box-sizing: border-box;
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+
+.lh-pencil-smoothing-name { align-self: center; padding: 0 8px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+
+.lh-pencil-smoothing-button {
+  min-height: 28px;
+  padding: 3px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.lh-pencil-smoothing-button:hover {
+  border-color: var(--line);
+}
+
+.lh-pencil-smoothing-button[aria-pressed="true"] {
+  background: var(--primary);
+  border-color: var(--primary-edge);
+  color: var(--on-primary);
+}
+
+@media (pointer: coarse) {
+  .lh-pencil-smoothing-button {
+    min-width: var(--touch-target, 44px);
+    min-height: var(--touch-target, 44px);
+    padding: 6px 12px;
+  }
+}
+
+@media (max-width: 600px), (min-width: 1000px) and (max-width: 1100px) and (pointer: coarse) {
+  /* The smoothing bar owns this band: the size chip under a selection would peek out from behind it. */
+  .lh-canvas-view--pencil .lh-canvas-chip { display: none; }
 }
 
 .lh-pen-rubber,
@@ -2519,6 +2583,25 @@
   flex: 1 1 96px;
 }
 
+/* The two ends of a line stand side by side only where the longest name of a head is read whole. */
+.lh-stroke-heads > .lh-surface-cell {
+  flex: 1 1 168px;
+  gap: var(--space-2);
+  padding-inline: var(--space-2);
+}
+.lh-stroke-heads > .lh-surface-cell > span {
+  flex: none;
+  min-width: 3.2em;
+  color: var(--muted);
+}
+.lh-stroke-heads > .lh-surface-cell > select.lh-inspector-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  background-color: transparent;
+  color: var(--text);
+}
+
 /* Two choices and the copy button of an item stay in one line, with a finger too. */
 .lh-surface-item > .lh-surface-row > select.lh-inspector-input {
   flex-basis: 80px;
@@ -3335,6 +3418,119 @@
   }
 }
 
+/* V5-F07: the handles of a chosen shape, over the canvas like those of a gradient. */
+.lh-shape-handles { position: absolute; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; }
+.lh-shape-handle { position: absolute; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin: -12px 0 0 -12px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: grab; pointer-events: auto; touch-action: none; }
+.lh-shape-handle::before { content: ""; width: 10px; height: 10px; border: 2px solid var(--accent); border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35); }
+.lh-shape-handle:active { cursor: grabbing; }
+.lh-shape-handle:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+.lh-shape-handles .lh-shape-chip { transform: translate(-50%, -50%); }
+@media (pointer: coarse) { .lh-shape-handle { width: var(--touch-target, 44px); height: var(--touch-target, 44px); margin: calc(var(--touch-target, 44px) / -2) 0 0 calc(var(--touch-target, 44px) / -2); } }
+/* The outline of a polygon or star while it is drawn. */
+.lh-canvas-draft--shape { border-color: transparent; background: none; }
+.lh-canvas-draft--shape > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.lh-canvas-draft--shape > svg path { fill: none; stroke: var(--accent); stroke-width: 1; vector-effect: non-scaling-stroke; }
+
+/* V5-F07: two values to a row, so that "270°" and "55%" are read in the narrowest inspector. */
+.lh-surface-row.lh-shape-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* Point editing: the box or lasso being drawn, and the bar of what can be done with the chosen points. */
+.lh-pen-choice {
+  fill: color-mix(in srgb, var(--accent, #5849d5) 12%, transparent);
+  stroke: var(--accent, #5849d5);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+}
+
+.lh-point-bar {
+  position: absolute;
+  left: 50%;
+  top: var(--point-bar-top, var(--space-3));
+  transform: translateX(-50%);
+  z-index: 5;
+  /* The layer it lies in lets the pointer through to the canvas. */
+  pointer-events: auto;
+  box-sizing: border-box;
+  display: flex;
+  /* With a mouse the bar wraps into as many rows as it needs; the phone block below scrolls its first row. */
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 12px;
+  width: max-content;
+  max-width: calc(100% - 2 * var(--space-3));
+  padding: 4px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+
+/* Where it went so that the shape stays in sight (PathPointBar.tsx). */
+.lh-point-bar[data-place="bottom"] {
+  top: auto;
+  bottom: calc(var(--space-3) + var(--tools-room, 56px));
+}
+
+/* The mark of a row that holds more than is seen: only the phone's row scrolls. */
+.lh-point-bar-more {
+  display: none;
+}
+
+.lh-point-bar-group {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px;
+}
+
+/* On a wide screen the two groups stand in the bar as any other. */
+.lh-point-bar-scroll {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 12px;
+}
+
+.lh-point-bar-button {
+  min-height: 28px;
+  padding: 3px 8px;
+  white-space: nowrap;
+  flex: none;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.lh-point-bar-button:hover:not(:disabled) {
+  border-color: var(--line);
+}
+
+.lh-point-bar-button[aria-pressed="true"] {
+  background: var(--primary);
+  border-color: var(--primary-edge);
+  color: var(--on-primary);
+}
+
+.lh-point-bar-button:disabled {
+  color: var(--muted);
+  opacity: 0.55;
+  cursor: default;
+}
+
+@media (pointer: coarse) {
+  .lh-point-bar-button {
+    min-width: var(--touch-target, 44px);
+    min-height: var(--touch-target, 44px);
+  }
+}
+
 /* V5-F08: the handles for gap, padding and even spacing. A handle reaches further than what is drawn of it. */
 .lh-canvas-space { position: absolute; box-sizing: border-box; pointer-events: auto; }
 .lh-canvas-space::after { content: ""; position: absolute; top: 50%; left: 50%; translate: -50% -50%; box-sizing: border-box; border: 1px solid #fff; border-radius: 2px; background: var(--accent, #5849d5); pointer-events: none; }
@@ -3380,3 +3576,79 @@
 .lh-repeat { display: grid; gap: 6px; }
 .lh-repeat-field { display: grid; grid-template-columns: minmax(0, 1fr) 88px; align-items: center; gap: 8px; }
 @media (pointer: coarse) { .lh-repeat .lh-inspector-input { min-height: var(--touch-target, 44px); } }
+
+/* A phone, or a narrow tablet: the tools are in the thumb's reach and so is the bar, above them. */
+@media (max-width: 600px), (min-width: 1000px) and (max-width: 1100px) and (pointer: coarse) {
+  /* Two rows where they fit, so that the path stays in sight: what is done to the points, which scrolls sideways,
+     and then closing with how they are chosen. */
+  .lh-point-bar {
+    top: auto;
+    bottom: calc(var(--space-3) + var(--tools-room));
+    /* The whole width: the scrolling row asks for none of its own. */
+    width: calc(100% - 2 * var(--space-3));
+    gap: 2px;
+  }
+  /* The second row holds five buttons in either language. */
+  .lh-point-bar > .lh-point-bar-close,
+  .lh-point-bar > .lh-point-bar-group .lh-point-bar-button {
+    padding-inline: 4px;
+  }
+  .lh-point-bar[data-place="top"] {
+    top: var(--point-bar-top, var(--space-3));
+    bottom: auto;
+  }
+  .lh-point-bar-scroll {
+    flex: 1 0 100%;
+    width: 0;
+    flex-wrap: nowrap;
+    /* The first row scrolls from its first control; centering clips the start. */
+    justify-content: flex-start;
+    gap: 2px 8px;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  .lh-point-bar-scroll[data-more-end] {
+    mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+  }
+  .lh-point-bar-scroll[data-more-start] {
+    mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent);
+  }
+  .lh-point-bar-scroll[data-more-start][data-more-end] {
+    mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent);
+  }
+  .lh-point-bar-more {
+    display: block;
+    position: absolute;
+    top: 4px;
+    line-height: 44px;
+    color: var(--text);
+    font-size: 18px;
+    pointer-events: none;
+  }
+  .lh-point-bar-more[data-side="start"] { left: 6px; }
+  .lh-point-bar-more[data-side="end"] { right: 6px; }
+  .lh-point-bar-group {
+    flex: none;
+    flex-wrap: nowrap;
+  }
+  .lh-point-bar-button {
+    flex: none;
+    white-space: nowrap;
+  }
+  .lh-design:has(.lh-point-bar) .lh-selected-bar {
+    display: none;
+  }
+}
+
+/* The handles of one point in numbers, under its row. */
+.lh-point-handles {
+  flex: 1 1 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 8px;
+}
+
+.lh-point-handles .lh-surface-number {
+  width: 100%;
+}
