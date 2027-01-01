@@ -288,6 +288,10 @@ describe("editing on the real path", () => {
       const names = async () => (await nodes(page, id)).map((node) => node.name);
       const oldNames = await names();
       const canvasHeight = async () => (await page.locator(".lh-canvas-view").boundingBox())!.height;
+      // The note about the disk closes by itself after a while and gives its room back: not in the middle of this.
+      const note = page.getByTestId("storage-warning");
+      if (await note.isVisible()) await note.getByRole("button", { name: "Dismiss storage notice" }).click();
+      await note.waitFor({ state: "detached" });
       const roomBefore = await canvasHeight();
       await select(page, "Zdanie A", "Zdanie B", "Lone");
       // For several layers the command stands in their menu.
