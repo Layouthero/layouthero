@@ -56,7 +56,10 @@ import { normalizedStackOrder, stackOrderError } from "./layoutOrder";
 import { layoutItemSetError, normalizedAlignSelf, normalizedKeepsSpace, normalizedMargin, normalizedSizeRel, type AlignSelf, type Margin, type SizeRel } from "./layoutItem";
 import { opacityOperationIssue } from "./opacity";
 import { elementOperationIssue, normalizedElement, type ElementSettings } from "./elements";
+import { batchLinkIssue, isSiteTarget, linkOperationIssue, normalizedLayerLink, withoutSiteLinksInComponent, type LayerLink } from "./links";
 import { normalizedAccessibility, readingOperationIssue, type AccessibilitySettings } from "./reading";
+import { assignPagePaths, fixHomePagePath, normalizePageWeb, normalizeSite, pagePathsError, pageWebShapeError, reservedWebPath, siteShapeError, webPathShapeError, type PageWeb, type SiteSettings } from "./siteSearch";
+import { MAX_SITE_FILES, MAX_SITE_FILES_TOTAL_BYTES, normalizeSiteFiles, siteFileByteLength, siteFileFolderError, siteFilePathError, siteFileTextError, withoutLeadingBom } from "./siteFiles";
 import { canvasColorError, normalizedPaintFields } from "./paintFields";
 import { cleanGuide, guidesError, type Guide, type GuideAxis } from "./guides";
 import type { Rgba } from "./surface";
@@ -328,6 +331,8 @@ export interface NodePatch {
   element?: ElementSettings | null;
   /** Replaces what a screen reader hears of the layer; `null` removes it (export.reading.1). */
   accessibility?: AccessibilitySettings | null;
+  /** Where the layer goes on the site (`links.site.1`); replaces the whole record, `null` removes it. */
+  link?: LayerLink | null;
   /** Drawing order among the siblings of an auto layout (`layout.order.1`); `null` and `0` remove it. */
   stack_order?: number | null;
 }
@@ -450,6 +455,32 @@ export interface OperationUpdateToken {
 export interface OperationDeleteToken {
   kind: "DeleteToken";
   id: Id;
+}
+
+/** A patch of `manifest.site` (`site.search.1`): a key that is absent stays, `null` (and `false` for `hidden`) clears. */
+export interface OperationSetSite {
+  kind: "SetSite";
+  patch: { url?: string | null; icon?: SiteSettings["icon"] | null; hidden?: true | boolean | null };
+}
+
+/** A patch of a page's `web` (`site.search.1`): a key that is absent stays, `null` (and `false` for `hidden`) clears. */
+export interface OperationSetPageWeb {
+  kind: "SetPageWeb";
+  id: Id;
+  patch: { path?: string | null; title?: string | null; description?: string | null; image?: PageWeb["image"] | null; hidden?: true | boolean | null };
+}
+
+/** Add or replace a custom text file on the exported website (`site.files.1`). */
+export interface OperationPutSiteFile {
+  kind: "PutSiteFile";
+  path: string;
+  text: string;
+}
+
+/** Delete a custom text file from the exported website (`site.files.1`). */
+export interface OperationDeleteSiteFile {
+  kind: "DeleteSiteFile";
+  path: string;
 }
 
 /** The language of the project, or of one page when it differs; `null` leaves it to be guessed (export.reading.1). */
@@ -1048,6 +1079,10 @@ export type Operation =
   | OperationMoveTokenCollection
   | OperationMoveTokens
   | OperationSetArtworkTheme
+  | OperationSetSite
+  | OperationSetPageWeb
+  | OperationPutSiteFile
+  | OperationDeleteSiteFile
   | OperationSetLanguage
   | OperationBindToken
   | OperationBindItemToken
@@ -1328,7 +1363,8 @@ function isUnlockOnlyPatch(patch: NodePatch): boolean {
     patch.variant_tokens === undefined &&
     patch.own_size === undefined &&
     patch.element === undefined &&
-    patch.accessibility === undefined
+    patch.accessibility === undefined &&
+    patch.link === undefined
   );
 }
 
@@ -1973,6 +2009,12 @@ function collectTargetIds(operations: Operation[]): Id[] {
         return op.node_id ?? op.page_id;
       case "SetLanguage":
         return op.page_id ?? { value: "language" };
+      case "SetSite":
+      case "PutSiteFile":
+      case "DeleteSiteFile":
+        return { value: "site" };
+      case "SetPageWeb":
+        return op.id;
       case "CreateNode":
         return op.node.id;
       case "CreateToken":
@@ -3220,6 +3262,18 @@ export class DocumentStore {
     const inUse = tokenInUseError(this.currentDoc, next, operations);
     if (inUse) return { ok: false, error: inUse };
 
+    const link = batchLinkIssue(this.currentDoc, next);
+    if (link) {
+      const { node_id, key } = link.place;
+      const override = operations.some((op) => op.kind === "SetOverride" && op.instance_id.value === node_id && op.key === key);
+      return {
+        ok: false,
+        error: override
+          ? commandError("INVALID_OVERRIDE", link.message, { instanceId: node_id, key })
+          : commandError("VALIDATION", link.message),
+      };
+    }
+
     const validation = validateStrict(next);
     if (!validation.ok) {
       return {
@@ -3274,7 +3328,7 @@ export class DocumentStore {
     batchDeleted: Set<string>,
     batchUnlinked: BatchUnlinked
   ): CommandError | null {
-    const textIssue = textOperationIssue(doc, op) ?? opacityOperationIssue(doc, op) ?? elementOperationIssue(doc, op, () => componentsInUse(doc)) ?? readingOperationIssue(doc, op);
+    const textIssue = textOperationIssue(doc, op) ?? opacityOperationIssue(doc, op) ?? elementOperationIssue(doc, op, () => componentsInUse(doc)) ?? readingOperationIssue(doc, op) ?? linkOperationIssue(doc, op);
     if (textIssue) {
       return op.kind === "SetOverride"
         ? commandError("INVALID_OVERRIDE", textIssue, { instanceId: op.instance_id.value, key: op.key })
@@ -3291,6 +3345,7 @@ export class DocumentStore {
             id: op.id.value,
           });
         }
+        const previousFirstId = doc.manifest.pages[0]?.id.value;
         doc.manifest.pages.push({
           id: deepClone(op.id),
           name: op.name.trim(),
@@ -3298,14 +3353,17 @@ export class DocumentStore {
           ordered_root_ids: [],
         });
         changedIds.push(deepClone(op.id));
+        for (const id of fixHomePagePath(doc.manifest.pages, previousFirstId)) changedIds.push({ value: id });
         return null;
       }
       case "DuplicatePage": {
         const nameError = validatePageName(op.name);
         if (nameError) return commandError("VALIDATION", nameError, { id: op.id.value });
+        const previousFirstId = doc.manifest.pages[0]?.id.value;
         const result = duplicatePage(doc, op, batchDeleted);
         if (!result.ok) return commandError(result.code, result.message, { id: op.id.value });
         changedIds.push(...result.changed);
+        for (const id of fixHomePagePath(doc.manifest.pages, previousFirstId)) changedIds.push({ value: id });
         return null;
       }
       case "MoveNodeToPage": {
@@ -3400,11 +3458,13 @@ export class DocumentStore {
             index: op.index,
           });
         }
+        const previousFirstId = doc.manifest.pages[0]?.id.value;
         if (fromIndex !== op.index) {
           const [moved] = doc.manifest.pages.splice(fromIndex, 1);
           doc.manifest.pages.splice(op.index, 0, moved!);
         }
         changedIds.push(deepClone(op.id));
+        for (const id of fixHomePagePath(doc.manifest.pages, previousFirstId)) changedIds.push({ value: id });
         return null;
       }
       case "DeletePage": {
@@ -3467,6 +3527,7 @@ export class DocumentStore {
             ordered_root_ids: [],
           };
           changedIds.push(deepClone(op.replacement_page.id));
+          for (const id of fixHomePagePath(doc.manifest.pages, op.id.value)) changedIds.push({ value: id });
           return null;
         }
         for (const node of target.nodes) {
@@ -3486,8 +3547,10 @@ export class DocumentStore {
           changedIds.push(deepClone(link.id));
         }
         batchDeleted.add(target.id.value);
+        const previousFirstId = doc.manifest.pages[0]?.id.value;
         doc.manifest.pages.splice(pageIdx, 1);
         changedIds.push(deepClone(op.id));
+        for (const id of fixHomePagePath(doc.manifest.pages, previousFirstId)) changedIds.push({ value: id });
         return null;
       }
       case "CreateSection": {
@@ -4740,6 +4803,140 @@ export class DocumentStore {
         changedIds.push(...op.ids.map((id) => deepClone(id)));
         return null;
       }
+      case "SetSite": {
+        if (typeof op.patch !== "object" || op.patch === null || Array.isArray(op.patch)) return commandError("VALIDATION", "SetSite.patch must be an object", { id: "site" });
+        const patch = op.patch as Record<string, unknown>;
+        const unknown = Object.keys(patch).find((key) => key !== "url" && key !== "icon" && key !== "hidden");
+        if (unknown !== undefined) return commandError("VALIDATION", `manifest.site.${unknown} is not a key of a site record`, { id: "site" });
+        if ("url" in patch && patch.url !== null && typeof patch.url !== "string") return commandError("VALIDATION", "manifest.site.url must be a non-empty string", { id: "site" });
+        if ("icon" in patch && patch.icon !== null) {
+          const err = siteShapeError({ icon: patch.icon }, "manifest.site");
+          if (err) return commandError("VALIDATION", err, { id: "site" });
+        }
+        if ("hidden" in patch && patch.hidden !== true && patch.hidden !== null && patch.hidden !== false) return commandError("VALIDATION", "manifest.site.hidden is only true", { id: "site" });
+        const merged: SiteSettings = { ...(doc.manifest.site ?? {}) };
+        if ("url" in patch) { if (patch.url === null) delete merged.url; else merged.url = patch.url as string; }
+        if ("icon" in patch) { if (patch.icon === null) delete merged.icon; else merged.icon = patch.icon as SiteSettings["icon"]; }
+        if ("hidden" in patch) { if (patch.hidden === true) merged.hidden = true; else delete merged.hidden; }
+        const err = siteShapeError(merged, "manifest.site");
+        if (err) return commandError("VALIDATION", err, { id: "site" });
+        const hadUrl = doc.manifest.site?.url !== undefined;
+        const next = normalizeSite(merged);
+        // The first address fixes every page's file name, so a later rename does not move a published page.
+        // The paths that are set are taken first; the assigned set must pass the same checks SetPageWeb makes.
+        const assigned = !hadUrl && next?.url !== undefined
+          ? assignPagePaths(doc.manifest.pages.map((page) => ({ id: page.id.value, name: page.name, web: page.web })))
+          : null;
+        if (assigned) {
+          const err = pagePathsError(assigned, doc.manifest.pages.map((page) => ({ id: page.id.value, name: page.name, web: page.web })));
+          if (err) return commandError("VALIDATION", err, { id: "site" });
+        }
+        if (next) doc.manifest.site = next; else delete doc.manifest.site;
+        if (assigned) {
+          assigned.forEach((path, index) => {
+            const page = doc.manifest.pages[index]!;
+            page.web = normalizePageWeb({ ...(page.web ?? {}), path });
+          });
+        }
+        changedIds.push({ value: "site" });
+        return null;
+      }
+      case "SetPageWeb": {
+        if (typeof op.patch !== "object" || op.patch === null || Array.isArray(op.patch)) return commandError("VALIDATION", "SetPageWeb.patch must be an object", { id: op.id.value });
+        const patch = op.patch as Record<string, unknown>;
+        const unknown = Object.keys(patch).find((key) => !['path', 'title', 'description', 'image', 'hidden'].includes(key));
+        if (unknown !== undefined) return commandError("VALIDATION", `web.${unknown} is not a key of a page web record`, { id: op.id.value });
+        const page = doc.manifest.pages.find((item) => item.id.value === op.id.value);
+        if (!page) return commandError("NODE_NOT_FOUND", `Page ${op.id.value} not found`, { id: op.id.value });
+        if ("path" in patch && patch.path !== null) {
+          const err = webPathShapeError(patch.path, "web.path");
+          if (err) return commandError("VALIDATION", err, { id: op.id.value });
+          const path = patch.path as string;
+          if (reservedWebPath(path)) return commandError("VALIDATION", `web.path '${path}' is a name the export writes itself`, { id: op.id.value });
+          if (doc.manifest.pages[0]?.id.value === op.id.value && path.toLowerCase() !== "index") return commandError("VALIDATION", `web.path '${path}' is not 'index': the first page must use 'index'`, { id: op.id.value });
+          if (path.toLowerCase() === "index" && doc.manifest.pages[0]?.id.value !== op.id.value) return commandError("VALIDATION", "web.path 'index' belongs to the first page", { id: op.id.value });
+          const clash = doc.manifest.pages.find((item) => item.id.value !== op.id.value && item.web?.path?.toLowerCase() === path.toLowerCase());
+          if (clash) return commandError("VALIDATION", `web.path '${path}' is already used by page ${clash.name}`, { id: op.id.value });
+        }
+        if ("image" in patch && patch.image !== null) {
+          const err = pageWebShapeError({ image: patch.image }, "web");
+          if (err) return commandError("VALIDATION", err, { id: op.id.value });
+          const image = patch.image as PageWeb["image"];
+          if (image && "node_id" in image) {
+            const pageNodes = doc.manifest.pages.flatMap((item) => item.nodes);
+            const frame = pageNodes.find((node) => node.id.value === image.node_id.value);
+            if (!frame || frame.kind !== "frame") return commandError("VALIDATION", `web.image.node_id '${image.node_id.value}' is not a frame of this document`, { id: op.id.value });
+            const byId = new Map(pageNodes.map((node) => [node.id.value, node]));
+            let withheld = false;
+            for (let node: typeof frame | undefined = frame; node && !withheld; node = node.parent_id ? byId.get(node.parent_id.value) : undefined) {
+              withheld = node.semantic_role === "private" || node.semantic_role === "confidential";
+            }
+            if (withheld) return commandError("VALIDATION", "web.image.node_id is withheld", { id: op.id.value });
+          }
+        }
+        if ("hidden" in patch && patch.hidden !== true && patch.hidden !== null && patch.hidden !== false) return commandError("VALIDATION", "web.hidden is only true", { id: op.id.value });
+        const merged: PageWeb = { ...(page.web ?? {}) };
+        for (const key of ["path", "title", "description", "image"] as const) {
+          if (key in patch) { if (patch[key] === null) delete merged[key]; else (merged as Record<string, unknown>)[key] = patch[key]; }
+        }
+        if ("hidden" in patch) { if (patch.hidden === true) merged.hidden = true; else delete merged.hidden; }
+        const err = pageWebShapeError(merged, "web");
+        if (err) return commandError("VALIDATION", err, { id: op.id.value });
+        const next = normalizePageWeb(merged);
+        if (next) page.web = next; else delete page.web;
+        changedIds.push(deepClone(op.id));
+        return null;
+      }
+      case "PutSiteFile": {
+        const pathErr = siteFilePathError(op.path, "manifest.site.files.path");
+        if (pathErr) return commandError("VALIDATION", pathErr, { id: "site" });
+        const pageSlugs = assignPagePaths(doc.manifest.pages.map((page) => ({ id: page.id.value, name: page.name, web: page.web })));
+        const lower = op.path.toLowerCase();
+        const first = lower.split("/")[0]!;
+        const pageClashIndex = pageSlugs.findIndex((slug) => first === `${slug.toLowerCase()}.html` || first === `${slug.toLowerCase()}.css`);
+        if (pageClashIndex >= 0) {
+          const page = doc.manifest.pages[pageClashIndex]!;
+          return commandError("VALIDATION", `manifest.site.files path '${op.path}' is used by page ${page.name}`, { id: "site" });
+        }
+        const textErr = siteFileTextError(op.text, "manifest.site.files.text");
+        if (textErr) return commandError("VALIDATION", textErr, { id: "site" });
+        const cleanText = withoutLeadingBom(op.text);
+        const existing = doc.manifest.site?.files ?? [];
+        const nextFiles = existing.filter((file) => file.path.toLowerCase() !== lower);
+        nextFiles.push({ path: op.path, text: cleanText });
+        if (nextFiles.length > MAX_SITE_FILES) {
+          return commandError("VALIDATION", `manifest.site.files can have at most ${MAX_SITE_FILES} files`, { id: "site" });
+        }
+        const folderErr = siteFileFolderError(nextFiles.map((file) => file.path), "manifest.site.files");
+        if (folderErr) return commandError("VALIDATION", folderErr, { id: "site" });
+        const totalBytes = nextFiles.reduce((sum, file) => sum + siteFileByteLength(file.text), 0);
+        if (totalBytes > MAX_SITE_FILES_TOTAL_BYTES) {
+          return commandError("VALIDATION", `manifest.site.files can have at most ${MAX_SITE_FILES_TOTAL_BYTES} bytes in total`, { id: "site" });
+        }
+        const next = normalizeSite({ ...(doc.manifest.site ?? {}), files: normalizeSiteFiles(nextFiles) });
+        if (next) doc.manifest.site = next;
+        else delete doc.manifest.site;
+        changedIds.push({ value: "site" });
+        return null;
+      }
+      case "DeleteSiteFile": {
+        if (typeof op.path !== "string" || op.path.length === 0) {
+          return commandError("VALIDATION", "manifest.site.files.path must be a non-empty string", { id: "site" });
+        }
+        const existing = doc.manifest.site?.files ?? [];
+        const lower = op.path.toLowerCase();
+        const found = existing.some((file) => file.path.toLowerCase() === lower);
+        if (!found) {
+          return commandError("VALIDATION", `manifest.site.files '${op.path}' not found`, { id: "site" });
+        }
+        const remaining = existing.filter((file) => file.path.toLowerCase() !== lower);
+        const { files: _old, ...restSite } = doc.manifest.site ?? {};
+        const next = normalizeSite({ ...restSite, ...(remaining.length > 0 ? { files: remaining } : {}) });
+        if (next) doc.manifest.site = next;
+        else delete doc.manifest.site;
+        changedIds.push({ value: "site" });
+        return null;
+      }
       case "SetLanguage": {
         const page = op.page_id ? doc.manifest.pages.find((item) => item.id.value === op.page_id!.value) : undefined;
         if (op.page_id && !page) {
@@ -5662,6 +5859,10 @@ export class DocumentStore {
         if (!stored.ok) return commandError("VALIDATION", stored.error.message, stored.error.details);
         doc.components = stored.value;
         const snapshot = deepClone(stored.value);
+        // A published library is shared: links to this project's pages and layers go.
+        for (const component of snapshot) {
+          withoutSiteLinksInComponent(component, (target) => !isSiteTarget(target));
+        }
         const sets = doc.component_sets ?? [];
         const contentHash = libraryContentHash(snapshot, sets);
         const releases = doc.library?.releases ?? [];
@@ -6457,6 +6658,11 @@ function applyNodePatchFields(node: Node, patch: NodePatch): void {
     const accessibility = normalizedAccessibility(cloned.accessibility);
     if (accessibility) node.accessibility = accessibility;
     else delete node.accessibility;
+  }
+  if (cloned.link !== undefined) {
+    const link = normalizedLayerLink(cloned.link);
+    if (link) node.link = link;
+    else delete node.link;
   }
   if (cloned.stack_order !== undefined) {
     // 0 is what a layer without the field has.

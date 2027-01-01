@@ -89,6 +89,26 @@ describe("width variants in the exports", () => {
     expect(new Set(classes).size).toBe(2);
   });
 
+  it.each([["the usual variant", 0], ["the variant of a range", 1]])("gives a place its id where only %s links to it", (_name, component) => {
+    const linked = (raw: Raw) => {
+      otherWords(raw);
+      const nodes = raw.manifest.pages[0]!.nodes;
+      nodes[0]!.children.push("goal");
+      nodes.push({ ...structuredClone(nodes[1]!), id: "goal", name: "Prices", kind: "rect", component_ref: null, overrides: {} } as unknown as RawNode);
+      (raw.components[component]!.nodes[1]! as unknown as { link: unknown }).link = { to: "node:goal" };
+      raw.manifest.required_features.push("links.site.1");
+      raw.manifest.required_features.sort();
+    };
+    for (const html of [
+      file(exportHtml(page(linked), { format: "html" }), "index.html"),
+      exportFittedWebsite(page(linked, false), { format: "html" })!.files.find((item) => item.path.endsWith(".html"))!.content,
+    ]) {
+      const address = /href="#([^"]+)"/.exec(html)?.[1];
+      expect(address).toBeDefined();
+      expect(ids(html)).toContain(address);
+    }
+  });
+
   it("writes both copies in React and Tailwind", () => {
     const react = exportReact(page(otherWords), { format: "react" }).files.map((item) => String(item.content)).join("\n");
     expect(react).toContain("lh-id-plain-at-phone");

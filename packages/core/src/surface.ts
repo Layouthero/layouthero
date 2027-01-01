@@ -2,6 +2,7 @@
 // Optional `Node.surface`. Format version stays 1; old documents omit the field.
 // Authored values are stored. Clamping and raster samples are derived.
 
+import { retargetLinks } from "./links";
 import { drawingBoxError, type DrawingBox } from "./icons";
 import { itemTokensError } from "./surfaceTokens";
 import type { Batch } from "./commands";
@@ -624,7 +625,25 @@ export function surfaceGraphError(nodes: readonly Node[]): string | null {
  * for a layer that was not copied: a mask then stays the original one, which `exists` tells from a layer that
  * the document does not have. Changes `node` in place.
  */
-export function pointToCopies(node: Node, copyOf: (id: string) => string | undefined, exists: (id: string) => boolean = () => true): void {
+export function pointToCopies(
+  node: Node,
+  copyOf: (id: string) => string | undefined,
+  exists: (id: string) => boolean = () => true,
+  pageOf: (id: string) => string | undefined = () => undefined,
+): void {
+  // Site links inside what was copied point at the copies, the rest stays.
+  const remapTarget = (target: string): string => {
+    if (target.startsWith("node:")) {
+      const copy = copyOf(target.slice(5));
+      return copy !== undefined ? `node:${copy}` : target;
+    }
+    if (target.startsWith("page:")) {
+      const copy = pageOf(target.slice(5));
+      return copy !== undefined ? `page:${copy}` : target;
+    }
+    return target;
+  };
+  retargetLinks(node, remapTarget);
   const surface = node.surface;
   if (!surface || (!surface.boolean && !surface.mask)) return;
   const next: NodeSurface = { ...surface };

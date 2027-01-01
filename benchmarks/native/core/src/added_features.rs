@@ -301,6 +301,24 @@ pub(crate) const ADDED_FEATURES: &[AddedFeature] = &[
         document: |_| false,
     },
     AddedFeature {
+        name: crate::links::LINKS_SITE_FEATURE,
+        node: crate::links::node_uses_site_link,
+        component: crate::links::component_uses_site_link,
+        document: |_| false,
+    },
+    AddedFeature {
+        name: crate::site_search::SITE_SEARCH_FEATURE,
+        node: |_| false,
+        component: |_| false,
+        document: crate::site_search::document_uses_site_search,
+    },
+    AddedFeature {
+        name: crate::site_files::SITE_FILES_FEATURE,
+        node: |_| false,
+        component: |_| false,
+        document: crate::site_files::document_uses_site_files,
+    },
+    AddedFeature {
         name: reading::EXPORT_READING_FEATURE,
         node: reading::node_uses_accessibility,
         component: paint_fields::no_component_field,

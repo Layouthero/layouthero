@@ -1,0 +1,25 @@
+{
+  "note": "Where a link of page p-a leads after DuplicatePage of p-a as p-c: a layer and the page itself are the copies, everything else stays. `node:@x` is the copy of layer x.",
+  "links": {
+    "card": [
+      "node:screen2",
+      "node:@screen2"
+    ],
+    "loose": [
+      "page:p-a",
+      "page:p-c"
+    ],
+    "pinned": [
+      "page:p-b",
+      "page:p-b"
+    ],
+    "back": [
+      "node:screen3",
+      "node:screen3"
+    ],
+    "holder": [
+      "https://example.com/a",
+      "https://example.com/a"
+    ]
+  }
+}

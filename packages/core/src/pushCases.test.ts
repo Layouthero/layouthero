@@ -134,6 +134,7 @@ function fieldOf(node: Node, field: string): unknown {
     case "text_language": return node.text?.language ?? null;
     case "style": return node.style ?? null;
     case "opacity": return node.opacity ?? null;
+    case "link": return node.link ?? null;
     case "icon": return node.icon?.name ?? null;
     case "bindings": return Object.fromEntries(Object.entries(node.token_bindings ?? {}).flatMap(([key, id]) => (id ? [[key, id.value]] : [])));
     case "asset_ref": return node.asset_ref;

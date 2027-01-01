@@ -4,6 +4,7 @@ import type { SlotProblem } from "./slots";
 import { componentUsage, planInstanceSwap } from "./components";
 import { canonicalJson, type Component, type Document, type Id, type Node } from "./index";
 import { sha256HexSync } from "./hash";
+import { withoutSiteLinksInComponent } from "./links";
 import { pictureRefs } from "./assetRefs";
 
 export interface LibraryContractFingerprint {
@@ -564,12 +565,18 @@ export interface LibraryDiffEntry {
 
 /** Per-component fingerprints of a component list (what a release stores in its manifest). */
 export function libraryRecordsOf(components: readonly Component[]): LibraryReleaseComponentRecord[] {
-  return components.map((component) => ({
-    id: component.id.value,
-    name: component.name,
-    contract_hash: componentContractHash(component),
-    content_hash: componentContentHash(component),
-  }));
+  // A release holds no internal links, so the live library is fingerprinted the same way;
+  // otherwise a just-published library would at once look changed.
+  return components.map((component) => {
+    const stripped = structuredClone(component);
+    withoutSiteLinksInComponent(stripped, (target) => !target.startsWith("page:") && !target.startsWith("node:"));
+    return {
+      id: component.id.value,
+      name: component.name,
+      contract_hash: componentContractHash(stripped),
+      content_hash: componentContentHash(stripped),
+    };
+  });
 }
 
 /**

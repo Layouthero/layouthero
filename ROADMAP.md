@@ -10,7 +10,7 @@ An exported page is a real web page. One small version after another, in this or
 - [x] A place of its own in a layout (0.5.1)
 - [x] A layout for every width (0.5.2)
 - [x] Tags, headings and site checks (0.5.3)
-- [ ] **Pages and links.** Several linked pages, with a title and description for search engines.
+- [x] Links, sharing and files of your own (0.5.4)
 - [ ] **Shapes and crop.** More shapes, a pencil, and cropping and flipping on the canvas.
 - [ ] **Variable fonts.** Weight and width as a scale instead of separate files.
 

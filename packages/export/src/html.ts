@@ -40,6 +40,7 @@ import {
   type Id,
   type Page,
   type Paint,
+  nodeForRange,
 } from "@layouthero/core";
 import type {
   CutPlace,
@@ -48,6 +49,7 @@ import type {
   ExportDiagnostic,
   ExportContext,
   ExportProvenance,
+  PageHeadMeta,
 } from "./types";
 import { isSupportedKind } from "./types";
 import { needsOwnBox, type ExtraRule } from "./strokeBox";
@@ -76,11 +78,14 @@ import { editorDifferences } from "./editorDifferences";
 import { fontFaceCss } from "./fontFaces";
 import { blockClasses, blockSpacing, breakPieces, listTree, prettyNode, followsText, RIGHT_TO_LEFT, splitParagraphs, textReach, textWrappers, webkitRagged, type ItemBlock, type ListBlock, type ParagraphBlock } from "./textBlocks";
 import { layerTrim, textCharacters, textCss, textFont } from "./textCss";
-import { hasRangeTextSize, scriptVariables, linkGroups, textParts, type TextPart } from "./runCss";
+import { hasRangeTextSize, scriptVariables, linkGroups, textParts, type LinkGroup, type TextPart } from "./runCss";
+import { newTabNote, buildSiteLinks, type SiteLinks } from "./siteLinks";
 import { EMOJI_STYLE, emojiExported, emojiPieces, wholeEmojiParts } from "./emojiCss";
 import { CJK_STYLE, cjkLanguageOfNode, withCjkFamily } from "./cjkCss";
-import { responsiveCss, type PartsOf, type ResponsiveCss } from "./responsive";
+import { mediaQuery, responsiveCss, type PartsOf, type ResponsiveCss } from "./responsive";
+import { COLLAPSED, landsAtTop } from "./hiddenTargets";
 import { exportPages, pageClass, uniqueDiagnostics } from "./pages";
+import { documentSetsSiteSearch, EMPTY_PREPARED_SITE, pageHead, REACT_SITE_NO_HEAD_MESSAGE, siteDocumentFiles, siteNote, unpreparedSiteNotes } from "./siteSharing";
 import { expandWithLooks, statePlan, withLookNodes, type ExportControl, type StatePlan } from "./controlStates";
 import { rulesCss, type RuleWords, type StateRule } from "./stateRules";
 import { looksOf, withAdded, type Looks } from "./looks";
@@ -719,6 +724,83 @@ function escapeHtml(value: string): string {
 /** Whether a link inside this layer would sit inside another link or a button, which HTML does not allow. */
 const isInteractive = (node: Node): boolean => ["a", "button"].includes(tagOf(node));
 
+/** Tags whose layer is itself written as an <a> when it links. Every other tag keeps its element around the link. */
+const DIRECT_LINK_TAGS: ReadonlySet<string> = new Set(["div", "span", "button", "a"]);
+
+/** A linked layer is written as an <a> itself: no element tag, or div, span, button or a. */
+const directLayerLink = (node: Node): boolean => {
+  const tag = node.element?.tag;
+  return tag === undefined || DIRECT_LINK_TAGS.has(tag);
+};
+
+/** Reset of what the browser gives a link, so a link looks like the layer did; the focus ring stays. */
+const SITE_LINK_RESET_CSS = ":where(a.lh-site-link) {\n  color: inherit;\n  text-decoration: none;\n  font: inherit;\n}\n";
+
+/** The hidden phrase a new-tab link carries for screen readers; it takes no space and paints nothing. */
+const NEW_TAB_HIDDEN_CSS = "position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);clip-path:inset(50%);white-space:nowrap;border:0;top:0;left:0";
+const NEW_TAB_HIDDEN_JSX = '{position: "absolute", width: "1px", height: "1px", padding: 0, margin: "-1px", overflow: "hidden", clip: "rect(0,0,0,0)", clipPath: "inset(50%)", whiteSpace: "nowrap", border: 0, top: 0, left: 0}';
+
+function newTabPhraseHtml(context: ExportContext): string {
+  const note = newTabNote(context.language ?? "en");
+  const lang = note.lang ? ` lang="${note.lang}"` : "";
+  return `<span${lang} style="${NEW_TAB_HIDDEN_CSS}">${escapeHtml(note.text)}</span>`;
+}
+
+function newTabPhraseJsx(context: ExportContext): string {
+  const note = newTabNote(context.language ?? "en");
+  const lang = note.lang ? 'lang: "en", ' : "";
+  return `React.createElement("span", {${lang}style: ${NEW_TAB_HIDDEN_JSX}}, ${JSON.stringify(note.text)})`;
+}
+
+/** The layer a finding names: a layer of a component points at its instance. */
+const holderOf = (node: Node, context: ExportContext): Id => context.templateLayers?.get(node.id.value) ?? node.id;
+
+/** One site-link finding, written once for each link it names. Never names a target. */
+function reportSiteLink(context: ExportContext, diags: ExportDiagnostic[], node: Node, ruleId: string, message: string): void {
+  const key = `${ruleId}\n${node.id.value}\n${message}`;
+  context.reportedSiteLinks ??= new Set();
+  if (context.reportedSiteLinks.has(key)) return;
+  context.reportedSiteLinks.add(key);
+  diags.push({ ruleId, severity: "warning", nodeId: holderOf(node, context), message });
+}
+
+/** A run link that goes nowhere in this export: state the holder and never the target. */
+function reportRunLinkMissing(node: Node, context: ExportContext, diags: ExportDiagnostic[]): void {
+  const holder = holderOf(node, context);
+  reportSiteLink(context, diags, node, "SITE_LINK_TARGET_MISSING", `Layer ${holder.value}: a link in its text points to a target that is not part of this export, so it is written as plain text.`);
+}
+
+/** A layer link that goes nowhere in this export: state the holder and never the target. */
+function reportLayerLinkMissing(node: Node, context: ExportContext, diags: ExportDiagnostic[]): void {
+  const holder = holderOf(node, context);
+  reportSiteLink(context, diags, node, "SITE_LINK_TARGET_MISSING", `Layer ${holder.value}: the target of its link is not part of this export, so it is written without a link.`);
+}
+
+/** A layer link under another link or a button: written without an anchor, and reported once. */
+function reportLayerLinkNested(node: Node, context: ExportContext, diags: ExportDiagnostic[]): void {
+  const holder = holderOf(node, context);
+  reportSiteLink(context, diags, node, "SITE_LINK_NESTED", `Layer ${holder.value}: its link lies inside a link or a button, so it is written without its address.`);
+}
+
+function emittedLinkOf(node: Node, context: ExportContext, diags: ExportDiagnostic[], insideControl: boolean): { href: string; newTab: boolean; name: string } | undefined {
+  if (node.link?.to === undefined) return undefined;
+  if (insideControl) {
+    reportLayerLinkNested(node, context, diags);
+    return undefined;
+  }
+  if (!context.siteLinks || context.pageId === undefined) return undefined;
+  const result = context.siteLinks.resolve(node.link.to, context.pageId);
+  if (result.ok) return { href: result.href, newTab: node.link.new_tab === true && result.kind === "address", name: context.siteLinks.nameOf(node.link.to) };
+  reportLayerLinkMissing(node, context, diags);
+  return undefined;
+}
+
+/**
+ * The name of a linked layer that says nothing itself: its own name, or, when the layer is marked decorative and so
+ * names a drawing rather than a way, the name of where the link leads.
+ */
+const nameOfEmptyLink = (node: Node, link: { name: string }): string => (node.accessibility?.decorative ? link.name || node.name : node.name);
+
 /** The layers that lie inside a link or a button, themselves included. */
 function insideInteractive(document: Document, node: Node): boolean {
   const nodes = nodesById(document);
@@ -772,21 +854,47 @@ function placedElement(node: Node, control: ExportControl | undefined, element: 
 }
 
 /** The parts of a text layer with ranges; a link that has no place in HTML is left out and reported. */
-function layerParts(node: Node, document: Document, diags: ExportDiagnostic[]): TextPart[] | undefined {
+function layerParts(node: Node, document: Document, context: ExportContext, diags: ExportDiagnostic[], insideSelf: boolean): TextPart[] | undefined {
   const theme = effectiveArtworkTheme(document);
   const written = textParts(node, resolveNodeTypography(document, node, theme), document.fonts, diags);
   const whole = written && document.script_fonts?.emoji ? wholeEmojiParts(written) : written;
   // A part in another typeface has the same letters behind it.
   const language = cjkLanguageOfNode(node, document);
   const parts = language ? whole?.map((part) => (part.style?.fontFamily ? { ...part, style: { ...part.style, fontFamily: withCjkFamily(part.style.fontFamily, language, node.text!.characters) } } : part)) : whole;
-  if (!parts?.some((part) => part.link) || !insideInteractive(document, node)) return parts;
-  diags.push({
-    ruleId: "TEXT_LINK_NESTED",
-    severity: "warning",
-    nodeId: node.id,
-    message: `A link in the text of layer ${node.id.value} lies inside a link or a button, so it is written without its address.`,
+  if (!parts?.some((part) => part.link)) return parts;
+  if (insideSelf || insideInteractive(document, node)) {
+    diags.push({
+      ruleId: "TEXT_LINK_NESTED",
+      severity: "warning",
+      nodeId: node.id,
+      message: `A link in the text of layer ${node.id.value} lies inside a link or a button, so it is written without its address.`,
+    });
+    return parts.map(({ link: _, newTab: __, siteLink: ___, ...part }) => part);
+  }
+  const links = context.siteLinks;
+  if (!links || context.pageId === undefined) return parts;
+  let changed = false;
+  const out: TextPart[] = parts.map((part) => {
+    if (part.link === undefined) return part;
+    const result = links.resolve(part.link, context.pageId!);
+    if (!result.ok) {
+      changed = true;
+      reportRunLinkMissing(node, context, diags);
+      const { link: _link, newTab: _newTab, siteLink: _siteLink, ...plain } = part;
+      return plain;
+    }
+    const legacy = result.kind === "address" && part.newTab !== true;
+    // Today's address run link keeps its href as written and its bytes; only new fields change it.
+    if (legacy) return part;
+    changed = true;
+    const next: TextPart = { ...part, link: result.href };
+    if (part.newTab === true && result.kind === "address") next.newTab = true;
+    else delete next.newTab;
+    if (!legacy) next.siteLink = true;
+    else delete next.siteLink;
+    return next;
   });
-  return parts.map(({ link: _, ...part }) => part);
+  return changed ? out : parts;
 }
 
 type ParagraphPiece = { part: TextPart; index: number; text: string };
@@ -797,7 +905,7 @@ function paragraphsOf(node: Node, parts: readonly TextPart[] | undefined): Parag
 }
 
 /** The pieces of one paragraph in their links. */
-const paragraphLinks = (pieces: readonly ParagraphPiece[]) =>
+const paragraphLinks = (pieces: readonly ParagraphPiece[]): Array<LinkGroup & { parts: { part: TextPart; index: number; text: string; last: boolean }[] }> =>
   linkGroups(pieces.map((piece) => piece.part)).map((group) => ({
     ...group,
     parts: group.parts.map(({ index }) => ({ ...pieces[index]!, last: index === pieces.length - 1 })),
@@ -866,9 +974,10 @@ const lettersJsx = (letters: string): string => `React.createElement("span", {cl
 /** The parts of one link group as HTML; `text` writes the letters of a part. */
 function groupHtml(
   node: Node,
-  group: { link?: string; parts: { part: TextPart; index: number; text?: string; last?: boolean }[] },
+  group: { link?: string; newTab?: true; siteLink?: true; parts: { part: TextPart; index: number; text?: string; last?: boolean }[] },
   rules: Set<string>,
   text: (value: string, last: boolean) => string,
+  context: ExportContext,
 ): string {
   const inner = group.parts
     .map(({ part, index, text: piece, last }) => {
@@ -883,7 +992,16 @@ function groupHtml(
     })
     .join("");
   if (!group.link) return inner;
-  return `<a href="${escapeHtml(group.link)}" rel="noopener noreferrer">${inner}</a>`;
+  const attrs = group.newTab
+    ? ` href="${escapeHtml(group.link)}" target="_blank" rel="noopener"`
+    : ` href="${escapeHtml(group.link)}" rel="noopener noreferrer"`;
+  let className = "";
+  if (group.siteLink) {
+    context.usedSiteLinkReset = true;
+    className = ' class="lh-site-link"';
+  }
+  const note = group.newTab ? newTabPhraseHtml(context) : "";
+  return `<a${attrs}${className}>${inner}${note}</a>`;
 }
 
 /**
@@ -898,9 +1016,10 @@ function textHtml(
   document: Document,
   context: ExportContext,
   diags: ExportDiagnostic[],
+  insideSelf = false,
 ): { html: string; rules: string[]; element?: string; hidden?: boolean } {
   const node = prettyNode(layer);
-  const parts = layerParts(node, document, diags);
+  const parts = layerParts(node, document, context, diags, insideSelf);
   const trim = writtenTrim(node, document, context, diags);
   const wrappers = wrappersOf(node, document, context, trim);
   const spacing = blockSpacing(node);
@@ -931,7 +1050,7 @@ function textHtml(
     const paragraphs = paragraphsOf(node, parts);
     const content = (at: number) => {
       const groups = paragraphLinks(paragraphs[at]!);
-      const written = groups.map((group) => groupHtml(node, group, rules, inline)).join("") + (endsInLink(node, groups, clamped) ? "<span></span>" : "") || "<br>";
+      const written = groups.map((group) => groupHtml(node, group, rules, inline, context)).join("") + (endsInLink(node, groups, clamped) ? "<span></span>" : "") || "<br>";
       return sign || webkitSign ? `<span class="${name}__f">${written}</span>` : written;
     };
     const tree = listTree(node);
@@ -959,7 +1078,7 @@ function textHtml(
     }
   } else if (parts) {
     const groups = linkGroups(parts);
-    html = groups.map((group) => groupHtml(node, group, rules, writeText)).join("") + (endsInLink(node, groups, clamped) ? "<span></span>" : "");
+    html = groups.map((group) => groupHtml(node, group, rules, writeText, context)).join("") + (endsInLink(node, groups, clamped) ? "<span></span>" : "");
   } else {
     html = lettersHtml(writeText(textCharacters(node.text!)));
   }
@@ -999,9 +1118,9 @@ function textHtml(
 const isColumn = (node: Node) => askedTag(node) === "button" || textVerticalAlignOf(node.text) !== undefined || textTrimOf(node.text) !== undefined;
 
 /** The same as arguments of `React.createElement`, and the element the text stands in. */
-function textJsx(layer: Node, document: Document, context: ExportContext, diags: ExportDiagnostic[]): { jsx: string; element?: string; rules: string[]; hidden?: boolean } {
+function textJsx(layer: Node, document: Document, context: ExportContext, diags: ExportDiagnostic[], insideSelf = false): { jsx: string; element?: string; rules: string[]; hidden?: boolean } {
   const node = prettyNode(layer);
-  const parts = layerParts(node, document, diags);
+  const parts = layerParts(node, document, context, diags, insideSelf);
   const trim = writtenTrim(node, document, context, diags);
   const wrappers = wrappersOf(node, document, context, trim);
   const spacing = blockSpacing(node);
@@ -1025,7 +1144,15 @@ function textJsx(layer: Node, document: Document, context: ExportContext, diags:
       })
       .join(", ");
     if (!item.link) return inner;
-    return `React.createElement("a", {href: ${JSON.stringify(item.link)}, rel: "noopener noreferrer", style: {color: "inherit", textDecoration: "none"}}, ${inner})`;
+    const site = item as { newTab?: true; siteLink?: true };
+    const extra = [
+      site.newTab ? 'target: "_blank"' : "",
+      site.newTab ? 'rel: "noopener"' : 'rel: "noopener noreferrer"',
+      site.siteLink ? 'className: "lh-site-link"' : "",
+    ].filter(Boolean).join(", ");
+    if (site.siteLink) context.usedSiteLinkReset = true;
+    const note = site.newTab ? `, ${newTabPhraseJsx(context)}` : "";
+    return `React.createElement("a", {href: ${JSON.stringify(item.link)}, ${extra}, style: {color: "inherit", textDecoration: "none"}}, ${inner}${note})`;
   };
   let jsx: string;
   let element: string | undefined;
@@ -1358,8 +1485,8 @@ function drawingHtml(node: Node, drawing: string, glass: Glass, drawingName: str
 }
 
 /** The words and the drawing of one layer; `glass` is what its declarations took from the drawing. */
-function ownHtml(node: Node, document: Document, context: ExportContext, diags: ExportDiagnostic[], glass: Glass, drawingName?: string): HtmlContent {
-  const text = node.text && "characters" in node.text ? textHtml(node, document, context, diags) : undefined;
+function ownHtml(node: Node, document: Document, context: ExportContext, diags: ExportDiagnostic[], glass: Glass, drawingName?: string, insideSelf = false): HtmlContent {
+  const text = node.text && "characters" in node.text ? textHtml(node, document, context, diags, insideSelf) : undefined;
   const drawing = networkDrawing(node, { ...context, document }, diags);
   const name = drawing === null ? undefined : (drawingName ?? drawingLabel(node));
   return {
@@ -1429,9 +1556,12 @@ function exportNode(
   parent: Node | null = null,
   shownByRange: ReadonlySet<string> = new Set(),
   writeRule: NodeRuleWriter = oneRulePerNode,
+  insideControl = false,
 ): { html: string; css: string; diagnostics: ExportDiagnostic[] } {
   const diags: ExportDiagnostic[] = [];
   const cssRules: string[] = [];
+  const emittedLayerLink = emittedLinkOf(node, context, diags, insideControl);
+  const insideSelf = insideControl || isInteractive(node) || emittedLayerLink !== undefined;
 
   reportUnsupported(node, diags);
 
@@ -1445,12 +1575,13 @@ function exportNode(
   cssRules.push(...beside.flatMap((item) => extraRuleText(node, item).split("\n")));
 
   let childrenHtml = "";
-  const around = context.within;
-  context.within = withinLayer(node, around);
+  const aroundWithin = context.within;
+  context.within = withinLayer(node, aroundWithin);
+  if (emittedLayerLink) context.within = { ...context.within, link: true };
   for (const childId of node.children) {
     const child = nodesById(document).get(childId.value);
     if (child) {
-      const result = exportNode(child, document, context, node, shownByRange, writeRule);
+      const result = exportNode(child, document, context, node, shownByRange, writeRule, insideSelf);
       childrenHtml += result.html;
       for (const line of result.css.split("\n")) {
         if (line.trim()) cssRules.push(line);
@@ -1458,13 +1589,13 @@ function exportNode(
       diags.push(...result.diagnostics);
     }
   }
-  context.within = around;
+  context.within = aroundWithin;
 
   // Under looks a layer can hold other words or another drawing: each stands once, and the rules show one.
   const looks = context.looks as Looks<HtmlContent> | undefined;
   const baseTag = tagOf(node);
   const { spoken, drawingName } = voice(node, baseTag, isNetworkNode(node), document, diags);
-  const variants = looks?.contents.get(node.id.value) ?? [ownHtml(node, document, context, diags, glass, drawingName)];
+  const variants = looks?.contents.get(node.id.value) ?? [ownHtml(node, document, context, diags, glass, drawingName, insideSelf)];
   cssRules.push(...variants.flatMap((variant) => variant.rules).flatMap((item) => item.split("\n")));
   let innerHtml = variants.length > 1 ? variants.map((variant, index) => `<span class="lh__w lh__w${index}">${variant.html}</span>`).join("") : variants[0]!.html;
   innerHtml += childrenHtml;
@@ -1474,37 +1605,65 @@ function exportNode(
     innerHtml = `<svg width="0" height="0" aria-hidden="true" style="position:absolute">${allFilters.join("")}</svg>${innerHtml}`;
   }
 
+  const around = emittedLayerLink !== undefined && !directLayerLink(node);
   const control = looks?.controls.get(node.id.value);
   const written = placedElement(node, control, element, context);
-  const tag = written.tag;
+  const tag = emittedLayerLink !== undefined ? (around ? written.tag : "a") : written.tag;
   const role = written.attributes.role ?? node.element?.role ?? spoken.role;
   const empty = !hasWords(node, document);
+  const linked = emittedLayerLink !== undefined && !around;
+  const newTab = emittedLayerLink?.newTab === true;
+  const noteText = newTab ? newTabNote(context.language ?? "en").text : "";
+  const emptyName = emittedLayerLink ? nameOfEmptyLink(node, emittedLayerLink) : node.name;
   const ariaLabel =
     spoken.label !== undefined
       ? spoken.label
-      : !looks?.named.has(node.id.value) && needsName(node, tag) && empty && !spoken.hidden
-        ? node.name
+      : !looks?.named.has(node.id.value) && needsName(node, tag, linked) && empty && !(spoken.hidden && !emittedLayerLink)
+        ? emptyName
         : null;
-  const hidden = spoken.hidden || (ariaLabel === null && saysNothing(node, variants, null, looks));
+  // A link is heard even when its layer is artwork: only what is drawn inside it is decoration.
+  const hidden = !emittedLayerLink && (spoken.hidden || (ariaLabel === null && saysNothing(node, variants, null, looks)));
   const extraAttrs = Object.entries(written.attributes)
     .filter(([name]) => name !== "role")
     .map(([name, value]) => ` ${name}="${value}"`)
     .join("");
-  // A link of a layer has no address, and an <a> without one takes no focus on its own.
+  const directLabel = linked && newTab && ariaLabel !== null ? `${ariaLabel}${noteText}` : ariaLabel;
+  const anchor = context.siteLinks?.targetAnchor(node.id.value);
   const roleAttrs =
+    (anchor !== undefined && !around ? ` id="${escapeHtml(anchor)}"` : "") +
     (tag === "button" ? ` type="${node.element?.submit ? "submit" : "button"}"` : "") +
     (role ? ` role="${escapeHtml(role)}"` : "") +
-    (tag === "a" && !control && !written.attributes.tabindex ? ' tabindex="0"' : "") +
+    (tag === "a" && !control && !written.attributes.tabindex && !emittedLayerLink ? ' tabindex="0"' : "") +
     extraAttrs +
-    (ariaLabel === null ? "" : ` aria-label="${escapeHtml(ariaLabel)}"`) +
+    (directLabel === null ? "" : ` aria-label="${escapeHtml(directLabel)}"`) +
     (hidden ? ' aria-hidden="true"' : "") +
     (spoken.selected ? ' aria-selected="true"' : "");
   const modeAttrs = modeWords(context, node.modes, () => modesAt(document, node));
   const language = cjkLanguageOfNode(node, document);
   const shown = shownByRange.has(node.id.value) || (looks?.layers.has(node.id.value) ?? false);
   const shared = looks?.shared.get(node.id.value);
-  const html = `<${tag}${roleAttrs}${modeAttrs}${language ? ` lang="${language}"` : ""} class="${nodeToHtmlClass(node, shown)} ${escapeHtml(rule.classes)}${shared ? ` ${shared}` : ""}">${innerHtml}</${tag}>`;
-
+  const classes = `${nodeToHtmlClass(node, shown)} ${escapeHtml(rule.classes)}${shared ? ` ${shared}` : ""}`;
+  if (!emittedLayerLink) {
+    const html = `<${tag}${roleAttrs}${modeAttrs}${language ? ` lang="${language}"` : ""} class="${classes}">${innerHtml}</${tag}>`;
+    return { html, css: cssRules.join("\n"), diagnostics: diags };
+  }
+  context.usedSiteLinkReset = true;
+  const linkAttrs = ` href="${escapeHtml(emittedLayerLink.href)}"${newTab ? ' target="_blank" rel="noopener"' : ""}`;
+  if (!around) {
+    const linkNote = newTab && ariaLabel === null ? newTabPhraseHtml(context) : "";
+    const html = `<a${linkAttrs}${roleAttrs}${modeAttrs}${language ? ` lang="${language}"` : ""} class="${classes} lh-site-link">${innerHtml}${linkNote}</a>`;
+    return { html, css: cssRules.join("\n"), diagnostics: diags };
+  }
+  const innerRaw = spoken.label ?? (!hasWords(node, document) ? nameOfEmptyLink(node, emittedLayerLink) : undefined);
+  const innerName = newTab && innerRaw !== undefined ? `${innerRaw}${noteText}` : innerRaw;
+  const innerLabelled = innerName !== undefined;
+  const linkNote = newTab && !innerLabelled ? newTabPhraseHtml(context) : "";
+  const innerAttributes =
+    (anchor !== undefined ? ` id="${escapeHtml(anchor)}"` : "") +
+    (innerLabelled ? ` aria-label="${escapeHtml(innerName!)}"` : "");
+  const link = `<a${linkAttrs}${innerAttributes} class="${classes} lh-site-link">${innerHtml}${linkNote}</a>`;
+  // A heading or landmark keeps its tag around the link; display:contents keeps the layout.
+  const html = `<${tag}${roleAttrs}${modeAttrs}${language ? ` lang="${language}"` : ""} style="display:contents">${link}</${tag}>`;
   return { html, css: cssRules.join("\n"), diagnostics: diags };
 }
 
@@ -1532,7 +1691,8 @@ function hasWords(node: Node, document: Document): boolean {
 }
 
 /** Whether an empty layer takes its name as its label: a button or a link. */
-function needsName(node: Node, tag: string): boolean {
+function needsName(node: Node, tag: string, linked = false): boolean {
+  if (linked && tag === "a") return true;
   if (node.element?.tag) return tag === "button" || tag === "a";
   return tag === "button" || tag === "a" || node.semantic_role === "button" || node.semantic_role === "link";
 }
@@ -1545,6 +1705,39 @@ function rootNodes(page: Page): Node[] {
 function collectAllRootNodes(document: Document): Node[] {
   return document.manifest.pages.flatMap(rootNodes);
 }
+
+/**
+ * The rules for the places something links to that a width range hides, themselves or with a layer around them: see
+ * `hiddenTargets.ts`. Only where the media rules of the range are written at all.
+ */
+function hiddenTargetCss(document: Document, context: ExportContext, selector: (node: Node) => string): string {
+  const ranges = document.manifest.breakpoints ?? [];
+  if (ranges.length === 0 || !context.siteLinks) return "";
+  const blocks: string[] = [];
+  for (const range of ranges) {
+    const rules = new Set<string>();
+    for (const page of document.manifest.pages) {
+      const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
+      for (const node of page.nodes) {
+        const anchor = context.siteLinks.targetAnchor(node.id.value);
+        if (anchor === undefined) continue;
+        const chain: Node[] = [];
+        for (let at: Node | undefined = node; at && chain.length <= page.nodes.length; at = at.parent_id ? byId.get(at.parent_id.value) : undefined) chain.push(at);
+        // A frame that does not fill the width keeps its values: nothing in it is hidden by a media rule.
+        if (chain.at(-1)!.size_mode[0] !== "fill") continue;
+        const hidden = chain.filter((item) => !nodeForRange(item, range.id.value).visible);
+        if (hidden.length === 0) continue;
+        for (const item of hidden) rules.add(`  ${selector(item)} { display: block !important; ${COLLAPSED} }`);
+        rules.add(`  ${landsAtTop(anchor)}`);
+      }
+    }
+    if (rules.size > 0) blocks.push([`@media ${mediaQuery(range.min_width, range.max_width)} {`, ...rules, "}"].join("\n"));
+  }
+  return blocks.length > 0 ? `${blocks.join("\n")}\n` : "";
+}
+
+/** The media rules with those of the hidden link targets after them, which have the last word. */
+const withHiddenTargets = (responsive: ResponsiveCss, hidden: string): ResponsiveCss => (hidden === "" ? responsive : { ...responsive, css: responsive.css + hidden });
 
 /**
  * The elements around the letters of a text whose margins follow its sizes (a trim, what painted letters
@@ -1571,7 +1764,7 @@ const alternativeNodes = ({ alternatives }: ExportExpansion): Node[] => [...alte
 /** Media rules of the HTML export: the same declarations as the base rules, per width range. */
 function htmlResponsiveCss(document: Document, context: ExportContext, alternatives?: ExportExpansion["alternatives"]): ResponsiveCss {
   const selector = (node: Node) => `.${cssClassName(node)}`;
-  return responsiveCss(
+  const responsive = responsiveCss(
     document,
     (node, parent, diags, frame) =>
       new Map(nodeCssLines(node, parent, document, context, diags, undefined, undefined, undefined, frame).map((line) => [line.property, line.value])),
@@ -1580,21 +1773,24 @@ function htmlResponsiveCss(document: Document, context: ExportContext, alternati
     textBoxParts(document, context, selector),
     alternatives,
   );
+  return withHiddenTargets(responsive, hiddenTargetCss(document, context, selector));
 }
 
 /** React styles are inline, so its media rules target the node class with `!important`. */
 function reactResponsiveCss(document: Document, context: ExportContext, alternatives: ExportExpansion["alternatives"]): ResponsiveCss {
-  return responsiveCss(
+  const selector = (node: Node) => `.lh-id-${escapeCssIdent(node.id.value)}`;
+  const responsive = responsiveCss(
     document,
     (node, parent, diags, frame) =>
       new Map(
         nodeStyle(node, parent, document, diags, context.options.rasterFills, context.options.fontMetrics, undefined, undefined, undefined, false, context.options.cutTexts, context.options.animatedPictures, frame).map(([key, value]) => [toCssProperty(key), value]),
       ),
-    (node) => `.lh-id-${escapeCssIdent(node.id.value)}`,
+    selector,
     true,
-    textBoxParts(document, context, (node) => `.lh-id-${escapeCssIdent(node.id.value)}`),
+    textBoxParts(document, context, selector),
     alternatives,
   );
+  return withHiddenTargets(responsive, hiddenTargetCss(document, context, selector));
 }
 
 const interactiveKind = (node: Node): "a" | "button" | null => {
@@ -1613,7 +1809,7 @@ function htmlLooks(plan: StatePlan, context: ExportContext, languages: readonly 
     content: (node, document, diags) => {
       const glass: Glass = { ground: {}, drawing: {} };
       nodeStyle(node, null, document, [], context.options.rasterFills, context.options.fontMetrics, undefined, undefined, glass, false, context.options.cutTexts, context.options.animatedPictures);
-      const written = ownHtml(node, document, context, diags, glass);
+      const written = ownHtml(node, document, context, diags, glass, undefined, isInteractive(node) || node.link?.to !== undefined);
       return { written, key: `${written.html}\n${written.rules.join("\n")}` };
     },
     named: (written, extra) => ({ ...written, html: `${written.html}${extra}` }),
@@ -1724,8 +1920,9 @@ function modesOf(document: Document, context: ExportContext, also: readonly Node
 }
 
 /** The pages of every HTML-based export; they differ only in how a node's declarations are written. */
-export function htmlParts(source: Document, options: ExportOptions, writeRule: NodeRuleWriter = oneRulePerNode, languages?: readonly string[], fitsWindow = false): HtmlParts {
+export function htmlParts(source: Document, options: ExportOptions, writeRule: NodeRuleWriter = oneRulePerNode, languages?: readonly string[], fitsWindow = false, siteLinks?: SiteLinks): HtmlParts {
   const spoken = languages ?? exportPages(source).map((page) => page.lang);
+  const links = siteLinks ?? buildSiteLinks(source);
   const expanded = expandForExport(source);
   const planned = planElements(fromPageOrigin(expanded.document), expanded.templateLayers);
   const placed = planned.document;
@@ -1744,6 +1941,9 @@ export function htmlParts(source: Document, options: ExportOptions, writeRule: N
     cutAtEdge: framesCutAtTheirEdge(document),
     fitsWindow,
     privateLayers: expanded.privateLayers,
+    siteLinks: links,
+    templateLayers: expanded.templateLayers,
+    reportedSiteLinks: new Set(),
     diagnostics: [...expanded.diagnostics, ...planned.diagnostics, ...editorDifferences(expanded, [...(options.fonts ?? []), ...(options.projectFonts ?? [])], options.emojiFont, options.cjkFonts)],
   };
 
@@ -1765,6 +1965,7 @@ export function htmlParts(source: Document, options: ExportOptions, writeRule: N
   let nodeCss = "";
   const bodies = merged.manifest.pages.map((page, index) => {
     context.language = spoken[index];
+    context.pageId = page.id.value;
     const parts: string[] = [];
     for (const root of rootNodes(page)) {
       const result = exportNode(root, merged, context, null, responsive.shownByRange, writeRule);
@@ -1786,7 +1987,7 @@ export function htmlParts(source: Document, options: ExportOptions, writeRule: N
     tokenCss: tokenVariablesCss(merged, context),
     modeCss: (declare) => (context.modes ? modeRules(context.modes.axes, context.modes.said, [...context.modes.used], declare) : ""),
     // Tailwind has a reset of its own, and its classes say the same for each element.
-    boxCss: (options.format === "tailwind" ? "" : RESET_CSS) + documentBoxCss(rest),
+    boxCss: (options.format === "tailwind" ? "" : RESET_CSS) + documentBoxCss(rest) + (context.usedSiteLinkReset ? SITE_LINK_RESET_CSS : ""),
     nodeCss,
     responsiveCss: responsive.css,
     stateRules: looks?.rules ?? [],
@@ -1798,7 +1999,17 @@ export function htmlParts(source: Document, options: ExportOptions, writeRule: N
 }
 
 /** A complete page. `head` is what brings the styles. */
-export function htmlPage({ title, lang }: { title: string; lang: string }, head: string[], body: string): string {
+export function htmlPage({ title, lang, meta }: { title: string; lang: string; meta?: PageHeadMeta }, head: string[], body: string): string {
+  const tags: string[] = [];
+  if (meta?.description !== undefined) tags.push(`<meta name="description" content="${escapeHtml(meta.description)}">`);
+  if (meta?.robotsNoindex) tags.push(`<meta name="robots" content="noindex">`);
+  if (meta?.ogTitle !== undefined) tags.push(`<meta property="og:title" content="${escapeHtml(meta.ogTitle)}">`);
+  if (meta?.ogDescription !== undefined) tags.push(`<meta property="og:description" content="${escapeHtml(meta.ogDescription)}">`);
+  if (meta?.ogType !== undefined) tags.push(`<meta property="og:type" content="${escapeHtml(meta.ogType)}">`);
+  if (meta?.ogUrl !== undefined) tags.push(`<meta property="og:url" content="${escapeHtml(meta.ogUrl)}">`);
+  if (meta?.ogImage !== undefined) tags.push(`<meta property="og:image" content="${escapeHtml(meta.ogImage)}">`);
+  if (meta?.icon !== undefined) tags.push(`<link rel="icon" href="${escapeHtml(meta.icon)}">`);
+  if (meta?.canonical !== undefined) tags.push(`<link rel="canonical" href="${escapeHtml(meta.canonical)}">`);
   return [
     "<!DOCTYPE html>",
     `<html lang="${lang}">`,
@@ -1806,6 +2017,7 @@ export function htmlPage({ title, lang }: { title: string; lang: string }, head:
     "<meta charset=\"UTF-8\">",
     `<meta name="viewport" content="width=device-width, initial-scale=1.0">`,
     `<title>${escapeHtml(title)}</title>`,
+    ...tags,
     ...head,
     "</head>",
     "<body>",
@@ -1818,23 +2030,34 @@ export function htmlPage({ title, lang }: { title: string; lang: string }, head:
 /** One HTML file and one CSS file per page, first page first. The first page is `index.html`: a web server opens it by itself. */
 export function exportHtml(source: Document, options: ExportOptions): ExportResult {
   const pages = exportPages(source);
+  const links = buildSiteLinks(source);
+  const prepared = options.site ?? EMPTY_PREPARED_SITE;
   const files: ExportResult["files"] = [];
   const found: ExportDiagnostic[] = [];
-  for (const page of pages) {
-    const { bodies, fontCss, tokenCss, boxCss, nodeCss, responsiveCss, lookCss, stateRules, stateWords, diagnostics } = htmlParts(page.document, options, undefined, [page.lang]);
+  for (const [index, page] of pages.entries()) {
+    const { bodies, fontCss, tokenCss, boxCss, nodeCss, responsiveCss, lookCss, stateRules, stateWords, diagnostics } = htmlParts(page.document, options, undefined, [page.lang], false, links);
     const css = fontCss + tokenCss + boxCss + nodeCss + responsiveCss + lookCss + rulesCss(stateRules, stateWords);
+    const sourcePage = source.manifest.pages[index] ?? page.document.manifest.pages[0]!;
+    const head = pageHead(source, sourcePage, page.slug, page.title, prepared);
     // Document text (a font or token name) must not end the style element; in CSS "\/" means "/".
-    files.push({ path: `${page.slug}.html`, content: htmlPage(page, ["<style>", css.replaceAll("</", "<\\/"), "</style>"], bodies[0] ?? "") }, { path: `${page.slug}.css`, content: css });
+    files.push({ path: `${page.slug}.html`, content: htmlPage({ title: head.title, lang: page.lang, meta: head.meta }, ["<style>", css.replaceAll("</", "<\\/"), "</style>"], bodies[0] ?? "") }, { path: `${page.slug}.css`, content: css });
     found.push(...diagnostics);
   }
-  const diagnostics = uniqueDiagnostics(found);
+  const siteDocs = siteDocumentFiles(
+    source,
+    pages.map((page, index) => ({ id: source.manifest.pages[index]?.id.value ?? page.document.manifest.pages[0]!.id.value, slug: page.slug, page: source.manifest.pages[index] ?? page.document.manifest.pages[0]! })),
+  );
+  files.push(...siteDocs.files);
+  const diagnostics = uniqueDiagnostics([...found, ...prepared.diagnostics, ...siteDocs.diagnostics, ...(options.site === undefined ? unpreparedSiteNotes(source) : [])]);
   files.push(...iconNoticeFiles(source));
+  const siteFiles = [...prepared.files, ...siteDocs.customFiles];
 
   return {
     format: "html",
     revision: source.manifest.revision,
     documentId: source.manifest.document_id,
     files,
+    ...(siteFiles.length > 0 ? { siteFiles } : {}),
     diagnostics,
     provenance: collectProvenance(expandWithLooks(source).document),
     supported: !diagnostics.some((d) => d.severity === "error"),
@@ -1852,7 +2075,7 @@ interface ReactContent {
 }
 
 /** The words and the drawing of one layer; `glass` is what its declarations took from the drawing. */
-function ownReact(node: Node, document: Document, context: ExportContext, diags: ExportDiagnostic[], glass: Glass, drawingName?: string): ReactContent {
+function ownReact(node: Node, document: Document, context: ExportContext, diags: ExportDiagnostic[], glass: Glass, drawingName?: string, insideSelf = false): ReactContent {
   const drawing = networkDrawing(node, { ...context, document }, diags);
   let drawn = "";
   if (drawing !== null) {
@@ -1862,7 +2085,7 @@ function ownReact(node: Node, document: Document, context: ExportContext, diags:
     const ground = Object.keys(glass.ground).length > 0 ? `React.createElement("span", { "aria-hidden": true, style: ${JSON.stringify(glass.ground)} }), ` : "";
     drawn = `${ground}React.createElement("svg", { ${frame}, ${spoken}, style: ${JSON.stringify({ ...NETWORK_SVG_STYLE, ...glass.drawing })}, dangerouslySetInnerHTML: { __html: ${JSON.stringify(drawing)} } })`;
   }
-  const text = node.text && "characters" in node.text ? textJsx(node, document, context, diags) : undefined;
+  const text = node.text && "characters" in node.text ? textJsx(node, document, context, diags, insideSelf) : undefined;
   return {
     jsx: [text?.jsx, drawn].filter(Boolean).join(", "),
     rules: text?.rules ?? [],
@@ -1884,9 +2107,12 @@ function exportReactNode(
   document: Document,
   context: ExportContext,
   parent: Node | null = null,
+  insideControl = false,
 ): { component: string; rules: string[]; diagnostics: ExportDiagnostic[] } {
   const diags: ExportDiagnostic[] = [];
   const rules: string[] = [];
+  const emittedLayerLink = emittedLinkOf(node, context, diags, insideControl);
+  const insideSelf = insideControl || isInteractive(node) || emittedLayerLink !== undefined;
   reportUnsupported(node, diags);
   diags.push(...variableReports(node, document, null));
   const className = `LH${escapeCssIdent(node.id.value).replaceAll("-", "_")}`;
@@ -1907,15 +2133,19 @@ function exportReactNode(
   if (bound) styleProps.push(`color: ${JSON.stringify(reactDrawingColor(bound, node, document))}`);
 
   const styleObj = `{${styleProps.join(",")}}`;
+  // What an <a> takes from the browser is put back to what is around it, unless the layer says it itself.
+  const linkDefaults = ['color: "inherit"', 'textDecoration: "none"', 'font: "inherit"'].filter((item) => !styleProps.some((own) => own.startsWith(item.slice(0, item.indexOf(":") + 1))));
+  const linkStyleObj = `{${[...linkDefaults, ...styleProps].join(",")}}`;
 
   let childrenJsx = "";
   let childComponents = "";
-  const around = context.within;
-  context.within = withinLayer(node, around);
+  const aroundWithin = context.within;
+  context.within = withinLayer(node, aroundWithin);
+  if (emittedLayerLink) context.within = { ...context.within, link: true };
   for (const childId of node.children) {
     const child = nodesById(document).get(childId.value);
     if (child) {
-      const result = exportReactNode(child, document, context, node);
+      const result = exportReactNode(child, document, context, node, insideSelf);
       const childClassName = `LH${escapeCssIdent(child.id.value).replaceAll("-", "_")}`;
       childrenJsx += `React.createElement(${childClassName}, null), `;
       childComponents += result.component + "\n\n";
@@ -1923,50 +2153,93 @@ function exportReactNode(
       diags.push(...result.diagnostics);
     }
   }
-  context.within = around;
+  context.within = aroundWithin;
 
   // Under looks a layer can hold other words or another drawing: each stands once, and the rules show one.
   const looks = context.looks as Looks<ReactContent> | undefined;
   const baseTag = tagOf(node);
   const { spoken, drawingName } = voice(node, baseTag, isNetworkNode(node), document, diags);
-  const variants = looks?.contents.get(node.id.value) ?? [ownReact(node, document, context, diags, glass, drawingName)];
+  const variants = looks?.contents.get(node.id.value) ?? [ownReact(node, document, context, diags, glass, drawingName, insideSelf)];
   const own =
     variants.length > 1
       ? variants.map((variant, index) => `React.createElement("span", { className: "lh__w lh__w${index}" }${variant.jsx ? `, ${variant.jsx}` : ""})`).join(", ")
       : variants[0]!.jsx;
   if (own) childrenJsx = `${own}, ${childrenJsx}`;
   const element = variants.find((variant) => variant.element)?.element;
+  const around = emittedLayerLink !== undefined && !directLayerLink(node);
   const control = looks?.controls.get(node.id.value);
   const written = placedElement(node, control, element, context);
-  const tag = written.tag;
+  const tag = emittedLayerLink !== undefined ? (around ? written.tag : "a") : written.tag;
   const role = written.attributes.role ?? node.element?.role ?? spoken.role;
   const empty = !hasWords(node, document);
+  const linked = emittedLayerLink !== undefined && !around;
+  const newTab = emittedLayerLink?.newTab === true;
+  const noteText = newTab ? newTabNote(context.language ?? "en").text : "";
+  const emptyName = emittedLayerLink ? nameOfEmptyLink(node, emittedLayerLink) : node.name;
   const ariaLabel =
     spoken.label !== undefined
       ? spoken.label
-      : !looks?.named.has(node.id.value) && needsName(node, tag) && empty && !spoken.hidden
-        ? node.name
+      : !looks?.named.has(node.id.value) && needsName(node, tag, linked) && empty && !(spoken.hidden && !emittedLayerLink)
+        ? emptyName
         : null;
-  const hidden = spoken.hidden || (ariaLabel === null && saysNothing(node, variants, null, looks));
+  // A link is heard even when its layer is artwork: only what is drawn inside it is decoration.
+  const hidden = !emittedLayerLink && (spoken.hidden || (ariaLabel === null && saysNothing(node, variants, null, looks)));
+  const directLabel = linked && newTab && ariaLabel !== null ? `${ariaLabel}${noteText}` : ariaLabel;
+  const anchor = context.siteLinks?.targetAnchor(node.id.value);
+  const classAttr = `lh-node lh-kind-${escapeCssIdent(node.kind)} lh-id-${escapeCssIdent(node.id.value)}${looks?.shared.has(node.id.value) ? ` ${looks.shared.get(node.id.value)}` : ""}`;
   const attrs = [
-    `className: "lh-node lh-kind-${escapeCssIdent(node.kind)} lh-id-${escapeCssIdent(node.id.value)}${looks?.shared.has(node.id.value) ? ` ${looks.shared.get(node.id.value)}` : ""}"`,
-    `style: ${styleObj}`,
+    `className: "${classAttr}${emittedLayerLink && !around ? " lh-site-link" : ""}"`,
+    `style: ${emittedLayerLink && !around ? linkStyleObj : styleObj}`,
+    ...(anchor !== undefined && !around ? [`id: ${JSON.stringify(anchor)}`] : []),
     ...(tag === "button" ? [`type: "${node.element?.submit ? "submit" : "button"}"`] : []),
     ...(cjkLanguageOfNode(node, document) ? [`lang: ${JSON.stringify(cjkLanguageOfNode(node, document))}`] : []),
     ...(role ? [`role: ${JSON.stringify(role)}`] : []),
-    ...(tag === "a" && !control && !written.attributes.tabindex ? ["tabIndex: 0"] : []),
+    ...(tag === "a" && !control && !written.attributes.tabindex && !emittedLayerLink ? ["tabIndex: 0"] : []),
     ...Object.entries(written.attributes).filter(([name]) => name !== "role").map(([name, value]) => reactAttribute(name, value)),
-    ...(ariaLabel === null ? [] : [`"aria-label": ${JSON.stringify(ariaLabel)}`]),
+    ...(directLabel === null ? [] : [`"aria-label": ${JSON.stringify(directLabel)}`]),
     ...(hidden ? ['"aria-hidden": true'] : []),
     ...(spoken.selected ? ['"aria-selected": true'] : []),
+    ...(emittedLayerLink && !around ? [`href: ${JSON.stringify(emittedLayerLink.href)}`, ...(newTab ? [`target: "_blank"`, `rel: "noopener"`] : [])] : []),
   ].join(", ");
   rules.push(...variants.flatMap((variant) => variant.rules));
   const allFilters = [...filters, ...(looks?.filtersOf(node.id.value) ?? [])];
   if (allFilters.length > 0) {
     childrenJsx = `React.createElement("svg", { width: 0, height: 0, "aria-hidden": true, style: { position: "absolute" }, dangerouslySetInnerHTML: { __html: ${JSON.stringify(allFilters.join(""))} } }), ${childrenJsx}`;
   }
-  const content = childrenJsx ? `React.createElement(React.Fragment, null, ${childrenJsx.replace(/,\s*$/, "")})` : "null";
-  const component = `${childComponents}export const ${className} = () => React.createElement("${tag}", { ${attrs} }, ${content});`;
+  const linkNote = emittedLayerLink && newTab && ariaLabel === null ? `, ${newTabPhraseJsx(context)}` : "";
+  const content = childrenJsx || linkNote ? `React.createElement(React.Fragment, null, ${[childrenJsx.replace(/,\s*$/, ""), linkNote.replace(/^, /, "")].filter(Boolean).join(", ")})` : "null";
+  let created: string;
+  if (!emittedLayerLink) {
+    created = `React.createElement("${tag}", { ${attrs} }, ${content})`;
+  } else if (!around) {
+    context.usedSiteLinkReset = true;
+    created = `React.createElement("a", { ${attrs} }, ${content})`;
+  } else {
+    context.usedSiteLinkReset = true;
+    const innerRaw = spoken.label ?? (!hasWords(node, document) ? nameOfEmptyLink(node, emittedLayerLink) : undefined);
+    const innerName = newTab && innerRaw !== undefined ? `${innerRaw}${noteText}` : innerRaw;
+    const innerLabelled = innerName !== undefined;
+    const innerNote = newTab && !innerLabelled ? `, ${newTabPhraseJsx(context)}` : "";
+    const innerContent = childrenJsx || innerNote ? `React.createElement(React.Fragment, null, ${[childrenJsx.replace(/,\s*$/, ""), innerNote.replace(/^, /, "")].filter(Boolean).join(", ")})` : "null";
+    const innerAttrs = [
+      `href: ${JSON.stringify(emittedLayerLink.href)}`,
+      ...(newTab ? [`target: "_blank"`, `rel: "noopener"`] : []),
+      `className: "${classAttr} lh-site-link"`,
+      `style: ${linkStyleObj}`,
+      ...(anchor !== undefined ? [`id: ${JSON.stringify(anchor)}`] : []),
+      ...(innerLabelled ? [`"aria-label": ${JSON.stringify(innerName)}`] : []),
+    ].join(", ");
+    const outerAttrs = [
+      `style: {display: "contents"}`,
+      ...(role ? [`role: ${JSON.stringify(role)}`] : []),
+      ...(cjkLanguageOfNode(node, document) ? [`lang: ${JSON.stringify(cjkLanguageOfNode(node, document))}`] : []),
+      ...(ariaLabel === null || innerLabelled ? [] : [`"aria-label": ${JSON.stringify(ariaLabel)}`]),
+      ...(hidden ? ['"aria-hidden": true'] : []),
+      ...(spoken.selected ? ['"aria-selected": true'] : []),
+    ].join(", ");
+    created = `React.createElement("${tag}", { ${outerAttrs} }, React.createElement("a", { ${innerAttrs} }, ${innerContent}))`;
+  }
+  const component = `${childComponents}export const ${className} = () => ${created};`;
 
   return { component, rules, diagnostics: diags };
 }
@@ -1988,7 +2261,7 @@ function reactLooks(plan: StatePlan, context: ExportContext, languages: readonly
     content: (node, document, diags) => {
       const glass: Glass = { ground: {}, drawing: {} };
       nodeStyle(node, null, document, [], rasterFills, fontMetrics, undefined, undefined, glass, false, cutTexts, context.options.animatedPictures);
-      const written = ownReact(node, document, context, diags, glass);
+      const written = ownReact(node, document, context, diags, glass, undefined, isInteractive(node) || node.link?.to !== undefined);
       return { written, key: `${written.jsx}\n${written.rules.join("\n")}` };
     },
     named: (written, extra) => ({ ...written, jsx: [written.jsx, extra].filter(Boolean).join(", ") }),
@@ -2010,6 +2283,9 @@ function reactParts(source: Document, options: ExportOptions) {
     componentMap: new Map(),
     cutAtEdge: framesCutAtTheirEdge(start),
     privateLayers: expanded.privateLayers,
+    siteLinks: buildSiteLinks(source),
+    templateLayers: expanded.templateLayers,
+    reportedSiteLinks: new Set(),
     diagnostics: [],
   };
   modesOf(start, context, [...(plan?.lookNodes ?? []), ...alternativeNodes(expanded)]);
@@ -2041,6 +2317,7 @@ export function exportReact(source: Document, options: ExportOptions): ExportRes
   context.privateLayers = expanded.privateLayers;
   for (const [index, page] of document.manifest.pages.entries()) {
     context.language = languages[index];
+    context.pageId = page.id.value;
     for (const root of rootNodes(page)) {
       const result = exportReactNode(root, document, context);
       componentCode += result.component + "\n\n";
@@ -2057,6 +2334,7 @@ export function exportReact(source: Document, options: ExportOptions): ExportRes
   diagnostics.push(...responsive.diagnostics);
   if (looks) diagnostics = uniqueDiagnostics([...diagnostics, ...looks.diagnostics]);
   diagnostics = inStoredIds(diagnostics, withAdded(expanded, plan));
+  if (documentSetsSiteSearch(source)) diagnostics = [...diagnostics, siteNote(REACT_SITE_NO_HEAD_MESSAGE, "info")];
   const stylesheet = `Document-${fileNamePart(document.manifest.document_id.value)}.react.css`;
   // The page that takes these components has no other stylesheet of ours, so the rule of the letters comes along.
   const lettersCss = componentCode.includes(`className: "${LETTERS}"`) ? `${LETTERS_CSS}\n` : "";
@@ -2142,9 +2420,10 @@ export function exportBaseCss(source: Document, options: ExportOptions): string 
   const languages = exportPages(source).map((page) => page.lang);
   for (const [index, page] of document.manifest.pages.entries()) {
     context.language = languages[index];
+    context.pageId = page.id.value;
     for (const root of rootNodes(page)) exportNode(root, document, context);
   }
-  return fontFaceCss({ document: plan ? withLookNodes(document, plan.lookNodes) : document }, options) + buildBaseCss(document, context) + beside;
+  return fontFaceCss({ document: plan ? withLookNodes(document, plan.lookNodes) : document }, options) + buildBaseCss(document, context) + beside + (context.usedSiteLinkReset ? SITE_LINK_RESET_CSS : "");
 }
 
 /**

@@ -501,11 +501,36 @@ pub(crate) fn duplicate_page(
     for node in &copy.nodes {
         layers.insert(node.id.clone(), next()?);
     }
+    // A copy keeps the words and the hiding, not the file name: a second page may not claim it.
+    // A social picture that is a frame of this page points at the frame's copy.
+    if let Some(web) = copy.web.as_mut().and_then(serde_json::Value::as_object_mut) {
+        web.remove("path");
+        if let Some(image) = web
+            .get_mut("image")
+            .and_then(serde_json::Value::as_object_mut)
+        {
+            if let Some(serde_json::Value::String(node_id)) = image.get_mut("node_id") {
+                if let Ok(id) = Id::parse(node_id) {
+                    if let Some(copy_id) = layers.get(&id) {
+                        *node_id = copy_id.as_str().to_string();
+                    }
+                }
+            }
+        }
+    }
     let layer = |id: &Id| layers.get(id).unwrap_or(id).clone();
     for node in &mut copy.nodes {
         node.id = layer(&node.id);
         node.parent_id = node.parent_id.as_ref().map(layer);
         node.children = node.children.iter().map(layer).collect();
+        // A link to a layer of the page, or to the page itself, is one to the copy.
+        lh_core::links::retarget_links(node, &|target| {
+            if let Some(to) = target.strip_prefix("node:") {
+                let copy = Id::parse(to).ok().and_then(|to| layers.get(&to).cloned())?;
+                return Some(format!("node:{copy}"));
+            }
+            (target.strip_prefix("page:") == Some(id.as_str())).then(|| format!("page:{new_id}"))
+        });
         // A mask and the arguments of a boolean shape are layers of the same page.
         if let Some(surface) = &mut node.surface {
             let renamed = |id: &mut String| {

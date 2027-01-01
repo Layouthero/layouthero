@@ -14,7 +14,7 @@ import type { Page } from "playwright";
 import { parseId, type LayoutGrid, type Node } from "@layouthero/core";
 import { boxDocument, boxNode, exportAndEngineBoxes } from "../export/layoutBoxes.test.util.ts";
 import { randomFrameGrids } from "../canvas/frameFromCellsGrids.test.util.ts";
-import { canvasOf, cutOffByNextPage, importFile, nodesOf, pack, pointAt, select, startRealApp, storedJsonWhen, storedProject, storedWhen, until, withScreen, type RealApp, type StoredDocument, type StoredNode } from "../test/realApp.ts";
+import { canvasOf, cutOffByNextPage, importFile, nodesOf, pack, pointAt, select, settledProject, startRealApp, storedJsonWhen, storedProject, storedWhen, until, withScreen, type RealApp, type StoredDocument, type StoredNode } from "../test/realApp.ts";
 
 let app: RealApp;
 beforeAll(async () => {
@@ -492,7 +492,7 @@ describe("frame from cells", () => {
       await page.locator('[data-testid="canvas-cell-range"][data-column="2"][data-row="2"][data-columns="1"][data-rows="1"]').waitFor();
       await page.waitForTimeout(350);
       expect(await page.locator('[data-testid="canvas-cell-range"]').count()).toBe(1);
-      expect((await storedProject(page, id)).document.manifest.revision).toBe(1);
+      expect((await settledProject(page, id)).document.manifest.revision).toBe(1);
 
       // A tap on a second cell starts a new range.
       await page.touchscreen.tap(cell32[0], cell32[1]);

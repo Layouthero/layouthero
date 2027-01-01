@@ -1,0 +1,2464 @@
+{
+ "validation": [
+  {
+   "kind": "site",
+   "context": "manifest.site",
+   "input": {
+    "url": "https://example.com/"
+   },
+   "ok": true
+  },
+  {
+   "kind": "site",
+   "context": "manifest.site",
+   "input": {
+    "url": "https://example.com/folder/"
+   },
+   "ok": true
+  },
+  {
+   "kind": "site",
+   "context": "manifest.site",
+   "input": {
+    "url": "https://example.com"
+   },
+   "ok": true
+  },
+  {
+   "kind": "site",
+   "context": "manifest.site",
+   "input": {},
+   "ok": true
+  },
+  {
+   "kind": "site",
+   "context": "manifest.site",
+   "input": {
+    "hidden": true
+   },
+   "ok": true
+  },
+  {
+   "kind": "site",
+   "context": "manifest.site",
+   "input": {
+    "icon": {
+     "asset_ref": "aa"
+    }
+   },
+   "ok": true
+  },
+  {
+   "kind": "site",
+   "context": "manifest.site",
+   "input": {
+    "url": "https://example.com",
+    "icon": {
+     "asset_ref": "aa"
+    },
+    "hidden": true
+   },
+   "ok": true
+  },
+  {
+   "kind": "site",
+   "context": "manifest.site",
+   "input": {
+    "url": "http://example.com"
+   },
+   "ok": false,
+   "error": "manifest.site.url must start with https://"
+  },
+  {
+   "kind": "site",
+   "context": "manifest.site",
+   "input": {
+    "url": "https://"
+   },
+   "ok": false,
+   "error": "manifest.site.url needs a host"
+  },
+  {
+   "kind": "site",
+   "context": "manifest.site",
+   "input": {
+    "url": "https://user@example.com"
+   },
+   "ok": false,
+   "error": "manifest.site.url cannot have a user or password"
+  },
+  {
+   "kind": "site",
+   "context": "manifest.site",
+   "input": {
+    "url": "https://user:pass@example.com"
+   },
+   "ok": false,
+   "error": "manifest.site.url cannot have a user or password"
+  },
+  {
+   "kind": "site",
+   "context": "manifest.site",
+   "input": {
+    "url": "https://example.com?x=1"
+   },
+   "ok": false,
+   "error": "manifest.site.url cannot have a query or a hash"
+  },
+  {
+   "kind": "site",
+   "context": "manifest.site",
+   "input": {
+    "url": "https://example.com#top"
+   },
+   "ok": false,
+   "error": "manifest.site.url cannot have a query or a hash"
+  },
+  {
+   "kind": "site",
+   "context": "manifest.site",
+   "input": {
+    "url": "https://exa mple.com"
+   },
+   "ok": false,
+   "error": "manifest.site.url cannot have spaces, controls or a backslash"
+  },
+  {
+   "kind": "site",
+   "context": "manifest.site",
+   "input": {
+    "url": "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "ok": false,
+   "error": "manifest.site.url can have at most 200 characters"
+  },
+  {
+   "kind": "site",
+   "context": "manifest.site",
+   "input": {
+    "url": 42
+   },
+   "ok": false,
+   "error": "manifest.site.url must be a non-empty string"
+  },
+  {
+   "kind": "site",
+   "context": "manifest.site",
+   "input": {
+    "hidden": false
+   },
+   "ok": false,
+   "error": "manifest.site.hidden is only true"
+  },
+  {
+   "kind": "site",
+   "context": "manifest.site",
+   "input": {
+    "other": []
+   },
+   "ok": false,
+   "error": "manifest.site.other is not a key of a site record"
+  },
+  {
+   "kind": "site",
+   "context": "manifest.site",
+   "input": {
+    "icon": {
+     "asset_ref": ""
+    }
+   },
+   "ok": false,
+   "error": "manifest.site.icon.asset_ref must be a non-empty string"
+  },
+  {
+   "kind": "site",
+   "context": "manifest.site",
+   "input": {
+    "icon": {
+     "asset_ref": "aa",
+     "extra": 1
+    }
+   },
+   "ok": false,
+   "error": "manifest.site.icon.extra is not a key of an icon"
+  },
+  {
+   "kind": "site",
+   "context": "manifest.site",
+   "input": "https://example.com",
+   "ok": false,
+   "error": "manifest.site must be an object"
+  },
+  {
+   "kind": "url",
+   "context": "url",
+   "input": "https://example.com/folder",
+   "ok": true
+  },
+  {
+   "kind": "url",
+   "context": "url",
+   "input": "https://",
+   "ok": false,
+   "error": "url needs a host"
+  },
+  {
+   "kind": "url",
+   "context": "url",
+   "input": "http://example.com",
+   "ok": false,
+   "error": "url must start with https://"
+  },
+  {
+   "kind": "url",
+   "context": "url",
+   "input": "https://example.com?x",
+   "ok": false,
+   "error": "url cannot have a query or a hash"
+  },
+  {
+   "kind": "url",
+   "context": "url",
+   "input": "https://a@b",
+   "ok": false,
+   "error": "url cannot have a user or password"
+  },
+  {
+   "kind": "url",
+   "context": "url",
+   "input": "https://example.com\\x",
+   "ok": false,
+   "error": "url cannot have spaces, controls or a backslash"
+  },
+  {
+   "kind": "page",
+   "context": "web",
+   "input": {
+    "path": "about"
+   },
+   "ok": true
+  },
+  {
+   "kind": "page",
+   "context": "web",
+   "input": {
+    "path": "about-us_1.2"
+   },
+   "ok": true
+  },
+  {
+   "kind": "page",
+   "context": "web",
+   "input": {
+    "title": "About"
+   },
+   "ok": true
+  },
+  {
+   "kind": "page",
+   "context": "web",
+   "input": {
+    "description": "d"
+   },
+   "ok": true
+  },
+  {
+   "kind": "page",
+   "context": "web",
+   "input": {
+    "image": {
+     "asset_ref": "bb"
+    }
+   },
+   "ok": true
+  },
+  {
+   "kind": "page",
+   "context": "web",
+   "input": {
+    "image": {
+     "node_id": "frame-1"
+    }
+   },
+   "ok": true
+  },
+  {
+   "kind": "page",
+   "context": "web",
+   "input": {
+    "hidden": true
+   },
+   "ok": true
+  },
+  {
+   "kind": "page",
+   "context": "web",
+   "input": {},
+   "ok": true
+  },
+  {
+   "kind": "page",
+   "context": "web",
+   "input": {
+    "path": "a/b"
+   },
+   "ok": false,
+   "error": "web.path may hold only letters, digits, '.', '_' and '-'"
+  },
+  {
+   "kind": "page",
+   "context": "web",
+   "input": {
+    "path": ".."
+   },
+   "ok": false,
+   "error": "web.path cannot be '..' or start with '.'"
+  },
+  {
+   "kind": "page",
+   "context": "web",
+   "input": {
+    "path": ".hidden"
+   },
+   "ok": false,
+   "error": "web.path cannot be '..' or start with '.'"
+  },
+  {
+   "kind": "page",
+   "context": "web",
+   "input": {
+    "path": 42
+   },
+   "ok": false,
+   "error": "web.path must be a non-empty string"
+  },
+  {
+   "kind": "page",
+   "context": "web",
+   "input": {
+    "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   },
+   "ok": false,
+   "error": "web.title must be a string of at most 120 characters"
+  },
+  {
+   "kind": "page",
+   "context": "web",
+   "input": {
+    "description": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   },
+   "ok": false,
+   "error": "web.description must be a string of at most 320 characters"
+  },
+  {
+   "kind": "page",
+   "context": "web",
+   "input": {
+    "image": {
+     "asset_ref": "bb",
+     "node_id": "frame-1"
+    }
+   },
+   "ok": false,
+   "error": "web.image holds exactly one of asset_ref and node_id"
+  },
+  {
+   "kind": "page",
+   "context": "web",
+   "input": {
+    "image": {}
+   },
+   "ok": false,
+   "error": "web.image holds exactly one of asset_ref and node_id"
+  },
+  {
+   "kind": "page",
+   "context": "web",
+   "input": {
+    "image": {
+     "other": "x"
+    }
+   },
+   "ok": false,
+   "error": "web.image holds exactly one of asset_ref and node_id"
+  },
+  {
+   "kind": "page",
+   "context": "web",
+   "input": {
+    "hidden": false
+   },
+   "ok": false,
+   "error": "web.hidden is only true"
+  },
+  {
+   "kind": "page",
+   "context": "web",
+   "input": {
+    "slug": "about"
+   },
+   "ok": false,
+   "error": "web.slug is not a key of a page web record"
+  },
+  {
+   "kind": "page",
+   "context": "web",
+   "input": "about",
+   "ok": false,
+   "error": "web must be an object"
+  },
+  {
+   "kind": "path",
+   "context": "web.path",
+   "input": "about-us_1.2",
+   "ok": true
+  },
+  {
+   "kind": "path",
+   "context": "web.path",
+   "input": "",
+   "ok": false,
+   "error": "web.path must be a non-empty string"
+  },
+  {
+   "kind": "path",
+   "context": "web.path",
+   "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "ok": false,
+   "error": "web.path can have at most 60 characters"
+  },
+  {
+   "kind": "path",
+   "context": "web.path",
+   "input": "a b",
+   "ok": false,
+   "error": "web.path may hold only letters, digits, '.', '_' and '-'"
+  },
+  {
+   "kind": "path",
+   "context": "web.path",
+   "input": "con",
+   "ok": false,
+   "error": "web.path is a Windows device name"
+  },
+  {
+   "kind": "path",
+   "context": "web.path",
+   "input": "CON",
+   "ok": false,
+   "error": "web.path is a Windows device name"
+  },
+  {
+   "kind": "path",
+   "context": "web.path",
+   "input": "prn",
+   "ok": false,
+   "error": "web.path is a Windows device name"
+  },
+  {
+   "kind": "path",
+   "context": "web.path",
+   "input": "aux",
+   "ok": false,
+   "error": "web.path is a Windows device name"
+  },
+  {
+   "kind": "path",
+   "context": "web.path",
+   "input": "nul",
+   "ok": false,
+   "error": "web.path is a Windows device name"
+  },
+  {
+   "kind": "path",
+   "context": "web.path",
+   "input": "com1",
+   "ok": false,
+   "error": "web.path is a Windows device name"
+  },
+  {
+   "kind": "path",
+   "context": "web.path",
+   "input": "com9",
+   "ok": false,
+   "error": "web.path is a Windows device name"
+  },
+  {
+   "kind": "path",
+   "context": "web.path",
+   "input": "lpt1",
+   "ok": false,
+   "error": "web.path is a Windows device name"
+  },
+  {
+   "kind": "path",
+   "context": "web.path",
+   "input": "about.html",
+   "ok": false,
+   "error": "web.path cannot end in .html or .htm: write the name without .html"
+  },
+  {
+   "kind": "path",
+   "context": "web.path",
+   "input": "About.HTML",
+   "ok": false,
+   "error": "web.path cannot end in .html or .htm: write the name without .html"
+  },
+  {
+   "kind": "path",
+   "context": "web.path",
+   "input": "about.htm",
+   "ok": false,
+   "error": "web.path cannot end in .html or .htm: write the name without .html"
+  },
+  {
+   "kind": "path",
+   "context": "web.path",
+   "input": "about.",
+   "ok": false,
+   "error": "web.path cannot end in '.'"
+  },
+  {
+   "kind": "url",
+   "context": "url",
+   "input": "https://exämple.com:443/folder",
+   "ok": true
+  },
+  {
+   "kind": "url",
+   "context": "url",
+   "input": "https://example.com:65535",
+   "ok": true
+  },
+  {
+   "kind": "url",
+   "context": "url",
+   "input": "https://example.com/%20a",
+   "ok": true
+  },
+  {
+   "kind": "url",
+   "context": "url",
+   "input": "https://example.com/folder/",
+   "ok": true
+  },
+  {
+   "kind": "url",
+   "context": "url",
+   "input": "https://exa\"mple",
+   "ok": false,
+   "error": "url has an invalid host"
+  },
+  {
+   "kind": "url",
+   "context": "url",
+   "input": "https://a..b",
+   "ok": false,
+   "error": "url has an invalid host"
+  },
+  {
+   "kind": "url",
+   "context": "url",
+   "input": "https://-",
+   "ok": false,
+   "error": "url has an invalid host"
+  },
+  {
+   "kind": "url",
+   "context": "url",
+   "input": "https://:443",
+   "ok": false,
+   "error": "url has an invalid host"
+  },
+  {
+   "kind": "url",
+   "context": "url",
+   "input": "https://-a.com",
+   "ok": false,
+   "error": "url has an invalid host"
+  },
+  {
+   "kind": "url",
+   "context": "url",
+   "input": "https://a-.com",
+   "ok": false,
+   "error": "url has an invalid host"
+  },
+  {
+   "kind": "url",
+   "context": "url",
+   "input": "https://example.com:0",
+   "ok": false,
+   "error": "url has an invalid port"
+  },
+  {
+   "kind": "url",
+   "context": "url",
+   "input": "https://example.com:65536",
+   "ok": false,
+   "error": "url has an invalid port"
+  },
+  {
+   "kind": "url",
+   "context": "url",
+   "input": "https://example.com:abc",
+   "ok": false,
+   "error": "url has an invalid port"
+  },
+  {
+   "kind": "url",
+   "context": "url",
+   "input": "https://example.com:",
+   "ok": false,
+   "error": "url has an invalid port"
+  },
+  {
+   "kind": "url",
+   "context": "url",
+   "input": "https://x/<b>",
+   "ok": false,
+   "error": "url has an invalid character in the folder"
+  },
+  {
+   "kind": "url",
+   "context": "url",
+   "input": "https://x/a\"b",
+   "ok": false,
+   "error": "url has an invalid character in the folder"
+  },
+  {
+   "kind": "url",
+   "context": "url",
+   "input": "https://x/a^b",
+   "ok": false,
+   "error": "url has an invalid character in the folder"
+  },
+  {
+   "kind": "url",
+   "context": "url",
+   "input": "https://x/a|b",
+   "ok": false,
+   "error": "url has an invalid character in the folder"
+  },
+  {
+   "kind": "url",
+   "context": "url",
+   "input": "https://x/a{b",
+   "ok": false,
+   "error": "url has an invalid character in the folder"
+  },
+  {
+   "kind": "url",
+   "context": "url",
+   "input": "https://x/`y`",
+   "ok": false,
+   "error": "url has an invalid character in the folder"
+  },
+  {
+   "kind": "url",
+   "context": "url",
+   "input": "https://x/a//b",
+   "ok": false,
+   "error": "url has an empty part in the folder"
+  },
+  {
+   "kind": "url",
+   "context": "url",
+   "input": "https://x/./a",
+   "ok": false,
+   "error": "url has a dot part in the folder"
+  },
+  {
+   "kind": "url",
+   "context": "url",
+   "input": "https://x/../a",
+   "ok": false,
+   "error": "url has a dot part in the folder"
+  },
+  {
+   "kind": "url",
+   "context": "url",
+   "input": "https://x/%2",
+   "ok": false,
+   "error": "url has an invalid percent escape"
+  },
+  {
+   "kind": "url",
+   "context": "url",
+   "input": "https://x/%zz",
+   "ok": false,
+   "error": "url has an invalid percent escape"
+  },
+  {
+   "kind": "page",
+   "context": "web",
+   "input": {
+    "title": "  About  "
+   },
+   "ok": true
+  },
+  {
+   "kind": "page",
+   "context": "web",
+   "input": {
+    "title": "   "
+   },
+   "ok": true
+  },
+  {
+   "kind": "page",
+   "context": "web",
+   "input": {
+    "title": "A\nB"
+   },
+   "ok": false,
+   "error": "web.title cannot have control characters"
+  },
+  {
+   "kind": "page",
+   "context": "web",
+   "input": {
+    "description": "A\tB"
+   },
+   "ok": false,
+   "error": "web.description cannot have control characters"
+  },
+  {
+   "kind": "page",
+   "context": "web",
+   "input": {
+    "title": " xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx "
+   },
+   "ok": true
+  },
+  {
+   "kind": "url",
+   "context": "url",
+   "input": "https://हिन्दी.भारत",
+   "ok": true
+  },
+  {
+   "kind": "url",
+   "context": "url",
+   "input": "https://例え.jp/店",
+   "ok": true
+  },
+  {
+   "kind": "url",
+   "context": "url",
+   "input": "https://a b.com",
+   "ok": false,
+   "error": "url cannot have spaces, controls or a backslash"
+  },
+  {
+   "kind": "url",
+   "context": "url",
+   "input": "https://a　b.com",
+   "ok": false,
+   "error": "url cannot have spaces, controls or a backslash"
+  }
+ ],
+ "commands": [
+  {
+   "name": "set url first time writes every page path",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetSite": {
+      "patch": {
+       "url": "https://example.com/"
+      }
+     }
+    }
+   ],
+   "ok": true,
+   "error_contains": null,
+   "expect_site": {
+    "url": "https://example.com"
+   },
+   "expect_web": {
+    "page-1": {
+     "path": "index"
+    },
+    "page-2": {
+     "path": "about"
+    },
+    "page-3": {
+     "path": "about-2"
+    }
+   }
+  },
+  {
+   "name": "set url again does not rewrite a custom path",
+   "initial_site": {
+    "url": "https://example.com"
+   },
+   "initial_web": {
+    "page-1": null,
+    "page-2": {
+     "path": "custom"
+    },
+    "page-3": null
+   },
+   "operations": [
+    {
+     "SetSite": {
+      "patch": {
+       "url": "https://other.example.com"
+      }
+     }
+    }
+   ],
+   "ok": true,
+   "error_contains": null,
+   "expect_site": {
+    "url": "https://other.example.com"
+   },
+   "expect_web": {
+    "page-1": null,
+    "page-2": {
+     "path": "custom"
+    },
+    "page-3": null
+   }
+  },
+  {
+   "name": "first url keeps a page path already set",
+   "initial_site": null,
+   "initial_web": {
+    "page-1": null,
+    "page-2": {
+     "path": "custom"
+    },
+    "page-3": null
+   },
+   "operations": [
+    {
+     "SetSite": {
+      "patch": {
+       "url": "https://example.com"
+      }
+     }
+    }
+   ],
+   "ok": true,
+   "error_contains": null,
+   "expect_site": {
+    "url": "https://example.com"
+   },
+   "expect_web": {
+    "page-1": {
+     "path": "index"
+    },
+    "page-2": {
+     "path": "custom"
+    },
+    "page-3": {
+     "path": "about"
+    }
+   }
+  },
+  {
+   "name": "clearing the url keeps the paths",
+   "initial_site": {
+    "url": "https://example.com"
+   },
+   "initial_web": {
+    "page-1": {
+     "path": "index"
+    },
+    "page-2": {
+     "path": "about"
+    },
+    "page-3": null
+   },
+   "operations": [
+    {
+     "SetSite": {
+      "patch": {
+       "url": null
+      }
+     }
+    }
+   ],
+   "ok": true,
+   "error_contains": null,
+   "expect_site": null,
+   "expect_web": {
+    "page-1": {
+     "path": "index"
+    },
+    "page-2": {
+     "path": "about"
+    },
+    "page-3": null
+   }
+  },
+  {
+   "name": "setting an icon first writes no paths",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetSite": {
+      "patch": {
+       "icon": {
+        "asset_ref": "aa"
+       }
+      }
+     }
+    }
+   ],
+   "ok": true,
+   "error_contains": null,
+   "expect_site": {
+    "icon": {
+     "asset_ref": "aa"
+    }
+   },
+   "expect_web": {
+    "page-1": null,
+    "page-2": null,
+    "page-3": null
+   }
+  },
+  {
+   "name": "clearing the icon",
+   "initial_site": {
+    "url": "https://example.com",
+    "icon": {
+     "asset_ref": "aa"
+    }
+   },
+   "initial_web": {},
+   "operations": [
+    {
+     "SetSite": {
+      "patch": {
+       "icon": null
+      }
+     }
+    }
+   ],
+   "ok": true,
+   "error_contains": null,
+   "expect_site": {
+    "url": "https://example.com"
+   },
+   "expect_web": {
+    "page-1": null,
+    "page-2": null,
+    "page-3": null
+   }
+  },
+  {
+   "name": "hiding the site",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetSite": {
+      "patch": {
+       "hidden": true
+      }
+     }
+    }
+   ],
+   "ok": true,
+   "error_contains": null,
+   "expect_site": {
+    "hidden": true
+   },
+   "expect_web": {
+    "page-1": null,
+    "page-2": null,
+    "page-3": null
+   }
+  },
+  {
+   "name": "hidden false clears",
+   "initial_site": {
+    "hidden": true
+   },
+   "initial_web": {},
+   "operations": [
+    {
+     "SetSite": {
+      "patch": {
+       "hidden": false
+      }
+     }
+    }
+   ],
+   "ok": true,
+   "error_contains": null,
+   "expect_site": null,
+   "expect_web": {
+    "page-1": null,
+    "page-2": null,
+    "page-3": null
+   }
+  },
+  {
+   "name": "hidden null clears",
+   "initial_site": {
+    "url": "https://example.com",
+    "hidden": true
+   },
+   "initial_web": {},
+   "operations": [
+    {
+     "SetSite": {
+      "patch": {
+       "hidden": null
+      }
+     }
+    }
+   ],
+   "ok": true,
+   "error_contains": null,
+   "expect_site": {
+    "url": "https://example.com"
+   },
+   "expect_web": {
+    "page-1": null,
+    "page-2": null,
+    "page-3": null
+   }
+  },
+  {
+   "name": "an http address is refused",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetSite": {
+      "patch": {
+       "url": "http://example.com"
+      }
+     }
+    }
+   ],
+   "ok": false,
+   "error_contains": "must start with https://",
+   "expect_site": null,
+   "expect_web": null
+  },
+  {
+   "name": "an address with a query is refused",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetSite": {
+      "patch": {
+       "url": "https://example.com?x=1"
+      }
+     }
+    }
+   ],
+   "ok": false,
+   "error_contains": "query or a hash",
+   "expect_site": null,
+   "expect_web": null
+  },
+  {
+   "name": "an address with a user is refused",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetSite": {
+      "patch": {
+       "url": "https://user@example.com"
+      }
+     }
+    }
+   ],
+   "ok": false,
+   "error_contains": "user or password",
+   "expect_site": null,
+   "expect_web": null
+  },
+  {
+   "name": "an unknown site key is refused",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetSite": {
+      "patch": {
+       "files": []
+      }
+     }
+    }
+   ],
+   "ok": false,
+   "error_contains": "is not a key of a site record",
+   "expect_site": null,
+   "expect_web": null
+  },
+  {
+   "name": "a non-string url is refused",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetSite": {
+      "patch": {
+       "url": 42
+      }
+     }
+    }
+   ],
+   "ok": false,
+   "error_contains": "must be a non-empty string",
+   "expect_site": null,
+   "expect_web": null
+  },
+  {
+   "name": "a patch that is not an object is refused",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetSite": {
+      "patch": "x"
+     }
+    }
+   ],
+   "ok": false,
+   "error_contains": "patch must be an object",
+   "expect_site": null,
+   "expect_web": null
+  },
+  {
+   "name": "an empty patch changes nothing",
+   "initial_site": {
+    "url": "https://example.com"
+   },
+   "initial_web": {},
+   "operations": [
+    {
+     "SetSite": {
+      "patch": {}
+     }
+    }
+   ],
+   "ok": true,
+   "error_contains": null,
+   "expect_site": {
+    "url": "https://example.com"
+   },
+   "expect_web": {
+    "page-1": null,
+    "page-2": null,
+    "page-3": null
+   }
+  },
+  {
+   "name": "an address with many trailing slashes is stored without them",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetSite": {
+      "patch": {
+       "url": "https://example.com/folder//"
+      }
+     }
+    }
+   ],
+   "ok": true,
+   "error_contains": null,
+   "expect_site": {
+    "url": "https://example.com/folder"
+   },
+   "expect_web": {
+    "page-1": {
+     "path": "index"
+    },
+    "page-2": {
+     "path": "about"
+    },
+    "page-3": {
+     "path": "about-2"
+    }
+   }
+  },
+  {
+   "name": "an icon with an empty file is refused",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetSite": {
+      "patch": {
+       "icon": {
+        "asset_ref": ""
+       }
+      }
+     }
+    }
+   ],
+   "ok": false,
+   "error_contains": "asset_ref must be a non-empty string",
+   "expect_site": null,
+   "expect_web": null
+  },
+  {
+   "name": "an icon with an extra key is refused",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetSite": {
+      "patch": {
+       "icon": {
+        "asset_ref": "aa",
+        "size": 32
+       }
+      }
+     }
+    }
+   ],
+   "ok": false,
+   "error_contains": "is not a key of an icon",
+   "expect_site": null,
+   "expect_web": null
+  },
+  {
+   "name": "clearing every site key removes the record",
+   "initial_site": {
+    "url": "https://example.com",
+    "icon": {
+     "asset_ref": "aa"
+    },
+    "hidden": true
+   },
+   "initial_web": {},
+   "operations": [
+    {
+     "SetSite": {
+      "patch": {
+       "url": null,
+       "icon": null,
+       "hidden": null
+      }
+     }
+    }
+   ],
+   "ok": true,
+   "error_contains": null,
+   "expect_site": null,
+   "expect_web": {
+    "page-1": null,
+    "page-2": null,
+    "page-3": null
+   }
+  },
+  {
+   "name": "icon and hidden together",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetSite": {
+      "patch": {
+       "icon": {
+        "asset_ref": "aa"
+       },
+       "hidden": true
+      }
+     }
+    }
+   ],
+   "ok": true,
+   "error_contains": null,
+   "expect_site": {
+    "icon": {
+     "asset_ref": "aa"
+    },
+    "hidden": true
+   },
+   "expect_web": {
+    "page-1": null,
+    "page-2": null,
+    "page-3": null
+   }
+  },
+  {
+   "name": "setting the same url again does not rewrite paths",
+   "initial_site": {
+    "url": "https://example.com"
+   },
+   "initial_web": {
+    "page-1": null,
+    "page-2": {
+     "path": "custom"
+    },
+    "page-3": null
+   },
+   "operations": [
+    {
+     "SetSite": {
+      "patch": {
+       "url": "https://example.com"
+      }
+     }
+    }
+   ],
+   "ok": true,
+   "error_contains": null,
+   "expect_site": {
+    "url": "https://example.com"
+   },
+   "expect_web": {
+    "page-1": null,
+    "page-2": {
+     "path": "custom"
+    },
+    "page-3": null
+   }
+  },
+  {
+   "name": "an address over 200 characters is refused",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetSite": {
+      "patch": {
+       "url": "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+     }
+    }
+   ],
+   "ok": false,
+   "error_contains": "at most 200 characters",
+   "expect_site": null,
+   "expect_web": null
+  },
+  {
+   "name": "set a title",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-2",
+      "patch": {
+       "title": "About"
+      }
+     }
+    }
+   ],
+   "ok": true,
+   "error_contains": null,
+   "expect_site": null,
+   "expect_web": {
+    "page-1": null,
+    "page-2": {
+     "title": "About"
+    },
+    "page-3": null
+   }
+  },
+  {
+   "name": "set a path",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-2",
+      "patch": {
+       "path": "about-us"
+      }
+     }
+    }
+   ],
+   "ok": true,
+   "error_contains": null,
+   "expect_site": null,
+   "expect_web": {
+    "page-1": null,
+    "page-2": {
+     "path": "about-us"
+    },
+    "page-3": null
+   }
+  },
+  {
+   "name": "index on a later page is refused",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-2",
+      "patch": {
+       "path": "index"
+      }
+     }
+    }
+   ],
+   "ok": false,
+   "error_contains": "belongs to the first page",
+   "expect_site": null,
+   "expect_web": null
+  },
+  {
+   "name": "index on the first page",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-1",
+      "patch": {
+       "path": "index"
+      }
+     }
+    }
+   ],
+   "ok": true,
+   "error_contains": null,
+   "expect_site": null,
+   "expect_web": {
+    "page-1": {
+     "path": "index"
+    },
+    "page-2": null,
+    "page-3": null
+   }
+  },
+  {
+   "name": "a path another page uses, in another case, is refused",
+   "initial_site": null,
+   "initial_web": {
+    "page-1": null,
+    "page-2": {
+     "path": "about"
+    },
+    "page-3": null
+   },
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-3",
+      "patch": {
+       "path": "About"
+      }
+     }
+    }
+   ],
+   "ok": false,
+   "error_contains": "already used by page About",
+   "expect_site": null,
+   "expect_web": null
+  },
+  {
+   "name": "a reserved path is refused",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-2",
+      "patch": {
+       "path": "assets"
+      }
+     }
+    }
+   ],
+   "ok": false,
+   "error_contains": "export writes itself",
+   "expect_site": null,
+   "expect_web": null
+  },
+  {
+   "name": "a reserved path in another case is refused",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-2",
+      "patch": {
+       "path": "Manifest"
+      }
+     }
+    }
+   ],
+   "ok": false,
+   "error_contains": "export writes itself",
+   "expect_site": null,
+   "expect_web": null
+  },
+  {
+   "name": "a path of dots is refused",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-2",
+      "patch": {
+       "path": ".."
+      }
+     }
+    }
+   ],
+   "ok": false,
+   "error_contains": "cannot be '..'",
+   "expect_site": null,
+   "expect_web": null
+  },
+  {
+   "name": "a path with a slash is refused",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-2",
+      "patch": {
+       "path": "a/b"
+      }
+     }
+    }
+   ],
+   "ok": false,
+   "error_contains": "may hold only letters",
+   "expect_site": null,
+   "expect_web": null
+  },
+  {
+   "name": "a path over 60 characters is refused",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-2",
+      "patch": {
+       "path": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+     }
+    }
+   ],
+   "ok": false,
+   "error_contains": "at most 60 characters",
+   "expect_site": null,
+   "expect_web": null
+  },
+  {
+   "name": "a title over 120 characters is refused",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-2",
+      "patch": {
+       "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+     }
+    }
+   ],
+   "ok": false,
+   "error_contains": "at most 120 characters",
+   "expect_site": null,
+   "expect_web": null
+  },
+  {
+   "name": "a description over 320 characters is refused",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-2",
+      "patch": {
+       "description": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+     }
+    }
+   ],
+   "ok": false,
+   "error_contains": "at most 320 characters",
+   "expect_site": null,
+   "expect_web": null
+  },
+  {
+   "name": "set an image file",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-2",
+      "patch": {
+       "image": {
+        "asset_ref": "bb"
+       }
+      }
+     }
+    }
+   ],
+   "ok": true,
+   "error_contains": null,
+   "expect_site": null,
+   "expect_web": {
+    "page-1": null,
+    "page-2": {
+     "image": {
+      "asset_ref": "bb"
+     }
+    },
+    "page-3": null
+   }
+  },
+  {
+   "name": "set an image frame",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-2",
+      "patch": {
+       "image": {
+        "node_id": "hero"
+       }
+      }
+     }
+    }
+   ],
+   "ok": true,
+   "error_contains": null,
+   "expect_site": null,
+   "expect_web": {
+    "page-1": null,
+    "page-2": {
+     "image": {
+      "node_id": {
+       "value": "hero"
+      }
+     }
+    },
+    "page-3": null
+   }
+  },
+  {
+   "name": "an image that is not a frame is refused",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-2",
+      "patch": {
+       "image": {
+        "node_id": "shape"
+       }
+      }
+     }
+    }
+   ],
+   "ok": false,
+   "error_contains": "is not a frame",
+   "expect_site": null,
+   "expect_web": null
+  },
+  {
+   "name": "an image frame that does not exist is refused",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-2",
+      "patch": {
+       "image": {
+        "node_id": "nope"
+       }
+      }
+     }
+    }
+   ],
+   "ok": false,
+   "error_contains": "is not a frame",
+   "expect_site": null,
+   "expect_web": null
+  },
+  {
+   "name": "an image with both keys is refused",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-2",
+      "patch": {
+       "image": {
+        "asset_ref": "bb",
+        "node_id": "hero"
+       }
+      }
+     }
+    }
+   ],
+   "ok": false,
+   "error_contains": "exactly one of asset_ref and node_id",
+   "expect_site": null,
+   "expect_web": null
+  },
+  {
+   "name": "clearing the image",
+   "initial_site": null,
+   "initial_web": {
+    "page-1": null,
+    "page-2": {
+     "image": {
+      "asset_ref": "bb"
+     },
+     "title": "About"
+    },
+    "page-3": null
+   },
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-2",
+      "patch": {
+       "image": null
+      }
+     }
+    }
+   ],
+   "ok": true,
+   "error_contains": null,
+   "expect_site": null,
+   "expect_web": {
+    "page-1": null,
+    "page-2": {
+     "title": "About"
+    },
+    "page-3": null
+   }
+  },
+  {
+   "name": "a key that is absent stays",
+   "initial_site": null,
+   "initial_web": {
+    "page-1": null,
+    "page-2": {
+     "path": "about",
+     "title": "About"
+    },
+    "page-3": null
+   },
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-2",
+      "patch": {
+       "description": "d"
+      }
+     }
+    }
+   ],
+   "ok": true,
+   "error_contains": null,
+   "expect_site": null,
+   "expect_web": {
+    "page-1": null,
+    "page-2": {
+     "path": "about",
+     "title": "About",
+     "description": "d"
+    },
+    "page-3": null
+   }
+  },
+  {
+   "name": "clearing a title",
+   "initial_site": null,
+   "initial_web": {
+    "page-1": null,
+    "page-2": {
+     "title": "About"
+    },
+    "page-3": null
+   },
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-2",
+      "patch": {
+       "title": null
+      }
+     }
+    }
+   ],
+   "ok": true,
+   "error_contains": null,
+   "expect_site": null,
+   "expect_web": {
+    "page-1": null,
+    "page-2": null,
+    "page-3": null
+   }
+  },
+  {
+   "name": "hiding a page",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-2",
+      "patch": {
+       "hidden": true
+      }
+     }
+    }
+   ],
+   "ok": true,
+   "error_contains": null,
+   "expect_site": null,
+   "expect_web": {
+    "page-1": null,
+    "page-2": {
+     "hidden": true
+    },
+    "page-3": null
+   }
+  },
+  {
+   "name": "hidden false clears",
+   "initial_site": null,
+   "initial_web": {
+    "page-1": null,
+    "page-2": {
+     "hidden": true
+    },
+    "page-3": null
+   },
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-2",
+      "patch": {
+       "hidden": false
+      }
+     }
+    }
+   ],
+   "ok": true,
+   "error_contains": null,
+   "expect_site": null,
+   "expect_web": {
+    "page-1": null,
+    "page-2": null,
+    "page-3": null
+   }
+  },
+  {
+   "name": "an unknown web key is refused",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-2",
+      "patch": {
+       "slug": "about"
+      }
+     }
+    }
+   ],
+   "ok": false,
+   "error_contains": "is not a key of a page web record",
+   "expect_site": null,
+   "expect_web": null
+  },
+  {
+   "name": "a missing page is refused",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-9",
+      "patch": {
+       "title": "x"
+      }
+     }
+    }
+   ],
+   "ok": false,
+   "error_contains": "page-9",
+   "expect_site": null,
+   "expect_web": null
+  },
+  {
+   "name": "changing a path",
+   "initial_site": null,
+   "initial_web": {
+    "page-1": null,
+    "page-2": {
+     "path": "about"
+    },
+    "page-3": null
+   },
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-2",
+      "patch": {
+       "path": "new-path"
+      }
+     }
+    }
+   ],
+   "ok": true,
+   "error_contains": null,
+   "expect_site": null,
+   "expect_web": {
+    "page-1": null,
+    "page-2": {
+     "path": "new-path"
+    },
+    "page-3": null
+   }
+  },
+  {
+   "name": "clearing every web key removes the record",
+   "initial_site": null,
+   "initial_web": {
+    "page-1": null,
+    "page-2": {
+     "title": "About",
+     "path": "about",
+     "hidden": true
+    },
+    "page-3": null
+   },
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-2",
+      "patch": {
+       "title": null,
+       "path": null,
+       "description": null,
+       "image": null,
+       "hidden": null
+      }
+     }
+    }
+   ],
+   "ok": true,
+   "error_contains": null,
+   "expect_site": null,
+   "expect_web": {
+    "page-1": null,
+    "page-2": null,
+    "page-3": null
+   }
+  },
+  {
+   "name": "changing an image from a file to a frame",
+   "initial_site": null,
+   "initial_web": {
+    "page-1": null,
+    "page-2": {
+     "image": {
+      "asset_ref": "bb"
+     }
+    },
+    "page-3": null
+   },
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-2",
+      "patch": {
+       "image": {
+        "node_id": "hero"
+       }
+      }
+     }
+    }
+   ],
+   "ok": true,
+   "error_contains": null,
+   "expect_site": null,
+   "expect_web": {
+    "page-1": null,
+    "page-2": {
+     "image": {
+      "node_id": {
+       "value": "hero"
+      }
+     }
+    },
+    "page-3": null
+   }
+  },
+  {
+   "name": "an empty title clears the field",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-2",
+      "patch": {
+       "title": ""
+      }
+     }
+    }
+   ],
+   "ok": true,
+   "error_contains": null,
+   "expect_site": null,
+   "expect_web": {
+    "page-1": null,
+    "page-2": null,
+    "page-3": null
+   }
+  },
+  {
+   "name": "the first page path other than index is refused",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-1",
+      "patch": {
+       "path": "home"
+      }
+     }
+    }
+   ],
+   "ok": false,
+   "error_contains": "the first page must use 'index'",
+   "expect_site": null,
+   "expect_web": null
+  },
+  {
+   "name": "first url: a set path is taken first and the next page gets the next free number",
+   "initial_site": null,
+   "initial_web": {
+    "page-3": {
+     "path": "about"
+    }
+   },
+   "operations": [
+    {
+     "SetSite": {
+      "patch": {
+       "url": "https://example.com"
+      }
+     }
+    }
+   ],
+   "ok": true,
+   "error_contains": null,
+   "expect_site": {
+    "url": "https://example.com"
+   },
+   "expect_web": {
+    "page-1": {
+     "path": "index"
+    },
+    "page-2": {
+     "path": "about-2"
+    },
+    "page-3": {
+     "path": "about"
+    }
+   }
+  },
+  {
+   "name": "first url: a set path in another case blocks the slug",
+   "initial_site": null,
+   "initial_web": {
+    "page-3": {
+     "path": "ABOUT"
+    }
+   },
+   "operations": [
+    {
+     "SetSite": {
+      "patch": {
+       "url": "https://example.com"
+      }
+     }
+    }
+   ],
+   "ok": true,
+   "error_contains": null,
+   "expect_site": {
+    "url": "https://example.com"
+   },
+   "expect_web": {
+    "page-1": {
+     "path": "index"
+    },
+    "page-2": {
+     "path": "about-2"
+    },
+    "page-3": {
+     "path": "ABOUT"
+    }
+   }
+  },
+  {
+   "name": "first url: a reserved preset path is refused",
+   "initial_site": null,
+   "initial_web": {
+    "page-2": {
+     "path": "assets"
+    }
+   },
+   "operations": [
+    {
+     "SetSite": {
+      "patch": {
+       "url": "https://example.com"
+      }
+     }
+    }
+   ],
+   "ok": false,
+   "error_contains": "export writes itself",
+   "expect_site": null,
+   "expect_web": null
+  },
+  {
+   "name": "first url: index on a later preset page is refused",
+   "initial_site": null,
+   "initial_web": {
+    "page-3": {
+     "path": "index"
+    }
+   },
+   "operations": [
+    {
+     "SetSite": {
+      "patch": {
+       "url": "https://example.com"
+      }
+     }
+    }
+   ],
+   "ok": false,
+   "error_contains": "belongs to the first page",
+   "expect_site": null,
+   "expect_web": null
+  },
+  {
+   "name": "first url: a non-index path on the first preset page is refused",
+   "initial_site": null,
+   "initial_web": {
+    "page-1": {
+     "path": "home"
+    }
+   },
+   "operations": [
+    {
+     "SetSite": {
+      "patch": {
+       "url": "https://example.com"
+      }
+     }
+    }
+   ],
+   "ok": false,
+   "error_contains": "the first page must use 'index'",
+   "expect_site": null,
+   "expect_web": null
+  },
+  {
+   "name": "first url: preset paths used twice are refused",
+   "initial_site": null,
+   "initial_web": {
+    "page-2": {
+     "path": "about"
+    },
+    "page-3": {
+     "path": "About"
+    }
+   },
+   "operations": [
+    {
+     "SetSite": {
+      "patch": {
+       "url": "https://example.com"
+      }
+     }
+    }
+   ],
+   "ok": false,
+   "error_contains": "already used by page About",
+   "expect_site": null,
+   "expect_web": null
+  },
+  {
+   "name": "the first page may take INDEX in another case",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-1",
+      "patch": {
+       "path": "INDEX"
+      }
+     }
+    }
+   ],
+   "ok": true,
+   "error_contains": null,
+   "expect_site": null,
+   "expect_web": {
+    "page-1": {
+     "path": "INDEX"
+    },
+    "page-2": null,
+    "page-3": null
+   }
+  },
+  {
+   "name": "a device name path is refused",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-2",
+      "patch": {
+       "path": "con"
+      }
+     }
+    }
+   ],
+   "ok": false,
+   "error_contains": "Windows device name",
+   "expect_site": null,
+   "expect_web": null
+  },
+  {
+   "name": "a path ending in .html is refused",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-2",
+      "patch": {
+       "path": "about.html"
+      }
+     }
+    }
+   ],
+   "ok": false,
+   "error_contains": "write the name without .html",
+   "expect_site": null,
+   "expect_web": null
+  },
+  {
+   "name": "an address with an empty host part is refused",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetSite": {
+      "patch": {
+       "url": "https://a..b"
+      }
+     }
+    }
+   ],
+   "ok": false,
+   "error_contains": "has an invalid host",
+   "expect_site": null,
+   "expect_web": null
+  },
+  {
+   "name": "an address with a bad folder character is refused",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetSite": {
+      "patch": {
+       "url": "https://x/<b>"
+      }
+     }
+    }
+   ],
+   "ok": false,
+   "error_contains": "invalid character in the folder",
+   "expect_site": null,
+   "expect_web": null
+  },
+  {
+   "name": "a title with spaces at both ends is stored cut",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-2",
+      "patch": {
+       "title": "  About  "
+      }
+     }
+    }
+   ],
+   "ok": true,
+   "error_contains": null,
+   "expect_site": null,
+   "expect_web": {
+    "page-1": null,
+    "page-2": {
+     "title": "About"
+    },
+    "page-3": null
+   }
+  },
+  {
+   "name": "a title of only spaces clears the field",
+   "initial_site": null,
+   "initial_web": {
+    "page-2": {
+     "title": "About"
+    }
+   },
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-2",
+      "patch": {
+       "title": "   "
+      }
+     }
+    }
+   ],
+   "ok": true,
+   "error_contains": null,
+   "expect_site": null,
+   "expect_web": {
+    "page-1": null,
+    "page-2": null,
+    "page-3": null
+   }
+  },
+  {
+   "name": "a description with a line break is refused",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-2",
+      "patch": {
+       "description": "A\nB"
+      }
+     }
+    }
+   ],
+   "ok": false,
+   "error_contains": "control characters",
+   "expect_site": null,
+   "expect_web": null
+  },
+  {
+   "name": "an image frame inside a component is refused",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-2",
+      "patch": {
+       "image": {
+        "node_id": "comp-frame"
+       }
+      }
+     }
+    }
+   ],
+   "ok": false,
+   "error_contains": "is not a frame",
+   "expect_site": null,
+   "expect_web": null
+  },
+  {
+   "name": "an image frame that is private is refused",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-2",
+      "patch": {
+       "image": {
+        "node_id": "secret"
+       }
+      }
+     }
+    }
+   ],
+   "ok": false,
+   "error_contains": "withheld",
+   "expect_site": null,
+   "expect_web": null
+  },
+  {
+   "name": "an image frame inside a private frame is refused",
+   "initial_site": null,
+   "initial_web": {},
+   "operations": [
+    {
+     "SetPageWeb": {
+      "id": "page-2",
+      "patch": {
+       "image": {
+        "node_id": "inside"
+       }
+      }
+     }
+    }
+   ],
+   "ok": false,
+   "error_contains": "withheld",
+   "expect_site": null,
+   "expect_web": null
+  }
+ ],
+ "base": {
+  "pages": [
+   {
+    "id": "page-1",
+    "name": "Home"
+   },
+   {
+    "id": "page-2",
+    "name": "About"
+   },
+   {
+    "id": "page-3",
+    "name": "About"
+   }
+  ]
+ }
+}

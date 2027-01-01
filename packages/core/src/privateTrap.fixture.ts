@@ -135,6 +135,17 @@ export const TRAP_WAYS: Record<string, Way> = {
     card(trap, { ...words("x"), element: { tag: "h2" }, accessibility: { label: "Zanzibar label" } });
     trap.layer("open-instance", instance("card"));
   },
+  "an address it links to": () => ({ ...words("x"), link: { to: "https://zanzibar.example/" } }),
+  "a link to it": (trap) => {
+    const nodes = trap.document.manifest.pages[0]!.nodes;
+    nodes.find((node) => node.id.value === "box")!.link = { to: "node:zanzibar-layer" };
+    nodes.find((node) => node.id.value === "title")!.text!.runs = [{ start: 0, end: 4, link: "node:zanzibar-layer" }];
+    return { kind: "frame", name: "Zanzibar screen" };
+  },
+  "the social picture of a page": (trap) => {
+    trap.document.manifest.pages[0]!.web = { title: "Open page", image: { node_id: parseId("zanzibar-layer") } };
+    return { kind: "frame", name: "Zanzibar screen" };
+  },
   "a link in Play": (trap) => {
     const page = trap.document.manifest.pages[0]!;
     page.prototype = { links: [{ id: parseId("zanzibar-link"), source_node_id: parseId("box"), trigger: "click", target_frame_id: parseId("zanzibar-layer") }] };
@@ -174,7 +185,7 @@ export function privateTrap(way: string, place: TrapPlace): Document {
   const color = { kind: { kind: "color" }, value: { r: 171, g: 18, b: 52, a: 255 } };
   const document = {
     manifest: {
-      format_version: FORMAT_VERSION, document_id: parseId("doc-1"), project_id: parseId("proj-1"), title: "Open project", created_at: "2026-12-17T00:00:00Z", updated_at: "2026-12-17T00:00:00Z",
+      format_version: FORMAT_VERSION, document_id: parseId("doc-1"), project_id: parseId("proj-1"), title: "Open project", site: { files: [{ path: "robots.txt", text: "User-agent: *" }] }, created_at: "2026-12-17T00:00:00Z", updated_at: "2026-12-17T00:00:00Z",
       pages: [{ id: parseId("page-1"), name: "Page", nodes, ordered_root_ids: [parseId("board")] }], active_branch: null, revision: 1,
     },
     tokens: [{ id: parseId("open-color"), name: "Open color", ...color, value: { r: 10, g: 20, b: 30, a: 255 }, alias: null } as unknown as Token],

@@ -79,6 +79,7 @@ import { applyInstanceIcon, iconDrawingError, iconRefusal, type IconDrawing } fr
 import { textLayoutOf, type TextLayoutKey } from "./textLayout";
 import { textAlignError, textAlignOf, textLanguageOf, textLetterSpacingError, textLetterSpacingOf, textLineHeightError, textLineHeightOf } from "./textParagraph";
 import { textLanguageError } from "./scriptFonts";
+import { layerLinkError, normalizedLayerLink, type LayerLink } from "./links";
 import { interFace, isInter } from "./textWeight";
 import { runsOf, textRunsIssue } from "./textRuns";
 import { keepListItems, listItemsOf } from "./textLists";
@@ -256,6 +257,7 @@ const ROOT_PROPERTY_NAMES = new Set([
   "asset_ref",
   "style",
   "effect_style",
+  "link",
 ]);
 
 /** The new keys of 0.3.6, and the existing key each one follows in the allow list. */
@@ -871,6 +873,11 @@ export function validatePropertyValue(
       const res = parseTextBodyOverride(value);
       return res.ok ? { ok: true } : res;
     }
+    case "link": {
+      if (value === null) return { ok: true };
+      const issue = layerLinkError(value, "link");
+      return issue ? { ok: false, error: issue } : { ok: true };
+    }
     case "text.characters":
       return typeof value === "string"
         ? { ok: true }
@@ -1017,6 +1024,18 @@ export function applyPropertyToNode(
       const clears = given.list_items === null || (Array.isArray(given.list_items) && given.list_items.length === 0);
       node.text = { ...inherited, ...res.value, ...(kept !== undefined ? { runs: kept } : {}) };
       if (!clears && node.text.list_items === undefined) keepListItems(before, node.text);
+      return { ok: true };
+    }
+    case "link": {
+      if (value === null) {
+        delete node.link;
+        return { ok: true };
+      }
+      const issue = layerLinkError(value, "link");
+      if (issue) return { ok: false, error: issue };
+      const link = normalizedLayerLink(value as LayerLink);
+      if (link) node.link = link;
+      else delete node.link;
       return { ok: true };
     }
     case "icon": {
@@ -1171,7 +1190,7 @@ function byKey(values: Record<string, unknown>): Array<[string, unknown]> {
   return Object.entries(values).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
-function canonicalCombinationKey(combo: Record<string, string>): string {
+export function canonicalCombinationKey(combo: Record<string, string>): string {
   const keys = Object.keys(combo).sort();
   return JSON.stringify(keys.map((k) => [k, combo[k]]));
 }
@@ -3628,6 +3647,12 @@ export function buildDetachedSubtree(
       const said = mergedAccessibility(instanceNode.accessibility, concrete.accessibility);
       if (said) concrete.accessibility = said;
       else delete concrete.accessibility;
+      // The instance's own link, when it has one, is written into the layer it becomes.
+      if (instanceNode.link !== undefined && instanceNode.link !== null) {
+        const link = normalizedLayerLink(instanceNode.link);
+        if (link) concrete.link = link;
+        else delete concrete.link;
+      }
       // The instance's tag and role win over the component's; what the layer cannot hold is let go.
       const element = fittedElement(concrete.kind, mergedElement(instanceNode.element, concrete.element));
       if (element) concrete.element = element;

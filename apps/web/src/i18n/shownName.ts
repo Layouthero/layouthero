@@ -5,7 +5,7 @@ const NAMES = new Set(["name", "layer", "child", "parent", "target", "frame", "p
 /** Texts that leave the place of a name empty on purpose. */
 const MAY_BE_EMPTY = new Set<MessageKey>(["tasks.name", "tasks.pagePosition"]);
 /** Texts whose `name` is a page. */
-const OF_A_PAGE = /^(pagebar\.|pages\.|movepage\.done|history\.cmp\.(page|rootOrder|sectionOrder)$|page\.)/;
+const OF_A_PAGE = /^(pagebar\.|pages\.|movepage\.done|history\.cmp\.(page|rootOrder|sectionOrder)$|page\.|link\.currentPage$)/;
 
 /**
  * A file or an agent may bring a layer or a page without a name. Nobody can read an empty place in a sentence,
@@ -16,7 +16,7 @@ export function withShownNames(locale: Locale, key: MessageKey, params?: Message
   for (const place in params) {
     const value = params[place];
     if (typeof value !== "string" || value.replace(/[\u2066-\u2069]/g, "").trim() !== "" || !NAMES.has(place) || MAY_BE_EMPTY.has(key)) continue;
-    const page = place === "page" || (place === "name" && OF_A_PAGE.test(key));
+    const page = place === "page" || (place === "target" && key === "play.webLink.ariaPage") || (place === "name" && OF_A_PAGE.test(key));
     shown = { ...shown, [place]: translate(locale, page ? "ai.subject.unnamedPage" : "ai.subject.unnamedLayer") };
   }
   return shown;

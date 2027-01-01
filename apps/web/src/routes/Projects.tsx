@@ -412,9 +412,13 @@ export const Projects: React.FC<{
       setDuplicateOpen(null);
       setDuplicateTitle("");
       setNotice(
-        result.titleAdjusted
-          ? t("projects.notice.copyRenamed", { title: result.project.title })
-          : t("projects.notice.copied", { title: result.project.title }),
+        result.droppedSiteUrl && result.titleAdjusted
+          ? t("projects.notice.copyRenamedNoSiteUrl", { title: result.project.title })
+          : result.droppedSiteUrl
+            ? t("projects.notice.copyNoSiteUrl", { title: result.project.title })
+            : result.titleAdjusted
+              ? t("projects.notice.copyRenamed", { title: result.project.title })
+              : t("projects.notice.copied", { title: result.project.title }),
       );
     }
   };

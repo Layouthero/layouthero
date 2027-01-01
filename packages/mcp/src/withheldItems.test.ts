@@ -49,6 +49,14 @@ describe("a withheld layer with variables on its appearance", () => {
     expect(said).not.toContain("Salary table");
   });
 
+  it("is answered as absent when a link is to lead to it", async () => {
+    const { server } = setup();
+    const lead = async (link: string) => (await propose(server, { kind: "UpdateNode", id: { value: "open" }, patch: { link: { to: link } } })).replaceAll(link.slice(5), "<id>");
+    const missing = await lead("node:nowhere");
+    expect(missing).toContain('"error"');
+    expect(await lead("node:secret")).toBe(missing);
+  });
+
   it("is answered as absent when a variable is put on one of its items", async () => {
     const { server } = setup();
     const bind = (node_id: string) => propose(server, { kind: "BindItemToken", node_id: { value: node_id }, list: "fills", item: `${node_id}-fill`, property: "color", token_id: { value: "brand" } });

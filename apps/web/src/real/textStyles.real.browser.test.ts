@@ -212,8 +212,8 @@ describe("styles of a part of a text", () => {
       await bar(page).getByRole("button", { name: "Bold" }).click();
       await bar(page).getByRole("button", { name: "Underline", exact: true }).click();
       await bar(page).getByRole("button", { name: "Link" }).click();
-      await page.getByLabel("Address").fill(LINK);
-      await page.getByLabel("Address").press("Enter");
+      await page.getByRole("textbox", { name: "Address" }).fill(LINK);
+      await page.getByRole("textbox", { name: "Address" }).press("Enter");
       await selectCharacters(page, 31, 5);
       await bar(page).getByLabel("Size").fill("32");
       await bar(page).getByLabel("Size").press("Enter");

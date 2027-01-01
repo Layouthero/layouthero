@@ -88,6 +88,7 @@ fn cpu_benchmark(width: f32, height: f32, samples: usize) -> f64 {
         style: None,
         modes_in_force: None,
         modes: Default::default(),
+        link: None,
         id: root_id.clone(),
         kind: NodeKind::Frame,
         name: "root".into(),
@@ -153,6 +154,7 @@ fn cpu_benchmark(width: f32, height: f32, samples: usize) -> f64 {
     let mut doc = lh_core::Document {
         styles: Default::default(),
         manifest: lh_core::Manifest {
+            site: None,
             format_version: lh_core::FORMAT_VERSION,
             document_id: Id::new(),
             project_id: Id::new(),
@@ -160,6 +162,7 @@ fn cpu_benchmark(width: f32, height: f32, samples: usize) -> f64 {
             created_at: "0".into(),
             updated_at: "0".into(),
             pages: vec![lh_core::Page {
+                web: None,
                 modes: Default::default(),
                 id: Id::new(),
                 name: "p1".into(),
@@ -202,6 +205,7 @@ fn cpu_benchmark(width: f32, height: f32, samples: usize) -> f64 {
                 style: None,
                 modes_in_force: None,
                 modes: Default::default(),
+                link: None,
                 id: lid.clone(),
                 kind: NodeKind::Rect,
                 name: format!("leaf-{i}-{j}"),
@@ -263,6 +267,7 @@ fn cpu_benchmark(width: f32, height: f32, samples: usize) -> f64 {
             style: None,
             modes_in_force: None,
             modes: Default::default(),
+            link: None,
             id: fid.clone(),
             kind: NodeKind::Frame,
             name: format!("frame-{i}"),

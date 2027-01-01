@@ -1,0 +1,15 @@
+{
+  "files": [
+    {
+      "name": "files",
+      "file": "packages/core/src/__fixtures__/v54-files/files.lhproj",
+      "origin": "scripts/v5-w03/make-files-set.ts",
+      "stored": "files.json",
+      "pictures": [],
+      "features": [
+        "document.format.1",
+        "site.files.1"
+      ]
+    }
+  ]
+}

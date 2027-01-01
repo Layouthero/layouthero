@@ -1,0 +1,17 @@
+{
+  "files": [
+    {
+      "name": "links",
+      "file": "packages/core/src/__fixtures__/v54-links/links.lhproj",
+      "origin": "scripts/v5-w03/make-links-set.ts",
+      "stored": "links.json",
+      "pictures": [],
+      "features": [
+        "document.format.1",
+        "links.site.1",
+        "text.body",
+        "text.runs.1"
+      ]
+    }
+  ]
+}

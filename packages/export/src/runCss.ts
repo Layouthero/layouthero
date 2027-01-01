@@ -27,8 +27,12 @@ export interface TextPart {
   style?: Record<string, string>;
   /** Of an element inside the part: an underline with its own look beside a strikethrough. */
   under?: Record<string, string>;
-  /** An address core accepts. */
+  /** A target core accepts: an address or `page:` / `node:`. */
   link?: string;
+  /** The run asks for a new tab. */
+  newTab?: true;
+  /** A link of the site: a page or a layer, or an address opened in a new tab. */
+  siteLink?: true;
 }
 
 const num = (value: number): string => String(Number(value.toFixed(4)));
@@ -140,7 +144,7 @@ export function textParts(
     }
     const under = decorate(run, fontSize, style);
     const link = run.link !== undefined && linkError(run.link) === null ? run.link : undefined;
-    parts.push({ text: kept, ...(Object.keys(style).length > 0 ? { style } : {}), ...(under ? { under } : {}), ...(link ? { link } : {}) });
+    parts.push({ text: kept, ...(Object.keys(style).length > 0 ? { style } : {}), ...(under ? { under } : {}), ...(link ? { link } : {}), ...(link && run.link_new_tab === true ? { newTab: true as const } : {}) });
   }
   return parts;
 }
@@ -171,13 +175,29 @@ function decorate(run: TextRunStyle, fontSize: number, style: Record<string, str
   if (drawn.length > 0) Object.assign(style, lineCss(drawn.join(" "), run.underline ? thickness : usual), own);
   return undefined;
 }
-/** Neighbouring parts with the same address are one link. */
-export function linkGroups(parts: readonly TextPart[]): { link?: string; parts: { part: TextPart; index: number }[] }[] {
-  const groups: { link?: string; parts: { part: TextPart; index: number }[] }[] = [];
+export interface LinkGroup {
+  link?: string;
+  newTab?: true;
+  siteLink?: true;
+  parts: { part: TextPart; index: number; text?: string; last?: boolean }[];
+}
+
+const sameLink = (group: LinkGroup, part: TextPart): boolean =>
+  group.link === part.link && (group.newTab === true) === (part.newTab === true) && (group.siteLink === true) === (part.siteLink === true);
+
+/** Neighbouring parts with the same link are one link. */
+export function linkGroups(parts: readonly TextPart[]): LinkGroup[] {
+  const groups: LinkGroup[] = [];
   parts.forEach((part, index) => {
     const last = groups.at(-1);
-    if (last && last.link === part.link) last.parts.push({ part, index });
-    else groups.push({ ...(part.link ? { link: part.link } : {}), parts: [{ part, index }] });
+    if (last && sameLink(last, part)) last.parts.push({ part, index });
+    else
+      groups.push({
+        ...(part.link ? { link: part.link } : {}),
+        ...(part.newTab === true ? { newTab: true } : {}),
+        ...(part.siteLink === true ? { siteLink: true } : {}),
+        parts: [{ part, index }],
+      });
   });
   return groups;
 }

@@ -4,6 +4,9 @@
 // Mirrors `added_features.rs`.
 import { COMPONENT_DESCRIPTION_FEATURE, componentUsesDescription } from "./componentDescription";
 import { EXPORT_ELEMENTS_FEATURE, nodeUsesElement } from "./elements";
+import { LINKS_SITE_FEATURE, componentUsesSiteLink, nodeUsesSiteLink } from "./links";
+import { SITE_SEARCH_FEATURE, documentUsesSiteSearch } from "./siteSearch";
+import { SITE_FILES_FEATURE, documentUsesSiteFiles } from "./siteFiles";
 import { componentUsesIcons, nodeUsesIcons } from "./icons";
 import { componentUsesProperties2 } from "./componentProperties";
 import { documentUsesComponentSets, documentUsesComponentStates, documentUsesWidthVariant, WIDTH_VARIANT_FEATURE } from "./componentSets";
@@ -136,6 +139,9 @@ export const ADDED_FEATURES: readonly AddedFeature[] = [
   { name: "guides.1", node: (node) => nodeUsesGuides(node), document: (document) => documentUsesPageGuides(document) },
   { name: "layout.grid-tracks.1", node: (node) => nodeUsesGridTracks(node), component: (component) => componentUsesGridTracks(component) },
   { name: EXPORT_ELEMENTS_FEATURE, node: (node) => nodeUsesElement(node) },
+  { name: LINKS_SITE_FEATURE, node: (node) => nodeUsesSiteLink(node), component: (component) => componentUsesSiteLink(component) },
+  { name: SITE_SEARCH_FEATURE, document: (document) => documentUsesSiteSearch(document) },
+  { name: SITE_FILES_FEATURE, document: (document) => documentUsesSiteFiles(document) },
   { name: EXPORT_READING_FEATURE, node: (node) => nodeUsesAccessibility(node), document: (document) => documentUsesLanguage(document) },
 ];
 

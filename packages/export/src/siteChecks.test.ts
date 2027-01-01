@@ -137,7 +137,7 @@ describe("buttons and links with no name", () => {
     expect(of(findings, "CONTROL_MISSING_NAME").map((finding) => finding.layerId)).toEqual(["bare"]);
   });
 
-  it("says a link has no address, since the export writes none for a layer link", () => {
+  it("says a link has no address when the layer is written as a link and holds none", () => {
     const document = documentOf([
       text("word-link", { element: { tag: "a" } }, "Read more"),
       frame("role-link", { semantic_role: "link" }, text("inside", {}, "Inside")),
@@ -145,10 +145,55 @@ describe("buttons and links with no name", () => {
     ]);
     const findings = checkSite(document);
     expect(of(findings, "LINK_NO_ADDRESS").map((finding) => finding.layerId)).toEqual(["word-link", "role-link"]);
-    // Nobody can give a link an address before 0.5.4, so this is a note, not an error nobody can repair;
-    // the sentence ("links get addresses later") stands in the catalogs and the command line, not in parts.
-    expect(of(findings, "LINK_NO_ADDRESS").every((finding) => finding.level === "note")).toBe(true);
+    expect(of(findings, "LINK_NO_ADDRESS").every((finding) => finding.level === "warning")).toBe(true);
     expect(findings.find((finding) => finding.rule === "LINK_NO_ADDRESS")!.parts).not.toHaveProperty("note");
+  });
+
+  it("does not flag a link that has an address", () => {
+    const document = documentOf([
+      text("word-link", { element: { tag: "a" }, link: { to: "https://example.org/docs" } }, "Read more"),
+    ]);
+    expect(of(checkSite(document), "LINK_NO_ADDRESS")).toEqual([]);
+    expect(of(checkSite(document), "LINK_TARGET_MISSING")).toEqual([]);
+  });
+
+  it("says a link to a page that is gone, without inventing a file", () => {
+    const document = documentOf([
+      text("go", { link: { to: "page:missing-page" } }, "Go"),
+    ]);
+    const findings = of(checkSite(document), "LINK_TARGET_MISSING");
+    expect(findings.map((finding) => finding.layerId)).toEqual(["go"]);
+    expect(JSON.stringify(findings)).not.toContain("missing-page");
+  });
+
+  it("says a link to a private layer and never names that layer", () => {
+    const document = documentOf([
+      text("go", { link: { to: "node:secret" } }, "Go"),
+      frame("secret", { name: "Secret vault", semantic_role: "private" }),
+    ]);
+    const findings = of(checkSite(document), "LINK_TARGET_PRIVATE");
+    expect(findings.map((finding) => finding.layerId)).toEqual(["go"]);
+    expect(JSON.stringify(findings)).not.toContain("Secret vault");
+    expect(JSON.stringify(findings)).not.toContain("secret");
+  });
+
+  it("says a broken word link inside a layer written as a link or a button", () => {
+    const runs = (link: string) => ({ characters: "Read more", font_size: 16, font_id: "inter-regular-4.0", runs: [{ start: 0, end: 4, link }] });
+    const document = documentOf([
+      text("in-link", { element: { tag: "a" }, link: { to: "https://example.org/docs" }, text: runs("page:gone") }),
+      frame("button", { element: { tag: "button" } }, text("in-button", { text: runs("node:gone") })),
+      text("fine", { element: { tag: "a" }, link: { to: "https://example.org/docs" }, text: runs("https://example.org/a") }),
+    ]);
+    expect(of(checkSite(document), "LINK_TARGET_MISSING").map((finding) => finding.layerId)).toEqual(["in-link", "in-button"]);
+    expect(of(checkSite(document), "LINK_NO_ADDRESS")).toEqual([]);
+  });
+
+  it("says a link layer has no address when only its words hold one: the export writes the words without it", () => {
+    const document = documentOf([
+      text("word-link", { element: { tag: "a" }, text: { characters: "Read more", font_size: 16, font_id: "inter-regular-4.0", runs: [{ start: 0, end: 4, link: "https://example.org/a" }] } }),
+    ]);
+    expect(exportHtml(document, { format: "html", width: 1440 }).files[0]!.content).not.toContain("https://example.org/a");
+    expect(of(checkSite(document), "LINK_NO_ADDRESS").map((finding) => finding.layerId)).toEqual(["word-link"]);
   });
 
   it("does not flag a link that the export downgrades inside a control", () => {
@@ -439,6 +484,27 @@ describe("component, variant, slot, instance and looks of states precedence", ()
     expect(html).toContain("lh-id-role-btn");
     expect(html).toContain("lh-id-nested-btn");
     expect(html).not.toContain('<button type="button"');
+  });
+});
+
+describe("a screen is taken from the document without its private layers", () => {
+  const site = (): Document =>
+    documentOf([
+      frame("land-d", { name: "Landing / Desktop", geometry: { x: 0, y: 0, width: 1440, height: 800, rotation: 0 } }),
+      frame("land-m", { name: "Landing / Mobile", geometry: { x: 1500, y: 0, width: 390, height: 800, rotation: 0 } }),
+      frame("vault", { name: "Secret vault", semantic_role: "private", geometry: { x: 2000, y: 0, width: 800, height: 600, rotation: 0 } }),
+    ]);
+
+  it("does not know a private frame as a screen, and says nothing of it back", () => {
+    let said = "";
+    try {
+      said = JSON.stringify(checkSite(site(), { screen: "secret VAULT" }));
+    } catch (error) {
+      said = error instanceof Error ? error.message : String(error);
+    }
+    expect(said).not.toContain("Secret vault");
+    expect(said).toContain('unknown screen "secret VAULT"');
+    expect(checkSite(site(), { screen: "Landing" }).map((finding) => finding.screenName)).toEqual(expect.arrayContaining(["Landing"]));
   });
 });
 

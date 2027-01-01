@@ -200,4 +200,16 @@ describe("a PDF of layers", () => {
     expect(without.out).toContain("Soft: soft shadow, left out");
     expect(unpacked(without.bytes)).not.toContain("/Subtype /Image");
   });
+
+  it("says once that SVG and PDF have no links when the chosen layers hold them", async () => {
+    const source = design();
+    const stored = JSON.parse(fs.readFileSync(source, "utf8")) as { manifest: { pages: { nodes: Record<string, unknown>[] }[] } };
+    stored.manifest.pages[0]!.nodes[1]!.link = { to: "https://example.org/" };
+    fs.writeFileSync(source, JSON.stringify(stored));
+    const out = path.join(dir, "linked.pdf");
+    const result = await run(source, "--layer", "Card", "--out", out);
+    expect(result.code, result.out).toBe(0);
+    expect(result.out).toContain("SVG and PDF have no links.");
+    expect(result.out.split("SVG and PDF have no links.").length - 1).toBe(1);
+  });
 });

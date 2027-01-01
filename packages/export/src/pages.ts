@@ -1,5 +1,5 @@
 // One exported file per page of the document. A document with one page keeps the file names it always had.
-import { documentCjkLanguage, documentInUse, type Document, type Page } from "@layouthero/core";
+import { assignPagePaths, documentCjkLanguage, documentInUse, type Document, type Page } from "@layouthero/core";
 import type { ExportDiagnostic } from "./types";
 
 export interface ExportPage {
@@ -9,29 +9,6 @@ export interface ExportPage {
   lang: string;
   /** The document with this page only. */
   document: Document;
-}
-
-/** Letters that Unicode does not split into a base letter and an accent. */
-const LETTERS: Record<string, string> = { ł: "l", đ: "d", ø: "o", ß: "ss", æ: "ae", œ: "oe", ı: "i", þ: "th", ð: "d" };
-/** Names Windows keeps for devices. */
-const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)$/;
-
-/** Plain lower-case letters, digits and dashes; empty when the text has none of them. */
-export function slugOf(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/[łđøßæœıþð]/g, (letter) => LETTERS[letter]!)
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .slice(0, 60)
-    .replace(/^-+|-+$/g, "");
-}
-
-/** The name of the n-th file: the slug of its title, or `kind-n` when the title has no letters for one. */
-export function fileSlug(text: string, kind: string, n: number): string {
-  const name = slugOf(text);
-  return name === "" ? `${kind}-${n}` : RESERVED.test(name) ? `${kind}-${name}` : name;
 }
 
 const SCRIPTS: Array<[RegExp, string]> = [
@@ -98,26 +75,27 @@ export function guessedLanguage(document: Document, pageId?: string): string {
   return own ?? wholeLanguage(document);
 }
 
+/** The file name of every page, in document order, from `assignPagePaths`. */
+export function pageFileSlugs(document: Document): string[] {
+  return assignPagePaths(
+    document.manifest.pages.map((page) => ({ id: page.id.value, name: page.name, ...(page.web ? { web: page.web } : {}) })),
+  );
+}
+
 export function exportPages(document: Document): ExportPage[] {
   const { pages, title } = document.manifest;
   // A chosen language is written as it is (export.reading.1). Else it is guessed: a page that does not settle
   // its own speaks that of the project; `en` is what the export always wrote.
   const chosen = (page: Page | undefined): string | undefined => page?.language ?? document.manifest.language;
   const whole = wholeLanguage(document);
-  if (pages.length <= 1) return [{ slug: "index", title, lang: chosen(pages[0]) ?? whole, document }];
-  const taken = new Set<string>();
-  return pages.map((page, index) => {
-    const base = index === 0 ? "index" : fileSlug(page.name, "page", index + 1);
-    let slug = base;
-    for (let n = 2; taken.has(slug); n += 1) slug = `${base}-${n}`;
-    taken.add(slug);
-    return {
-      slug,
-      title: page.name.trim() ? `${page.name} – ${title}` : title,
-      lang: chosen(page) ?? guessedLanguage(document, page.id.value),
-      document: { ...document, manifest: { ...document.manifest, pages: [page] } },
-    };
-  });
+  const slugs = pageFileSlugs(document);
+  if (pages.length <= 1) return [{ slug: slugs[0] ?? "index", title, lang: chosen(pages[0]) ?? whole, document }];
+  return pages.map((page, index) => ({
+    slug: slugs[index]!,
+    title: page.name.trim() ? `${page.name} – ${title}` : title,
+    lang: chosen(page) ?? guessedLanguage(document, page.id.value),
+    document: { ...document, manifest: { ...document.manifest, pages: [page] } },
+  }));
 }
 
 /** The class that sizes the box of one page where several pages share a style sheet; none for a single page. */

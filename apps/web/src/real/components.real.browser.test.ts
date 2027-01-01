@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Page } from "playwright";
 import { parseId, type Component, type Node, type Token } from "@layouthero/core";
 import { documentOf, layer, words } from "../test/realDoc.ts";
-import { canvasOf, close, coloursAt, cutOffByNextPage, downloadOf, importFile, nodesOf, pack, select, startRealApp, storedProject, storedWhen, until, withScreen, type RealApp, type StoredNode } from "../test/realApp.ts";
+import { canvasOf, close, coloursAt, cutOffByNextPage, downloadOf, importFile, nodesOf, pack, select, settledProject, startRealApp, storedProject, storedWhen, until, withScreen, type RealApp, type StoredNode } from "../test/realApp.ts";
 
 let app: RealApp;
 beforeAll(async () => {
@@ -202,7 +202,7 @@ describe("components on the real path", () => {
       await page.getByText(/Can't drop here/).first().waitFor();
       await page.mouse.up();
       await page.waitForTimeout(900);
-      expect((await storedProject(page, id)).document).toEqual(before.document);
+      expect((await settledProject(page, id)).document).toEqual(before.document);
 
       await select(page, "Holder");
       const slots = page.getByTestId("instance-slots");
@@ -274,7 +274,7 @@ describe("components on the real path", () => {
         const before = (await storedProject(page, id)).document.components;
         await target.selectOption("comp-big");
         await page.getByText(/Component cycle: .*(Small button|Big card).*→/).first().waitFor();
-        expect((await storedProject(page, id)).document.components).toEqual(before);
+        expect((await settledProject(page, id)).document.components).toEqual(before);
       }
     }));
 
@@ -296,7 +296,7 @@ describe("components on the real path", () => {
       const ask = page.getByRole("alertdialog", { name: "Confirm duplicate merge" });
       await ask.getByRole("button", { name: "Cancel" }).click();
       await page.waitForTimeout(900);
-      expect((await storedProject(page, id)).document).toEqual(before);
+      expect((await settledProject(page, id)).document).toEqual(before);
       await merge.click();
       await ask.getByRole("button", { name: "Confirm merge" }).click();
       const merged = await until(async () => (await storedProject(page, id)).document, (document) => (document.components as unknown[]).length === 3, "merged");

@@ -1,8 +1,11 @@
 import * as React from "react";
 import type { NoticeLevel } from "./useEditorSession.ts";
-import { ArrowDown, ArrowUp, Check, CopyPlus, Ellipsis, FileText, ListChecks, Pencil, Plus, Trash } from "lucide-react";
-import type { ApplyResult, CommandResult, Document } from "@layouthero/core";
+import { ArrowDown, ArrowUp, Check, CopyPlus, Ellipsis, FileText, House, ListChecks, Pencil, Plus, Settings2, Trash } from "lucide-react";
+import { type ApplyResult, type CommandResult, type Document } from "@layouthero/core";
 import { Button } from "../components/Button.tsx";
+import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
+import { HomeMoves } from "../site/HomeMoves.tsx";
+import { homeMoves } from "../site/siteFields.ts";
 import { Menu } from "../components/Menu.tsx";
 import { formatShortcut } from "./commands.ts";
 import type { CanvasBatch } from "../canvas/types.ts";
@@ -16,6 +19,7 @@ import {
   reorderPageCommand,
   validatePageName,
 } from "../canvas/pageCommand.ts";
+import { linksLeadingIn } from "../canvas/pageActions.ts";
 
 export interface PageBarProps {
   document: Document;
@@ -27,6 +31,8 @@ export interface PageBarProps {
   onDuplicate?: (pageId: string) => void;
   /** Opens the window that deletes pages, with these checked. */
   onDeletePages?: (pageIds: string[]) => void;
+  /** Opens "Page settings" of a page. */
+  onPageSettings?: (pageId: string) => void;
 }
 
 export const PageBar: React.FC<PageBarProps> = ({
@@ -38,6 +44,7 @@ export const PageBar: React.FC<PageBarProps> = ({
   onNotify,
   onDuplicate,
   onDeletePages,
+  onPageSettings,
 }) => {
   const { t } = useI18n();
   const pages = document.manifest.pages;
@@ -46,6 +53,8 @@ export const PageBar: React.FC<PageBarProps> = ({
   const [renaming, setRenaming] = React.useState(false);
   const [draftName, setDraftName] = React.useState(activePage?.name ?? "");
   const [error, setError] = React.useState<string | null>(null);
+  // A change of the home page of a site with file names, waiting for a yes.
+  const [asked, setAsked] = React.useState<{ to: number; focus: "row" | "menu"; said: "pagebar.moved" | "pagebar.madeHome" } | { to: null; focus: "row" | "menu" } | null>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
   // Several pages can be marked, to be deleted together. The mark is apart from the page that is open.
   const [marked, setMarked] = React.useState<ReadonlySet<string>>(new Set());
@@ -78,11 +87,13 @@ export const PageBar: React.FC<PageBarProps> = ({
   }, [document, activePageId]);
   const inputId = React.useId();
   const errorId = React.useId();
+  const homeId = React.useId();
 
   React.useEffect(() => {
     setRenaming(false);
     setDraftName(activePage?.name ?? "");
     setError(null);
+    setAsked(null);
   }, [activePageId, activePage?.name]);
 
   React.useEffect(() => {
@@ -113,10 +124,18 @@ export const PageBar: React.FC<PageBarProps> = ({
     onSelectPage(built.pageId);
   };
 
-  const handleReorder = (delta: -1 | 1, focus: "row" | "menu") => {
+  /** The pages as they would stand with the open one at `to`, or gone when `to` is null. */
+  const pagesAfter = (to: number | null) => {
+    const after = pages.filter((page) => page.id.value !== activePageId);
+    if (to !== null && activePage) after.splice(to, 0, activePage);
+    return after;
+  };
+  const askedMoves = asked ? homeMoves(document, pagesAfter(asked.to)) : [];
+
+  const moveTo = (nextIndex: number, focus: "row" | "menu", said: "pagebar.moved" | "pagebar.madeHome" = "pagebar.moved", agreed = false) => {
     if (!canEdit || !activePage || activeIndex < 0) return;
-    const nextIndex = activeIndex + delta;
     if (nextIndex < 0 || nextIndex >= pages.length) return;
+    if (!agreed && homeMoves(document, pagesAfter(nextIndex)).length > 0) return setAsked({ to: nextIndex, focus, said });
     setError(null);
     const built = reorderPageCommand({
       document,
@@ -136,13 +155,19 @@ export const PageBar: React.FC<PageBarProps> = ({
       return;
     }
     onSelectPage(activePage.id.value);
-    const msg = t("pagebar.moved", { name: activePage.name, position: nextIndex + 1 });
+    const msg = t(said, { name: activePage.name, position: nextIndex + 1 });
     onNotify?.(msg);
   };
 
-  const handleDelete = (focus: "row" | "menu") => {
+  const handleReorder = (delta: -1 | 1, focus: "row" | "menu") => moveTo(activeIndex + delta, focus);
+
+  const handleDelete = (focus: "row" | "menu", agreed = false) => {
     if (!canEdit || !activePage) return;
     if (onDeletePages && chosen.length > 0) return onDeletePages(chosen);
+    // Where links lead here the window says how many before anything goes.
+    const pointing = linksLeadingIn(document, [activePage.id.value]);
+    if (onDeletePages && pointing > 0) return onDeletePages([activePage.id.value]);
+    if (!agreed && homeMoves(document, pagesAfter(null)).length > 0) return setAsked({ to: null, focus });
     setError(null);
     const built = deletePageCommand({ document, pageId: activePage.id.value });
     if (!built.ok) {
@@ -157,10 +182,11 @@ export const PageBar: React.FC<PageBarProps> = ({
       return;
     }
     onSelectPage(built.nextActivePageId);
+    // The links stay and are marked broken; undo heals them. Say how many point there.
     const msg = built.replacedWithSafeEmptyPage
       ? t("pagebar.deletedLast")
       : t("pagebar.deleted", { name: activePage.name });
-    onNotify?.(msg);
+    onNotify?.(pointing > 0 ? `${msg} ${t("link.deletedCount", { count: pointing })}` : msg);
   };
 
   const startRename = () => {
@@ -285,7 +311,9 @@ export const PageBar: React.FC<PageBarProps> = ({
           if (event.key === " " && onDeletePages) event.preventDefault();
         }}
       >
-        {pages.map((page) => {
+        {pages.map((page, index) => {
+          // The first page is the home page of the website.
+          const home = index === 0;
           const active = page.id.value === activePageId;
           const isMarked = marked.has(page.id.value);
           const row = (
@@ -300,6 +328,8 @@ export const PageBar: React.FC<PageBarProps> = ({
               className={`lh-page-tab ${active ? "lh-page-tab--active" : ""} ${isMarked ? "lh-page-tab--marked" : ""}`}
               aria-current={active ? "page" : undefined}
               title={pageLabel(page.name)}
+              // Said after the name: the row is still found by the page's name.
+              aria-describedby={home ? homeId : undefined}
               onClick={(event) => {
                 if (onDeletePages && (event.ctrlKey || event.metaKey)) return toggleMark(page.id.value, true);
                 if (onDeletePages && event.shiftKey) return markRange(anchor.current ?? activePageId, page.id.value);
@@ -308,7 +338,7 @@ export const PageBar: React.FC<PageBarProps> = ({
                 onSelectPage(page.id.value);
               }}
             >
-              {isMarked ? <Check {...icon} /> : <FileText {...icon} />}
+              {isMarked ? <Check {...icon} /> : home ? <House {...icon} data-home-mark /> : <FileText {...icon} />}
               <span className="lh-page-tab-name" dir="auto">{pageLabel(page.name)}</span>
               {isMarked ? <span className="lh-sr-only">, {t("pagebar.chosenMark")}</span> : null}
             </Button>
@@ -317,6 +347,7 @@ export const PageBar: React.FC<PageBarProps> = ({
           return (
             <div key={page.id.value} className={active ? "lh-page-row" : "lh-page-slot"}>
               {row}
+              {home ? <span id={homeId} hidden>{t("pagebar.homeMark")}</span> : null}
               {active ? (
                 <Menu
                   label={t("pagebar.actionsAria")}
@@ -328,6 +359,8 @@ export const PageBar: React.FC<PageBarProps> = ({
                     { id: "rename", label: t("sections.rename"), icon: <Pencil {...icon} />, shortcut: formatShortcut("F2"), onSelect: startRename },
                     { id: "up", label: t("pagebar.moveLeftLabel"), icon: <ArrowUp {...icon} />, shortcut: formatShortcut("Alt+ArrowUp"), disabled: activeIndex <= 0, onSelect: () => handleReorder(-1, "menu") },
                     { id: "down", label: t("pagebar.moveRightLabel"), icon: <ArrowDown {...icon} />, shortcut: formatShortcut("Alt+ArrowDown"), disabled: activeIndex >= pages.length - 1, onSelect: () => handleReorder(1, "menu") },
+                    ...(onPageSettings ? [{ id: "settings", label: t("pageSettings.title"), icon: <Settings2 {...icon} />, onSelect: () => onPageSettings(page.id.value) }] : []),
+                    ...(home ? [] : [{ id: "home", label: t("pagebar.setHome"), icon: <House {...icon} />, onSelect: () => moveTo(0, "menu", "pagebar.madeHome") }]),
                     ...(onDuplicate ? [{ id: "duplicate", label: t("command.duplicatePage"), icon: <CopyPlus {...icon} />, shortcut: formatShortcut("Mod+D"), onSelect: () => onDuplicate(page.id.value) }] : []),
                     ...(onDeletePages ? [{ id: "delete-pages", label: t("command.deletePages"), icon: <ListChecks {...icon} />, separatorBefore: true, onSelect: () => onDeletePages(chosen.length > 0 ? chosen : [page.id.value]) }] : []),
                     { id: "delete", label: t("pagebar.deleteLabel"), icon: <Trash {...icon} />, shortcut: formatShortcut("Delete"), danger: true, separatorBefore: !onDeletePages, onSelect: () => handleDelete("menu") },
@@ -384,6 +417,31 @@ export const PageBar: React.FC<PageBarProps> = ({
           </Button>
         </form>
       ) : null}
+      <ConfirmDialog
+        open={asked !== null}
+        onClose={() => setAsked(null)}
+        title={t(asked?.to === null ? "homeMoves.delete.title" : "homeMoves.title")}
+        tone={asked?.to === null ? "danger" : "default"}
+        actions={
+          <>
+            <button type="button" className="lh-button lh-button--ghost lh-button--comfortable" data-autofocus="" onClick={() => setAsked(null)}>{t("sections.cancel")}</button>
+            <button
+              type="button"
+              className={`lh-button lh-button--${asked?.to === null ? "danger" : "primary"} lh-button--comfortable`}
+              onClick={() => {
+                if (!asked) return;
+                setAsked(null);
+                if (asked.to === null) handleDelete(asked.focus, true);
+                else moveTo(asked.to, asked.focus, asked.said, true);
+              }}
+            >
+              {t(asked?.to === null ? "pagebar.deleteLabel" : "homeMoves.confirm")}
+            </button>
+          </>
+        }
+      >
+        <HomeMoves moves={askedMoves} />
+      </ConfirmDialog>
       {error ? (
         <p id={errorId} className="lh-page-error" role="alert">
           {error}

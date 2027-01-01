@@ -86,6 +86,64 @@ export function commandErrorText(error: { code?: string; details?: unknown; mess
     if (twoStates) return translateNow("cmdErr.setValueTwoStates", { set: twoStates[1]!, axis: twoStates[2]!, value: twoStates[3]! });
     const twoAxes = /^set '(.*?)': only one axis may have states, but '(.*?)' and '(.*?)' both do/.exec(developer);
     if (twoAxes) return translateNow("cmdErr.setTwoStateAxes", { set: twoAxes[1]!, first: twoAxes[2]!, second: twoAxes[3]! });
+    // Custom site files (`site.files.1`): name the file and, on a page clash, the page.
+    if (developer.startsWith("manifest.site.files")) {
+      const pageClash = /^manifest\.site\.files path '(.+?)' is used by page (.+)$/.exec(developer);
+      if (pageClash) return translateNow("cmdErr.siteFile.pageCollision", { file: pageClash[1]!, page: pageClash[2]! });
+      const notFound = /^manifest\.site\.files '(.+?)' not found$/.exec(developer);
+      if (notFound) return translateNow("cmdErr.siteFile.notFound", { file: notFound[1]! });
+      const folder = / paths '(.+?)' and '(.+?)' need one name as a file and as a folder$/.exec(developer);
+      if (folder) return translateNow("cmdErr.siteFile.folder", { file: folder[1]!, inside: folder[2]! });
+      if (developer.includes("is a name the export writes itself")) return translateNow("cmdErr.siteFile.reserved");
+      if (developer.includes("Windows device name")) return translateNow("cmdErr.siteFile.device");
+      if (developer.includes("at most 4 parts")) return translateNow("cmdErr.siteFile.parts");
+      if (developer.includes("cannot start or end with '/'") || developer.includes("empty part")) return translateNow("cmdErr.siteFile.slash");
+      if (developer.includes("'.' or '..'")) return translateNow("cmdErr.siteFile.dots");
+      if (developer.includes("ending in '.'")) return translateNow("cmdErr.siteFile.trailingDot");
+      if (developer.includes("may hold only letters")) return translateNow("cmdErr.siteFile.pathChars");
+      if (developer.includes("at most 200 characters")) return translateNow("cmdErr.siteFile.pathTooLong");
+      if (developer.includes("must be a non-empty string")) return translateNow("cmdErr.siteFile.empty");
+      if (developer.includes("NUL or control characters")) return translateNow("cmdErr.siteFile.control");
+      if (developer.includes("lone surrogates")) return translateNow("cmdErr.siteFile.surrogate");
+      if (developer.includes("at most 262144 bytes")) return translateNow("cmdErr.siteFile.fileTooLarge");
+      if (developer.includes("at most 20 files")) return translateNow("cmdErr.siteFile.tooMany");
+      if (developer.includes("at most 1048576 bytes")) return translateNow("cmdErr.siteFile.totalTooLarge");
+      return translateNow("cmdErr.siteFile.generic");
+    }
+    // Site and page search fields (`site.search.1`): the core's words name the field; the person's language says it plainly.
+    if (developer.startsWith("manifest.site.") || developer.startsWith("web.") || developer.startsWith("SetSite") || developer.startsWith("SetPageWeb")) {
+      const unknownKey = /^.*\.(\w+) is not a key of a (?:site|page web) record/.exec(developer);
+      if (unknownKey) return translateNow("cmdErr.site.unknownKey", { key: unknownKey[1]! });
+      if (developer.includes("must start with https://")) return translateNow("cmdErr.site.address");
+      if (developer.includes("needs a host")) return translateNow("cmdErr.site.host");
+      if (developer.includes("has an invalid host")) return translateNow("cmdErr.site.hostBad");
+      if (developer.includes("has an invalid port")) return translateNow("cmdErr.site.port");
+      if (developer.includes("empty part in the folder") || developer.includes("dot part in the folder")) return translateNow("cmdErr.site.folder");
+      if (developer.includes("invalid character in the folder")) return translateNow("cmdErr.site.folderChars");
+      if (developer.includes("invalid percent escape")) return translateNow("cmdErr.site.percent");
+      if (developer.includes("query or a hash")) return translateNow("cmdErr.site.query");
+      if (developer.includes("user or password")) return translateNow("cmdErr.site.credentials");
+      if (developer.includes("cannot have spaces")) return translateNow("cmdErr.site.addressChars");
+      if (developer.includes("can have at most")) return translateNow("cmdErr.site.tooLong");
+      if (developer.includes("must be a non-empty string")) return translateNow("cmdErr.site.empty");
+      if (developer.includes("is only true")) return translateNow("cmdErr.site.hidden");
+      if (developer.includes("must be an object")) return translateNow("cmdErr.site.patch");
+      if (developer.includes("export writes itself")) return translateNow("cmdErr.site.reserved");
+      if (developer.includes("belongs to the first page")) return translateNow("cmdErr.site.index");
+      const taken = /already used by page (.+)$/.exec(developer);
+      if (taken) return translateNow("cmdErr.site.pathTaken", { page: taken[1]! });
+      if (developer.includes("is withheld")) return translateNow("cmdErr.site.withheld");
+      if (developer.includes("is not a frame")) return translateNow("cmdErr.site.frame");
+      if (developer.includes("Windows device name")) return translateNow("cmdErr.site.device");
+      if (developer.includes("write the name without .html")) return translateNow("cmdErr.site.htmlSuffix");
+      if (developer.includes("cannot end in '.'")) return translateNow("cmdErr.site.trailingDot");
+      if (developer.includes("may hold only letters")) return translateNow("cmdErr.site.pathChars");
+      if (developer.includes("cannot be '..'")) return translateNow("cmdErr.site.pathDots");
+      if (developer.includes("exactly one of asset_ref and node_id")) return translateNow("cmdErr.site.image");
+      if (developer.includes("control characters")) return translateNow("cmdErr.site.control");
+      if (developer.includes("must be a string of at most")) return translateNow("cmdErr.site.tooLong");
+      return translateNow("cmdErr.site.generic");
+    }
     const noWidthAxis = /^set '(.*?)': the width axis '(.*?)' is not an axis of the set/.exec(developer);
     if (noWidthAxis) return translateNow("cmdErr.setWidthAxisMissing", { set: noWidthAxis[1]!, axis: noWidthAxis[2]! });
     const widthStates = /^set '(.*?)': the axis '(.*?)' has states and cannot follow the width/.exec(developer);

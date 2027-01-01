@@ -134,11 +134,11 @@ describe("mcp serve leaves withheld layers out", () => {
     const listed = JSON.parse((await served.server.handleRequest(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" })))!)
       .result.tools.map((t: any) => t.name).sort();
     // A new tool must be sorted into one of these two lists.
-    const reading = ["audit", "check_site", "colors", "inspect", "read", "reload"];
+    const reading = ["audit", "check_site", "colors", "inspect", "list_site_files", "read", "reload"];
     // "icons" searches the built-in sets and otherwise proposes; it has its own case below.
     // `export_picture` reads too, but answers with a picture: mcp-picture-withheld.test.ts covers what it shows.
     // `export_all` and `export_assets` answer with files: exportAllSvg.test.ts and exportAssets.test.ts compare them.
-    expect(listed).toEqual([...reading, "apply", "change_color", "export_all", "export_assets", "export_picture", "icons", "missing_fonts", "propose", "reject", "rename_layers", "replace_fonts", "undo", "values"].sort());
+    expect(listed).toEqual([...reading, "apply", "change_color", "delete_site_file", "export_all", "export_assets", "export_picture", "icons", "missing_fonts", "propose", "read_site_file", "reject", "rename_layers", "replace_fonts", "set_site_file", "undo", "values"].sort());
     for (const name of ["export_all", "export_assets"]) {
       const answer = await served.server.handleRequest(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: { list_only: true } } }));
       toldNone(answer!, [...SECRETS_OF_HIDDEN, ...SECRETS_OF_PRIVATE]);

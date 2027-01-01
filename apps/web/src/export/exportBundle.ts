@@ -4,7 +4,8 @@ import { unexpectedErrorText } from "../i18n/commandErrors.ts";
 import { storageErrorMessage } from "../i18n/storageErrors.ts";
 import { documentInUse, gifInfo, withoutPrivateLayers, EMOJI_FONT, EMOJI_FONT_FILE, type BundledFace, type Document, type LeftOutLayer, fontVerticalMetrics, type CjkFont } from "@layouthero/core";
 import { packProject } from "./packProject.ts";
-import { animatedPictureNames, angularRasterTargets, assetFileName, assetRefsIn, assetsLeftOut, cjkFontPath, cjkFontsOf, emojiTextOf, stillFileName, subsetCjkFont, subsetEmojiFont, exportFaces, exportFittedWebsite, exportProjectFonts, exportHtml, exportNodeCss, exportReact, exportReactProject, exportTailwind, FONT_LICENSE, fontFilePath, fontNotice, ICON_NOTICE_PATH, imageFillUrl, withAssetFileNames, type ExportOptions, type FittedScreen, type NodeCssExport, cutTextOptions, withoutPhotoData } from "@layouthero/export";
+import { registerPageFiles } from "./pageFiles.ts";
+import { animatedPictureNames, angularRasterTargets, assetFileName, assetRefsIn, assetsLeftOut, cjkFontPath, cjkFontsOf, documentSetsSiteSearch, emojiTextOf, prepareSite, stillFileName, subsetCjkFont, subsetEmojiFont, exportFaces, exportFittedWebsite, exportProjectFonts, exportHtml, exportNodeCss, exportReact, exportReactProject, exportTailwind, FONT_LICENSE, fontFilePath, fontNotice, ICON_NOTICE_PATH, imageFillUrl, withAssetFileNames, type ExportOptions, type FittedScreen, type NodeCssExport, type PreparedSite, cutTextOptions, withoutPhotoData } from "@layouthero/export";
 import { gifStillPng } from "./gifStill.ts";
 import { keptCjkFont, keptEmojiFont, type RustRenderer } from "@layouthero/renderer";
 import { ensureCjkFont, ensureEmojiFont } from "../canvas/emojiFont.ts";
@@ -24,7 +25,7 @@ import { buildBundleManifest, serializeBundleManifest, type BundleManifest, type
 import { projectFileName } from "./fileName.ts";
 import { writeZip, type ZipEntry } from "./zip.ts";
 
-export type ExportFileKind = "html" | "css" | "tsx" | "json" | "lhproj" | "png" | "zip";
+export type ExportFileKind = "html" | "css" | "tsx" | "json" | "lhproj" | "png" | "jpg" | "xml" | "txt" | "zip";
 
 export interface ExportFileEntry {
   path: string;
@@ -63,7 +64,7 @@ export interface ExportBundle {
   assetCount: number;
   files: ExportFileEntry[];
   diagnostics: ExportDiagnosticEntry[];
-  /** Hashed manifest of the web bundle zip (same bytes as manifest.json in the bundle). */
+  /** Hashed list of the website files; shown in Deliver, not packed into the website ZIP. */
   manifest: BundleManifest;
   /** CSS rule per layer id, from the same exporter call as the stylesheet in `files`. */
   nodeCss: Record<string, NodeCssExport>;
@@ -94,6 +95,9 @@ function kindForPath(filePath: string): ExportFileKind {
   if (filePath.endsWith(".tsx")) return "tsx";
   if (filePath.endsWith(".lhproj")) return "lhproj";
   if (filePath.endsWith(".png")) return "png";
+  if (filePath.endsWith(".jpg") || filePath.endsWith(".jpeg")) return "jpg";
+  if (filePath.endsWith(".xml")) return "xml";
+  if (filePath.endsWith(".txt")) return "txt";
   if (filePath.endsWith(".zip")) return "zip";
   return "json";
 }
@@ -112,6 +116,12 @@ function mimeForKind(kind: ExportFileKind): string {
       return "application/octet-stream";
     case "png":
       return "image/png";
+    case "jpg":
+      return "image/jpeg";
+    case "xml":
+      return "application/xml;charset=utf-8";
+    case "txt":
+      return "text/plain;charset=utf-8";
     case "zip":
       return "application/zip";
   }
@@ -155,6 +165,9 @@ async function cutCjkFont(font: CjkFont, letters: string): Promise<{ font: CjkFo
     return null;
   }
 }
+
+/** An SVG in a frame drawn as a social picture: sharp at 1,200 px also in a frame of 300 px. */
+const SOCIAL_SVG_SCALE = 4;
 
 /** Whether the engine cuts each limited text, for the exporters; nothing without a renderer, or when it cannot lay the texts out. */
 async function cutTextsFor(
@@ -280,8 +293,34 @@ export async function buildExportBundle(
       stillBytes.set(asset.sha256, still);
       if (!animatedNames.has(storedNames.get(asset.sha256)!)) storedNames.set(asset.sha256, stillFileName(storedNames.get(asset.sha256)!));
     }
+    let siteRenderer: RustRenderer | null = null;
+    let preparedSite: PreparedSite | null = null;
+    const listedAssets = (assets?.value.assets ?? []).map((asset) => ({ ...asset, bytes: new Uint8Array(asset.bytes) }));
+    /** The pages whose social picture is a frame: only a frame needs the engine, with every file the page shows. */
+    const drawnPages = new Set(document.manifest.pages.filter((page) => page.web?.image && "node_id" in page.web.image).map((page) => page.id.value));
+    if (drawnPages.size > 0 && document.manifest.site?.url && loadRenderer) {
+      try {
+        siteRenderer = await loadRenderer();
+      } catch {
+        siteRenderer = null;
+      }
+    }
+    try {
+      preparedSite = await prepareSite({
+        document,
+        includePrivate: options.includePrivate === true,
+        assets: Object.fromEntries(listedAssets.map((asset) => [asset.sha256, asset.bytes])),
+        renderer: siteRenderer,
+        ...(siteRenderer ? { imageProblem: await registerPageFiles(siteRenderer, document, drawnPages, listedAssets, SOCIAL_SVG_SCALE) } : {}),
+      });
+    } finally {
+      siteRenderer?.dispose();
+      siteRenderer = null;
+    }
+    const sitePrepared: PreparedSite = preparedSite;
     const base: Omit<ExportOptions, "format"> = {
       width: 1440,
+      ...(documentSetsSiteSearch(document) ? { site: sitePrepared } : {}),
       includeTokens: true,
       includeComponents: true,
       prettyPrint: true,
@@ -359,6 +398,12 @@ export async function buildExportBundle(
         ...(file.path.startsWith("Document-") ? { label: `${plainName}${file.path.slice(file.path.lastIndexOf("."))}` } : {}),
       });
     }
+    // The icon and social pictures, written by the website; binary files the deliver view can save.
+    if (documentSetsSiteSearch(document)) {
+      for (const file of sitePrepared.files) {
+        files.push({ path: file.path, kind: kindForPath(file.path), mimeType: file.mimeType, size: file.bytes.byteLength, bytes: file.bytes });
+      }
+    }
     // Angular gradients drawn by the engine: the CSS above points at these files.
     for (const image of raster.files) {
       files.push({ path: image.path, kind: "png", mimeType: mimeForKind("png"), size: image.bytes.byteLength, bytes: image.bytes });
@@ -381,13 +426,17 @@ export async function buildExportBundle(
       role: "project",
     });
 
-    // Web bundle: exported page + stylesheet, the deterministic report, content-hashed assets and a hashed manifest.
+    // Web bundle: what the HTML export writes, the images it names, fonts and licences. The report, the React file with
+    // its style sheet and the hashed list stay downloads of their own.
     const bundleInputs: ManifestInputFile[] = [];
+    const site = new Set([...html.files, ...raster.files].map((file) => file.path));
+    const named = (path: string): boolean => html.files.some((file) => file.content.includes(path));
     for (const file of files) {
-      if (file.kind === "lhproj" || file.kind === "zip") continue;
+      if (!site.has(file.path) || file.path === ICON_NOTICE_PATH) continue;
       bundleInputs.push({ path: file.path, bytes: file.bytes ?? encoder.encode(file.text ?? ""), mimeType: file.mimeType });
     }
     for (const asset of pictures) {
+      if (!named(`assets/${storedNames.get(asset.sha256)!}`)) continue;
       bundleInputs.push({
         path: `assets/${storedNames.get(asset.sha256)!}`,
         bytes: asset.bytes,
@@ -397,11 +446,18 @@ export async function buildExportBundle(
       });
     }
     for (const [hash, bytes] of stillBytes) {
-      if (!animatedHashes.has(hash) || hidden.has(hash)) continue;
+      if (!animatedHashes.has(hash) || hidden.has(hash) || !named(`assets/${stillFileName(storedNames.get(hash)!)}`)) continue;
       bundleInputs.push({ path: `assets/${stillFileName(storedNames.get(hash)!)}`, bytes, mimeType: "image/png" });
     }
     for (const font of fonts) bundleInputs.push({ ...font, license: fontLicenses.get(font.path) ?? FONT_LICENSE });
     for (const file of icons) bundleInputs.push({ path: file.path, bytes: encoder.encode(file.content), mimeType: "text/plain;charset=utf-8" });
+    if (documentSetsSiteSearch(document)) {
+      for (const file of sitePrepared.files) bundleInputs.push({ path: file.path, bytes: file.bytes, mimeType: file.mimeType });
+    }
+    const preparedPaths = new Set(sitePrepared.files.map((file) => file.path));
+    for (const file of html.siteFiles ?? []) {
+      if (!preparedPaths.has(file.path)) bundleInputs.push({ path: file.path, bytes: file.bytes, mimeType: file.mimeType });
+    }
     const bundleManifest = buildBundleManifest(
       { documentId: document.manifest.document_id.value, revision: document.manifest.revision, title: document.manifest.title },
       bundleInputs,
@@ -409,13 +465,13 @@ export async function buildExportBundle(
     const manifestText = serializeBundleManifest(bundleManifest);
     const byPath = new Map(bundleInputs.map((input) => [input.path, input.bytes]));
     const webEntries: ZipEntry[] = bundleManifest.files.map((entry) => ({ path: entry.path, bytes: byPath.get(entry.path)! }));
-    webEntries.push({ path: "manifest.json", bytes: encoder.encode(manifestText) });
     webEntries.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
     const webZip = writeZip(webEntries);
 
     /** A project with the images it shows, under the folder its pages are served from, and its fonts beside the style sheet. */
-    const zipProject = (project: ReadonlyArray<{ path: string; content: string }>, root: string, styles = root): Uint8Array => {
-      const entries: ZipEntry[] = project.map((file) => ({ path: file.path, bytes: encoder.encode(file.content) }));
+    const zipProject = (project: ReadonlyArray<{ path: string; content: string; bytes?: Uint8Array }>, root: string, styles = root, extraSiteFiles?: ReadonlyArray<{ path: string; bytes: Uint8Array }>): Uint8Array => {
+      const entries: ZipEntry[] = project.map((file) => ({ path: file.path, bytes: file.bytes ?? encoder.encode(file.content) }));
+      for (const file of extraSiteFiles ?? []) entries.push({ path: `${root}${file.path}`, bytes: file.bytes });
       for (const font of fonts) entries.push({ path: `${styles}${font.path}`, bytes: font.bytes });
       for (const image of raster.files) entries.push({ path: `${root}${image.path}`, bytes: image.bytes });
       for (const asset of pictures) {
@@ -430,8 +486,8 @@ export async function buildExportBundle(
       return writeZip(entries.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)));
     };
     // Vite serves `public/` from the page's own folder.
-    const projectZip = zipProject(reactProject.files, "public/", "src/");
-    const tailwindZip = zipProject(tailwind.files, "");
+    const projectZip = zipProject(reactProject.files, "public/", "src/", reactProject.siteFiles);
+    const tailwindZip = zipProject(tailwind.files, "", "", tailwind.siteFiles);
     // A choice beside the plain website, never in place of it: the files above do not change with it.
     const fitted = exportFittedWebsite(source, { ...base, format: "html" });
     const fittedZip = fitted ? zipProject(fitted.files, "") : null;

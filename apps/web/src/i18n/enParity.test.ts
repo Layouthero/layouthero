@@ -31,6 +31,7 @@ const SHARED_VALUES = new Set<string>([
   "Status:",
   "Model",
   "Folder",
+  "Link",
   // Sizes: the name of a device and dimensions.
   "Tablet",
   "390 × 844",
@@ -52,6 +53,7 @@ const SHARED_VALUES = new Set<string>([
 const SHARED_KEYS = new Set<string>([
   "explore.value.padding",
   "ai.field.slot", // the same word in both
+  "ai.field.link",
   // A name and a field.
   "ai.stale.overlap",
   "ai.stale.field",

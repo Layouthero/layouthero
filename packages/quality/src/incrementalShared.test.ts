@@ -77,6 +77,24 @@ describe("the check after an edit", () => {
   });
 });
 
+describe("a social picture that cannot be shown", () => {
+  it("is told once, however many edits follow, and no more once its frame is not private", () => {
+    let document = documentWith([page("p", [["one", null], ["two", null]]), page("q", [["three", null]])]);
+    document.manifest.pages[0]!.web = { image: { node_id: parseId("one") } };
+    document.manifest.pages[1]!.web = { image: { node_id: parseId("gone") } };
+    const role = (value: string | null) => (copy: Document) => { copy.manifest.pages[0]!.nodes[0]!.semantic_role = value; };
+    let state = createIncrementalAuditState(document, OPTIONS);
+    for (const [at, change] of [role("private"), moved("two-in"), moved("one-in"), role(null), moved("three-in")].entries()) {
+      document = edited(document, change);
+      const update = updateIncrementalAudit(state, document, OPTIONS);
+      if (!update.ok) throw new Error(update.message);
+      state = update.state;
+      expect(shape(update.report.issues), `step ${at}`).toEqual(shape(auditDocument(document, OPTIONS).issues));
+      expect(update.report.issues.filter((issue) => issue.ruleId.startsWith("SITE_SEARCH"))).toHaveLength(at < 3 ? 2 : 1);
+    }
+  });
+});
+
 describe("checking one frame again in Review", () => {
   it("keeps one entry for a picture that is missing in two frames, and follows its repair", async () => {
     const before = documentWith([page("p", [["one", "lost"], ["two", "lost"]])]);

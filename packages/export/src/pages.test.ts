@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { parseId, type Document, type Node } from "@layouthero/core";
+import { parseId, slugOf, type Document, type Node } from "@layouthero/core";
 import { exportHtml } from "./html";
-import { exportPages, languageOf, slugOf } from "./pages";
+import { exportPages, languageOf } from "./pages";
 import { exportReactProject } from "./reactProject";
 import { exportTailwind } from "./tailwind";
 
@@ -30,7 +30,7 @@ const text = (files: ReadonlyArray<{ path: string; content: string }>, name: str
 describe("one file per page", () => {
   it("names files after the pages, each name once and safe on every system", () => {
     const names = ["Start", "O nas / Żółć", "o-nas żółć", "index", "首页", "CON", "../x"].map((name): [string, Node[]] => [name, []]);
-    expect(exportPages(documentOf(names)).map((page) => page.slug)).toEqual(["index", "o-nas-zolc", "o-nas-zolc-2", "index-2", "page-5", "page-con", "x"]);
+    expect(exportPages(documentOf(names)).map((page) => page.slug)).toEqual(["index", "o-nas-zolc", "o-nas-zolc-2", "index-page", "page-5", "page-con", "x"]);
     expect(slugOf("Straße Łódź")).toBe("strasse-lodz");
   });
 

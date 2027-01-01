@@ -319,3 +319,72 @@ describe("Deliver export wiring (M4-02 / M4-03 / M4-06)", () => {
     );
   });
 });
+
+describe("prototype click links beside the web downloads", () => {
+  const protoDoc = (links: Array<{ id: string; source: string; trigger?: string }>, extras: Partial<Node>[] = []): Document => {
+    const document = makeDeliverDocument();
+    const page = document.manifest.pages[0]!;
+    const frame = page.nodes[0]!;
+    const extraNodes = extras.map((over, index) => makeNode({
+      id: parseId(`hot-${index + 1}`),
+      kind: "rect",
+      name: `Hot ${index + 1}`,
+      parent_id: parseId("frame-1"),
+      geometry: { x: 16, y: 60 + index * 24, width: 80, height: 20, rotation: 0 },
+      ...over,
+    }));
+    frame.children = [...frame.children, ...extraNodes.map((node) => node.id)];
+    page.nodes.push(...extraNodes);
+    page.prototype = {
+      links: links.map((link) => ({
+        id: parseId(link.id),
+        source_node_id: parseId(link.source),
+        trigger: (link.trigger ?? "click") as "click",
+        target_frame_id: parseId("frame-1"),
+      })),
+    };
+    document.manifest.required_features = ["prototype.1"];
+    return document;
+  };
+
+  it("says how many click links of the prototype are not on the website, and stays quiet at zero", async () => {
+    const none = renderDeliver(makeProject(makeDeliverDocument(), okAssets));
+    await screen.findByTestId("export-files");
+    expect(screen.queryByTestId("deliver-prototype-off-site")).toBeNull();
+    none.unmount();
+
+    const three = protoDoc(
+      [{ id: "l1", source: "hot-1" }, { id: "l2", source: "hot-2" }, { id: "l3", source: "hot-3" }],
+      [{}, {}, {}],
+    );
+    const view = renderDeliver(makeProject(three, okAssets));
+    await screen.findByTestId("export-files");
+    expect(screen.getByTestId("deliver-prototype-off-site").textContent).toBe(
+      "3 linki prototypu nie są w witrynie. Nadaj tym warstwom link, żeby tam trafiły.",
+    );
+    view.unmount();
+  });
+
+  it("does not count a prototype link on a layer that already has a site link, or on a private layer", async () => {
+    const document = protoDoc(
+      [
+        { id: "l1", source: "hot-1" },
+        { id: "l2", source: "hot-2" },
+        { id: "l3", source: "hot-3" },
+        { id: "l4", source: "hot-4", trigger: "hover" },
+      ],
+      [
+        { link: { to: "https://example.org/" } },
+        { semantic_role: "private" },
+        {},
+        {},
+      ],
+    );
+    renderDeliver(makeProject(document, okAssets));
+    await screen.findByTestId("export-files");
+    expect(screen.getByTestId("deliver-prototype-off-site").textContent).toBe(
+      "1 link prototypu nie jest w witrynie. Nadaj tej warstwie link, żeby tam trafił.",
+    );
+  });
+});
+

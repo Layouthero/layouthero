@@ -173,15 +173,17 @@ describe("replace with a component", () => {
     expect(inst.width_overrides).toEqual([{ range_ids: [{ value: "bp-1" }], set: { grid_cell: { column: 1, row: 1 } } }]);
   });
 
-  it("keeps the tag and the name for a screen reader, not the words for the old picture", () => {
+  it("keeps the link, the tag and the name for a screen reader, not the words for the old picture", () => {
     const old = frame("old", [text("kid", "old")]);
     old.element = { tag: "nav" };
     old.accessibility = { label: "Main menu", alt: "A red car", selected: true };
+    old.link = { to: "https://example.com/", new_tab: true };
     const document = docWith([old, text("kid", "old")]);
     const after = apply(document, replaceWithComponentCommand({ document, nodeIds: ["old"], componentId: "badge" }));
     const inst = after.manifest.pages[0]!.nodes.find((n) => n.kind === "instance")!;
     expect(inst.element).toEqual({ tag: "nav" });
     expect(inst.accessibility).toEqual({ label: "Main menu", selected: true });
+    expect(inst.link).toEqual({ to: "https://example.com/", new_tab: true });
   });
 
   it("removes and counts links that lead to the replaced frame", () => {
@@ -302,6 +304,66 @@ describe("replace with a component", () => {
     expect(store.getDocument().manifest.pages[0]!.nodes.some((n) => n.id.value === "box")).toBe(false);
     expect(store.undo().ok).toBe(true);
     expect(store.getDocument().manifest.pages[0]!.nodes.some((n) => n.id.value === "box")).toBe(true);
+  });
+
+  it("points links that led to a layer inside to the instance too, also the replaced layer's own", () => {
+    const old = frame("old", [text("kid", "old")]);
+    old.link = { to: "node:kid" };
+    const from = text("from", null as never);
+    from.link = { to: "node:kid" };
+    const document = docWith([old, text("kid", "old"), from]);
+    const nodes = apply(document, replaceWithComponentCommand({ document, nodeIds: ["old"], componentId: "badge", confirm: true })).manifest.pages[0]!.nodes;
+    const inst = nodes.find((node) => node.kind === "instance")!;
+    expect(inst.link).toEqual({ to: `node:${inst.id.value}` });
+    expect(nodes.find((node) => node.id.value === "from")!.link).toEqual({ to: `node:${inst.id.value}` });
+  });
+
+  it("points the links of the site that led to the layer to the instance, wherever they stand, in one undo step", () => {
+    const to = (id: string) => ({ to: `node:${id}` });
+    const run = (id: string) => ({ characters: "go", font_size: 14, font_id: "inter-regular-4.0", runs: [{ start: 0, end: 2, link: `node:${id}` }] });
+    const card = textCard("card", "Card", "c", {
+      overrides_whitelist: ["card-text.link", "card-text.text"],
+      variant_axes: [{ name: "tone", values: ["calm", "loud"] }],
+      variants: [{ combination: { tone: "calm" }, properties: {} }, { combination: { tone: "loud" }, properties: { "card-text.link": to("box") } }],
+    });
+    card.nodes[1]!.link = to("box");
+    const label = text("label", "box");
+    const linked = (item: Node, id: string): Node => ({ ...item, link: to(id) });
+    const nodes = [
+      linked(frame("box", [label]), "box"), label,
+      linked(frame("plain", []), "box"),
+      linked(frame("other", []), "plain"),
+      makeNode("words", "text", null, { text: run("box") }),
+      instanceOf("use", "card", { overrides: { "card-text.link": to("box"), "card-text.text": run("box") } }),
+      linked(frame("kept", [], { locked: true }), "box"),
+    ];
+    const document = docWith(nodes, [textCard("badge", "Badge", "New"), card]);
+    const far = makeNode("far", "frame", null);
+    far.link = to("box");
+    document.manifest.pages.push({ id: parseId("page-2"), name: "Second", nodes: [far], ordered_root_ids: [far.id] });
+    const built = replaceWithComponentCommand({ document, nodeIds: ["box"], componentId: "badge" });
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    const store = new DocumentStore({ document });
+    const result = store.applyBatch(built.batch);
+    if (!result.ok) throw new Error(result.error.message);
+    const after = store.getDocument();
+    const instance = to(built.instanceIds[0]!);
+    const at = (id: string) => after.manifest.pages.flatMap((page) => page.nodes).find((node) => node.id.value === id)!;
+    expect(after.manifest.pages[0]!.nodes.find((node) => node.id.value === built.instanceIds[0])!.link).toEqual(instance);
+    expect([at("plain").link, at("far").link]).toEqual([instance, instance]);
+    expect(at("other").link).toEqual(to("plain"));
+    expect(at("words").text!.runs![0]!.link).toBe(instance.to);
+    expect(at("use").overrides["card-text.link"]).toEqual(instance);
+    expect(at("use").overrides["card-text.text"]).toEqual(run(built.instanceIds[0]!));
+    const changed = after.components.find((component) => component.id.value === "card")!;
+    expect(changed.nodes[1]!.link).toEqual(instance);
+    expect(changed.variants![1]!.properties["card-text.link"]).toEqual(instance);
+    // A locked layer is not changed, as nothing locked is by this command.
+    expect(at("kept").link).toEqual(to("box"));
+    expect(store.undo().ok).toBe(true);
+    expect(store.getDocument().manifest.pages).toEqual(document.manifest.pages);
+    expect(store.getDocument().components).toEqual(document.components);
   });
 
   it("replaces several layers at once", () => {

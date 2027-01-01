@@ -272,3 +272,45 @@ describe("V5-F14 the export window", () => {
     expect(saveButton().disabled).toBe(true);
   });
 });
+
+describe("SVG and PDF have no links", () => {
+  const linked = documentOf("Shop", [[
+    layer("frame", "Screen", [0, 0, 300, 200]),
+    layer("rect", "Card", [20, 60, 100, 50], { inside: "Screen", link: { to: "https://example.org/" } }),
+  ]]);
+  const linkedId = (name: string) => linked.manifest.pages[0]!.nodes.find((node) => node.name === name)!.id.value;
+
+  it("says once, for SVG or PDF, that those files have no links, and not for PNG", async () => {
+    render(<PictureExportDialog document={linked} pageId="page-1" source={{ kind: "layers", layer_ids: [linkedId("Card")] }} assets={() => []} onClose={() => {}} />);
+    await settle();
+    expect(screen.queryByText("SVG and PDF have no links.")).toBeNull();
+    await press("SVG");
+    expect(screen.getByText("SVG and PDF have no links.")).toBeTruthy();
+    expect(screen.getAllByText("SVG and PDF have no links.")).toHaveLength(1);
+    await press("PDF");
+    expect(screen.getAllByText("SVG and PDF have no links.")).toHaveLength(1);
+    await press("PNG");
+    expect(screen.queryByText("SVG and PDF have no links.")).toBeNull();
+    await act(async () => setLocale("pl"));
+    await press("SVG");
+    expect(screen.getByText("SVG i PDF nie mają linków.")).toBeTruthy();
+  });
+
+  it("says nothing about a private layer the picture does not show", async () => {
+    const secret = documentOf("Shop", [[
+      layer("frame", "Screen", [0, 0, 300, 200]),
+      layer("rect", "Hidden note", [20, 60, 100, 50], { inside: "Screen", semantic_role: "private", link: { to: "https://example.org/" } }),
+    ]]);
+    render(<PictureExportDialog document={secret} pageId="page-1" source={{ kind: "layers", layer_ids: [secret.manifest.pages[0]!.nodes[0]!.id.value] }} assets={() => []} onClose={() => {}} />);
+    await settle();
+    await press("SVG");
+    expect(screen.queryByText("SVG and PDF have no links.")).toBeNull();
+  });
+
+  it("says nothing when the chosen layers hold no links", async () => {
+    await open();
+    await press("SVG");
+    expect(screen.queryByText("SVG and PDF have no links.")).toBeNull();
+  });
+});
+

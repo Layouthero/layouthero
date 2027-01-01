@@ -11,7 +11,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { BrowserContextOptions, Page } from "playwright";
 import { FORMAT_VERSION, parseId, type Document, type Node, type NodeKind } from "@layouthero/core";
-import { canvasOf, close, coloursAt, cutOffByNextPage, importFile, layerNames, nodesOf, pack, pointAt, saved, select, startRealApp, storedJson, storedJsonWhen, until, withScreen, type RealApp, type StoredNode } from "../test/realApp.ts";
+import { canvasOf, close, coloursAt, cutOffByNextPage, importFile, layerNames, nodesOf, pack, pointAt, saved, select, settledJson, startRealApp, storedJson, storedJsonWhen, until, withScreen, type RealApp, type StoredNode } from "../test/realApp.ts";
 
 const SCREENS = [1, 2, 3, 4, 5, 6];
 
@@ -203,7 +203,7 @@ describe("V5-F11 views and menus in the built app", () => {
       for (let step = 0; step < 3; step += 1) await page.keyboard.press("Escape");
       expect(await banner(page).count()).toBe(0);
       await until(() => screens(page), ([, second]) => close(second!, WHITE), "all screens are drawn again");
-      expect(await storedJson(page, projectId)).toEqual(before);
+      expect(await settledJson(page, projectId)).toEqual(before);
       expect(errors).toEqual([]);
     } catch (error) {
       throw await withScreen(page, error);

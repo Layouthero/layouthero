@@ -79,7 +79,7 @@ export const SaveProblemBar: React.FC<{
   const [conflictAction, setConflictAction] = React.useState<
     | { kind: "idle" }
     | { kind: "confirmLoad" }
-    | { kind: "copied"; projectId: string; pageId: string; title: string; revision: number }
+    | { kind: "copied"; projectId: string; pageId: string; title: string; revision: number; droppedSiteUrl: boolean }
     | { kind: "error"; message: string }
   >({ kind: "idle" });
   const conflict = state?.status === "conflict";
@@ -93,7 +93,7 @@ export const SaveProblemBar: React.FC<{
     const pageId = result.ok ? result.value.project.document.manifest.pages[0]?.id.value : undefined;
     setConflictAction(
       result.ok && pageId
-        ? { kind: "copied", projectId: result.value.project.projectId, pageId, title: result.value.project.title, revision }
+        ? { kind: "copied", projectId: result.value.project.projectId, pageId, title: result.value.project.title, revision, droppedSiteUrl: result.value.droppedSiteUrl }
         : {
             kind: "error",
             message: t("projectDesign.conflict.saveCopyFailed", { message: result.ok ? "" : storageErrorMessage(result.error) }),
@@ -118,7 +118,7 @@ export const SaveProblemBar: React.FC<{
           <CircleAlert className="lh-save-problem-icon" size={16} aria-hidden="true" />
         )}
         <p className="lh-save-problem-text" role={copied ? "status" : undefined}>
-          {copied ? t("projectDesign.conflict.saveCopyDone", { title: copied.title }) : t(problemText(state))}
+          {copied ? t(copied.droppedSiteUrl ? "projectDesign.conflict.saveCopyDoneNoSiteUrl" : "projectDesign.conflict.saveCopyDone", { title: copied.title }) : t(problemText(state))}
         </p>
         <div className="lh-save-problem-actions">
           {state.status === "error" && state.dirty && (

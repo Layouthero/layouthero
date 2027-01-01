@@ -22,8 +22,12 @@ function itemsOf(document: Document): Map<string, Item> {
     items.set(`${kind}:${key}`, { title: `${kind} "${name}" (${key})${where}`, value: value as Record<string, unknown>, ...(page !== undefined ? { page } : {}) });
   };
   const { manifest, tokens, components, ...rest } = document;
-  const { pages, revision: _revision, updated_at: _updatedAt, ...settings } = manifest;
-  add("document", manifest.document_id.value, manifest.title, { ...rest, ...settings });
+  const { pages, revision: _revision, updated_at: _updatedAt, site, ...settings } = manifest;
+  const siteRecord = site ? (() => {
+    const { files: _files, ...other } = site;
+    return Object.keys(other).length > 0 ? { site: other } : {};
+  })() : {};
+  add("document", manifest.document_id.value, manifest.title, { ...rest, ...settings, ...siteRecord });
   for (const { nodes, ...page } of pages) {
     add("page", page.id.value, page.name, page);
     for (const node of nodes) add("layer", node.id.value, node.name, node, ` on page "${page.name}"`, { id: page.id.value, name: page.name });
@@ -90,6 +94,21 @@ export function describeChanges(before: Document, after: Document): string[] {
     const name = (id: string) => safeText(page.nodes.find((node) => node.id.value === id)?.name ?? id);
     for (const link of page.prototype?.links ?? []) {
       if (!kept.has(link.id.value)) lines.push(`  - remove link from "${name(link.source_node_id.value)}" to "${name(link.target_frame_id.value)}" (${safeText(link.id.value)})`);
+    }
+  }
+  const beforeFiles = new Map((before.manifest.site?.files ?? []).map((file) => [file.path.toLowerCase(), file]));
+  const afterFiles = new Map((after.manifest.site?.files ?? []).map((file) => [file.path.toLowerCase(), file]));
+  for (const [key, file] of afterFiles) {
+    const oldFile = beforeFiles.get(key);
+    if (!oldFile) {
+      lines.push(`  + add site file "${safeText(file.path)}"`, `    after: ${show(file.text)}`);
+    } else if (oldFile.path !== file.path || oldFile.text !== file.text) {
+      lines.push(`  ~ change site file "${safeText(file.path)}"`, `    before: ${show(oldFile.text)}`, `    after: ${show(file.text)}`);
+    }
+  }
+  for (const [key, oldFile] of beforeFiles) {
+    if (!afterFiles.has(key)) {
+      lines.push(`  - remove site file "${safeText(oldFile.path)}"`, `    before: ${show(oldFile.text)}`);
     }
   }
   return lines;

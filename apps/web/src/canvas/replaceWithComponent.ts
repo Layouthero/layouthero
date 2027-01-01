@@ -1,17 +1,23 @@
 // V5-F10 (0.3.7, C209): replace chosen layers with an instance of a component, in one batch.
 // The instance takes the parent, the place in the order, the top left corner, the pins and the grid
 // cell of the layer, and keeps the component's size. Prototype links on the layer move to the
-// instance; links on what is inside it go with it. On an instance this is today's swap.
+// instance; links on what is inside it go with it. Links of the site that led to the layer lead to the
+// instance. On an instance this is today's swap.
 import {
   componentsBySource,
   componentsInUse,
   createId,
+  DocumentStore,
   fittedElement,
+  layerReasons,
+  linksOfComponent,
+  linksOfNode,
   linkActionFields,
   normalizedAccessibility,
   owningFrame,
   parseId,
   planInstanceSwap,
+  retargetLinks,
   type Component,
   type Document,
   type Node,
@@ -153,6 +159,62 @@ export function replaceSummary(document: Document, nodeIds: readonly string[]): 
   };
 }
 
+/**
+ * The links of the site (`node:<id>`) that led to a replaced layer or to one inside it lead to its instance: the layers' own, those in
+ * text, the values of instances and of component variants. They are read from the document as `operations` leave it,
+ * so the replaced layers are gone and a swapped instance has the values it keeps. A locked layer stays as it is.
+ */
+function repointedLinks(document: Document, operations: Operation[], targets: ReadonlyMap<string, string>): Operation[] {
+  const retarget = (target: string) => targets.get(target) ?? target;
+  // The instance took the link of its layer, which may be the layer itself.
+  const own = operations.map((operation): Operation =>
+    operation.kind === "UpdateNode" && operation.patch.link
+      ? { ...operation, patch: { ...operation.patch, link: { ...operation.patch.link, to: retarget(operation.patch.link.to) } } }
+      : operation,
+  );
+  // Most layers are led to by nothing, and then the document is not worked through.
+  const led =
+    document.components.some((component) => linksOfComponent(component).some((link) => targets.has(link.target))) ||
+    document.manifest.pages.some((page) => page.nodes.some((node) => linksOfNode(node).some((link) => targets.has(link.target))));
+  if (!led) return own;
+  const store = new DocumentStore({ document });
+  // A batch that is refused is refused again, with its message, when it is applied.
+  if (!store.applyBatch({ expected_revision: document.manifest.revision, operations: own }).ok) return own;
+  const after = store.getDocument();
+
+  const patches = (nodes: readonly Node[]) => {
+    const reason = layerReasons(nodes, new Set());
+    return nodes.flatMap((node) => {
+      if (reason(node.id.value) === "locked" || !linksOfNode(node).some((link) => targets.has(link.target))) return [];
+      const copy = structuredClone(node);
+      retargetLinks(copy, retarget);
+      const patch: NonNullable<Extract<Operation, { kind: "UpdateNode" }>["patch"]> = {};
+      if (JSON.stringify(copy.link) !== JSON.stringify(node.link)) patch.link = copy.link;
+      if (JSON.stringify(copy.text) !== JSON.stringify(node.text)) patch.text = copy.text;
+      if (JSON.stringify(copy.overrides) !== JSON.stringify(node.overrides)) patch.overrides = copy.overrides;
+      return [{ id: node.id, patch }];
+    });
+  };
+
+  for (const page of after.manifest.pages) {
+    for (const { id, patch } of patches(page.nodes)) own.push({ kind: "UpdateNode", id, patch });
+  }
+  for (const component of after.components) {
+    const node_patches = patches(component.nodes);
+    let moved = false;
+    const variants = component.variants?.map((variant) => {
+      const holder = { overrides: structuredClone(variant.properties) } as unknown as Node;
+      if (!linksOfNode(holder).some((link) => targets.has(link.target))) return variant;
+      moved = true;
+      retargetLinks(holder, retarget);
+      return { ...variant, properties: holder.overrides as typeof variant.properties };
+    });
+    if (node_patches.length === 0 && !moved) continue;
+    own.push({ kind: "UpdateComponent", id: component.id, patch: { ...(node_patches.length > 0 ? { node_patches } : {}), ...(moved ? { variants } : {}) } });
+  }
+  return own;
+}
+
 const fault = (key: MessageKey, params?: Record<string, string | number>): ReplaceResult => ({ ok: false, message: translateNow(key, params) });
 
 export function replaceWithComponentCommand(input: {
@@ -259,6 +321,8 @@ export function replaceWithComponentCommand(input: {
     const { label, selected } = node.accessibility ?? {};
     const accessibility = normalizedAccessibility({ ...(label ? { label } : {}), ...(selected ? { selected } : {}) });
     if (accessibility) patch.accessibility = accessibility;
+    // Where the layer led, the instance leads.
+    if (node.link) patch.link = node.link;
     if (Object.keys(patch).length > 0) operations.push({ kind: "UpdateNode", id: { value: instanceId.value }, patch });
     // For a range of widths too: how large it is and how its content lies are the component's own.
     for (const override of node.width_overrides ?? []) {
@@ -313,9 +377,11 @@ export function replaceWithComponentCommand(input: {
     }
   }
 
+  const targets = new Map(replaced.flatMap(({ located, instanceId }) => subtreeIds(located.nodes, located.node).map((id) => [`node:${id}`, `node:${instanceId}`] as const)));
+
   return {
     ok: true,
-    batch: { expected_revision: document.manifest.revision, operations },
+    batch: { expected_revision: document.manifest.revision, operations: targets.size > 0 ? repointedLinks(document, operations, targets) : operations },
     instanceIds,
     skipped,
     summary: replaceSummary(document, kept.map((item) => item.node.id.value)),

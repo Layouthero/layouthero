@@ -37,6 +37,7 @@ fn build_fixture(node_count: usize, width: f32) -> (lh_core::Document, Vec<Id>) 
         style: None,
         modes_in_force: None,
         modes: Default::default(),
+        link: None,
         id: root_id.clone(),
         kind: NodeKind::Frame,
         name: "root".into(),
@@ -103,6 +104,7 @@ fn build_fixture(node_count: usize, width: f32) -> (lh_core::Document, Vec<Id>) 
     let mut doc = lh_core::Document {
         styles: Default::default(),
         manifest: lh_core::Manifest {
+            site: None,
             format_version: lh_core::FORMAT_VERSION,
             document_id: Id::new(),
             project_id: Id::new(),
@@ -110,6 +112,7 @@ fn build_fixture(node_count: usize, width: f32) -> (lh_core::Document, Vec<Id>) 
             created_at: "0".into(),
             updated_at: "0".into(),
             pages: vec![lh_core::Page {
+                web: None,
                 modes: Default::default(),
                 id: Id::new(),
                 name: "p1".into(),
@@ -164,6 +167,7 @@ fn build_fixture(node_count: usize, width: f32) -> (lh_core::Document, Vec<Id>) 
                 style: None,
                 modes_in_force: None,
                 modes: Default::default(),
+                link: None,
                 id: lid.clone(),
                 kind: NodeKind::Rect,
                 name: format!("leaf-{i}-{j}"),
@@ -220,6 +224,7 @@ fn build_fixture(node_count: usize, width: f32) -> (lh_core::Document, Vec<Id>) 
             style: None,
             modes_in_force: None,
             modes: Default::default(),
+            link: None,
             id: fid.clone(),
             kind: NodeKind::Frame,
             name: format!("frame-{i}"),

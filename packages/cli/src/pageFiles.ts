@@ -1,8 +1,9 @@
 // What an exported page loads beside its own files: the pictures of the design and the fonts its texts are drawn with.
 // Without them the page has holes, and its lines break in other places than in the design.
 import type { CjkFont, Document } from "@layouthero/core";
+import type { RustRenderer } from "@layouthero/renderer";
 import { EMOJI_FONT_FILE, fontVerticalMetrics, gifInfo, parseId } from "@layouthero/core";
-import { animatedPictureNames, assetFileName, assetRefsIn, emojiTextOf, stillFileName, subsetEmojiFont, exportFaces, exportProjectFonts, cjkFontPath, cjkFontsOf, subsetCjkFont, fontFilePath, fontNotice, withAssetFileNames, type ExportDiagnostic, type ExportOptions, cutTextOptions, withoutPhotoData, type CutEngine } from "@layouthero/export";
+import { animatedPictureNames, assetFileName, assetRefsIn, documentSetsSiteSearch, emojiTextOf, prepareSite, stillFileName, subsetEmojiFont, exportFaces, exportProjectFonts, cjkFontPath, cjkFontsOf, subsetCjkFont, fontFilePath, fontNotice, withAssetFileNames, type ExportDiagnostic, type ExportOptions, type PreparedSite, cutTextOptions, withoutPhotoData, type CutEngine } from "@layouthero/export";
 import { readEmojiFont } from "./emojiFont";
 import { readCjkFont } from "./cjkFont";
 import { imageType } from "./images";
@@ -16,9 +17,9 @@ export interface PageFiles {
   /** The document whose pictures have the names of the written files. Export this one. */
   document: Document;
   /** The fonts the written files bring, for the options of the exporters. */
-  options: Pick<ExportOptions, "fonts" | "projectFonts" | "fontMetrics" | "cutTexts" | "cutWindows" | "cutPlaces" | "emojiFont" | "cjkFonts">;
+  options: Pick<ExportOptions, "fonts" | "projectFonts" | "fontMetrics" | "cutTexts" | "cutWindows" | "cutPlaces" | "emojiFont" | "cjkFonts" | "site">;
   /** The files of an export together with the pictures and fonts they ask for. */
-  with(files: ReadonlyArray<{ path: string; content: string }>): PageFile[];
+  with(files: ReadonlyArray<{ path: string; content: string }>, extraSiteFiles?: ReadonlyArray<{ path: string; bytes: Uint8Array }>): PageFile[];
   /** The findings of an export without those about a picture that is written. */
   findings(diagnostics: readonly ExportDiagnostic[]): ExportDiagnostic[];
 }
@@ -33,6 +34,8 @@ export async function pageFiles(
   readFonts: (ids: readonly string[]) => Promise<ReadonlyMap<string, Uint8Array> | null>,
   /** Opens the engine whose layout says whether a limited text is cut. Without it the exporters write the clamp for every limited text. */
   loadEngine?: () => Promise<CutEngine & { dispose(): void } | null>,
+  /** The design as stored, when `document` has lost its private layers: a social picture says why a private frame is not drawn. */
+  stored: Document = document,
 ): Promise<PageFiles> {
   const fontHashes = new Set((document.fonts ?? []).map((font) => font.sha256));
   const images = Object.entries(assets).filter(([hash]) => !fontHashes.has(hash));
@@ -79,8 +82,8 @@ export async function pageFiles(
   let cut: Pick<ExportOptions, "cutTexts" | "cutWindows" | "cutPlaces"> = {};
   // The first frame of every moving picture, drawn by the engine on its logical screen.
   const stills = new Map<string, Uint8Array>();
+  let engine: (CutEngine & { dispose(): void }) | null = null;
   if (loadEngine) {
-    let engine: (CutEngine & { dispose(): void }) | null = null;
     try {
       engine = await loadEngine();
       if (engine) {
@@ -101,8 +104,6 @@ export async function pageFiles(
       }
     } catch {
       cut = {};
-    } finally {
-      engine?.dispose();
     }
   }
   // A first frame that cannot be drawn is no file: the picture leaves the list, so no rule asks for it.
@@ -119,7 +120,20 @@ export async function pageFiles(
     pictures.delete(names.get(hash)!);
     names.set(hash, stillFileName(names.get(hash)!));
   }
+  let preparedSite: PreparedSite | null = null;
+  try {
+    preparedSite = await prepareSite({
+      document: stored,
+      includePrivate: stored === document,
+      assets: Object.fromEntries(images),
+      renderer: engine as unknown as RustRenderer | null,
+    });
+  } finally {
+    engine?.dispose();
+    engine = null;
+  }
   const named = withAssetFileNames(document, names);
+  const siteFiles = documentSetsSiteSearch(document) ? preparedSite.files : [];
   return {
     document: named,
     options: {
@@ -129,8 +143,9 @@ export async function pageFiles(
       ...cut,
       ...(emoji ? { emojiFont: true } : {}),
       ...(asian.length > 0 ? { cjkFonts: asian.map((file) => file.font) } : {}),
+      ...(documentSetsSiteSearch(document) ? { site: preparedSite } : {}),
     },
-    with(written) {
+    with(written, extraSiteFiles = []) {
       // Two formats written into one folder name the same license file.
       const out: PageFile[] = [...new Map(written.map((file) => [file.path, file])).values()];
       for (const [name, bytes] of pictures) {
@@ -141,6 +156,15 @@ export async function pageFiles(
         if (!animatedHashes.has(hash)) continue;
         const path = `assets/${stillFileName(names.get(hash)!)}`;
         if (written.some((file) => file.content.includes(path))) out.push({ path, content: bytes });
+      }
+      // Site files travel beside the website pages that name them, never beside code alone.
+      if (written.some((file) => file.path.endsWith(".html") || file.path === "sitemap.xml" || file.path === "robots.txt")) {
+        const seen = new Set(out.map((file) => file.path));
+        for (const file of [...siteFiles, ...extraSiteFiles]) {
+          if (seen.has(file.path)) continue;
+          seen.add(file.path);
+          out.push({ path: file.path, content: file.bytes });
+        }
       }
       for (const face of brought) out.push({ path: fontFilePath(face), content: files!.get(face.id)! });
       for (const font of own) out.push({ path: fontFilePath(font), content: assets[font.sha256]! });

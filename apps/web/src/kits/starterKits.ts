@@ -15,6 +15,7 @@ import {
   type Document,
   type Node,
   type Token,
+  retargetLinks,
 } from "@layouthero/core";
 import { EXAMPLE_PICTURES, exampleDocument, type ExampleId } from "./examples.ts";
 
@@ -956,12 +957,27 @@ export function instantiateStarterKit(kitId: StarterKitId, titleOverride?: strin
   copy.manifest.updated_at = nowIso;
   copy.manifest.revision = 1;
 
+  // Fresh ids for every page and layer first, so links between pages point at the new ids.
+  const pageIdMap = new Map<string, string>();
+  const nodeIdMap = new Map<string, string>();
+  for (const page of copy.manifest.pages) pageIdMap.set(page.id.value, createId().value);
   for (const page of copy.manifest.pages) {
-    page.id = createId();
-    const idMap = new Map<string, string>();
-    for (const node of page.nodes) {
-      idMap.set(node.id.value, createId().value);
+    for (const node of page.nodes) nodeIdMap.set(node.id.value, createId().value);
+  }
+  const remapTarget = (target: string): string => {
+    if (target.startsWith("node:")) {
+      const copyId = nodeIdMap.get(target.slice(5));
+      return copyId !== undefined ? `node:${copyId}` : target;
     }
+    if (target.startsWith("page:")) {
+      const copyId = pageIdMap.get(target.slice(5));
+      return copyId !== undefined ? `page:${copyId}` : target;
+    }
+    return target;
+  };
+  for (const page of copy.manifest.pages) {
+    page.id = { value: pageIdMap.get(page.id.value)! };
+    const idMap = nodeIdMap;
     page.ordered_root_ids = page.ordered_root_ids.map((rid) => ({
       value: idMap.get(rid.value) ?? rid.value,
     }));
@@ -973,6 +989,7 @@ export function instantiateStarterKit(kitId: StarterKitId, titleOverride?: strin
       node.children = node.children.map((cid) => ({
         value: idMap.get(cid.value) ?? cid.value,
       }));
+      retargetLinks(node, remapTarget);
     }
     if (page.prototype) {
       // Links between screens point at layers, so they take the new ids too.

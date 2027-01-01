@@ -31,6 +31,10 @@ const OPERATION_LABELS: Record<Operation["kind"], MessageKey> = {
   CreatePage: "history.op.CreatePage",
   RenamePage: "history.op.RenamePage",
   SetPageCanvas: "history.op.SetPageCanvas",
+  SetSite: "history.op.SetSite",
+  SetPageWeb: "history.op.SetPageWeb",
+  PutSiteFile: "history.op.PutSiteFile",
+  DeleteSiteFile: "history.op.DeleteSiteFile",
   ReorderPage: "history.op.ReorderPage",
   DeletePage: "history.op.DeletePage",
   DuplicatePage: "history.op.DuplicatePage",
@@ -123,6 +127,7 @@ export function labelForOperations(operations: readonly { kind: Operation["kind"
   if (!first) return translateNow("history.emptyChange");
   // The document keeps no way to change a link: the old one goes and the new one comes, and the person changed one link.
   if (operations.length === 2 && first.kind === "DeletePrototypeLink" && operations[1]!.kind === "CreatePrototypeLink") return translateNow("history.op.ChangePrototypeLink");
+  if (operations.length === 2 && first.kind === "DeleteSiteFile" && operations[1]!.kind === "PutSiteFile") return translateNow("history.op.PutSiteFile");
   const label = translateNow(OPERATION_LABELS[first.kind]);
   return operations.length > 1 ? `${label} (+${operations.length - 1})` : label;
 }
@@ -363,6 +368,17 @@ function nameWidthAxes(current: Document, selected: Document, changed: Set<strin
   }
 }
 
+function collectSiteFiles(document: Document): ComparableMap {
+  const items: ComparableMap = new Map();
+  for (const file of document.manifest.site?.files ?? []) {
+    items.set(file.path.toLowerCase(), {
+      label: translateNow("history.cmp.siteFile", { path: file.path }),
+      canonical: canonicalJson(file),
+    });
+  }
+  return items;
+}
+
 function collectPages(document: Document): ComparableMap {
   const items: ComparableMap = new Map();
   for (const page of document.manifest.pages) {
@@ -419,6 +435,12 @@ function compareSettings(current: Document, selected: Document, changed: Set<str
     } else if (said(current[field]) !== said(selected[field])) changed.add(translateNow(PROJECT_FIELDS[field]));
   }
   if (said(current.manifest.breakpoints) !== said(selected.manifest.breakpoints)) changed.add(translateNow("history.cmp.breakpoints"));
+  const siteWithoutFiles = (site: Document["manifest"]["site"]) => {
+    if (!site) return undefined;
+    const { files: _files, ...rest } = site;
+    return Object.keys(rest).length > 0 ? rest : undefined;
+  };
+  if (said(siteWithoutFiles(current.manifest.site)) !== said(siteWithoutFiles(selected.manifest.site))) changed.add(translateNow("history.cmp.site"));
   const [pages, before] = [current.manifest.pages, selected.manifest.pages];
   if (orderChanged(pages.map((page) => page.id), before.map((page) => page.id))) changed.add(translateNow("history.cmp.pageOrder"));
   if (orderChanged((current.tokens ?? []).map((token) => token.id), (selected.tokens ?? []).map((token) => token.id))) changed.add(translateNow("history.cmp.tokenOrder"));
@@ -472,6 +494,7 @@ export function compareRevisionDocuments(
   diffComparableMaps(collectComponents(current.document), collectComponents(selected.document), buckets);
   diffComparableMaps(collectPages(current.document), collectPages(selected.document), buckets);
   diffComparableMaps(collectSections(current.document), collectSections(selected.document), buckets);
+  diffComparableMaps(collectSiteFiles(current.document), collectSiteFiles(selected.document), buckets);
   compareSettings(current.document, selected.document, changed);
   diffComparableMaps(collectSets(current.document), collectSets(selected.document), buckets);
   nameWidthAxes(current.document, selected.document, changed);

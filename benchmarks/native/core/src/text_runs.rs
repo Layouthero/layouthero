@@ -18,13 +18,13 @@ use crate::{
 pub const TEXT_RUNS_FEATURE: &str = "text.runs.1";
 pub const MAX_RUNS_PER_TEXT: usize = 1000;
 pub const MAX_RUNS_PER_DOCUMENT: usize = 20_000;
-pub const MAX_LINK_CHARS: usize = 2048;
+pub use crate::links::MAX_LINK_CHARS;
 const MAX_RUN_FAMILY_CHARS: usize = 80;
 const MAX_RUN_SIZE: f64 = 1_000_000_000.0;
 
 const MAX_UNDERLINE: f64 = 1000.0;
 
-const TEXT_STYLE_KEYS: [&str; 13] = [
+const TEXT_STYLE_KEYS: [&str; 14] = [
     "font_family",
     "font_weight",
     "italic",
@@ -38,6 +38,7 @@ const TEXT_STYLE_KEYS: [&str; 13] = [
     "underline_offset",
     "underline_color",
     "link",
+    "link_new_tab",
 ];
 
 /// Bundled faces with their family, beside those of Inter.
@@ -108,6 +109,8 @@ pub struct RunStyle {
     pub underline_color: Option<TextColor>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<String>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub link_new_tab: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -252,54 +255,10 @@ pub fn byte_of(text: &str, position: usize) -> usize {
 
 // ── Values ─────────────────────────────────────────────────────────────────
 
-fn link_forbidden(letter: char) -> bool {
-    letter.is_whitespace()
-        || letter.is_control()
-        || matches!(
-            letter,
-            '"' | '<' | '>' | '\\' | '`' | '\u{061c}' | '\u{200b}'..='\u{200f}'
-                | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}'
-        )
-}
-
-fn has_link_scheme(link: &str) -> bool {
-    let lower: String = link
-        .chars()
-        .take(9)
-        .collect::<String>()
-        .to_ascii_lowercase();
-    let after = |scheme: &str| {
-        lower
-            .starts_with(scheme)
-            .then(|| link[scheme.len()..].chars().next())
-            .flatten()
-    };
-    after("http://")
-        .or_else(|| after("https://"))
-        .is_some_and(|host| !['/', '?', '#'].contains(&host))
-        || after("mailto:").is_some()
-        || after("tel:").is_some()
-}
-
-/// Why `link` cannot be the address of a link. Everything else is refused, so no exporter or player meets it.
+/// Why `link` cannot be a link target: an address, `page:<id>` or `node:<id>`. Everything else is refused.
 #[must_use]
 pub fn link_error(link: &str) -> Option<String> {
-    if link.is_empty() {
-        return Some("a link needs an address".to_string());
-    }
-    if link.chars().count() > MAX_LINK_CHARS {
-        return Some(format!(
-            "a link can have at most {MAX_LINK_CHARS} characters"
-        ));
-    }
-    if link.chars().any(link_forbidden) {
-        return Some(
-            "a link cannot have spaces, controls, quotes, angle brackets or a backslash"
-                .to_string(),
-        );
-    }
-    (!has_link_scheme(link))
-        .then(|| "a link starts with http://, https://, mailto: or tel:".to_string())
+    crate::links::parse_link_target(link).err()
 }
 
 fn whole(value: &Value) -> Option<u64> {
@@ -394,6 +353,12 @@ fn set(style: &mut RunStyle, key: &str, value: &Value) -> Result<(), bool> {
             }
             style.link = Some(link.to_string());
         }
+        "link_new_tab" => {
+            if value != &Value::Bool(true) {
+                return Err(false);
+            }
+            style.link_new_tab = true;
+        }
         _ => return Err(true),
     }
     Ok(())
@@ -424,6 +389,11 @@ pub fn parse_text_format(format: &Value) -> Result<TextFormat, String> {
     };
     if map.is_empty() {
         return Err("format says nothing".to_string());
+    }
+    if map.get("link_new_tab") == Some(&Value::Bool(true))
+        && matches!(map.get("link"), Some(Value::String(link)) if !matches!(crate::links::parse_link_target(link), Ok(crate::links::ParsedLinkTarget { kind: crate::links::LinkTargetKind::Address, .. })))
+    {
+        return Err("format.link_new_tab is only beside an address link".to_string());
     }
     let mut out = TextFormat::default();
     for (key, value) in map {
@@ -464,6 +434,11 @@ fn with_format(style: &RunStyle, format: &TextFormat) -> RunStyle {
             "underline_thickness" => next.underline_thickness = None,
             "underline_offset" => next.underline_offset = None,
             "underline_color" => next.underline_color = None,
+            "link" => {
+                next.link = None;
+                next.link_new_tab = false;
+            }
+            "link_new_tab" => next.link_new_tab = false,
             _ => next.link = None,
         }
     }
@@ -491,6 +466,20 @@ fn with_format(style: &RunStyle, format: &TextFormat) -> RunStyle {
         next.underline_color = None;
     }
     next.link = set.link.clone().or(next.link);
+    next.link_new_tab = set.link_new_tab || next.link_new_tab;
+    if next.link_new_tab
+        && !next.link.as_deref().is_some_and(|link| {
+            matches!(
+                crate::links::parse_link_target(link),
+                Ok(crate::links::ParsedLinkTarget {
+                    kind: crate::links::LinkTargetKind::Address,
+                    ..
+                })
+            )
+        })
+    {
+        next.link_new_tab = false;
+    }
     next
 }
 
@@ -547,6 +536,19 @@ pub fn parse_runs(value: &Value, characters: &str) -> Result<Vec<StyledRange>, S
                 }
                 Err(false) => return Err(format!("{at}.{key} is not valid")),
             }
+        }
+        if style.link_new_tab
+            && !style.link.as_deref().is_some_and(|link| {
+                matches!(
+                    crate::links::parse_link_target(link),
+                    Ok(crate::links::ParsedLinkTarget {
+                        kind: crate::links::LinkTargetKind::Address,
+                        ..
+                    })
+                )
+            })
+        {
+            return Err(format!("{at}.link_new_tab is only beside an address link"));
         }
         if !style.underline && style.has_underline_look() {
             return Err(format!("{at} styles an underline it does not have"));
@@ -712,10 +714,19 @@ pub fn splice_runs(
         before.clone().or_else(|| after.clone())
     };
     let mut added = source.unwrap_or_default();
-    added.link = match (&before, &after) {
-        (Some(before), Some(after)) if before.link == after.link => before.link.clone(),
-        _ => None,
+    // Two letters of one address are still two links when one opens in a new tab: typed text
+    // between them takes no mark of either.
+    let same_mark = matches!(
+        (&before, &after),
+        (Some(before), Some(after))
+            if before.link == after.link && before.link_new_tab == after.link_new_tab
+    );
+    added.link = if same_mark {
+        before.as_ref().and_then(|b| b.link.clone())
+    } else {
+        None
     };
+    added.link_new_tab = same_mark && before.as_ref().is_some_and(|b| b.link_new_tab);
     styles.splice(at..at + removed, std::iter::repeat_n(added, inserted));
     from_characters(styles)
 }
@@ -1022,9 +1033,63 @@ pub fn count_runs(document: &Document) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     const CASES: &str =
         include_str!("../../../../packages/core/src/__fixtures__/text-runs-cases.json");
+
+    #[test]
+    fn typing_between_same_address_with_different_link_new_tab_takes_no_mark() {
+        let runs = vec![
+            StyledRange {
+                start: 0,
+                end: 2,
+                style: RunStyle {
+                    link: Some("https://example.com".to_string()),
+                    link_new_tab: true,
+                    ..Default::default()
+                },
+            },
+            StyledRange {
+                start: 2,
+                end: 4,
+                style: RunStyle {
+                    link: Some("https://example.com".to_string()),
+                    ..Default::default()
+                },
+            },
+        ];
+        let next = splice_runs(&runs, 2, 0, 1);
+        // The typed letter is unstyled, so it appears as no run at all.
+        assert_eq!(next.len(), 2);
+        assert_eq!(next[0].end, 2);
+        assert_eq!(next[0].style.link_new_tab, true);
+        assert_eq!(next[1].start, 3);
+        assert_eq!(next[1].style.link.as_deref(), Some("https://example.com"));
+    }
+
+    #[test]
+    fn link_new_tab_only_beside_an_address() {
+        let good =
+            json!([{ "start": 0, "end": 3, "link": "https://example.com", "link_new_tab": true }]);
+        assert!(parse_runs(&good, "abc").is_ok());
+        let page = json!([{ "start": 0, "end": 3, "link": "page:page-1", "link_new_tab": true }]);
+        assert!(
+            parse_runs(&page, "abc")
+                .unwrap_err()
+                .contains("link_new_tab")
+        );
+        let format =
+            parse_text_format(&json!({ "link": "https://example.com", "link_new_tab": true }))
+                .unwrap();
+        assert_eq!(
+            format_runs("abc", &[], 0, 3, &format)[0].style.link_new_tab,
+            true
+        );
+        let cleared = parse_text_format(&json!({ "link": null })).unwrap();
+        let runs = parse_runs(&good, "abc").unwrap();
+        assert!(format_runs("abc", &runs, 0, 3, &cleared).is_empty());
+    }
 
     /// The same cases as `textRuns.test.ts`, with the answers of the TypeScript core.
     #[test]

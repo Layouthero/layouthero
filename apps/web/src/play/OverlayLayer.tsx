@@ -5,6 +5,7 @@ import type { ControlStateFlags, Document } from "@layouthero/core";
 import { useI18n } from "../i18n/index.ts";
 import type { FrameRaster, FrameRasterResult } from "./framePreview.ts";
 import { HotspotOverlay } from "./HotspotOverlay.tsx";
+import { LayerLinkOverlay } from "./LayerLinkOverlay.tsx";
 import { TextLinkOverlay } from "./TextLinkOverlay.tsx";
 import { hotspotsForFrame, variantsOfFrame, type PlayHotspot } from "./hotspots.ts";
 import { controlKey, controlsOfFrame, layerOrderOf, paintOrderOf, type PlayControl } from "./controls.ts";
@@ -48,6 +49,7 @@ export interface OverlayLayerProps {
   errorText: (error: string) => string;
   onActivate: (hotspot: PlayHotspot, element: HTMLElement) => void;
   onClose: () => void;
+  onFollowSiteLink?: (link: { destination?: import("./linkDestination.ts").LinkDestination }, frameId: string, element: HTMLElement) => void;
 }
 
 /** From this part of the screen in both directions an overlay leaves nothing of it to be seen. */
@@ -70,7 +72,7 @@ export function overlayWidthPx(
 }
 
 export const OverlayLayer: React.FC<OverlayLayerProps> = (props) => {
-  const { document, overlay, depth, frameName, base, view, draw, drawSharp = null, drawRegion = null, variants, onControlFlags, looks = {}, documentKey = 0, onDrawn, inert, top, errorText, onActivate, onClose } = props;
+  const { document, overlay, depth, frameName, base, view, draw, drawSharp = null, drawRegion = null, variants, onControlFlags, looks = {}, documentKey = 0, onDrawn, inert, top, errorText, onActivate, onClose, onFollowSiteLink } = props;
   const { t } = useI18n();
   const variantsHere = variantsOfFrame(document, overlay.frameId, variants);
   const { result: shown, pending } = useFrameRaster(overlay.frameId, draw, `${documentKey}|${overlay.frameId}|${JSON.stringify(variantsHere)}`);
@@ -153,26 +155,29 @@ export const OverlayLayer: React.FC<OverlayLayerProps> = (props) => {
                   />
                   <LookLayer picture={lookRegion} />
                 </MotionPicture>
-                <HotspotOverlay
-                  frameId={overlay.frameId}
-                  hotspots={hotspotsForFrame(document, overlay.frameId, grown?.nodeRects ?? raster.nodeRects ?? {}, variants)}
-                  frameWidth={grown?.width ?? raster.width}
-                  frameHeight={grown?.height ?? raster.height}
-                  grown={Boolean(grown)}
-                  onActivate={onActivate}
-                  canClose
-                  testId="play-overlay-hotspots"
-                  controls={grownControls(
-                    controlsHere
-                      .filter((control) => (raster.controlRects ?? {})[controlKey(control)])
-                      .map((control) => ({ control, rect: (raster.controlRects ?? {})[controlKey(control)]! })),
-                    grown,
-                  )}
-                  orderOf={(nodeId) => layerOrder.get(nodeId) ?? Number.MAX_SAFE_INTEGER}
-                  paintOrderOf={(nodeId) => paintOrder.get(nodeId) ?? Number.MAX_SAFE_INTEGER}
-                  onControlFlags={onControlFlags}
-                />
-                <TextLinkOverlay links={grown?.textLinks ?? raster.textLinks ?? []} frameWidth={grown?.width ?? raster.width} frameHeight={grown?.height ?? raster.height} />
+                <div className="lh-play-areas">
+                  <LayerLinkOverlay links={grown?.layerLinks ?? raster.layerLinks ?? []} frameWidth={grown?.width ?? raster.width} frameHeight={grown?.height ?? raster.height} frameId={overlay.frameId} paintOrderOf={(nodeId) => paintOrder.get(nodeId) ?? Number.MAX_SAFE_INTEGER} onFollow={(link, _from, element) => onFollowSiteLink?.(link, overlay.frameId, element)} />
+                  <HotspotOverlay
+                    frameId={overlay.frameId}
+                    hotspots={hotspotsForFrame(document, overlay.frameId, grown?.nodeRects ?? raster.nodeRects ?? {}, variants)}
+                    frameWidth={grown?.width ?? raster.width}
+                    frameHeight={grown?.height ?? raster.height}
+                    grown={Boolean(grown)}
+                    onActivate={onActivate}
+                    canClose
+                    testId="play-overlay-hotspots"
+                    controls={grownControls(
+                      controlsHere
+                        .filter((control) => (raster.controlRects ?? {})[controlKey(control)])
+                        .map((control) => ({ control, rect: (raster.controlRects ?? {})[controlKey(control)]! })),
+                      grown,
+                    )}
+                    orderOf={(nodeId) => layerOrder.get(nodeId) ?? Number.MAX_SAFE_INTEGER}
+                    paintOrderOf={(nodeId) => paintOrder.get(nodeId) ?? Number.MAX_SAFE_INTEGER}
+                    onControlFlags={onControlFlags}
+                  />
+                  <TextLinkOverlay links={grown?.textLinks ?? raster.textLinks ?? []} frameWidth={grown?.width ?? raster.width} frameHeight={grown?.height ?? raster.height} frameId={overlay.frameId} paintOrderOf={(nodeId) => paintOrder.get(nodeId) ?? Number.MAX_SAFE_INTEGER} onFollow={(link, _from, element) => onFollowSiteLink?.(link, overlay.frameId, element)} />
+                </div>
               </div>
               {/* The frame under an overlay says its own; this one is about the overlay. */}
               <LeftOutNote names={raster.leftOut} />

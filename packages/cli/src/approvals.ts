@@ -241,6 +241,8 @@ export function connectApprovals(tools: McpTool[], options: ServeApprovalOptions
     propose: requested,
     change_color: requested,
     rename_layers: requested,
+    set_site_file: requested,
+    delete_site_file: requested,
     apply: (inner) => async (args, session) => {
       const id = String(args.proposal_id);
       // Only a proposal of this session: its id was made here and never leaves with another meaning.

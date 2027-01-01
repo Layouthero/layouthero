@@ -3,12 +3,14 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { useStateOf } from "../components/useStateOf.ts";
 import type { ApplyResult, CommandResult, Document } from "@layouthero/core";
-import { deletePagesCommand, pagesAtStake, planMoveToPage } from "../canvas/pageActions.ts";
+import { deletePagesCommand, linksLeadingIn, pagesAtStake, planMoveToPage } from "../canvas/pageActions.ts";
 import type { CanvasBatch, SceneBox } from "../canvas/types.ts";
 import { pluralLayers, useI18n } from "../i18n/index.ts";
 import { pageLabel } from "../i18n/shownName.ts";
 import { Fieldset } from "../components/Fieldset.tsx";
 import { EditorDialog } from "./EditorDialog.tsx";
+import { HomeMoves } from "../site/HomeMoves.tsx";
+import { homeMoves } from "../site/siteFields.ts";
 
 type Apply = (batch: CanvasBatch) => CommandResult<ApplyResult>;
 
@@ -48,7 +50,7 @@ export function DeletePagesDialog({ open, document, activePageId, onApply, onClo
   onClose: () => void;
   onDone: (nextActivePageId: string, message: string) => void;
 }) {
-  const { t } = useI18n();
+  const { t, tCount } = useI18n();
   const [chosen, setChosen] = React.useState<ReadonlySet<string>>(new Set(open ?? []));
   const [error, setError] = React.useState<string | null>(null);
   // The ticks are right in the first frame the window opens: adjusting the state during the render that
@@ -62,6 +64,8 @@ export function DeletePagesDialog({ open, document, activePageId, onApply, onClo
   if (!open) return null;
   const pages = pagesAtStake(document);
   const marked = pages.filter((page) => chosen.has(page.id));
+  const incoming = linksLeadingIn(document, marked.map((page) => page.id));
+  const moves = homeMoves(document, document.manifest.pages.filter((page) => !chosen.has(page.id.value)));
   const toggle = (id: string) => setChosen((before) => {
     const next = new Set(before);
     if (!next.delete(id)) next.add(id);
@@ -91,6 +95,8 @@ export function DeletePagesDialog({ open, document, activePageId, onApply, onClo
             </label>
           ))}
         </Fieldset>
+        <HomeMoves moves={moves} />
+        {incoming > 0 ? <p role="status" data-testid="pages-delete-incoming">{tCount("pages.delete.incoming", incoming)}</p> : null}
         {marked.length === pages.length ? <p role="status">{t("pages.delete.all")}</p> : null}
         <Failure message={error} />
         <Actions onClose={onClose} danger confirm={t("pages.delete.confirm", { count: marked.length })} disabled={marked.length === 0} onConfirm={confirm} />

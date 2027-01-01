@@ -57,6 +57,7 @@ import { pointToCopies } from "./surface";
 import { FONT_LIMITS } from "./fontFile";
 import { projectFontsError, type ProjectFont } from "./projectFonts";
 import { namedFontFiles } from "./fontUses";
+import { isSiteTarget, notWorkingTargets, parseLinkTarget, retargetLinks, withoutSiteLinks, withoutSiteLinksInComponent } from "./links";
 
 export const CLIPBOARD_FORMAT_VERSION = 1 as const;
 export const CLIPBOARD_KIND = "layouthero.clipboard" as const;
@@ -880,6 +881,46 @@ export interface RemapClipboardResult {
   id_map: Record<string, string>;
 }
 
+/** Rewrite a `node:` link to the copy `idMap` names, when it names one. */
+function remapSiteLinks(node: Node, idMap: Record<string, string>): void {
+  retargetLinks(node, (target) => {
+    const parsed = parseLinkTarget(target);
+    return parsed.ok && parsed.kind === "node" && idMap[parsed.id] ? `node:${idMap[parsed.id]}` : target;
+  });
+}
+
+/**
+ * The pages and layers a pasted link may name: those on the pages of `document`, the ones being pasted, and what
+ * is missing already where another link of the same document names it, for a copy says what its original says.
+ */
+function knownTargets(document: Document, pasted: Iterable<string>, sameDocument: boolean): KnownTargets {
+  const held = sameDocument ? notWorkingTargets(document) : [];
+  const of = (prefix: string) => held.filter((target) => target.startsWith(prefix)).map((target) => target.slice(prefix.length));
+  return {
+    page: new Set([...document.manifest.pages.map((page) => page.id.value), ...of("page:")]),
+    node: new Set([...document.manifest.pages.flatMap((page) => page.nodes.map((item) => item.id.value)), ...pasted, ...of("node:")]),
+  };
+}
+
+/** The ids a pasted link may name. Pages and layers are kept apart: a layer may have the id of a page. */
+interface KnownTargets {
+  page: ReadonlySet<string>;
+  node: ReadonlySet<string>;
+}
+
+/** Drop `page:` / `node:` links whose target is not among `known`; return how many were dropped. */
+function dropMissingSiteLinks(node: Node, known: KnownTargets): number {
+  return withoutSiteLinks(node, staysAmong(known));
+}
+
+/** Whether a link stays on paste: an address, or a page or layer among `known`. */
+function staysAmong(known: KnownTargets): (target: string) => boolean {
+  return (target) => {
+    const parsed = parseLinkTarget(target);
+    return !isSiteTarget(target) || (parsed.ok && (parsed.kind === "page" || parsed.kind === "node") && known[parsed.kind].has(parsed.id));
+  };
+}
+
 /** Assign new node ids to every subtree node while preserving order and geometry. */
 export function remapClipboardPayload(
   payload: ClipboardPayload,
@@ -929,6 +970,7 @@ export function remapClipboardPayload(
       cloned.children = node.children.map((child) => ({
         value: idMap[child.value] ?? child.value,
       }));
+      remapSiteLinks(cloned, idMap);
       return cloned;
     });
     const rootNewId = idMap[subtree.root.id.value]!;
@@ -1014,6 +1056,8 @@ export interface PastePlanSuccess {
   missing_fonts: string[];
   /** New variants that could not join their set here; absent when there are none. */
   variants_outside_set?: PastedVariantOutside[];
+  /** Site links dropped because their target is not in the target project. */
+  site_links_removed: number;
   mode: PastePlanMode;
 }
 
@@ -1147,6 +1191,7 @@ function remapComponentDefinition(
     cloned.id = { value: nodeIdMap[node.id.value]! };
     cloned.parent_id = node.parent_id ? { value: nodeIdMap[node.parent_id.value] ?? node.parent_id.value } : null;
     cloned.children = node.children.map((child) => ({ value: nodeIdMap[child.value] ?? child.value }));
+    remapSiteLinks(cloned, nodeIdMap);
     if (cloned.token_bindings) {
       const remapped: TokenBindings = {};
       for (const prop of TOKEN_BINDING_PROPERTIES) {
@@ -1464,6 +1509,7 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
   const componentIdMap: Record<string, string> = {};
   const componentOps: Operation[] = [];
   const conflicts: ComponentConflict[] = [];
+  let siteLinksRemovedForComponents = 0;
   const componentNames = new Set(document.components.map((c) => c.name));
   const layerIds: LayerIds = {};
   const propertyKeys: PropertyKeys = {};
@@ -1499,6 +1545,7 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
         const name = uniqueName(`${component.name} (${labels.copy})`, componentNames);
         componentNames.add(name);
         const cloned = remapComponentDefinition(component, targetComponentId, name, nextFreshId, tokenIdMap, place, layerIds, styleIdMap);
+        siteLinksRemovedForComponents += withoutSiteLinksInComponent(cloned, staysAmong(knownTargets(document, [], sameDocument)));
         for (const node of cloned.nodes) keepKnownRanges(node, document);
         componentIdMap[component.id.value] = targetComponentId.value;
         copies.push({ cloned, original: component });
@@ -1521,6 +1568,7 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
     const name = uniqueName(component.name, componentNames);
     componentNames.add(name);
     const cloned = remapComponentDefinition(component, targetComponentId, name, nextFreshId, tokenIdMap, place, layerIds, styleIdMap);
+    siteLinksRemovedForComponents += withoutSiteLinksInComponent(cloned, staysAmong(knownTargets(document, [], sameDocument)));
     for (const node of cloned.nodes) keepKnownRanges(node, document);
     componentIdMap[component.id.value] = targetComponentId.value;
     copies.push({ cloned, original: component });
@@ -1572,6 +1620,7 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
 
   // --- Node remap + geometry + operations --------------------------------------
   const usedAssetHashes = new Set<string>();
+  let siteLinksRemoved = siteLinksRemovedForComponents;
   const operations: Operation[] = [...tokenOps, ...styles.creations, ...componentOps, ...setOps];
   const rootIds: Id[] = [];
   const zoom = options.zoom;
@@ -1579,7 +1628,7 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
     return { ok: false, code: "INVALID_PAYLOAD", message: "The zoom is not valid." };
   }
   const defaultOffset = options.offset ?? { x: 0, y: 0 };
-
+  // Built once for the whole paste, not again for every layer.
   const target = targetParentId === null ? undefined : pageNodes.get(targetParentId);
   const targetSlots = target?.kind === "instance" && target.component_ref ? slotComponent(document, target.component_ref.value)?.slots : undefined;
   const slotNames = new Set((targetSlots ?? []).flatMap((slot) => slot.id ?? []));
@@ -1591,6 +1640,7 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
     });
     for (const id of Object.values(remapped.id_map)) reserved.add(id);
     firstIds ??= remapped.id_map;
+    const known = knownTargets(document, Object.values(remapped.id_map), sameDocument);
 
     for (const subtree of remapped.payload.subtrees) {
       // Before the layers are pointed to the components here: the content says its slot by the copied ones.
@@ -1598,6 +1648,7 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
       for (const node of subtree.nodes) {
         keepKnownRanges(node, document);
         pointToCopies(node, (id) => remapped.id_map[id], (id) => pageNodes.has(id));
+        siteLinksRemoved += dropMissingSiteLinks(node, known);
         if (node.asset_ref) usedAssetHashes.add(node.asset_ref);
         for (const hash of instanceValueUses(node.overrides).assets) usedAssetHashes.add(hash);
         if (node.component_ref) {
@@ -1729,6 +1780,7 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
     used_asset_hashes: [...usedAssetHashes].sort(),
     missing_fonts: missingFonts,
     ...(outside.length > 0 ? { variants_outside_set: outside } : {}),
+    site_links_removed: siteLinksRemoved,
     mode,
   };
 }

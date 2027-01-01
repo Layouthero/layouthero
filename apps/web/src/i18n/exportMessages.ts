@@ -154,6 +154,11 @@ const FORMS: Record<string, Form[]> = {
   TEXT_TRIM_UNAVAILABLE: [form(String.raw`Layer (?<layer>\S+): the cap height of its font is not known,`, "exportDiag.trimUnavailable")],
   TEXT_LIST_INTERACTIVE: [form(String.raw`Layer (?<layer>\S+): a link or a button cannot hold a list,`, "exportDiag.listInteractive")],
   TEXT_LINK_NESTED: [form(String.raw`A link in the text of layer (?<layer>\S+) lies inside`, "exportDiag.linkNested")],
+  SITE_LINK_NESTED: [form(String.raw`Layer (?<layer>\S+): its link lies inside a link or a button`, "exportDiag.siteLinkNested")],
+  SITE_LINK_TARGET_MISSING: [
+    form(String.raw`Layer (?<layer>\S+): a link in its text points to a target that is not part of this export`, "exportDiag.siteLinkRunMissing"),
+    form(String.raw`Layer (?<layer>\S+): the target of its link is not part of this export`, "exportDiag.siteLinkMissing"),
+  ],
 
   ELEMENT_TAG_IGNORED: [form(String.raw`Layer (?<layer>\S+): the tag (?<tag>\w+) does not fit`, "exportDiag.elementTag")],
   ELEMENT_ITEM_OUTSIDE_LIST: [form(String.raw`Layer (?<layer>\S+): a list item stands only`, "exportDiag.elementItem")],
@@ -168,6 +173,29 @@ const FORMS: Record<string, Form[]> = {
   WIDTH_OVERRIDES_ROOT_NOT_FILL: [form('Frame "(?<name>.*)" does not fill the width', "exportDiag.widthRoot")],
   WIDTH_RANGES_IN_WEBSITE: [form('Frame "(?<name>.*)" follows the window', "exportDiag.widthWebsite")],
   BREAKPOINT_RANGE_GAP: [form("No range covers (?<ranges>.+); base values", "exportDiag.rangeGap")],
+  SITE_SHARING_NOTE: [
+    form(String.raw`The site icon is not written: this export did not prepare the site's files\.`, "exportDiag.siteIconUnprepared"),
+    form(String.raw`The social picture of page "(?<page>.*)" is not written: this export did not prepare the site's files\.`, "exportDiag.siteSocialUnprepared"),
+    form(String.raw`The site icon is missing from the project, so no icon is written\.`, "exportDiag.siteIconMissing"),
+    form(String.raw`The site icon must be a PNG file, so the chosen icon is not written\.`, "exportDiag.siteIconNotPng"),
+    form(String.raw`The site icon is larger than 1 MB, so it is not written\.`, "exportDiag.siteIconTooLarge"),
+    form(String.raw`The data written beside the pixels of the site icon cannot be taken out, so the icon is not written\.`, "exportDiag.siteIconData"),
+    form(String.raw`The data written beside the pixels of the social picture of page "(?<page>.*)" cannot be taken out, so the picture is not written\.`, "exportDiag.siteSocialData"),
+    form(String.raw`Page "(?<page>.*)" has a social picture, but the site has no address, so the picture and its og:image are not written\.`, "exportDiag.siteSocialNoAddress"),
+    form(String.raw`The social picture of page "(?<page>.*)" is missing from the project, so it is not written\.`, "exportDiag.siteSocialMissing"),
+    form(String.raw`The social picture of page "(?<page>.*)" is not a PNG or JPEG file, so it is not written\.`, "exportDiag.siteSocialNotPngJpeg"),
+    form(String.raw`The social picture of page "(?<page>.*)" is larger than 5 MB, so it is not written\.`, "exportDiag.siteSocialTooLarge"),
+    form(String.raw`The frame chosen as the social picture of page "(?<page>.*)" is not on the page, so no picture is written\.`, "exportDiag.siteSocialFrameMissing"),
+    form(String.raw`The frame chosen as the social picture of page "(?<page>.*)" is private or inside a private layer, so it is never drawn into a website\. No picture is written\.`, "exportDiag.siteSocialFramePrivate"),
+    form(String.raw`The social picture of page "(?<page>.*)" is a frame, and drawing it needs the engine, which is not available here\. No picture is written\.`, "exportDiag.siteSocialFrameNoEngine"),
+    form(String.raw`The frame chosen as the social picture of page "(?<page>.*)" cannot be drawn \((?<message>.*)\), so no picture is written\.`, "exportDiag.siteSocialFrameFailed"),
+    form(String.raw`robots\.txt is not written: it is read only at the root of a domain, not in a folder\.`, "exportDiag.siteRobotsFolder"),
+    form(String.raw`The React export is one TSX file and has no page head, so the page title, description, social picture, site icon and search fields are not written\. Use the HTML export, the website for different widths or the Tailwind export for them\.`, "exportDiag.siteReactNoHead"),
+    form(String.raw`Site file "(?<file>.*)" is left out because page "(?<page>.*)" uses that file name\.`, "exportDiag.siteFilePageCollision"),
+    form(String.raw`Your own robots\.txt replaces the generated one\.`, "exportDiag.siteFileReplacesRobots"),
+    form(String.raw`Your own sitemap\.xml replaces the generated one\.`, "exportDiag.siteFileReplacesSitemap"),
+    form(String.raw`Some computers hide files and folders whose name starts with a dot after unzipping\. Check that they were uploaded\.`, "exportDiag.siteFileDotHidden"),
+  ],
 };
 
 /** Words of the export that stand for a setting; each has its own translation. */
@@ -200,7 +228,7 @@ export function exportDiagnosticText(diagnostic: ExportMessage, locale: Locale, 
     for (const [name, value] of Object.entries(match.groups ?? {})) {
       params[name] =
         name === "layer" || name === "other" ? names.layer(idOf(value))
-        : name === "change" ? restored(names.readable(value))
+        : name === "change" || name === "page" || name === "message" ? restored(names.readable(value))
         : name === "side" ? t(`layoutDiag.side.${value}` as MessageKey)
         : name === "scaleMode" ? t(`surface.fill.scaleMode.${value}` as MessageKey)
         : name === "term" ? term(value)

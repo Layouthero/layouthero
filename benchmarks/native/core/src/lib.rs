@@ -34,6 +34,7 @@ pub mod layout_item;
 pub mod layout_order;
 pub mod layout_space;
 pub mod library;
+pub mod links;
 pub mod modes;
 pub mod opacity;
 pub mod own_size;
@@ -44,6 +45,8 @@ pub mod prototype;
 pub mod push_impact;
 pub mod reading;
 pub mod script_fonts;
+pub mod site_files;
+pub mod site_search;
 pub mod slots;
 pub mod styles;
 pub mod surface;
@@ -556,6 +559,13 @@ pub struct Node {
         deserialize_with = "elements::deserialize_element"
     )]
     pub element: Option<serde_json::Value>,
+    /// Where the layer goes on the site (`links.site.1`). Omitted: it goes nowhere.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "links::deserialize_layer_link"
+    )]
+    pub link: Option<serde_json::Value>,
     /// What a screen reader hears of this layer (`export.reading.1`). Omitted when unused.
     #[serde(
         default,
@@ -987,6 +997,13 @@ pub struct Page {
     /// The language of this page, when it is not the project's (`export.reading.1`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
+    /// Search and sharing of this page (`site.search.1`). Omitted when unused.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "site_search::deserialize_page_web"
+    )]
+    pub web: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1008,6 +1025,13 @@ pub struct Manifest {
     /// The language chosen for the project, as a tag like `pl` (`export.reading.1`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
+    /// Search and sharing of the whole site (`site.search.1`). Omitted when unused.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "site_search::deserialize_site"
+    )]
+    pub site: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1499,6 +1523,16 @@ fn validate_node_fields(
         .element
         .as_ref()
         .and_then(|element| elements::element_error(node.kind, element))
+    {
+        return Err(ValidationError::InvalidFormat(format!(
+            "node {}: {msg}",
+            node.id
+        )));
+    }
+    if let Some(msg) = node
+        .link
+        .as_ref()
+        .and_then(|link| links::layer_link_error(link))
     {
         return Err(ValidationError::InvalidFormat(format!(
             "node {}: {msg}",
@@ -2121,6 +2155,9 @@ pub const SUPPORTED_FORMAT_FEATURES: &[&str] = &[
     grid_place::GRID_PLACE_FEATURE,
     "export.elements.1",
     "export.reading.1",
+    "links.site.1",
+    "site.search.1",
+    "site.files.1",
 ];
 
 /// Refuse a document that declares a feature this build does not have, instead of dropping what
@@ -2947,6 +2984,7 @@ mod tests {
             opacity: None,
             clip_content: None,
             element: None,
+            link: None,
             accessibility: None,
             icon: None,
             baseline_grid: None,
@@ -2978,6 +3016,7 @@ mod tests {
                     prototype: None,
                     canvas_color: None,
                     language: None,
+                    web: None,
                     ordered_root_ids: vec![root],
                     sections: Vec::new(),
                     guides: Vec::new(),
@@ -2987,6 +3026,7 @@ mod tests {
                 artwork_theme: None,
                 breakpoints: Vec::new(),
                 language: None,
+                site: None,
             },
             tokens: vec![],
             components: vec![],
@@ -3216,6 +3256,7 @@ mod tests {
             prototype: None,
             canvas_color: None,
             language: None,
+            web: None,
             ordered_root_ids: vec![],
             sections: Vec::new(),
             guides: Vec::new(),

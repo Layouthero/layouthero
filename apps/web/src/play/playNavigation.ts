@@ -159,6 +159,25 @@ export interface PlaySession {
   scroll?: number;
   /** The scroll place at each `history` entry, so Back restores it. Absent until a scroll is remembered. */
   scrollHistory?: readonly number[];
+  /** The steps of `history` that a link to a place made. Absent until such a step. */
+  places?: readonly PlayPlace[];
+}
+
+/** A step that only moved the view inside the frame already shown. */
+export interface PlayPlace {
+  /** Index of its entry in `history`. */
+  at: number;
+  /** The sideways scroll place that was left. */
+  left: number;
+  /** Which link was followed; the view gives the keyboard back to it. */
+  opener: string | null;
+}
+
+/** Where the viewport scrolls so a layer's top stands at the top of the visible area, clamped to the frame. */
+export function scrollTopForLayer(layerTop: number, scale: number, viewportHeight: number, frameHeight: number): number {
+  const shown = frameHeight * scale;
+  if (shown <= viewportHeight) return 0;
+  return Math.max(0, Math.min(Math.round(layerTop * scale), Math.round(shown - viewportHeight)));
 }
 
 /** Remember the viewport's scroll place. Scrolling to the same place changes nothing. */
@@ -194,6 +213,10 @@ function step(
     const trail = session.scrollHistory ?? session.history.map(() => 0);
     next.scrollHistory = [...trail, session.scroll ?? 0].slice(-MAX_PLAY_HISTORY);
   }
+  if (session.places?.length) {
+    const dropped = session.history.length + 1 - history.length;
+    next.places = session.places.map((place) => ({ ...place, at: place.at - dropped })).filter((place) => place.at >= 0);
+  }
   const stack = session.overlays ?? [];
   if (overlays.length > 0 || stack.length > 0 || session.overlayHistory) {
     const trail = session.overlayHistory ?? session.history.map(() => []);
@@ -216,11 +239,29 @@ export function setVariant(session: PlaySession, instanceId: string, values: Rea
   return step(session, session.current, session.overlays ?? [], { ...all, [instanceId]: { ...current, ...values } });
 }
 
-/** Follow a transition; open overlays close. Opening the frame already shown with none open changes nothing. */
-export function goTo(session: PlaySession, frameId: string): PlaySession {
+/** Follow a transition, remembering the viewport when provided. Opening the current frame with no overlays changes nothing. */
+export function goTo(session: PlaySession, frameId: string, scrollTop?: number): PlaySession {
   if (frameId === session.current && !session.overlays?.length) return session;
-  const next = step(session, frameId, []);
+  const leaving = scrollTop === undefined ? session : setScroll(session, scrollTop);
+  const next = step(leaving, frameId, []);
   return next.scrollHistory === undefined ? next : { ...next, scroll: 0 };
+}
+
+/** A link to a place on the frame already shown: one step, so that Back returns to where the person was. */
+export function goToPlace(
+  session: PlaySession,
+  overlays: readonly PlayOverlay[],
+  from: { top: number; left: number; opener: string | null },
+  top: number,
+): PlaySession {
+  const next = step(setScroll(session, from.top), session.current, overlays);
+  const place = { at: next.history.length - 1, left: from.left, opener: from.opener };
+  return { ...next, scroll: top, places: [...(next.places ?? []), place] };
+}
+
+/** The place step that Back would undo now, if the last step was one. */
+export function placeBehind(session: PlaySession): PlayPlace | null {
+  return session.places?.find((place) => place.at === session.history.length - 1) ?? null;
 }
 
 /** Put a frame on top of the stack. Ignored when it is already the top one, or the stack is full. */
@@ -246,6 +287,7 @@ export function goBack(session: PlaySession): PlaySession {
   const previous = session.history[session.history.length - 1];
   if (previous === undefined) return session;
   const next: PlaySession = { ...session, current: previous, history: session.history.slice(0, -1) };
+  if (session.places) next.places = session.places.filter((place) => place.at < next.history.length);
   if (session.scrollHistory) {
     next.scroll = session.scrollHistory[session.scrollHistory.length - 1] ?? 0;
     next.scrollHistory = session.scrollHistory.slice(0, -1);

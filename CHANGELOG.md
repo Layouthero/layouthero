@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.5.4, pre-alpha, 2026-12-31
+
+- **Links**: a layer, or a stretch of text, can lead to a page of the site, to a place on a page, or to an address. The inspector has a Link section with a list you can search, and the bar over a text has the same field.
+- **In the exports**: HTML, React and Tailwind write the links. A heading keeps its tag around the link, and a website for different widths leads to the screen of the right width.
+- **In the preview**: links of layers and texts work; follow one to a page or a place and go back to where you were.
+- **Broken links**: a link whose page or layer is gone stays in the file and is listed; undo brings the target back. Deleting a page or a layer says first how many links lead there.
+- **Home page**: the page list marks the first page as the home page, and any other page can be set as home.
+- **Lighter website files**: the website ZIPs hold only what a site serves. Notes for the developer, the React file and the hashed list are downloads of their own.
+- **Search and sharing**: give each page a title, a description, a name in the address and a social picture, and the site an address and an icon. The website export writes the tags, `sitemap.xml` and `robots.txt`.
+- **Published addresses stay**: once the site has an address, renaming a page does not move its file, and the app asks before a change of the home page renames files.
+- **Hidden pages**: ask search engines not to list a page or the whole site.
+- **Files of your own**: keep up to 20 small text files beside the pages, such as `llms.txt`, `.well-known/security.txt` or a `robots.txt` you wrote. The website export puts them where you say.
+- **Command line and agents**: set and read the same links and files. A private layer is never named and never a target.
+
+PNG, SVG and PDF files carry no links; the export window says so.
+
+Projects from 0.5.3 and older open as before. A project that uses a site link, the search and sharing settings or files of its own needs 0.5.4 or later: older versions refuse to open it and leave the file as it is.
+
 ## 0.5.3, pre-alpha, 2027-01-01
 
 - **Fixed in the preview**: Back restores the scroll position. A clipped link only responds inside its frame, and the clickable area follows the rotation of its layer.

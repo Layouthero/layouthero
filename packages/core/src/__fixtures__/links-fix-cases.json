@@ -1,0 +1,36 @@
+{
+  "is_site_target": [
+    { "input": "page:page-1", "expected": true },
+    { "input": "node:frame-1", "expected": true },
+    { "input": "https://example.com/node:1", "expected": false },
+    { "input": "https://example.com/page:2", "expected": false },
+    { "input": "mailto:node:x@example.com", "expected": false },
+    { "input": "https://example.com", "expected": false },
+    { "input": "tel:+48123456789", "expected": false },
+    { "input": "Page:page-1", "expected": false },
+    { "input": "node:", "expected": true }
+  ],
+  "gate_nodes": [
+    { "name": "ordinary address in a run with node: later in the address", "node": { "text": { "runs": [{ "start": 0, "end": 1, "link": "https://example.com/node:1" }] } }, "expected": false },
+    { "name": "ordinary address in a run with page: later in the address", "node": { "text": { "runs": [{ "start": 0, "end": 1, "link": "https://example.com/page:2" }] } }, "expected": false },
+    { "name": "mailto with node: in the address", "node": { "text": { "runs": [{ "start": 0, "end": 1, "link": "mailto:node:x@example.com" }] } }, "expected": false },
+    { "name": "run link to a page", "node": { "text": { "runs": [{ "start": 0, "end": 1, "link": "page:page-1" }] } }, "expected": true },
+    { "name": "run link to a layer", "node": { "text": { "runs": [{ "start": 0, "end": 1, "link": "node:frame-1" }] } }, "expected": true },
+    { "name": "run with link_new_tab", "node": { "text": { "runs": [{ "start": 0, "end": 1, "link": "https://example.com", "link_new_tab": true }] } }, "expected": true },
+    { "name": "layer link", "node": { "link": { "to": "https://example.com" } }, "expected": true },
+    { "name": "override link to a page", "node": { "overrides": { "child.link": { "to": "page:page-1" } } }, "expected": true },
+    { "name": "override link to an ordinary address", "node": { "overrides": { "child.link": { "to": "https://example.com" } } }, "expected": false },
+    { "name": "override taking a link away", "node": { "overrides": { "child.link": null } }, "expected": true },
+    { "name": "override link on the layer itself taking it away", "node": { "overrides": { "link": null } }, "expected": true },
+    { "name": "override text with a page run link", "node": { "overrides": { "child.text": { "runs": [{ "start": 0, "end": 1, "link": "page:page-1" }] } } }, "expected": true },
+    { "name": "override text with an ordinary run link", "node": { "overrides": { "child.text": { "runs": [{ "start": 0, "end": 1, "link": "https://example.com/node:1" }] } } }, "expected": false },
+    { "name": "no link at all", "node": {}, "expected": false }
+  ],
+  "gate_components": [
+    { "name": "variant property with a page run link", "component": { "variants": [{ "properties": { "label": { "runs": [{ "start": 0, "end": 1, "link": "page:page-1" }] } } }] }, "expected": true },
+    { "name": "variant property with an ordinary run link", "component": { "variants": [{ "properties": { "label": { "runs": [{ "start": 0, "end": 1, "link": "https://example.com/node:1" }] } } }] }, "expected": false },
+    { "name": "property default with a node run link", "component": { "properties": [{ "default": { "runs": [{ "start": 0, "end": 1, "link": "node:frame-1" }] } }] }, "expected": true },
+    { "name": "property default with a plain address", "component": { "properties": [{ "default": { "runs": [{ "start": 0, "end": 1, "link": "https://example.com" }] } }] }, "expected": false },
+    { "name": "variant property link record to a page", "component": { "variants": [{ "properties": { "target": { "to": "page:page-1" } } }] }, "expected": true }
+  ]
+}

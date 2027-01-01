@@ -2,7 +2,8 @@
 // export-raster path (`exportAreasToPng`). The crop is an in-memory export area on a copy of the
 // document; nothing is written to the project and `CanvasViewport` is not involved.
 
-import { documentInUse, parseId, pictureRefs, type Document, type Node, type Page, withBoundValues } from "@layouthero/core";
+import { documentInUse, parseId, pictureRefs, runsOf, type Document, type Node, type Page, withBoundValues } from "@layouthero/core";
+import { byId } from "../canvas/byId.ts";
 import type { ProjectedNode, RustRenderer } from "@layouthero/renderer";
 import { buildExportAreaDerivedDocument, exportAreasToPng, exportReferencedAssets, type ExportAssetInput } from "../export/exportAreas.ts";
 import type { PlayVariants } from "./playNavigation.ts";
@@ -14,7 +15,7 @@ import { MAX_RENDER_SURFACE, surfaceForPage } from "../canvas/surface.ts";
 import { isInsideFrame, type HotspotRect } from "./hotspots.ts";
 import { controlKey, controlsOfFrame, lookedDocument, shownDocument, type PlayControl } from "./controls.ts";
 import { cuttingFrames, shownPart } from "./shownPart.ts";
-import { pageHasTextLinks, textLinksInFrame, type PlayTextLink } from "./textLinks.ts";
+import { layerLinksInFrame, pageHasLayerLinks, pageHasTextLinks, textLinksInFrame, type PlayLayerLink, type PlayTextLink } from "./textLinks.ts";
 
 export interface DocumentFrame {
   id: string;
@@ -100,8 +101,12 @@ export interface FrameRaster {
   nodeRects?: Record<string, HotspotRect>;
   /** Boxes of the controls shown by this frame, by `controlKey`, in CSS px from the frame's corner. */
   controlRects?: Record<string, HotspotRect>;
+  /** Boxes of every layer shown by this frame, in CSS px from the frame's corner: where a `node:` link lands. */
+  allRects?: Record<string, HotspotRect>;
   /** Links of the texts of the frame (`text.runs.1`). */
   textLinks?: PlayTextLink[];
+  /** Links of the layers of the frame (`links.site.1`). */
+  layerLinks?: PlayLayerLink[];
   /** Names of the layers of the frame that could not be drawn. */
   leftOut?: string[];
 }
@@ -188,7 +193,7 @@ function linkSourceRects(
   frameRect: { x: number; y: number },
 ): Record<string, HotspotRect> {
   const links = page.prototype?.links ?? [];
-  const nodes = new Map(page.nodes.map((entry) => [entry.id.value, entry]));
+  const nodes = byId(page.nodes);
   const out: Record<string, HotspotRect> = {};
   for (const link of links) {
     const source = nodes.get(link.source_node_id.value);
@@ -196,6 +201,56 @@ function linkSourceRects(
     if (!source || !box || !isInsideFrame(page, source, frame.id.value)) continue;
     const seen = placedBox(box, frameRect, cuttingFrames(nodes, boxes, source));
     if (seen) out[source.id.value] = seen;
+  }
+  return out;
+}
+
+/** Whether any value of an override or a component value names a layer (`node:`) with a `to` or a run `link`. */
+function valueHoldsNodeLink(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  const record = value as Record<string, unknown>;
+  if (typeof record["to"] === "string" && record["to"].startsWith("node:")) return true;
+  if (Array.isArray(record["runs"])) {
+    if (record["runs"].some((run) => typeof run === "object" && run !== null && typeof (run as Record<string, unknown>)["link"] === "string" && ((run as Record<string, unknown>)["link"] as string).startsWith("node:"))) return true;
+  }
+  return Object.values(record).some(valueHoldsNodeLink);
+}
+
+/** Whether one layer holds a link to a layer: its own, a run of its text, or one in an override. */
+function nodeHoldsNodeLink(node: Node): boolean {
+  if (typeof node.link?.to === "string" && node.link.to.startsWith("node:")) return true;
+  if (runsOf(node.text).some((run) => typeof run.link === "string" && run.link.startsWith("node:"))) return true;
+  return Object.values(node.overrides ?? {}).some(valueHoldsNodeLink);
+}
+
+/** Whether the document holds a link to a layer (`node:`) anywhere: a page or a component. */
+export function documentHasNodeLink(document: Document): boolean {
+  for (const page of document.manifest.pages) for (const node of page.nodes) if (nodeHoldsNodeLink(node)) return true;
+  for (const component of document.components) {
+    for (const node of component.nodes) if (nodeHoldsNodeLink(node)) return true;
+    for (const property of component.properties ?? []) if (valueHoldsNodeLink(property.default)) return true;
+    for (const variant of component.variants ?? []) for (const value of Object.values(variant.properties ?? {})) if (valueHoldsNodeLink(value)) return true;
+  }
+  return false;
+}
+
+/** Whether `rasterizeFrame` needs laid-out boxes at all: a prototype link, a text or layer link, or a `node:` link. */
+export function layoutBoxesNeeded(document: Document, page: Page): boolean {
+  return (page.prototype?.links.length ?? 0) > 0 || pageHasTextLinks(page) || pageHasLayerLinks(document, page) || documentHasNodeLink(document);
+}
+
+/** Boxes of every layer shown by `frameId`, in CSS px from the frame's corner. One index for all boxes. */
+export function allRectsFromBoxes(
+  boxes: ReadonlyMap<string, ProjectedNode>,
+  page: Page,
+  frameId: string,
+  frameRect: { x: number; y: number },
+): Record<string, HotspotRect> {
+  const nodes = byId(page.nodes);
+  const out: Record<string, HotspotRect> = {};
+  for (const box of boxes.values()) {
+    const layer = nodes.get(box.id);
+    if (layer && isInsideFrame(page, layer, frameId)) out[box.id] = { x: box.x - frameRect.x, y: box.y - frameRect.y, width: box.width, height: box.height };
   }
   return out;
 }
@@ -358,6 +413,8 @@ export interface GrownFrame {
   controlRects: Record<string, HotspotRect>;
   nodeRects: Record<string, HotspotRect>;
   textLinks: PlayTextLink[];
+  layerLinks?: PlayLayerLink[];
+  allRects?: Record<string, HotspotRect>;
 }
 
 /**
@@ -479,7 +536,9 @@ export async function drawLookRegion(input: {
         height: rect.height,
         controlRects: controlRectsFor(boxes.values(), controlsOfFrame(input.document, input.frameId, input.variants), rect, applied.sessionIds, page),
         nodeRects: linkSourceRects(boxes, page, node, rect),
-        textLinks: pageHasTextLinks(page) ? textLinksInFrame(page, boxes.values(), input.frameId, rect) : [],
+        textLinks: pageHasTextLinks(page) ? textLinksInFrame(input.document, page, boxes.values(), input.frameId, rect) : [],
+        layerLinks: pageHasLayerLinks(input.document, page) ? layerLinksInFrame(input.document, page, boxes.values(), input.frameId, rect) : [],
+        ...(documentHasNodeLink(input.document) ? { allRects: allRectsFromBoxes(boxes, page, input.frameId, rect) } : {}),
       },
     });
   }
@@ -583,13 +642,17 @@ export async function rasterizeFrame(input: {
   if (!file) return { ok: false, error: "FRAME_NO_RASTER" };
   // The PNG bytes may be a view into renderer memory: encode them before the renderer is used again.
   const src = assetDataUrl(file.mimeType, file.bytes);
-  // The scene is read only when the page has something to click: a link of the prototype or of a text, or a control.
+  // Laid-out boxes only when something needs them: a prototype link, a text or layer link, a control, or a
+  // `node:` target to scroll to. `allRects` only when a `node:` link exists anywhere in the document.
   const hasTextLinks = pageHasTextLinks(page);
+  const hasLayerLinks = pageHasLayerLinks(input.document, page);
   const controls = controlsOfFrame(input.document, input.frameId, {});
-  const boxes = hasTextLinks || (page.prototype?.links ?? []).length > 0 || controls.length > 0 ? layoutBoxes(input.renderer, input.document, page) : new Map<string, ProjectedNode>();
+  const boxes = layoutBoxesNeeded(input.document, page) || controls.length > 0 ? layoutBoxes(input.renderer, input.document, page) : new Map<string, ProjectedNode>();
   const nodeRects = linkSourceRects(boxes, page, node, rect);
   const controlRects = controlRectsFor(boxes.values(), controls, rect, undefined, page);
-  const textLinks = hasTextLinks ? textLinksInFrame(page, boxes.values(), input.frameId, rect) : [];
+  const allRects = documentHasNodeLink(input.document) ? allRectsFromBoxes(boxes, page, input.frameId, rect) : {};
+  const textLinks = hasTextLinks ? textLinksInFrame(input.document, page, boxes.values(), input.frameId, rect) : [];
+  const layerLinks = hasLayerLinks ? layerLinksInFrame(input.document, page, boxes.values(), input.frameId, rect) : [];
   const leftOut = result.warnings.flatMap((warning) => (warning.kind === "layers-left-out" ? warning.layers : []));
   return {
     ok: true,
@@ -601,7 +664,9 @@ export async function rasterizeFrame(input: {
       scale,
       ...(Object.keys(nodeRects).length > 0 ? { nodeRects } : {}),
       ...(Object.keys(controlRects).length > 0 ? { controlRects } : {}),
+      ...(Object.keys(allRects).length > 0 ? { allRects } : {}),
       ...(textLinks.length > 0 ? { textLinks } : {}),
+      ...(layerLinks.length > 0 ? { layerLinks } : {}),
       ...(leftOut.length > 0 ? { leftOut } : {}),
     },
   };
@@ -614,12 +679,12 @@ export async function rasterizeFrame(input: {
 export function frameForSelection(document: Document, pageId: string, selection: readonly string[]): string | null {
   const page = document.manifest.pages.find((entry) => entry.id.value === pageId);
   if (!page) return null;
-  const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
+  const nodes = byId(page.nodes);
   for (const id of selection) {
-    let node = byId.get(id);
+    let node = nodes.get(id);
     for (let depth = 0; node && depth < 1000; depth += 1) {
       if (node.kind === "frame") return node.id.value;
-      node = node.parent_id ? byId.get(node.parent_id.value) : undefined;
+      node = node.parent_id ? nodes.get(node.parent_id.value) : undefined;
     }
   }
   return null;

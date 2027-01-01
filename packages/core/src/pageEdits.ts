@@ -67,7 +67,7 @@ const linkEnds = (link: PrototypeLink): string[] => [
 const leadsSomewhere = (link: PrototypeLink, here: { has(id: string): boolean }): boolean => linkEnds(link).every((id) => here.has(id));
 
 /** Links of the page with an end that is not on it. A copy of the page does not take them. */
-export function brokenLinks(page: Page): PrototypeLink[] {
+export function brokenPrototypeLinks(page: Page): PrototypeLink[] {
   const here = new Set(page.nodes.map((node) => node.id.value));
   return (page.prototype?.links ?? []).filter((link) => !leadsSomewhere(link, here));
 }
@@ -328,12 +328,23 @@ export function duplicatePage(document: Document, op: OperationDuplicatePage, de
     return { value };
   };
   const layers = new Map(copy.nodes.map((node) => [node.id.value, next()]));
+  // A copy keeps the words and the hiding, not the file name: a second page may not claim it.
+  // A social picture that is a frame of this page points at the frame's copy.
+  if (copy.web) {
+    const web = { ...copy.web };
+    delete web.path;
+    if (web.image && "node_id" in web.image && layers.has(web.image.node_id.value)) {
+      web.image = { node_id: copyOf(layers.get(web.image.node_id.value)!) };
+    }
+    copy.web = web;
+  }
   const layer = (id: Id): Id => copyOf(layers.get(id.value) ?? id);
   for (const node of copy.nodes) {
     node.id = layer(node.id);
     if (node.parent_id) node.parent_id = layer(node.parent_id);
     node.children = node.children.map(layer);
-    pointToCopies(node, (id) => layers.get(id)?.value);
+    // A link to the page itself is one to the copy.
+    pointToCopies(node, (id) => layers.get(id)?.value, undefined, (id) => (id === op.id.value ? op.new_id.value : undefined));
   }
   copy.ordered_root_ids = copy.ordered_root_ids.map(layer);
   for (const section of copy.sections ?? []) {

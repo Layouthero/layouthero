@@ -8,7 +8,7 @@ import {
   MAX_LIST_START,
   MAX_RUNS_PER_TEXT,
   charLength,
-  linkError,
+  parseLinkTarget,
   listItemsError,
   listItemsShaped,
   normalizeListItems,
@@ -190,7 +190,9 @@ function styleAround(node: Node, root: Node): TextRunStyle {
     if (name === "SUP") position = "super";
     if (name === "SUB") position = "sub";
     const href = name === "A" ? element.getAttribute("href") : null;
-    if (href && linkError(href) === null) link = href;
+    // Words from outside bring addresses only: `page:` and `node:` name places of a project they never saw.
+    const target = href ? parseLinkTarget(href) : null;
+    if (href && target?.ok && target.kind === "address") link = href;
   }
   return {
     ...(bold ? { font_weight: 700 } : {}),

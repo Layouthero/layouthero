@@ -3,9 +3,11 @@
 // (no timestamps, sorted keys). Only dependencies the LayoutHero repo itself already uses are listed.
 import { iconNoticeFiles } from "./iconNotice";
 import type { Document } from "@layouthero/core";
-import type { ExportDiagnostic, ExportOptions } from "./types";
+import type { ExportBinaryFile, ExportDiagnostic, ExportOptions } from "./types";
 import { exportBaseCss, exportReact, exportReactResponsiveCss, exportReactStateCss, htmlPage, reactRootComponentNames } from "./html";
-import { exportPages, pageClass, slugOf } from "./pages";
+import { exportPages, pageClass } from "./pages";
+import { EMPTY_PREPARED_SITE, pageHead, REACT_SITE_NO_HEAD_MESSAGE, siteDocumentFiles, unpreparedSiteNotes } from "./siteSharing";
+import { slugOf } from "@layouthero/core";
 
 /** Exact versions of the toolchain LayoutHero's own web app builds with. */
 export const REACT_PROJECT_DEPENDENCIES: Readonly<Record<string, string>> = {
@@ -28,6 +30,8 @@ export interface ReactProjectFile {
 export interface ReactProjectResult {
   /** Sorted by path. */
   files: ReactProjectFile[];
+  /** Site icon, social pictures, sitemap.xml and robots.txt: served from `public/`. */
+  siteFiles?: ExportBinaryFile[];
   diagnostics: ExportDiagnostic[];
 }
 
@@ -37,9 +41,21 @@ function sortedObject(input: Readonly<Record<string, string>>): Record<string, s
 
 export function exportReactProject(document: Document, options: Omit<ExportOptions, "format"> = {}): ReactProjectResult {
   const opts: ExportOptions = { width: 1440, includeTokens: true, includeComponents: true, prettyPrint: true, ...options, format: "react" };
+  const prepared = opts.site ?? EMPTY_PREPARED_SITE;
   const react = exportReact(document, opts);
-  const styles = exportBaseCss(document, opts) + exportReactResponsiveCss(document, opts) + exportReactStateCss(document, opts);
   const pages = exportPages(document);
+  const siteDocs = siteDocumentFiles(
+    document,
+    pages.map((page, index) => ({ id: document.manifest.pages[index]?.id.value ?? page.document.manifest.pages[0]!.id.value, slug: page.slug, page: document.manifest.pages[index] ?? page.document.manifest.pages[0]! })),
+    pages.map((page, index) => ({ path: `${page.slug}.html`, pageName: (document.manifest.pages[index] ?? page.document.manifest.pages[0]!).name })),
+  );
+  const diagnostics: ExportDiagnostic[] = [
+    ...react.diagnostics.filter((entry) => !(entry.ruleId === "SITE_SHARING_NOTE" && entry.message === REACT_SITE_NO_HEAD_MESSAGE)),
+    ...prepared.diagnostics,
+    ...siteDocs.diagnostics,
+    ...(options.site === undefined ? unpreparedSiteNotes(document) : []),
+  ];
+  const styles = exportBaseCss(document, opts) + exportReactResponsiveCss(document, opts) + exportReactStateCss(document, opts);
   const title = document.manifest.title;
   const name = slugOf(title) || "layouthero-export";
   const box = (page: (typeof pages)[number], index: number, indent: string): string[] => [
@@ -63,10 +79,14 @@ export function exportReactProject(document: Document, options: Omit<ExportOptio
   const files: ReactProjectFile[] = [
     ...iconNoticeFiles(document),
     { path: "package.json", content: `${JSON.stringify(pkg, null, 2)}\n` },
-    ...pages.map((page) => ({
-      path: `${page.slug}.html`,
-      content: `${htmlPage(page, [], [`<div id="root"${pages.length === 1 ? "" : ` data-page="${page.slug}"`}></div>`, '<script type="module" src="/src/main.tsx"></script>'].join("\n"))}\n`,
-    })),
+    ...pages.map((page, index) => {
+      const sourcePage = document.manifest.pages[index] ?? page.document.manifest.pages[0]!;
+      const head = pageHead(document, sourcePage, page.slug, page.title, prepared);
+      return {
+        path: `${page.slug}.html`,
+        content: `${htmlPage({ title: head.title, lang: page.lang, meta: head.meta }, [], [`<div id="root"${pages.length === 1 ? "" : ` data-page="${page.slug}"`}></div>`, '<script type="module" src="/src/main.tsx"></script>'].join("\n"))}\n`,
+      };
+    }),
     {
       path: "vite.config.ts",
       content: [
@@ -175,5 +195,15 @@ export function exportReactProject(document: Document, options: Omit<ExportOptio
     },
   ];
   files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  return { files, diagnostics: react.diagnostics };
+  const encoder = new TextEncoder();
+  const siteFiles: ExportBinaryFile[] = [
+    ...prepared.files,
+    ...siteDocs.files.map((file) => ({
+      path: file.path,
+      bytes: encoder.encode(file.content),
+      mimeType: file.path.endsWith(".xml") ? "application/xml;charset=utf-8" : "text/plain;charset=utf-8",
+    })),
+    ...siteDocs.customFiles,
+  ];
+  return { files, ...(siteFiles.length > 0 ? { siteFiles } : {}), diagnostics };
 }

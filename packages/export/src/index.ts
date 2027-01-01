@@ -7,6 +7,9 @@ export type {
   ExportResult,
   ExportContext,
   RasterFillRef,
+  PreparedSite,
+  ExportBinaryFile,
+  PageHeadMeta,
 } from "./types";
 export {
   isSupportedKind,
@@ -60,6 +63,25 @@ export {
 } from "./previewIsolation";
 export type { AngularGradientExport, AngularRasterTarget } from "./surface";
 export { ANGULAR_GRADIENT_FORMATS, angularGradientExport, angularRasterKey, angularRasterTargets, imageFillUrl } from "./surface";
+export { buildSiteLinks } from "./siteLinks";
+export {
+  SITE_SHARING_NOTE,
+  SITE_ICON_PATH,
+  SITE_SITEMAP_PATH,
+  SITE_ROBOTS_PATH,
+  MAX_SITE_ICON_BYTES,
+  MAX_SOCIAL_PICTURE_BYTES,
+  documentSetsSiteSearch,
+  escapeXml,
+  pageHead,
+  prepareSite,
+  REACT_SITE_NO_HEAD_MESSAGE,
+  siteDocumentFiles,
+  unpreparedSiteNotes,
+  type PageHead,
+  type PrepareSiteInput,
+  type SiteDocumentPage,
+} from "./siteSharing";
 export { expandInstances, inStoredIds, pageLayerOf, type ExpandedDocument } from "./expandInstances";
 export { cutTextOptions, cutTextsOf, type CutEngine } from "./cutTexts";
 export { checkSite, siteFindingFingerprint, splitDismissed, SITE_CHECK_RULES, type SiteCheckLevel, type SiteCheckOptions, type SiteCheckRule, type SiteFinding } from "./siteChecks";
@@ -80,7 +102,7 @@ export {
   withoutViewportFill,
 } from "./tiles";
 export { crc32 } from "./crc32";
-export { picturePrivacy, type PicturePrivacy } from "./picturePrivacy";
+export { pictureHoldsLinks, picturePrivacy, type PicturePrivacy } from "./picturePrivacy";
 export { pngPixels, type PngPixels } from "./pngPixels";
 export { drawPicture, layOnBackground, pictureFile, picturePng, pictureProblem, withheldFromPictures, type ImageProblem, type Picture, type PictureFailure, type PictureFile, type PictureInput, type PictureLoss } from "./picture";
 export { checkExport, exportAll, exportCountProblem, type ExportAllInput, type ExportAllResult, type ExportLimits, type MadeEntry } from "./exportAll";

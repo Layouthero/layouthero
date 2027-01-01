@@ -48,7 +48,14 @@
 
 .lh-play-hotspots {
   position: absolute;
-  /* The words beside a place lie over the other places, never over an overlay above this screen. */
+  inset: 0;
+  pointer-events: none;
+}
+
+/* Links of layers, places and links of words in one stack: what is drawn later takes the click.
+   The words beside a place lie over the other places, never over an overlay above this screen. */
+.lh-play-areas {
+  position: absolute;
   isolation: isolate;
   inset: 0;
   pointer-events: none;
@@ -67,6 +74,11 @@
 
 /* An edge with a glow around it: the design inside keeps its own colours, also under the pointer. */
 .lh-play-hotspots > .lh-play-hotspot:hover {
+  background: none;
+}
+
+/* A link of a layer or of words is a button over the picture too. */
+.lh-play-hotspots > :is(.lh-play-layerlink, .lh-play-textlink):hover {
   background: none;
 }
 
@@ -128,6 +140,29 @@
   outline-offset: 2px;
 }
 
+/* A link of a layer: like a hotspot, but the picture under it keeps its own look. */
+.lh-play-layerlink {
+  position: absolute;
+  box-sizing: border-box;
+  padding: 0;
+  background: transparent;
+  border: 1px dashed transparent;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.lh-play-layerlink:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.lh-play-layerlink[aria-disabled="true"] {
+  cursor: not-allowed;
+  border-color: var(--danger);
+  box-shadow: none;
+}
+
 /* The sentence about a broken link of a layer or a word. The place covers the whole frame; free room
    before the sentence shrinks, so the sentence stays inside, and it takes more lines in a narrow frame. */
 .lh-play-note {
@@ -136,6 +171,15 @@
   display: flex;
   flex-direction: column;
   pointer-events: none;
+}
+
+/* Sentences beside close links cover each other: the one of the link in hand lies on top. The order of
+   painting is set on the element, hence the important. */
+/* A link over two or three lines has one sentence, after its first line; the other lines come after it. */
+:is(.lh-play-layerlink, .lh-play-textlink)[aria-disabled="true"]:is(:hover, :focus) + .lh-play-note,
+.lh-play-note:has(+ .lh-play-textlink[aria-disabled="true"][aria-hidden="true"]:is(:hover, :focus)),
+.lh-play-note:has(+ .lh-play-textlink[aria-disabled="true"][aria-hidden="true"] + .lh-play-textlink[aria-disabled="true"][aria-hidden="true"]:is(:hover, :focus)) {
+  z-index: 100000 !important;
 }
 
 .lh-play-note::before {

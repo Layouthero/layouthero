@@ -22,13 +22,14 @@ export const ENGINE: Engine = (process.env.LH_ENGINE as Engine | undefined) || "
  * page. Firefox, when the service worker was just answering, reports it in the console; an answer that the service
  * worker really failed to give has other words there ("passed a promise ... that rejected").
  * WebKit also reports a cache it was reading or writing when the page was left, although the app catches that; the
- * context is "stopped" only then.
+ * context is "stopped" only then. Firefox can also tell of a cut request in the script of the test tool itself.
  * Only the app's own files, and only these engines: the same words about another address, or in another browser, stay a failure.
  */
 export const cutOffByNextPage = (engine: Engine, base: string, error: string): boolean => {
   const { host, origin } = new URL(base);
   if (engine === "webkit" && error === "Cache API operation failed: Context is stopped") return true;
   if (engine === "webkit") return error.includes(`/${host}/`) && error.endsWith("due to access control checks.");
+  if (engine === "firefox" && error.startsWith('[JavaScript Error: "NS_BINDING_ABORTED: " {file: "chrome://juggler/')) return true;
   return engine === "firefox" && error.includes(`Failed to load ‘${origin}/`) && error.includes("A ServiceWorker intercepted the request and encountered an unexpected error.");
 };
 
@@ -306,6 +307,27 @@ export const nodesOf = (document: StoredDocument): StoredNode[] => document.mani
 /** Waits until the last edit is in IndexedDB: the status bar says so and the save button is off. */
 export async function saved(page: Page): Promise<void> {
   await page.locator(".lh-statusbar-save > span").filter({ hasText: /Saved locally/ }).first().waitFor();
+}
+
+/**
+ * Waits until everything the last action did is stored. The app saves half a second after an edit, so a plain read
+ * right after a key says "nothing changed" of every key: a check that something was refused reads after this.
+ */
+async function settled(page: Page): Promise<void> {
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  await saved(page);
+}
+
+/** `storedJson` once the last action is stored. */
+export async function settledJson(page: Page, projectId: string): ReturnType<typeof storedJson> {
+  await settled(page);
+  return storedJson(page, projectId);
+}
+
+/** `storedProject` once the last action is stored. */
+export async function settledProject(page: Page, projectId: string): ReturnType<typeof storedProject> {
+  await settled(page);
+  return storedProject(page, projectId);
 }
 
 /** Reads a downloaded file. `saveAs` waits for the file to be complete; `path()` can hand back a file still being written. */

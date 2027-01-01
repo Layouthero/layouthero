@@ -1257,6 +1257,8 @@ const WINDOW_KEYWORDS = {
   "duplicate-page": "powiel strona kopia duplicate page copy",
   "delete-pages": "strony kilka delete remove pages several",
   "move-to-page": "warstwy move layers to page",
+  "page-settings": "strona opis adres wyszukiwarki page title description address search seo",
+  "site-settings": "witryna adres ikona wyszukiwarki website site address icon favicon search seo domain",
   "arrange-width": "telefon tablet zakres arrange width phone tablet responsive",
 } as const;
 

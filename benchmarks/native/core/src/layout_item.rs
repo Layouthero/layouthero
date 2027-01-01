@@ -273,6 +273,7 @@ mod tests {
             slot: None,
             element: None,
             accessibility: None,
+            link: None,
             guides: Vec::new(),
             export_settings: None,
         }

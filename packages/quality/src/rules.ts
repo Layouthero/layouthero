@@ -1087,6 +1087,52 @@ export function checkAssets(
   return issues;
 }
 
+/** A page's social picture that names a frame the document no longer holds, a frame of a
+ * component, or a private frame (`site.search.1`). Deleting the frame is allowed; the field
+ * stays, and this check says so. */
+export function checkSiteSearch(
+  document: Document,
+  evidence: { revision: number; snapshotHash: string },
+): QualityIssue[] {
+  const byId = new Map(
+    document.manifest.pages.flatMap((page) => page.nodes ?? []).map((node) => [node.id.value, node] as const),
+  );
+  const isPrivate = (node: { id: { value: string }; parent_id?: { value: string } | null; semantic_role?: string | null }): boolean => {
+    let current: typeof node | undefined = node;
+    const seen = new Set<string>();
+    while (current && !seen.has(current.id.value)) {
+      seen.add(current.id.value);
+      if (current.semantic_role === "private" || current.semantic_role === "confidential") return true;
+      current = current.parent_id ? byId.get(current.parent_id.value) : undefined;
+    }
+    return false;
+  };
+  return document.manifest.pages.flatMap((page): QualityIssue[] => {
+    const image = page.web?.image;
+    if (!image || !("node_id" in image)) return [];
+    const frame = byId.get(image.node_id.value);
+    if (!frame || frame.kind !== "frame") {
+      return [{
+        ruleId: "SITE_SEARCH_IMAGE_MISSING" as const,
+        severity: "warning" as const,
+        message: `The social picture of page ${page.name} names frame ${image.node_id.value}, which is no longer in the document.`,
+        fix: { description: "Choose another frame, or a picture file.", safe: true, kind: "manual" as const },
+        evidence,
+      }];
+    }
+    if (isPrivate(frame)) {
+      return [{
+        ruleId: "SITE_SEARCH_IMAGE_PRIVATE" as const,
+        severity: "warning" as const,
+        message: `The social picture of page ${page.name} is a private layer, so the website has none.`,
+        fix: { description: "Choose another frame, or a picture file.", safe: true, kind: "manual" as const },
+        evidence,
+      }];
+    }
+    return [];
+  });
+}
+
 const CLIP_EPSILON = 0.01;
 
 /** Computed box when a projection has one for the node; authored geometry otherwise. */
@@ -1590,6 +1636,8 @@ function* collectAuditIssuesSteps(
     issues.push(...checkAssets(document, opts, evidence));
     yield;
   }
+  issues.push(...checkSiteSearch(document, evidence));
+  yield;
   if (opts.includeTextChecks) {
     issues.push(...checkFonts(document, evidence, scope?.wholeDocumentFindings ? undefined : scope));
     yield;

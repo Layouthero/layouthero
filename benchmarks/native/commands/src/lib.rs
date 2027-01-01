@@ -618,6 +618,27 @@ pub enum Operation {
         ids: Vec<Id>,
         before: Option<Id>,
     },
+    /// A patch of `manifest.site` (`site.search.1`): a key that is absent stays, `null` (and
+    /// `false` for `hidden`) clears. Setting an address for the first time writes every page's
+    /// file name into its `web.path`.
+    SetSite {
+        patch: serde_json::Value,
+    },
+    /// A patch of a page's `web` (`site.search.1`): a key that is absent stays, `null` (and
+    /// `false` for `hidden`) clears.
+    SetPageWeb {
+        id: Id,
+        patch: serde_json::Value,
+    },
+    /// Add or replace a custom text file on the exported website (`site.files.1`).
+    PutSiteFile {
+        path: String,
+        text: String,
+    },
+    /// Delete a custom text file from the exported website (`site.files.1`).
+    DeleteSiteFile {
+        path: String,
+    },
     /// The language of the project, or of one page when it differs; `null` leaves it to be guessed
     /// (`export.reading.1`).
     SetLanguage {
@@ -1132,6 +1153,13 @@ pub struct NodePatch {
         deserialize_with = "deserialize_double_option"
     )]
     pub element: Option<Option<serde_json::Value>>,
+    /// Where the layer goes on the site (`links.site.1`); replaces the record, `null` removes it.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub link: Option<Option<serde_json::Value>>,
     /// What a screen reader hears of the layer (`export.reading.1`); replaces the record, `null`
     /// removes it.
     #[serde(
@@ -2843,6 +2871,9 @@ impl DocumentStore {
 
         // Before the check of the whole document, which would only say that a reference dangles.
         refuse_token_in_use(&self.current, &next, operations)?;
+        if let Some(message) = lh_core::links::batch_link_issue(&self.current, &next) {
+            return Err(invalid_command(message));
+        }
         validate_strict(&next).map_err(CommandError::Validation)?;
         Ok((next, changed_ids))
     }
@@ -2877,6 +2908,7 @@ impl DocumentStore {
                         id.clone(),
                     )));
                 }
+                let previous_first = doc.manifest.pages.first().map(|page| page.id.clone());
                 doc.manifest.pages.push(lh_core::Page {
                     modes: Default::default(),
                     id: id.clone(),
@@ -2886,16 +2918,40 @@ impl DocumentStore {
                     prototype: None,
                     canvas_color: None,
                     language: None,
+                    web: None,
                     ordered_root_ids: Vec::new(),
                     sections: Vec::new(),
                     guides: Vec::new(),
                 });
                 changed_ids.push(id.clone());
+                for changed in lh_core::site_search::fix_home_page_path(
+                    &mut doc.manifest.pages,
+                    previous_first.as_ref(),
+                ) {
+                    changed_ids.push(changed);
+                }
                 Ok(())
             }
             Operation::DuplicatePage { id, new_id, name } => {
                 let trimmed = validate_page_name(name)?;
-                page_edits::duplicate_page(doc, id, new_id, trimmed, batch_deleted, changed_ids)
+                let previous_first = doc.manifest.pages.first().map(|page| page.id.clone());
+                let result = page_edits::duplicate_page(
+                    doc,
+                    id,
+                    new_id,
+                    trimmed,
+                    batch_deleted,
+                    changed_ids,
+                );
+                if result.is_ok() {
+                    for changed in lh_core::site_search::fix_home_page_path(
+                        &mut doc.manifest.pages,
+                        previous_first.as_ref(),
+                    ) {
+                        changed_ids.push(changed);
+                    }
+                }
+                result
             }
             Operation::MoveNodeToPage {
                 id,
@@ -3832,6 +3888,22 @@ impl DocumentStore {
                 changed_ids.extend(ids.iter().cloned());
                 Ok(())
             }
+            Operation::SetSite { patch } => {
+                set_site(doc, patch, changed_ids)?;
+                Ok(())
+            }
+            Operation::SetPageWeb { id, patch } => {
+                set_page_web(doc, id, patch, changed_ids)?;
+                Ok(())
+            }
+            Operation::PutSiteFile { path, text } => {
+                put_site_file(doc, path, text, changed_ids)?;
+                Ok(())
+            }
+            Operation::DeleteSiteFile { path } => {
+                delete_site_file(doc, path, changed_ids)?;
+                Ok(())
+            }
             Operation::SetLanguage { page_id, language } => {
                 if let Some(msg) = language
                     .as_deref()
@@ -4544,6 +4616,7 @@ impl DocumentStore {
                     opacity: None,
                     clip_content: None,
                     element: None,
+                    link: None,
                     accessibility: None,
                     icon: None,
                     baseline_grid: None,
@@ -4917,9 +4990,390 @@ fn project_font_index(doc: &lh_core::Document, sha256: &str) -> CommandResult<us
         .ok_or_else(|| invalid_command(format!("the project has no font {sha256}")))
 }
 
+/// Why a command that writes a layer link must not run; `None` when it may. Mirrors
+/// `linkOperationIssue` in `links.ts`.
+fn link_issue(doc: &lh_core::Document, op: &Operation) -> Option<String> {
+    use lh_core::links::{layer_link_error, parse_link_target};
+    fn is_link_or_button(node: &Node) -> bool {
+        let tag = node
+            .element
+            .as_ref()
+            .and_then(|el| el.get("tag").and_then(serde_json::Value::as_str));
+        matches!(tag, Some("a") | Some("button"))
+            || matches!(node.semantic_role.as_deref(), Some("link") | Some("button"))
+    }
+    fn has_run_link(node: &Node) -> bool {
+        node.text.as_ref().map_or(false, |body| {
+            body.runs.iter().any(|run| run.style.link.is_some())
+        })
+    }
+    /// The runs of a written text that link somewhere the layer's text did not link to before.
+    fn new_runs(before: Option<&Node>, runs: &[lh_core::StyledRange]) -> Vec<lh_core::StyledRange> {
+        let held: Vec<&str> = before
+            .and_then(|node| node.text.as_ref())
+            .into_iter()
+            .flat_map(|body| body.runs.iter())
+            .filter_map(|run| run.style.link.as_deref())
+            .collect();
+        runs.iter()
+            .filter(|run| {
+                run.style
+                    .link
+                    .as_deref()
+                    .is_some_and(|link| !held.contains(&link))
+            })
+            .cloned()
+            .collect()
+    }
+    fn value_grammar_issue(context: &str, value: &serde_json::Value) -> Option<String> {
+        let runs = value
+            .get("runs")
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|run| run.get("link"));
+        value
+            .get("to")
+            .into_iter()
+            .chain(runs)
+            .filter_map(serde_json::Value::as_str)
+            .any(|target| parse_link_target(target).is_err())
+            .then(|| format!("{context} is not a link target"))
+    }
+    /// Why a new run link must not run where it is; missing targets are judged by
+    /// `batch_link_issue`.
+    fn run_link_issue(
+        doc: &lh_core::Document,
+        container: Option<&[Node]>,
+        node: &Node,
+        runs: &[lh_core::StyledRange],
+    ) -> Option<String> {
+        for run in runs {
+            let Some(link) = &run.style.link else {
+                continue;
+            };
+            if parse_link_target(link).is_err() {
+                return Some(format!("run link on node {} is not a link target", node.id));
+            }
+            if node.link.is_some() {
+                return Some(format!(
+                    "run link on node {} is inside its own link",
+                    node.id
+                ));
+            }
+            let Some(nodes) = container else {
+                continue;
+            };
+            let mut seen = std::collections::HashSet::new();
+            let mut parent = node
+                .parent_id
+                .as_ref()
+                .and_then(|p| nodes.iter().find(|c| &c.id == p));
+            while let Some(current) = parent {
+                if !seen.insert(current.id.as_str()) {
+                    break;
+                }
+                if current.link.is_some() {
+                    return Some(format!(
+                        "run link on node {} is inside linked layer {}",
+                        node.id, current.id
+                    ));
+                }
+                if is_link_or_button(current) {
+                    return Some(format!(
+                        "run link on node {} is inside layer {}, which is written as a link or a button",
+                        node.id, current.id
+                    ));
+                }
+                let held = (current.kind == lh_core::NodeKind::Instance)
+                    .then_some(current.component_ref.as_ref())
+                    .flatten()
+                    .and_then(|id| doc.components.iter().find(|c| &c.id == id))
+                    .is_some_and(|component| {
+                        component
+                            .nodes
+                            .iter()
+                            .any(|item| item.link.is_some() || is_link_or_button(item))
+                    });
+                if held {
+                    return Some(format!(
+                        "run link on node {} is inside instance {}, whose component holds a link or a button",
+                        node.id, current.id
+                    ));
+                }
+                parent = current
+                    .parent_id
+                    .as_ref()
+                    .and_then(|p| nodes.iter().find(|c| &c.id == p));
+            }
+        }
+        None
+    }
+
+    fn ancestors_and_descendants<'a>(nodes: &'a [Node], id: &str) -> Vec<&'a Node> {
+        let mut out = Vec::new();
+        let mut parent = nodes.iter().find(|n| n.id.as_str() == id).and_then(|n| {
+            n.parent_id
+                .as_ref()
+                .and_then(|p| nodes.iter().find(|c| c.id.as_str() == p.as_str()))
+        });
+        while let Some(current) = parent {
+            out.push(current);
+            parent = current
+                .parent_id
+                .as_ref()
+                .and_then(|p| nodes.iter().find(|c| c.id.as_str() == p.as_str()));
+        }
+        let mut stack: Vec<&Node> = nodes
+            .iter()
+            .filter(|n| n.parent_id.as_ref().is_some_and(|p| p.as_str() == id))
+            .collect();
+        while let Some(current) = stack.pop() {
+            out.push(current);
+            stack.extend(nodes.iter().filter(|n| {
+                n.parent_id
+                    .as_ref()
+                    .is_some_and(|p| p.as_str() == current.id.as_str())
+            }));
+        }
+        out
+    }
+    let check = |node: &Node,
+                 link: &Option<serde_json::Value>,
+                 container: Option<&[Node]>|
+     -> Option<String> {
+        let value = link.as_ref()?;
+        if value.is_null() {
+            return None;
+        }
+        let shape = layer_link_error(value).map(|msg| format!("node {}: {msg}", node.id));
+        if shape.is_some() {
+            return shape;
+        }
+        let tag = node.element.as_ref().and_then(|el| {
+            el.get("tag")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_string)
+        });
+        let role_tag = match node.semantic_role.as_deref() {
+            Some("link") => Some("a"),
+            Some("button") => Some("button"),
+            Some("heading") => Some("h2"),
+            _ => None,
+        };
+        if matches!(tag.as_deref().or(role_tag), Some("ul") | Some("ol")) {
+            return Some(format!(
+                "link on node {} is a {}, which cannot hold a link",
+                node.id,
+                tag.as_deref().or(role_tag).unwrap_or_default()
+            ));
+        }
+        // A link on an instance itself is allowed when only the root of its component is a link or a button.
+        // A copy keeps the link of its original, also when the component gained one since: `nested_links` lists it.
+        if container.is_some()
+            && node.kind == lh_core::NodeKind::Instance
+            && let Some(component_ref) = &node.component_ref
+            && let Some(component) = doc.components.iter().find(|c| &c.id == component_ref)
+        {
+            // A linked text is inside its component also when it is the root.
+            let inside = component.nodes.iter().any(|item| {
+                has_run_link(item)
+                    || (item.id != component.root_node_id
+                        && (item.link.is_some() || is_link_or_button(item)))
+            });
+            if inside {
+                return Some(format!(
+                    "link on instance {} goes around a link or a button inside its component",
+                    node.id
+                ));
+            }
+        }
+        if let Some(nodes) = container {
+            for other in ancestors_and_descendants(nodes, node.id.as_str()) {
+                if other.id == node.id {
+                    continue;
+                }
+                if other.kind == lh_core::NodeKind::Instance
+                    && let Some(component_ref) = &other.component_ref
+                    && let Some(component) = doc.components.iter().find(|c| &c.id == component_ref)
+                    && component.nodes.iter().any(|item| {
+                        item.link.is_some() || is_link_or_button(item) || has_run_link(item)
+                    })
+                {
+                    return Some(format!(
+                        "link on node {} goes around or inside instance {}, whose component holds a link or a button",
+                        node.id, other.id
+                    ));
+                }
+                if other.link.is_some() {
+                    return Some(format!(
+                        "link on node {} goes around or inside linked layer {}",
+                        node.id, other.id
+                    ));
+                }
+                if is_link_or_button(other) {
+                    return Some(format!(
+                        "link on node {} goes around or inside layer {}, which is written as a link or a button",
+                        node.id, other.id
+                    ));
+                }
+                // The export would write the inner link as plain text, without a word.
+                if has_run_link(other) {
+                    return Some(format!(
+                        "link on node {} goes around linked text in layer {}",
+                        node.id, other.id
+                    ));
+                }
+            }
+        }
+        if has_run_link(node) {
+            return Some(format!(
+                "link on node {} holds a text with a run link",
+                node.id
+            ));
+        }
+        None
+    };
+    let container_nodes = |container: &Container| -> Option<&[Node]> {
+        match container {
+            Container::Page(index) => doc
+                .manifest
+                .pages
+                .get(*index)
+                .map(|page| page.nodes.as_slice()),
+            Container::Component(index) => doc
+                .components
+                .get(*index)
+                .map(|component| component.nodes.as_slice()),
+        }
+    };
+    // An edit of a layer that is there: `before` as it is, the patch as it was sent.
+    let edit = |before: &Node, patch: &NodePatch, nodes: Option<&[Node]>| -> Option<String> {
+        let mut next = before.clone();
+        if let Some(link) = &patch.link {
+            if let Some(shape) = link.as_ref().and_then(layer_link_error) {
+                return Some(format!("node {}: {shape}", next.id));
+            }
+            next.link = link.clone().and_then(lh_core::links::normalized_layer_link);
+        }
+        if let Some(text) = &patch.text {
+            next.text = text.clone();
+        }
+        if next.link != before.link {
+            if let Some(issue) = check(&next, &next.link, nodes) {
+                return Some(issue);
+            }
+        }
+        patch.text.as_ref()?;
+        let body = next.text.as_ref()?;
+        run_link_issue(doc, nodes, &next, &new_runs(Some(before), &body.runs))
+    };
+    match op {
+        Operation::CreateNode { node, .. } => {
+            // Nesting under an already linked layer comes from moving and from paste and is
+            // listed by `nested_links`; a layer that links and holds run links itself is refused.
+            check(node, &node.link, None).or_else(|| {
+                node.text
+                    .as_ref()
+                    .and_then(|body| run_link_issue(doc, None, node, &body.runs))
+            })
+        }
+        Operation::UpdateNode { id, patch } => {
+            let container = find_node_container(doc, id)?;
+            edit(
+                find_node_in_container(doc, container, id)?,
+                patch,
+                container_nodes(&container),
+            )
+        }
+        Operation::CreateComponent { component } => component.nodes.iter().find_map(|node| {
+            check(node, &node.link, Some(component.nodes.as_slice())).or_else(|| {
+                node.text.as_ref().and_then(|body| {
+                    run_link_issue(doc, Some(component.nodes.as_slice()), node, &body.runs)
+                })
+            })
+        }),
+        Operation::UpdateComponent { id, patch, .. } => {
+            let before = doc.components.iter().find(|c| &c.id == id)?;
+            for np in patch.node_patches.iter().flatten() {
+                let Some(node) = before.nodes.iter().find(|n| n.id == np.id) else {
+                    continue;
+                };
+                if let Some(issue) = edit(node, &np.patch, Some(before.nodes.as_slice())) {
+                    return Some(issue);
+                }
+            }
+            patch
+                .variants
+                .iter()
+                .flatten()
+                .flatten()
+                .flat_map(|variant| variant.properties.values())
+                .find_map(|value| {
+                    value_grammar_issue(&format!("variant property of component {id}"), value)
+                })
+        }
+        Operation::FormatText {
+            id,
+            start,
+            end,
+            format,
+        } => {
+            let link = format.get("link").and_then(serde_json::Value::as_str)?;
+            let container = find_node_container(doc, id)?;
+            let node = find_node_in_container(doc, container, id)?;
+            let written = lh_core::StyledRange {
+                start: *start,
+                end: *end,
+                style: lh_core::RunStyle {
+                    link: Some(link.to_string()),
+                    ..Default::default()
+                },
+            };
+            run_link_issue(
+                doc,
+                container_nodes(&container),
+                node,
+                &new_runs(Some(node), &[written]),
+            )
+        }
+        Operation::SetTextRuns { id, runs } => {
+            let container = find_node_container(doc, id)?;
+            let node = find_node_in_container(doc, container, id)?;
+            let written: Vec<lh_core::StyledRange> = runs
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|run| serde_json::from_value(run.clone()).ok())
+                .collect();
+            run_link_issue(
+                doc,
+                container_nodes(&container),
+                node,
+                &new_runs(Some(node), &written),
+            )
+        }
+        Operation::SetOverride { key, value, .. } => {
+            if key == "link" || key.ends_with(".link") {
+                if let Some(issue) = layer_link_error(value).map(|msg| format!("node {key}: {msg}"))
+                {
+                    return Some(issue);
+                }
+            }
+            value_grammar_issue(&format!("override {key}"), value)
+        }
+        _ => None,
+    }
+}
+
 /// An operation may not write an alignment or line height outside the allowed values
 /// (`text.paragraph.1`). A value an old file already has on that layer may stay.
 fn refuse_unusable_text(doc: &lh_core::Document, op: &Operation) -> CommandResult<()> {
+    if let Some(message) = link_issue(doc, op) {
+        return Err(CommandError::Validation(ValidationError::InvalidFormat(
+            message,
+        )));
+    }
     use lh_core::elements::{instance_element_error, normalized};
     use lh_core::reading::instance_accessibility_error;
     use lh_core::text_paragraph::{
@@ -5608,6 +6062,9 @@ fn apply_node_patch_fields(node: &mut Node, patch: &NodePatch) {
     if let Some(element) = &patch.element {
         node.element = element.clone().and_then(lh_core::elements::normalized);
     }
+    if let Some(link) = &patch.link {
+        node.link = link.clone().and_then(lh_core::links::normalized_layer_link);
+    }
     if let Some(accessibility) = &patch.accessibility {
         node.accessibility = accessibility.clone().and_then(lh_core::reading::normalized);
     }
@@ -6078,6 +6535,10 @@ fn collect_target_ids(operations: &[Operation]) -> Vec<Id> {
             | Operation::RemoveGuide {
                 page_id, node_id, ..
             } => Some(node_id.as_ref().unwrap_or(page_id).clone()),
+            Operation::SetSite { .. }
+            | Operation::PutSiteFile { .. }
+            | Operation::DeleteSiteFile { .. } => Id::parse("site").ok(),
+            Operation::SetPageWeb { id, .. } => Some(id.clone()),
             Operation::SetLanguage { page_id, .. } => {
                 page_id.clone().or_else(|| Id::parse("language").ok())
             }
@@ -6396,6 +6857,415 @@ fn stored_layout(mut layout: lh_core::Layout) -> lh_core::Layout {
 }
 
 const MAX_PAGE_NAME_LENGTH: usize = 80;
+
+fn site_validation(message: String) -> CommandError {
+    CommandError::Validation(ValidationError::InvalidFormat(message))
+}
+
+fn patch_record(
+    patch: &serde_json::Value,
+    context: &str,
+) -> CommandResult<serde_json::Map<String, serde_json::Value>> {
+    patch
+        .as_object()
+        .cloned()
+        .ok_or_else(|| site_validation(format!("{context} must be an object")))
+}
+
+fn merge_patch(
+    current: Option<&serde_json::Value>,
+    patch: serde_json::Map<String, serde_json::Value>,
+) -> serde_json::Map<String, serde_json::Value> {
+    let mut merged = current
+        .and_then(serde_json::Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    for (key, value) in patch {
+        if value.is_null() {
+            merged.remove(&key);
+        } else {
+            merged.insert(key, value);
+        }
+    }
+    merged
+}
+
+fn set_site(
+    doc: &mut lh_core::Document,
+    patch: &serde_json::Value,
+    changed_ids: &mut Vec<Id>,
+) -> CommandResult<()> {
+    let patch = patch_record(patch, "SetSite.patch")?;
+    for key in patch.keys() {
+        if !matches!(key.as_str(), "url" | "icon" | "hidden") {
+            return Err(site_validation(format!(
+                "manifest.site.{key} is not a key of a site record"
+            )));
+        }
+    }
+    if let Some(url) = patch.get("url") {
+        if !url.is_null() && url.as_str().is_none() {
+            return Err(site_validation(
+                "manifest.site.url must be a non-empty string".to_string(),
+            ));
+        }
+    }
+    if let Some(icon) = patch.get("icon") {
+        if !icon.is_null() {
+            if let Some(err) = lh_core::site_search::site_shape_error(
+                &serde_json::json!({ "icon": icon }),
+                "manifest.site",
+            ) {
+                return Err(site_validation(err));
+            }
+        }
+    }
+    if let Some(hidden) = patch.get("hidden") {
+        if hidden != &serde_json::Value::Bool(true)
+            && hidden != &serde_json::Value::Bool(false)
+            && !hidden.is_null()
+        {
+            return Err(site_validation(
+                "manifest.site.hidden is only true".to_string(),
+            ));
+        }
+    }
+    let mut merged = merge_patch(doc.manifest.site.as_ref(), patch);
+    if merged.get("hidden") == Some(&serde_json::Value::Bool(false)) {
+        merged.remove("hidden");
+    }
+    let merged_value = serde_json::Value::Object(merged);
+    if let Some(err) = lh_core::site_search::site_shape_error(&merged_value, "manifest.site") {
+        return Err(site_validation(err));
+    }
+    let had_url = doc
+        .manifest
+        .site
+        .as_ref()
+        .and_then(serde_json::Value::as_object)
+        .is_some_and(|site| site.get("url").is_some_and(|url| !url.is_null()));
+    // The first address fixes every page's file name, so a later rename does not move a published
+    // page. The paths that are set are taken first; the assigned set must pass the same checks
+    // SetPageWeb makes, before anything is written.
+    let assigned = if !had_url
+        && lh_core::site_search::normalized_site(&merged_value)
+            .as_ref()
+            .is_some_and(|site| site.get("url").is_some())
+    {
+        let paths = lh_core::site_search::assign_page_paths(&doc.manifest.pages);
+        if let Some(err) = lh_core::site_search::page_paths_error(&paths, &doc.manifest.pages) {
+            return Err(site_validation(err));
+        }
+        Some(paths)
+    } else {
+        None
+    };
+    doc.manifest.site = lh_core::site_search::normalized_site(&merged_value);
+    if let Some(paths) = assigned {
+        for (page, path) in doc.manifest.pages.iter_mut().zip(paths) {
+            let mut web = page
+                .web
+                .as_ref()
+                .and_then(serde_json::Value::as_object)
+                .cloned()
+                .unwrap_or_default();
+            web.insert("path".to_string(), serde_json::Value::String(path));
+            page.web = lh_core::site_search::normalized_page_web(&serde_json::Value::Object(web));
+        }
+    }
+    changed_ids.push(Id::parse("site").unwrap_or_else(|_| doc.manifest.document_id.clone()));
+    Ok(())
+}
+
+fn put_site_file(
+    doc: &mut lh_core::Document,
+    path: &str,
+    text: &str,
+    changed_ids: &mut Vec<Id>,
+) -> CommandResult<()> {
+    let path_val = serde_json::Value::String(path.to_string());
+    if let Some(err) =
+        lh_core::site_files::site_file_path_error(&path_val, "manifest.site.files.path")
+    {
+        return Err(site_validation(err));
+    }
+    let slugs = lh_core::site_search::assign_page_paths(&doc.manifest.pages);
+    let lower = path.to_ascii_lowercase();
+    let first = lower.split('/').next().unwrap_or_default();
+    if let Some((index, _)) = slugs.iter().enumerate().find(|(_, slug)| {
+        first == format!("{}.html", slug.to_ascii_lowercase())
+            || first == format!("{}.css", slug.to_ascii_lowercase())
+    }) {
+        let page_name = &doc.manifest.pages[index].name;
+        return Err(site_validation(format!(
+            "manifest.site.files path '{path}' is used by page {page_name}"
+        )));
+    }
+    let text_val = serde_json::Value::String(text.to_string());
+    if let Some(err) =
+        lh_core::site_files::site_file_text_error(&text_val, "manifest.site.files.text")
+    {
+        return Err(site_validation(err));
+    }
+    let clean_text = lh_core::site_files::without_leading_bom(text).to_string();
+    let mut files: Vec<serde_json::Value> = doc
+        .manifest
+        .site
+        .as_ref()
+        .and_then(serde_json::Value::as_object)
+        .and_then(|site| site.get("files"))
+        .and_then(serde_json::Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter(|item| {
+                    item.get("path")
+                        .and_then(serde_json::Value::as_str)
+                        .is_none_or(|p| !p.eq_ignore_ascii_case(path))
+                })
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default();
+    files.push(serde_json::json!({ "path": path, "text": clean_text }));
+    if files.len() > lh_core::site_files::MAX_SITE_FILES {
+        return Err(site_validation(format!(
+            "manifest.site.files can have at most {} files",
+            lh_core::site_files::MAX_SITE_FILES
+        )));
+    }
+    let paths: Vec<&str> = files
+        .iter()
+        .filter_map(|item| item.get("path").and_then(serde_json::Value::as_str))
+        .collect();
+    if let Some(err) = lh_core::site_files::site_file_folder_error(&paths, "manifest.site.files") {
+        return Err(site_validation(err));
+    }
+    let total_bytes: usize = files
+        .iter()
+        .filter_map(|item| item.get("text").and_then(serde_json::Value::as_str))
+        .map(str::len)
+        .sum();
+    if total_bytes > lh_core::site_files::MAX_SITE_FILES_TOTAL_BYTES {
+        return Err(site_validation(format!(
+            "manifest.site.files can have at most {} bytes in total",
+            lh_core::site_files::MAX_SITE_FILES_TOTAL_BYTES
+        )));
+    }
+    let mut site = doc
+        .manifest
+        .site
+        .as_ref()
+        .and_then(serde_json::Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    if let Some(normalized) =
+        lh_core::site_files::normalized_site_files(&serde_json::Value::Array(files))
+    {
+        site.insert("files".to_string(), serde_json::Value::Array(normalized));
+    } else {
+        site.remove("files");
+    }
+    doc.manifest.site = lh_core::site_search::normalized_site(&serde_json::Value::Object(site));
+    changed_ids.push(Id::parse("site").unwrap_or_else(|_| doc.manifest.document_id.clone()));
+    Ok(())
+}
+
+fn delete_site_file(
+    doc: &mut lh_core::Document,
+    path: &str,
+    changed_ids: &mut Vec<Id>,
+) -> CommandResult<()> {
+    if path.is_empty() {
+        return Err(site_validation(
+            "manifest.site.files.path must be a non-empty string".to_string(),
+        ));
+    }
+    let mut site = doc
+        .manifest
+        .site
+        .as_ref()
+        .and_then(serde_json::Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    let existing = site
+        .get("files")
+        .and_then(serde_json::Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let found = existing.iter().any(|item| {
+        item.get("path")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|p| p.eq_ignore_ascii_case(path))
+    });
+    if !found {
+        return Err(site_validation(format!(
+            "manifest.site.files '{path}' not found"
+        )));
+    }
+    let remaining: Vec<serde_json::Value> = existing
+        .into_iter()
+        .filter(|item| {
+            item.get("path")
+                .and_then(serde_json::Value::as_str)
+                .is_none_or(|p| !p.eq_ignore_ascii_case(path))
+        })
+        .collect();
+    if let Some(normalized) =
+        lh_core::site_files::normalized_site_files(&serde_json::Value::Array(remaining))
+    {
+        site.insert("files".to_string(), serde_json::Value::Array(normalized));
+    } else {
+        site.remove("files");
+    }
+    doc.manifest.site = lh_core::site_search::normalized_site(&serde_json::Value::Object(site));
+    changed_ids.push(Id::parse("site").unwrap_or_else(|_| doc.manifest.document_id.clone()));
+    Ok(())
+}
+
+fn set_page_web(
+    doc: &mut lh_core::Document,
+    id: &Id,
+    patch: &serde_json::Value,
+    changed_ids: &mut Vec<Id>,
+) -> CommandResult<()> {
+    let patch = patch_record(patch, "SetPageWeb.patch")?;
+    for key in patch.keys() {
+        if !matches!(
+            key.as_str(),
+            "path" | "title" | "description" | "image" | "hidden"
+        ) {
+            return Err(site_validation(format!(
+                "web.{key} is not a key of a page web record"
+            )));
+        }
+    }
+    let at = doc
+        .manifest
+        .pages
+        .iter()
+        .position(|page| &page.id == id)
+        .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+    if let Some(path) = patch.get("path") {
+        if !path.is_null() {
+            if let Some(err) = lh_core::site_search::web_path_shape_error(path, "web.path") {
+                return Err(site_validation(err));
+            }
+            let path = path.as_str().unwrap();
+            if lh_core::site_search::reserved_web_path(path) {
+                return Err(site_validation(format!(
+                    "web.path '{path}' is a name the export writes itself"
+                )));
+            }
+            if doc
+                .manifest
+                .pages
+                .first()
+                .is_some_and(|first| &first.id == id)
+                && !path.eq_ignore_ascii_case("index")
+            {
+                return Err(site_validation(format!(
+                    "web.path '{path}' is not 'index': the first page must use 'index'"
+                )));
+            }
+            if path.eq_ignore_ascii_case("index")
+                && doc
+                    .manifest
+                    .pages
+                    .first()
+                    .is_none_or(|first| &first.id != id)
+            {
+                return Err(site_validation(
+                    "web.path 'index' belongs to the first page".to_string(),
+                ));
+            }
+            let clash = doc.manifest.pages.iter().find(|page| {
+                page.id != *id
+                    && page
+                        .web
+                        .as_ref()
+                        .and_then(serde_json::Value::as_object)
+                        .is_some_and(|web| {
+                            web.get("path")
+                                .and_then(serde_json::Value::as_str)
+                                .is_some_and(|other| other.eq_ignore_ascii_case(path))
+                        })
+            });
+            if let Some(clash) = clash {
+                return Err(site_validation(format!(
+                    "web.path '{path}' is already used by page {}",
+                    clash.name
+                )));
+            }
+        }
+    }
+    if let Some(image) = patch.get("image") {
+        if !image.is_null() {
+            if let Some(err) = lh_core::site_search::page_web_shape_error(
+                &serde_json::json!({ "image": image }),
+                "web",
+            ) {
+                return Err(site_validation(err));
+            }
+            if let Some(node_id) = image.get("node_id").and_then(serde_json::Value::as_str) {
+                let page_nodes: Vec<&lh_core::Node> = doc
+                    .manifest
+                    .pages
+                    .iter()
+                    .flat_map(|page| page.nodes.iter())
+                    .collect();
+                let Some(frame) = page_nodes.iter().find(|node| node.id.as_str() == node_id) else {
+                    return Err(site_validation(format!(
+                        "web.image.node_id '{node_id}' is not a frame of this document"
+                    )));
+                };
+                if frame.kind != lh_core::NodeKind::Frame {
+                    return Err(site_validation(format!(
+                        "web.image.node_id '{node_id}' is not a frame of this document"
+                    )));
+                }
+                let mut withheld = false;
+                let mut current: Option<&lh_core::Node> = Some(frame);
+                while let Some(node) = current {
+                    withheld = matches!(
+                        node.semantic_role.as_deref(),
+                        Some("private") | Some("confidential")
+                    );
+                    if withheld {
+                        break;
+                    }
+                    current = node.parent_id.as_ref().and_then(|parent| {
+                        page_nodes
+                            .iter()
+                            .find(|candidate| &candidate.id == parent)
+                            .copied()
+                    });
+                }
+                if withheld {
+                    return Err(site_validation("web.image.node_id is withheld".to_string()));
+                }
+            }
+        }
+    }
+    if let Some(hidden) = patch.get("hidden") {
+        if hidden != &serde_json::Value::Bool(true)
+            && hidden != &serde_json::Value::Bool(false)
+            && !hidden.is_null()
+        {
+            return Err(site_validation("web.hidden is only true".to_string()));
+        }
+    }
+    let mut merged = merge_patch(doc.manifest.pages[at].web.as_ref(), patch);
+    if merged.get("hidden") == Some(&serde_json::Value::Bool(false)) {
+        merged.remove("hidden");
+    }
+    let merged_value = serde_json::Value::Object(merged);
+    if let Some(err) = lh_core::site_search::page_web_shape_error(&merged_value, "web") {
+        return Err(site_validation(err));
+    }
+    doc.manifest.pages[at].web = lh_core::site_search::normalized_page_web(&merged_value);
+    changed_ids.push(id.clone());
+    Ok(())
+}
 
 fn validate_page_name(name: &str) -> CommandResult<String> {
     let trimmed = name.trim();
@@ -6953,6 +7823,7 @@ mod tests {
             opacity: None,
             clip_content: None,
             element: None,
+            link: None,
             accessibility: None,
             icon: None,
             baseline_grid: None,
@@ -6986,6 +7857,7 @@ mod tests {
                     prototype: None,
                     canvas_color: None,
                     language: None,
+                    web: None,
                     ordered_root_ids: vec![root],
                     sections: Vec::new(),
                     guides: Vec::new(),
@@ -6995,6 +7867,7 @@ mod tests {
                 artwork_theme: None,
                 breakpoints: Vec::new(),
                 language: None,
+                site: None,
             },
             tokens: vec![],
             components: vec![],
@@ -8109,6 +8982,7 @@ mod tests {
                         opacity: None,
                         clip_content: None,
                         element: None,
+                        link: None,
                         accessibility: None,
                         icon: None,
                         baseline_grid: None,
@@ -8166,6 +9040,7 @@ mod tests {
                         opacity: None,
                         clip_content: None,
                         element: None,
+                        link: None,
                         accessibility: None,
                         icon: None,
                         baseline_grid: None,
@@ -8400,6 +9275,7 @@ mod tests {
                                     opacity: None,
                                     clip_content: None,
                                     element: None,
+                                    link: None,
                                     accessibility: None,
                                     icon: None,
                                     baseline_grid: None,
@@ -8599,6 +9475,7 @@ mod tests {
                                 opacity: None,
                                 clip_content: None,
                                 element: None,
+                                link: None,
                                 accessibility: None,
                                 icon: None,
                                 baseline_grid: None,
@@ -8644,6 +9521,7 @@ mod tests {
                                 opacity: None,
                                 clip_content: None,
                                 element: None,
+                                link: None,
                                 accessibility: None,
                                 icon: None,
                                 baseline_grid: None,
@@ -8841,6 +9719,7 @@ mod tests {
                 opacity: None,
                 clip_content: None,
                 element: None,
+                link: None,
                 accessibility: None,
                 icon: None,
                 baseline_grid: None,
@@ -11195,6 +12074,34 @@ mod element_commands {
     }
 
     #[test]
+    fn a_layer_link_sets_and_removes_by_command() {
+        let mut store = store();
+        apply(
+            &mut store,
+            json!({"UpdateNode": {"id": "title", "patch": {"link": {"to": "page:page-1"}}}}),
+        )
+        .unwrap();
+        let out: Value = serde_json::from_str(&lh_core::to_json(&store.current).unwrap()).unwrap();
+        assert!(
+            out["manifest"]["required_features"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|name| name == "links.site.1")
+        );
+        let missing = apply(
+            &mut store,
+            json!({"UpdateNode": {"id": "title", "patch": {"link": {"to": "page:nope"}}}}),
+        );
+        assert!(missing.unwrap_err().contains("nope"));
+        apply(
+            &mut store,
+            json!({"UpdateNode": {"id": "title", "patch": {"link": null}}}),
+        )
+        .unwrap();
+    }
+
+    #[test]
     fn a_new_instance_does_not_copy_the_record() {
         let mut store = store();
         apply(
@@ -11356,6 +12263,1073 @@ mod reading_commands {
             )
             .unwrap();
             assert_eq!(stored(&store, instance), case["kept"], "{name}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod links_random {
+    use super::*;
+    use serde_json::{Value, json};
+
+    fn rng(seed: u32) -> impl FnMut() -> f64 {
+        let mut state = seed;
+        move || {
+            state = state.wrapping_add(0x6d2b79f5);
+            let mut t = state;
+            t = (t ^ (t >> 15)).wrapping_mul(t | 1);
+            t ^= t.wrapping_add((t ^ (t >> 7)).wrapping_mul(t | 61));
+            (((t ^ (t >> 14)) as f64) / 4_294_967_296.0)
+        }
+    }
+
+    fn node_json(id: &str, kind: &str, parent: Option<&str>, extra: Value) -> Value {
+        let mut node = json!({
+            "id": id, "kind": kind, "name": id,
+            "parent_id": parent, "children": [], "visible": true, "locked": false,
+            "geometry": { "x": 0.0, "y": 0.0, "width": 200.0, "height": 40.0, "rotation": 0.0 },
+            "layout": "none", "size_mode": ["fixed", "fixed"], "min": [0.0, 0.0], "max": [10000.0, 10000.0],
+            "paint": { "solid": { "r": 255, "g": 255, "b": 255, "a": 255 } },
+            "asset_ref": null, "component_ref": null, "overrides": {}, "semantic_role": null,
+        });
+        if let Value::Object(extra) = extra {
+            if let Value::Object(map) = &mut node {
+                map.extend(extra);
+            }
+        }
+        node
+    }
+
+    fn base() -> lh_core::Document {
+        let mut root = node_json("root", "frame", None, json!({}));
+        root["children"] = json!(["heading", "body", "menu"]);
+        let doc = json!({
+            "manifest": {
+                "format_version": 1, "document_id": "doc-random", "project_id": "proj-random", "title": "Random",
+                "created_at": "2026-12-26T00:00:00.000Z", "updated_at": "2026-12-26T00:00:00.000Z",
+                "pages": [
+                    { "id": "page-1", "name": "Page 1", "nodes": [root,
+                        node_json("heading", "text", Some("root"), json!({"paint": {"solid": {"r": 24, "g": 27, "b": 42, "a": 255}}, "text": {"characters": "Welcome", "font_id": "inter-regular-4.0", "font_size": 28}})),
+                        node_json("body", "text", Some("root"), json!({"paint": {"solid": {"r": 24, "g": 27, "b": 42, "a": 255}}, "text": {"characters": "Read the docs", "font_id": "inter-regular-4.0", "font_size": 16}})),
+                        node_json("menu", "frame", Some("root"), json!({})) ],
+                      "ordered_root_ids": ["root"] },
+                    { "id": "page-2", "name": "Page 2", "nodes": [], "ordered_root_ids": [] },
+                ],
+                "active_branch": null, "revision": 1,
+            },
+            "tokens": [], "components": [],
+        });
+        lh_core::from_json(&doc.to_string()).unwrap()
+    }
+
+    fn stripped(document: &lh_core::Document) -> Value {
+        let mut value: Value = serde_json::from_str(&lh_core::to_json(document).unwrap()).unwrap();
+        if let Some(manifest) = value.get_mut("manifest") {
+            manifest.as_object_mut().map(|map| {
+                map.remove("revision");
+                map.remove("updated_at");
+            });
+        }
+        value
+    }
+
+    #[test]
+    fn two_hundred_random_documents_with_links() {
+        const TARGETS: [&str; 6] = [
+            "page:page-1",
+            "page:page-2",
+            "node:heading",
+            "https://example.com",
+            "page:ghost",
+            "",
+        ];
+        let mut digest: u32 = 0;
+        for seed in 1..=200u32 {
+            let mut rand = rng(seed);
+            let mut store = DocumentStore::new(base()).unwrap();
+            let mut created: i32 = 0;
+            let mut component_id: Option<String> = None;
+            for i in 0..30usize {
+                let pick = (rand() * 11.0) as usize;
+                let target = TARGETS[(rand() * TARGETS.len() as f64) as usize];
+                let op: Value = match pick {
+                    0 => {
+                        let id = ["heading", "menu", "root"][(rand() * 3.0) as usize];
+                        if target.is_empty() {
+                            json!({"UpdateNode": {"id": id, "patch": {"link": null}}})
+                        } else {
+                            json!({"UpdateNode": {"id": id, "patch": {"link": {"to": target}}}})
+                        }
+                    }
+                    1 => {
+                        json!({"UpdateNode": {"id": "heading", "patch": {"name": format!("heading-{seed}-{i}")}}})
+                    }
+                    2 => {
+                        if target.is_empty() {
+                            json!({"FormatText": {"id": "body", "start": 0, "end": 4, "format": {"link": null}}})
+                        } else if target.starts_with("https") {
+                            json!({"FormatText": {"id": "body", "start": 0, "end": 4, "format": {"link": target, "link_new_tab": true}}})
+                        } else {
+                            json!({"FormatText": {"id": "body", "start": 0, "end": 4, "format": {"link": target}}})
+                        }
+                    }
+                    3 => {
+                        let id = format!("n-{seed}-{created}");
+                        created += 1;
+                        json!({"CreateNode": {"node": node_json(&id, "rect", Some("menu"), json!({})), "page_id": "page-1"}})
+                    }
+                    4 if created > 0 => {
+                        created -= 1;
+                        json!({"DeleteNode": {"id": format!("n-{seed}-{created}")}})
+                    }
+                    5 => json!({"MoveNode": {"id": "menu", "parent_id": "root"}}),
+                    6 => {
+                        let _ = store.undo();
+                        continue;
+                    }
+                    8 => {
+                        let id = format!("g-{seed}-{created}");
+                        created += 1;
+                        json!({"CreateNode": {"node": node_json(&id, "group", Some("menu"), json!({})), "page_id": "page-1"}})
+                    }
+                    9 => {
+                        let id = format!("comp-{seed}");
+                        component_id = Some(id.clone());
+                        let root = node_json(
+                            &format!("{id}-root"),
+                            "rect",
+                            None,
+                            json!({"link": {"to": "page:page-1"}}),
+                        );
+                        json!({"CreateComponent": {"component": {"id": id, "name": id, "root_node_id": format!("{id}-root"), "nodes": [root], "overrides_whitelist": ["link"]}}})
+                    }
+                    10 if component_id.is_some() => {
+                        json!({"CreateInstance": {"id": format!("inst-{seed}-{i}"), "component_id": component_id.clone().unwrap(), "parent_id": "menu", "geometry": {"x": 0.0, "y": 0.0, "width": 200.0, "height": 40.0, "rotation": 0.0}}})
+                    }
+                    _ => {
+                        let _ = store.redo();
+                        continue;
+                    }
+                };
+                let before = stripped(&store.current);
+                let operation: Operation = serde_json::from_value(op).unwrap();
+                let batch = Batch {
+                    expected_revision: store.revision(),
+                    idempotency_key: None,
+                    operations: vec![operation],
+                };
+                if store.apply_batch(&batch).is_ok() {
+                    lh_core::validate_strict(&store.current).unwrap();
+                    store.undo().unwrap();
+                    assert_eq!(stripped(&store.current), before, "seed {seed} undo bytes");
+                    store.redo().unwrap();
+                }
+            }
+            lh_core::validate_strict(&store.current).unwrap();
+            let projection = store
+                .current
+                .manifest
+                .pages
+                .iter()
+                .flat_map(|page| page.nodes.iter())
+                .map(|node| {
+                    let runs = node.text.as_ref().map_or(String::new(), |body| {
+                        body.runs
+                            .iter()
+                            .map(|run| {
+                                format!(
+                                    "{}-{}:{}{}",
+                                    run.start,
+                                    run.end,
+                                    run.style.link.as_deref().unwrap_or(""),
+                                    if run.style.link_new_tab { "+nt" } else { "" }
+                                )
+                            })
+                            .collect::<Vec<_>>()
+                            .join(",")
+                    });
+                    format!(
+                        "{}:{}|{}",
+                        node.id,
+                        node.link
+                            .as_ref()
+                            .and_then(|link| link.get("to"))
+                            .and_then(serde_json::Value::as_str)
+                            .unwrap_or(""),
+                        runs
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(";");
+            for code in projection.chars() {
+                digest = digest.wrapping_mul(31).wrapping_add(code as u32);
+            }
+        }
+        assert_eq!(digest, 3735997878);
+    }
+
+    /// The layer `root` and all under it, copied with new ids as the editor pastes them: links
+    /// among the copied layers point at the copies and, from another project, a link to what this
+    /// one does not have is left out.
+    fn pasted(
+        from: &lh_core::Document,
+        root: &str,
+        known: Option<&lh_core::Document>,
+        page: &str,
+        made: &mut u32,
+    ) -> Vec<Value> {
+        let nodes: Vec<&lh_core::Node> = from
+            .manifest
+            .pages
+            .iter()
+            .flat_map(|page| page.nodes.iter())
+            .collect();
+        let mut order = vec![root.to_string()];
+        let mut at = 0;
+        while at < order.len() {
+            if let Some(node) = nodes.iter().find(|n| n.id.as_str() == order[at]) {
+                order.extend(node.children.iter().map(|id| id.as_str().to_string()));
+            }
+            at += 1;
+        }
+        let ids: std::collections::HashMap<String, String> = order
+            .iter()
+            .map(|id| {
+                *made += 1;
+                (id.clone(), format!("copy-{made}"))
+            })
+            .collect();
+        order
+            .iter()
+            .filter_map(|id| nodes.iter().find(|n| n.id.as_str() == id))
+            .map(|node| {
+                let mut copy = (*node).clone();
+                if let Some(known) = known {
+                    let keep = |target: &str| {
+                        let id = target.split_once(':').map_or("", |(_, id)| id);
+                        known.manifest.pages.iter().any(|page| {
+                            page.id.as_str() == id || page.nodes.iter().any(|n| n.id.as_str() == id)
+                        }) || ids.contains_key(id)
+                    };
+                    let _ = lh_core::links::without_site_links(&mut copy, &keep);
+                }
+                let mut value = serde_json::to_value(&copy).unwrap();
+                let renamed = |old: &Value| {
+                    old.as_str()
+                        .and_then(|old| ids.get(old))
+                        .map(|new| json!(new))
+                };
+                let retarget = |link: &mut Value| {
+                    if let Some(new) = link
+                        .as_str()
+                        .and_then(|link| link.strip_prefix("node:"))
+                        .and_then(|old| ids.get(old))
+                    {
+                        *link = json!(format!("node:{new}"));
+                    }
+                };
+                value["id"] = renamed(&value["id"]).unwrap();
+                value["parent_id"] = if node.id.as_str() == root {
+                    Value::Null
+                } else {
+                    renamed(&value["parent_id"]).unwrap()
+                };
+                for child in value["children"].as_array_mut().into_iter().flatten() {
+                    *child = renamed(child).unwrap();
+                }
+                if let Some(to) = value.get_mut("link").and_then(|link| link.get_mut("to")) {
+                    retarget(to);
+                }
+                for run in value
+                    .get_mut("text")
+                    .and_then(|text| text.get_mut("runs"))
+                    .and_then(Value::as_array_mut)
+                    .into_iter()
+                    .flatten()
+                {
+                    if let Some(link) = run.get_mut("link") {
+                        retarget(link);
+                    }
+                }
+                json!({"CreateNode": {"node": value, "page_id": page}})
+            })
+            .collect()
+    }
+
+    /// Another project, whose links name pages and layers this one mostly does not have.
+    fn foreign() -> lh_core::Document {
+        let mut out = base();
+        for node in &mut out.manifest.pages[0].nodes {
+            if node.id.as_str() == "menu" {
+                node.link = Some(json!({"to": "page:elsewhere"}));
+            }
+            if let Some(text) = node.text.as_mut().filter(|_| node.id.as_str() == "body") {
+                text.runs = serde_json::from_value(json!([
+                    {"start": 0, "end": 4, "link": "node:elsewhere"},
+                    {"start": 5, "end": 8, "link": "https://example.com"},
+                ]))
+                .unwrap();
+            }
+        }
+        out
+    }
+
+    /// The Rust operation set has no `DeletePage`, so that kind is the TypeScript proof's alone.
+    const KINDS: [&str; 16] = [
+        "format link",
+        "format unlink",
+        "layer link",
+        "paste",
+        "duplicate with its link",
+        "paste foreign",
+        "new page with a paste",
+        "component",
+        "instance",
+        "override",
+        "override off",
+        "publish",
+        "delete layer",
+        "fix",
+        "rename",
+        "move",
+    ];
+
+    /// What is never refused: a copy of what is there, and taking a link away.
+    const ALWAYS: [&str; 5] = [
+        "paste",
+        "duplicate with its link",
+        "paste foreign",
+        "new page with a paste",
+        "fix",
+    ];
+
+    #[test]
+    fn random_proof_with_paste_duplicate_publish_and_overrides() {
+        const TARGETS: [&str; 5] = [
+            "page:page-1",
+            "page:page-2",
+            "node:heading",
+            "node:menu",
+            "https://example.com",
+        ];
+        let mut applied = [0u32; KINDS.len()];
+        let mut refused = [0u32; KINDS.len()];
+        let mut broken_copies = 0;
+        let mut digest: u32 = 0;
+        for seed in 1..=200u32 {
+            let mut rand = rng(seed);
+            let mut store = DocumentStore::new(base()).unwrap();
+            let mut made = 0u32;
+            let mut component_id: Option<String> = None;
+            for i in 0..40u32 {
+                let mut below = |count: usize| (rand() * count as f64) as usize;
+                let picked = below(KINDS.len() + 4);
+                let kind = match picked.checked_sub(KINDS.len()) {
+                    None => KINDS[picked],
+                    Some(0) => "paste",
+                    Some(1) => "fix",
+                    Some(2) => {
+                        let _ = store.undo();
+                        lh_core::validate_strict(&store.current).unwrap();
+                        continue;
+                    }
+                    Some(_) => {
+                        let _ = store.redo();
+                        continue;
+                    }
+                };
+                let document = store.current.clone();
+                let first = document.manifest.pages[0].id.as_str().to_string();
+                let layers: Vec<(&str, &lh_core::Node)> = document
+                    .manifest
+                    .pages
+                    .iter()
+                    .flat_map(|page| page.nodes.iter().map(|node| (page.id.as_str(), node)))
+                    .collect();
+                let texts: Vec<_> = layers
+                    .iter()
+                    .filter(|(_, n)| n.kind == lh_core::NodeKind::Text)
+                    .collect();
+                let instances: Vec<_> = layers
+                    .iter()
+                    .filter(|(_, n)| n.kind == lh_core::NodeKind::Instance)
+                    .collect();
+                let others: Vec<_> = layers
+                    .iter()
+                    .filter(|(_, n)| n.parent_id.is_some())
+                    .collect();
+                let target = TARGETS[below(TARGETS.len())];
+                let broken_ids: Vec<String> = lh_core::links::broken_links(&document)
+                    .iter()
+                    .filter_map(|link| link["node_id"].as_str().map(str::to_owned))
+                    .collect();
+                let operations: Vec<Value> = match kind {
+                    "format link" if !texts.is_empty() => {
+                        let id = &texts[below(texts.len())].1.id;
+                        let mut format = json!({ "link": target });
+                        if target.starts_with("https") {
+                            format["link_new_tab"] = json!(true);
+                        }
+                        vec![
+                            json!({"FormatText": {"id": id, "start": 0, "end": 3, "format": format}}),
+                        ]
+                    }
+                    "format unlink" if !texts.is_empty() => {
+                        let id = &texts[below(texts.len())].1.id;
+                        vec![
+                            json!({"FormatText": {"id": id, "start": 0, "end": 3, "format": {"link": null}}}),
+                        ]
+                    }
+                    "layer link" if !others.is_empty() => {
+                        let id = &others[below(others.len())].1.id;
+                        vec![json!({"UpdateNode": {"id": id, "patch": {"link": {"to": target}}}})]
+                    }
+                    "paste" if !others.is_empty() => {
+                        let (page, node) = others[below(others.len())];
+                        pasted(&document, node.id.as_str(), None, page, &mut made)
+                    }
+                    "duplicate with its link" if !others.is_empty() => {
+                        let linked: Vec<_> = others
+                            .iter()
+                            .filter(|(_, n)| broken_ids.iter().any(|id| id == n.id.as_str()))
+                            .collect();
+                        let node = if linked.is_empty() {
+                            others[below(others.len())].1
+                        } else {
+                            linked[below(linked.len())].1
+                        };
+                        pasted(&document, node.id.as_str(), None, &first, &mut made)
+                    }
+                    "paste foreign" => {
+                        let root = ["menu", "body", "root"][below(3)];
+                        pasted(&foreign(), root, Some(&document), &first, &mut made)
+                    }
+                    "new page with a paste"
+                        if !document.manifest.pages[0].ordered_root_ids.is_empty() =>
+                    {
+                        let page = format!("page-new-{seed}-{i}");
+                        let root = document.manifest.pages[0].ordered_root_ids[0].as_str();
+                        let mut out = vec![json!({"CreatePage": {"id": page, "name": page}})];
+                        out.extend(pasted(&document, root, None, &page, &mut made));
+                        out
+                    }
+                    "component" => {
+                        let id = format!("comp-{seed}-{i}");
+                        let to = if below(2) == 0 {
+                            "page:page-1"
+                        } else {
+                            "page:page-2"
+                        };
+                        let root = node_json(
+                            &format!("{id}-root"),
+                            "rect",
+                            None,
+                            json!({"link": {"to": to}}),
+                        );
+                        component_id = Some(id.clone());
+                        vec![
+                            json!({"CreateComponent": {"component": {"id": id, "name": id, "root_node_id": format!("{id}-root"), "nodes": [root], "overrides_whitelist": ["link"]}}}),
+                        ]
+                    }
+                    "instance" if component_id.is_some() => vec![
+                        json!({"CreateInstance": {"id": format!("inst-{seed}-{i}"), "component_id": component_id, "page_id": first, "geometry": {"x": 0.0, "y": 0.0, "width": 200.0, "height": 40.0, "rotation": 0.0}}}),
+                    ],
+                    "override" if !instances.is_empty() => {
+                        let id = &instances[below(instances.len())].1.id;
+                        let to = if target.starts_with("node:") {
+                            "page:page-1"
+                        } else {
+                            target
+                        };
+                        vec![
+                            json!({"SetOverride": {"instance_id": id, "key": "link", "value": {"to": to}}}),
+                        ]
+                    }
+                    "override off" if !instances.is_empty() => {
+                        let id = &instances[below(instances.len())].1.id;
+                        vec![
+                            json!({"SetOverride": {"instance_id": id, "key": "link", "value": null}}),
+                        ]
+                    }
+                    "publish" => {
+                        vec![json!({"PublishLibraryRelease": {"version": format!("1.{seed}.{i}")}})]
+                    }
+                    "delete layer" if !others.is_empty() => {
+                        vec![json!({"DeleteNode": {"id": others[below(others.len())].1.id}})]
+                    }
+                    "fix" => {
+                        let fixes: Vec<Value> = lh_core::links::link_problems(&document)
+                            .into_iter()
+                            .filter_map(|problem| problem.get("fix").cloned())
+                            .collect();
+                        if fixes.is_empty() {
+                            Vec::new()
+                        } else {
+                            vec![fixes[below(fixes.len())].clone()]
+                        }
+                    }
+                    "rename" if !others.is_empty() => {
+                        let id = &others[below(others.len())].1.id;
+                        vec![
+                            json!({"UpdateNode": {"id": id, "patch": {"name": format!("renamed-{seed}-{i}")}}}),
+                        ]
+                    }
+                    "move" if others.len() > 1 => {
+                        let frames: Vec<_> = layers
+                            .iter()
+                            .filter(|(_, n)| n.kind == lh_core::NodeKind::Frame)
+                            .collect();
+                        if frames.is_empty() {
+                            Vec::new()
+                        } else {
+                            let id = &others[below(others.len())].1.id;
+                            let parent = &frames[below(frames.len())].1.id;
+                            vec![json!({"MoveNode": {"id": id, "parent_id": parent}})]
+                        }
+                    }
+                    _ => Vec::new(),
+                };
+                if operations.is_empty() {
+                    continue;
+                }
+                let operations: Vec<Operation> = operations
+                    .into_iter()
+                    .map(|op| serde_json::from_value(op).unwrap())
+                    .collect();
+                let before = stripped(&store.current);
+                let result = store.apply_batch(&Batch {
+                    expected_revision: store.revision(),
+                    idempotency_key: None,
+                    operations,
+                });
+                let at = KINDS.iter().position(|name| *name == kind).unwrap();
+                match result {
+                    Ok(_) => {
+                        applied[at] += 1;
+                        if kind == "duplicate with its link"
+                            && lh_core::links::broken_links(&store.current).len() > broken_ids.len()
+                        {
+                            broken_copies += 1;
+                        }
+                        lh_core::validate_strict(&store.current).unwrap();
+                        store.undo().unwrap();
+                        assert_eq!(stripped(&store.current), before, "seed {seed} undo bytes");
+                        store.redo().unwrap();
+                    }
+                    Err(error) => {
+                        assert!(!ALWAYS.contains(&kind), "seed {seed}/{i} {kind}: {error}");
+                        refused[at] += 1;
+                    }
+                }
+            }
+            lh_core::validate_strict(&store.current).unwrap();
+            for code in serde_json::to_string(&stripped(&store.current))
+                .unwrap()
+                .chars()
+            {
+                digest = digest.wrapping_mul(31).wrapping_add(code as u32);
+            }
+        }
+        for (at, kind) in KINDS.iter().enumerate() {
+            println!("{kind}: {} applied, {} refused", applied[at], refused[at]);
+        }
+        println!("broken links copied: {broken_copies}");
+        for (at, kind) in KINDS.iter().enumerate() {
+            assert!(applied[at] > 0, "{kind} is never applied");
+        }
+        assert!(broken_copies > 0);
+        assert_eq!(digest, 3491682067);
+    }
+
+    #[test]
+    fn link_refusals_on_every_entry_path() {
+        let apply = |store: &mut DocumentStore, operation: Value| -> Result<(), String> {
+            let operation: Operation =
+                serde_json::from_value(operation).map_err(|e| e.to_string())?;
+            store
+                .apply_batch(&Batch {
+                    expected_revision: store.revision(),
+                    idempotency_key: None,
+                    operations: vec![operation],
+                })
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+        };
+        let mut store = DocumentStore::new(base()).unwrap();
+        // FormatText with a target that is not there.
+        assert!(apply(
+            &mut store,
+            json!({"FormatText": {"id": "body", "start": 0, "end": 4, "format": {"link": "page:gone"}}})
+        )
+        .is_err());
+        // A whole text with a missing run target.
+        assert!(apply(
+            &mut store,
+            json!({"UpdateNode": {"id": "body", "patch": {"text": {"characters": "Read the docs", "font_id": "inter-regular-4.0", "font_size": 16.0, "runs": [{"start": 0, "end": 2, "link": "node:gone"}]}}}})
+        )
+        .is_err());
+        // SetTextRuns with a missing run target.
+        assert!(apply(
+            &mut store,
+            json!({"SetTextRuns": {"id": "body", "runs": [{"start": 0, "end": 2, "link": "node:gone"}]}})
+        )
+        .is_err());
+        // Moving a linked layer into a linked frame is allowed.
+        let mut store2 = DocumentStore::new(base()).unwrap();
+        assert!(apply(
+            &mut store2,
+            json!({"UpdateNode": {"id": "menu", "patch": {"link": {"to": "https://example.com"}}}})
+        )
+        .is_ok());
+        assert!(
+            apply(
+                &mut store2,
+                json!({"MoveNode": {"id": "heading", "parent_id": "menu"}})
+            )
+            .is_ok()
+        );
+
+        // A good FormatText still applies.
+        assert!(apply(
+            &mut store,
+            json!({"FormatText": {"id": "body", "start": 0, "end": 4, "format": {"link": "page:page-2"}}})
+        )
+        .is_ok());
+    }
+}
+
+#[cfg(test)]
+mod links_batch {
+    use super::*;
+    use serde_json::{Value, json};
+
+    #[test]
+    fn the_shared_batch_cases() {
+        let shared: Value = serde_json::from_str(include_str!(
+            "../../../../packages/core/src/__fixtures__/links-batch-cases.json"
+        ))
+        .unwrap();
+        let mut wrong = Vec::new();
+        for case in shared["cases"].as_array().unwrap() {
+            if case["typescript_only"] == true {
+                continue;
+            }
+            let mut store =
+                DocumentStore::new(lh_core::from_json(&shared["document"].to_string()).unwrap())
+                    .unwrap();
+            let operations: Vec<Operation> = serde_json::from_value(case["batch"].clone()).unwrap();
+            let result = store.apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations,
+            });
+            let got = if result.is_ok() { "applied" } else { "refused" };
+            if got != case["expected"] {
+                wrong.push(format!("{}: {got} {:?}", case["name"], result.err()));
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    #[test]
+    fn a_link_put_around_linked_text() {
+        let shared: Value = serde_json::from_str(include_str!(
+            "../../../../packages/core/src/__fixtures__/links-nest-cases.json"
+        ))
+        .unwrap();
+        let mut wrong = Vec::new();
+        for case in shared["cases"].as_array().unwrap() {
+            let mut store =
+                DocumentStore::new(lh_core::from_json(&shared["document"].to_string()).unwrap())
+                    .unwrap();
+            let operations: Vec<Operation> = serde_json::from_value(case["batch"].clone()).unwrap();
+            let result = store.apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations,
+            });
+            let got = if result.is_ok() { "applied" } else { "refused" };
+            if got != case["expected"] {
+                wrong.push(format!("{}: {got} {:?}", case["name"], result.err()));
+            }
+            let found = lh_core::links::nested_links(&store.current);
+            for pair in case["nested"].as_array().into_iter().flatten() {
+                if !found.contains(pair) {
+                    wrong.push(format!("{}: {pair} is not listed", case["name"]));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    fn shared() -> Value {
+        serde_json::from_str(include_str!(
+            "../../../../packages/core/src/__fixtures__/links-batch-cases.json"
+        ))
+        .unwrap()
+    }
+
+    fn sorted(values: &[Value]) -> Vec<String> {
+        let mut out: Vec<String> = values.iter().map(Value::to_string).collect();
+        out.sort();
+        out
+    }
+
+    /// What tells one problem from another, as in `linksReport.test.ts`.
+    fn same(problems: &[Value]) -> Vec<String> {
+        sorted(
+            &problems
+                .iter()
+                .map(|p| {
+                    json!([
+                        p["kind"],
+                        p["node_id"],
+                        p["component_id"],
+                        p["variant"],
+                        p["key"],
+                        p["start"],
+                        p["outer"]
+                    ])
+                })
+                .collect::<Vec<_>>(),
+        )
+    }
+
+    fn layer<'a>(document: &'a mut Value, id: &str) -> &'a mut Value {
+        document["manifest"]["pages"][0]["nodes"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|node| node["id"] == id)
+            .unwrap()
+    }
+
+    #[test]
+    fn broken_links_of_layers_overrides_and_variants() {
+        let document = lh_core::from_json(&shared()["document"].to_string()).unwrap();
+        assert_eq!(
+            sorted(&lh_core::links::broken_links(&document)),
+            sorted(shared()["broken"].as_array().unwrap())
+        );
+    }
+
+    #[test]
+    fn links_in_property_defaults_are_listed_without_a_fix() {
+        let mut document = lh_core::from_json(&shared()["document"].to_string()).unwrap();
+        document.components[0].properties = Some(vec![
+            serde_json::from_value(
+                json!({"name": "go", "type": "text", "default": {"to": "page:gone"}}),
+            )
+            .unwrap(),
+        ]);
+        let found = lh_core::links::links_to(&document, &["gone"]);
+        for expected in [
+            json!({"node_id": "inst", "key": "tile-label.link", "target": "page:gone"}),
+            json!({"component_id": "tile", "property": "go", "target": "page:gone"}),
+            json!({"component_id": "tile", "variant": {"size": "l"}, "key": "tile-label.link", "target": "page:gone"}),
+        ] {
+            assert!(found.contains(&expected), "{expected} in {found:?}");
+        }
+        let problems = lh_core::links::link_problems(&document);
+        let default = problems.iter().find(|p| p["property"] == "go").unwrap();
+        assert_eq!(default["kind"], "broken");
+        assert!(default.get("fix").is_none());
+    }
+
+    #[test]
+    fn each_fix_takes_only_its_link_away() {
+        let mut raw = shared()["document"].clone();
+        // A text override with a broken run beside a bold one, and a run that a move put into a
+        // linked layer which also opens a new tab.
+        layer(&mut raw, "inst")["overrides"]["tile-label.text"] = json!({
+            "characters": "Label", "font_id": "inter-regular-4.0", "font_size": 14,
+            "runs": [{"start": 0, "end": 2, "link": "page:gone", "font_weight": 700}, {"start": 3, "end": 5, "font_weight": 400}]
+        });
+        layer(&mut raw, "inner")["text"]["runs"][0]["link_new_tab"] = json!(true);
+        let document = lh_core::from_json(&raw.to_string()).unwrap();
+        let problems = lh_core::links::link_problems(&document);
+        let push = problems.iter().find(|p| p["outer"] == "push").unwrap();
+        assert!(push.get("fix").is_none(), "a button in a button: {push}");
+        let fixable: Vec<usize> = (0..problems.len())
+            .filter(|index| problems[*index].get("fix").is_some())
+            .collect();
+        assert_eq!(fixable.len(), 7 + 1 + 2);
+        for index in fixable {
+            let mut store = DocumentStore::new(document.clone()).unwrap();
+            let operation: Operation =
+                serde_json::from_value(problems[index]["fix"].clone()).unwrap();
+            store
+                .apply_batch(&Batch {
+                    expected_revision: store.revision(),
+                    idempotency_key: None,
+                    operations: vec![operation],
+                })
+                .unwrap_or_else(|error| panic!("{}: {error}", problems[index]));
+            let mut left = problems.clone();
+            left.remove(index);
+            assert_eq!(
+                same(&lh_core::links::link_problems(&store.current)),
+                same(&left),
+                "{}",
+                problems[index]
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod site_search_commands {
+    use super::*;
+    use serde_json::{Value, json};
+
+    fn node(id: &str, kind: &str, semantic_role: Option<&str>, parent_id: Option<&str>) -> Value {
+        json!({
+            "id": id, "kind": kind, "name": id,
+            "parent_id": parent_id.map_or(Value::Null, |value| Value::String(value.to_string())),
+            "children": if id == "secret" { json!(["inside"]) } else { json!([]) },
+            "visible": true, "locked": false,
+            "geometry": { "x": 0.0, "y": 0.0, "width": 100.0, "height": 100.0, "rotation": 0.0 },
+            "layout": "none", "size_mode": ["fixed", "fixed"], "min": [0, 0], "max": [10000, 10000],
+            "paint": "none", "asset_ref": Value::Null, "component_ref": Value::Null, "overrides": {},
+            "semantic_role": semantic_role.map_or(Value::Null, |value| Value::String(value.to_string()))
+        })
+    }
+
+    fn start(case: &Value) -> DocumentStore {
+        let mut doc: Value =
+            serde_json::from_str(include_str!("../../core/fixtures/minimal.json")).unwrap();
+        let manifest = &mut doc["manifest"];
+        let pages = [
+            ("page-1", "Home", vec![]),
+            (
+                "page-2",
+                "About",
+                vec![
+                    node("hero", "frame", None, None),
+                    node("shape", "rect", None, None),
+                    node("secret", "frame", Some("private"), None),
+                    node("inside", "frame", None, Some("secret")),
+                ],
+            ),
+            ("page-3", "About", vec![]),
+        ];
+        let mut out = Vec::new();
+        for (id, name, nodes) in pages {
+            let roots: Vec<Value> = nodes
+                .iter()
+                .filter(|n| n["parent_id"].is_null())
+                .map(|n| Value::String(n["id"].as_str().unwrap().to_string()))
+                .collect();
+            let mut page = json!({
+                "id": id, "name": name, "nodes": nodes, "ordered_root_ids": roots,
+            });
+            if let Some(web) = case["initial_web"].get(id).filter(|web| !web.is_null()) {
+                page["web"] = web.clone();
+            }
+            out.push(page);
+        }
+        manifest["pages"] = Value::Array(out);
+        if let Some(site) = case.get("initial_site").filter(|site| !site.is_null()) {
+            manifest["site"] = site.clone();
+        }
+        doc["components"] = json!([{
+            "id": "comp-1", "name": "Comp", "root_node_id": "comp-frame",
+            "nodes": [node("comp-frame", "frame", None, None)], "overrides_whitelist": [],
+        }]);
+        DocumentStore::new(lh_core::from_json(&doc.to_string()).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn duplicate_page_keeps_words_not_the_path_and_remaps_the_frame_picture() {
+        let mut doc: Value =
+            serde_json::from_str(include_str!("../../core/fixtures/minimal.json")).unwrap();
+        doc["manifest"]["pages"][0]["web"] = json!({ "path": "index", "title": "Home", "description": "d", "image": { "node_id": "root" }, "hidden": true });
+        let mut store = DocumentStore::new(lh_core::from_json(&doc.to_string()).unwrap()).unwrap();
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::DuplicatePage {
+                    id: lh_core::Id::parse("page-1").unwrap(),
+                    new_id: lh_core::Id::parse("page-2").unwrap(),
+                    name: "Home copy".to_string(),
+                }],
+            })
+            .unwrap();
+        let whole = serde_json::to_value(&store.current).unwrap();
+        let copy = &whole["manifest"]["pages"][1];
+        assert_eq!(
+            copy["web"],
+            json!({ "title": "Home", "description": "d", "image": { "node_id": "page-2-1" }, "hidden": true })
+        );
+        assert_eq!(whole["manifest"]["pages"][0]["web"]["path"], json!("index"));
+    }
+
+    #[test]
+    fn the_shared_site_files_commands() {
+        let all: Value = serde_json::from_str(include_str!(
+            "../../../../packages/core/src/__fixtures__/site-files-cases.json"
+        ))
+        .unwrap();
+        assert!(all["commands"].as_array().unwrap().len() >= 14);
+        for case in all["commands"].as_array().unwrap() {
+            let name = case["name"].as_str().unwrap();
+            let mut doc: Value =
+                serde_json::from_str(include_str!("../../core/fixtures/minimal.json")).unwrap();
+            let manifest = doc["manifest"].as_object_mut().unwrap();
+            manifest["pages"] = Value::Array(
+                all["base"]["pages"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|p| json!({ "id": p["id"], "name": p["name"], "nodes": [], "ordered_root_ids": [] }))
+                    .collect(),
+            );
+            if let Some(site) = case.get("initial_site").filter(|s| !s.is_null()) {
+                manifest.insert("site".to_string(), site.clone());
+            }
+            let mut store =
+                DocumentStore::new(lh_core::from_json(&doc.to_string()).unwrap()).unwrap();
+            let before = serde_json::to_value(&store.current).unwrap();
+            let ops: Result<Vec<Operation>, _> = case["operations"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|op| serde_json::from_value::<Operation>(op.clone()))
+                .collect();
+            let result: Result<(), String> =
+                ops.map_err(|e| e.to_string()).and_then(|operations| {
+                    store
+                        .apply_batch(&Batch {
+                            expected_revision: store.revision(),
+                            idempotency_key: None,
+                            operations,
+                        })
+                        .map(|_| ())
+                        .map_err(|e| e.to_string())
+                });
+            assert_eq!(
+                result.is_ok(),
+                case["ok"].as_bool().unwrap(),
+                "{name}: {result:?}"
+            );
+            if let Err(message) = result {
+                if let Some(expected) = case["error_contains"].as_str() {
+                    assert!(message.contains(expected), "{name}: {message}");
+                }
+                assert_eq!(
+                    serde_json::to_value(&store.current).unwrap(),
+                    before,
+                    "{name}"
+                );
+                continue;
+            }
+            let whole = serde_json::to_value(&store.current).unwrap();
+            assert_eq!(
+                whole["manifest"]
+                    .get("site")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+                case["expect_site"],
+                "{name}"
+            );
+            store.undo().unwrap();
+            let undone = serde_json::to_value(&store.current).unwrap();
+            assert_eq!(
+                undone["manifest"]
+                    .get("site")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+                case.get("initial_site").cloned().unwrap_or(Value::Null),
+                "{name} undo"
+            );
+            store.redo().unwrap();
+            let redone = serde_json::to_value(&store.current).unwrap();
+            assert_eq!(
+                redone["manifest"]
+                    .get("site")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+                case["expect_site"],
+                "{name} redo"
+            );
+        }
+    }
+
+    #[test]
+    fn the_shared_site_search_commands() {
+        let all: Value = serde_json::from_str(include_str!(
+            "../../../../packages/core/src/__fixtures__/site-search-cases.json"
+        ))
+        .unwrap();
+        assert!(all["commands"].as_array().unwrap().len() >= 40);
+        for case in all["commands"].as_array().unwrap() {
+            let name = case["name"].as_str().unwrap();
+            let mut store = start(case);
+            let before = serde_json::to_value(&store.current).unwrap();
+            let mut result: Result<(), String> = Ok(());
+            for operation in case["operations"].as_array().unwrap() {
+                result = serde_json::from_value::<Operation>(operation.clone())
+                    .map_err(|e| e.to_string())
+                    .and_then(|operation| {
+                        store
+                            .apply_batch(&Batch {
+                                expected_revision: store.revision(),
+                                idempotency_key: None,
+                                operations: vec![operation],
+                            })
+                            .map(|_| ())
+                            .map_err(|e| e.to_string())
+                    });
+                if result.is_err() {
+                    break;
+                }
+            }
+            assert_eq!(
+                result.is_ok(),
+                case["ok"].as_bool().unwrap(),
+                "{name}: {result:?}"
+            );
+            if let Err(message) = result {
+                if let Some(expected) = case["error_contains"].as_str() {
+                    assert!(message.contains(expected), "{name}: {message}");
+                }
+                assert_eq!(
+                    serde_json::to_value(&store.current).unwrap(),
+                    before,
+                    "{name}"
+                );
+                continue;
+            }
+            let whole = serde_json::to_value(&store.current).unwrap();
+            let expected_site = case["expect_site"].clone();
+            assert_eq!(
+                whole["manifest"]
+                    .get("site")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+                expected_site,
+                "{name}"
+            );
+            if let Some(expect_web) = case["expect_web"].as_object() {
+                for page in whole["manifest"]["pages"].as_array().unwrap() {
+                    let id = page["id"].as_str().unwrap();
+                    // The shared file speaks the typed `Id` form; the Rust wire form is a plain string.
+                    let mut expected = expect_web.get(id).cloned().unwrap_or(Value::Null);
+                    if let Some(node_id) = expected
+                        .get_mut("image")
+                        .and_then(|image| image.get_mut("node_id"))
+                        .and_then(|node_id| node_id.get("value").cloned())
+                    {
+                        expected["image"]["node_id"] = node_id;
+                    }
+                    assert_eq!(
+                        page.get("web").cloned().unwrap_or(Value::Null),
+                        expected,
+                        "{name} {id}"
+                    );
+                }
+            }
         }
     }
 }

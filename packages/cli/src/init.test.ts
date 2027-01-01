@@ -43,6 +43,10 @@ describe("init", () => {
     expect(await main(["inspect", file])).toBe(0);
     expect(JSON.parse(out.join("\n"))).toMatchObject({ title: "My shop", pageCount: 1 });
     expect(await main(["export", file, "--target", "html", "--out", path.join(dir, "site")]), errors.join("\n")).toBe(0);
+    const site = fs.readdirSync(path.join(dir, "site"));
+    expect(site.some((name) => name.endsWith(".html"))).toBe(true);
+    expect(site).not.toContain("manifest.json");
+    expect(site.some((name) => name.endsWith(".tsx") || name.startsWith("handoff-"))).toBe(false);
 
     // Two projects never share an id.
     await main(["init", path.join(dir, "second")]);

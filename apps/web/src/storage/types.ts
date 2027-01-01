@@ -367,6 +367,8 @@ export interface DuplicateProjectResult {
   sourceRevision: number;
   copiedAssetHashes: string[];
   titleAdjusted: boolean;
+  /** The source had a site address: a copy is a new project and does not claim it (`site.search.1`). */
+  droppedSiteUrl: boolean;
 }
 
 export interface MoveProjectToTrashResult {
@@ -585,6 +587,7 @@ export interface CopyDocumentAsNewProjectInput {
 export interface CopyDocumentAsNewProjectResult {
   project: LoadedProject;
   copiedAssetHashes: string[];
+  droppedSiteUrl: boolean;
 }
 
 export interface CopyNamedPointResult {

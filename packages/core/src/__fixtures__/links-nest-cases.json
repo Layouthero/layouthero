@@ -1,0 +1,921 @@
+{
+ "document": {
+  "manifest": {
+   "format_version": 1,
+   "document_id": "doc-nest",
+   "project_id": "proj-nest",
+   "title": "Nest",
+   "created_at": "2026-12-28T00:00:00.000Z",
+   "updated_at": "2026-12-28T00:00:00.000Z",
+   "pages": [
+    {
+     "id": "page-1",
+     "name": "Page 1",
+     "ordered_root_ids": [
+      "root"
+     ],
+     "nodes": [
+      {
+       "id": "root",
+       "kind": "frame",
+       "name": "root",
+       "parent_id": null,
+       "children": [
+        "card",
+        "wrapper",
+        "plain",
+        "inst-runs",
+        "loose",
+        "linked-box",
+        "kept"
+       ],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 200,
+        "height": 40,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        1000,
+        1000
+       ],
+       "paint": "none",
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null
+      },
+      {
+       "id": "card",
+       "kind": "frame",
+       "name": "card",
+       "parent_id": "root",
+       "children": [
+        "card-text"
+       ],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 200,
+        "height": 40,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        1000,
+        1000
+       ],
+       "paint": "none",
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null
+      },
+      {
+       "id": "card-text",
+       "kind": "text",
+       "name": "card-text",
+       "parent_id": "card",
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 200,
+        "height": 40,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        1000,
+        1000
+       ],
+       "paint": "none",
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null,
+       "text": {
+        "characters": "Read the docs",
+        "font_size": 16,
+        "font_id": "inter-regular-4.0",
+        "runs": [
+         {
+          "start": 0,
+          "end": 4,
+          "link": "https://example.com/inner"
+         }
+        ]
+       }
+      },
+      {
+       "id": "wrapper",
+       "kind": "frame",
+       "name": "wrapper",
+       "parent_id": "root",
+       "children": [
+        "deep"
+       ],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 200,
+        "height": 40,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        1000,
+        1000
+       ],
+       "paint": "none",
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null
+      },
+      {
+       "id": "deep",
+       "kind": "frame",
+       "name": "deep",
+       "parent_id": "wrapper",
+       "children": [
+        "deep-text"
+       ],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 200,
+        "height": 40,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        1000,
+        1000
+       ],
+       "paint": "none",
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null
+      },
+      {
+       "id": "deep-text",
+       "kind": "text",
+       "name": "deep-text",
+       "parent_id": "deep",
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 200,
+        "height": 40,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        1000,
+        1000
+       ],
+       "paint": "none",
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null,
+       "text": {
+        "characters": "Read the docs",
+        "font_size": 16,
+        "font_id": "inter-regular-4.0",
+        "runs": [
+         {
+          "start": 0,
+          "end": 4,
+          "link": "https://example.com/inner"
+         }
+        ]
+       }
+      },
+      {
+       "id": "plain",
+       "kind": "frame",
+       "name": "plain",
+       "parent_id": "root",
+       "children": [
+        "plain-text"
+       ],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 200,
+        "height": 40,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        1000,
+        1000
+       ],
+       "paint": "none",
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null
+      },
+      {
+       "id": "plain-text",
+       "kind": "text",
+       "name": "plain-text",
+       "parent_id": "plain",
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 200,
+        "height": 40,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        1000,
+        1000
+       ],
+       "paint": "none",
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null,
+       "text": {
+        "characters": "Read the docs",
+        "font_size": 16,
+        "font_id": "inter-regular-4.0"
+       }
+      },
+      {
+       "id": "inst-runs",
+       "kind": "instance",
+       "name": "inst-runs",
+       "parent_id": "root",
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 200,
+        "height": 40,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        1000,
+        1000
+       ],
+       "paint": "none",
+       "asset_ref": null,
+       "component_ref": "words",
+       "overrides": {},
+       "semantic_role": null
+      },
+      {
+       "id": "loose",
+       "kind": "text",
+       "name": "loose",
+       "parent_id": "root",
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 200,
+        "height": 40,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        1000,
+        1000
+       ],
+       "paint": "none",
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null,
+       "text": {
+        "characters": "Read the docs",
+        "font_size": 16,
+        "font_id": "inter-regular-4.0",
+        "runs": [
+         {
+          "start": 0,
+          "end": 4,
+          "link": "https://example.com/inner"
+         }
+        ]
+       }
+      },
+      {
+       "id": "linked-box",
+       "kind": "frame",
+       "name": "linked-box",
+       "parent_id": "root",
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 200,
+        "height": 40,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        1000,
+        1000
+       ],
+       "paint": "none",
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null,
+       "link": {
+        "to": "https://example.com/outer"
+       }
+      },
+      {
+       "id": "kept",
+       "kind": "frame",
+       "name": "kept",
+       "parent_id": "root",
+       "children": [
+        "kept-text"
+       ],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 200,
+        "height": 40,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        1000,
+        1000
+       ],
+       "paint": "none",
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null,
+       "link": {
+        "to": "https://example.com/outer"
+       }
+      },
+      {
+       "id": "kept-text",
+       "kind": "text",
+       "name": "kept-text",
+       "parent_id": "kept",
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 200,
+        "height": 40,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        1000,
+        1000
+       ],
+       "paint": "none",
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null,
+       "text": {
+        "characters": "Read the docs",
+        "font_size": 16,
+        "font_id": "inter-regular-4.0",
+        "runs": [
+         {
+          "start": 0,
+          "end": 4,
+          "link": "https://example.com/inner"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "active_branch": null,
+   "revision": 1,
+   "required_features": [
+    "links.site.1",
+    "text.runs.1"
+   ]
+  },
+  "tokens": [],
+  "components": [
+   {
+    "id": "words",
+    "name": "words",
+    "root_node_id": "w-root",
+    "nodes": [
+     {
+      "id": "w-root",
+      "kind": "frame",
+      "name": "w-root",
+      "parent_id": null,
+      "children": [
+       "w-text"
+      ],
+      "visible": true,
+      "locked": false,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 200,
+       "height": 40,
+       "rotation": 0
+      },
+      "layout": "none",
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "max": [
+       1000,
+       1000
+      ],
+      "paint": "none",
+      "asset_ref": null,
+      "component_ref": null,
+      "overrides": {},
+      "semantic_role": null
+     },
+     {
+      "id": "w-text",
+      "kind": "text",
+      "name": "w-text",
+      "parent_id": "w-root",
+      "children": [],
+      "visible": true,
+      "locked": false,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 200,
+       "height": 40,
+       "rotation": 0
+      },
+      "layout": "none",
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "max": [
+       1000,
+       1000
+      ],
+      "paint": "none",
+      "asset_ref": null,
+      "component_ref": null,
+      "overrides": {},
+      "semantic_role": null,
+      "text": {
+       "characters": "Read the docs",
+       "font_size": 16,
+       "font_id": "inter-regular-4.0",
+       "runs": [
+        {
+         "start": 0,
+         "end": 4,
+         "link": "https://example.com/inner"
+        }
+       ]
+      }
+     }
+    ],
+    "overrides_whitelist": []
+   },
+   {
+    "id": "shell",
+    "name": "shell",
+    "root_node_id": "s-root",
+    "nodes": [
+     {
+      "id": "s-root",
+      "kind": "frame",
+      "name": "s-root",
+      "parent_id": null,
+      "children": [
+       "s-text"
+      ],
+      "visible": true,
+      "locked": false,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 200,
+       "height": 40,
+       "rotation": 0
+      },
+      "layout": "none",
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "max": [
+       1000,
+       1000
+      ],
+      "paint": "none",
+      "asset_ref": null,
+      "component_ref": null,
+      "overrides": {},
+      "semantic_role": null
+     },
+     {
+      "id": "s-text",
+      "kind": "text",
+      "name": "s-text",
+      "parent_id": "s-root",
+      "children": [],
+      "visible": true,
+      "locked": false,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 200,
+       "height": 40,
+       "rotation": 0
+      },
+      "layout": "none",
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "max": [
+       1000,
+       1000
+      ],
+      "paint": "none",
+      "asset_ref": null,
+      "component_ref": null,
+      "overrides": {},
+      "semantic_role": null,
+      "text": {
+       "characters": "Read the docs",
+       "font_size": 16,
+       "font_id": "inter-regular-4.0",
+       "runs": [
+        {
+         "start": 0,
+         "end": 4,
+         "link": "https://example.com/inner"
+        }
+       ]
+      }
+     }
+    ],
+    "overrides_whitelist": []
+   }
+  ]
+ },
+ "cases": [
+  {
+   "name": "a link put around linked text",
+   "batch": [
+    {
+     "UpdateNode": {
+      "id": "card",
+      "patch": {
+       "link": {
+        "to": "https://example.com/outer"
+       }
+      }
+     }
+    }
+   ],
+   "expected": "refused"
+  },
+  {
+   "name": "a link put around linked text further in",
+   "batch": [
+    {
+     "UpdateNode": {
+      "id": "wrapper",
+      "patch": {
+       "link": {
+        "to": "https://example.com/outer"
+       }
+      }
+     }
+    }
+   ],
+   "expected": "refused"
+  },
+  {
+   "name": "a link put around text without a link",
+   "batch": [
+    {
+     "UpdateNode": {
+      "id": "plain",
+      "patch": {
+       "link": {
+        "to": "https://example.com/outer"
+       }
+      }
+     }
+    }
+   ],
+   "expected": "applied"
+  },
+  {
+   "name": "a link put on an instance whose component holds linked text",
+   "batch": [
+    {
+     "UpdateNode": {
+      "id": "inst-runs",
+      "patch": {
+       "link": {
+        "to": "https://example.com/outer"
+       }
+      }
+     }
+    }
+   ],
+   "expected": "refused"
+  },
+  {
+   "name": "a link put on a component's root around linked text",
+   "batch": [
+    {
+     "UpdateComponent": {
+      "id": "shell",
+      "patch": {
+       "node_patches": [
+        {
+         "id": "s-root",
+         "patch": {
+          "link": {
+           "to": "https://example.com/outer"
+          }
+         }
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "expected": "refused"
+  },
+  {
+   "name": "a layer that already has the link keeps it",
+   "batch": [
+    {
+     "UpdateNode": {
+      "id": "kept",
+      "patch": {
+       "link": {
+        "to": "https://example.com/outer"
+       },
+       "name": "renamed"
+      }
+     }
+    }
+   ],
+   "expected": "applied"
+  },
+  {
+   "name": "linked text moved into a linked layer is listed",
+   "batch": [
+    {
+     "MoveNode": {
+      "id": "loose",
+      "parent_id": "linked-box",
+      "index": 0
+     }
+    }
+   ],
+   "expected": "applied",
+   "nested": [
+    {
+     "outer": "linked-box",
+     "inner": "loose",
+     "start": 0,
+     "end": 4
+    }
+   ]
+  },
+  {
+   "name": "a linked group made around linked text is listed",
+   "batch": [
+    {
+     "CreateNode": {
+      "node": {
+       "id": "made",
+       "kind": "frame",
+       "name": "made",
+       "parent_id": "root",
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 200,
+        "height": 40,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        1000,
+        1000
+       ],
+       "paint": "none",
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null,
+       "link": {
+        "to": "https://example.com/outer"
+       }
+      },
+      "index": 0
+     }
+    },
+    {
+     "MoveNode": {
+      "id": "loose",
+      "parent_id": "made",
+      "index": 0
+     }
+    }
+   ],
+   "expected": "applied",
+   "nested": [
+    {
+     "outer": "made",
+     "inner": "loose",
+     "start": 0,
+     "end": 4
+    }
+   ]
+  }
+ ]
+}

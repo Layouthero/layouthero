@@ -1,0 +1,955 @@
+{
+  "v4-baseline/brief.json": {
+    "html": {
+      "index.html": "e382930588cd39e6e52af8a5f5e36293696b4a12e7fe8cdb6fe9ed534df4e2d0",
+      "index.css": "49b7238bc35733ecc3ce07fa877b514ebb49483ee748758d886fb98cbf5e97bb"
+    },
+    "htmlDiag": 1,
+    "react": {
+      "Document-doc-brief.tsx": "6be8994f84e90d83536aee0482d2d944fe8ccd7e33e2b283c2ac6d97351a3a08",
+      "Document-doc-brief.react.css": "9e21d54d0249a8a9b3230123d4700316bb47464f4aaad173b9a9f302fc95b431"
+    },
+    "reactDiag": 1,
+    "tailwind": {
+      "MAPPING.md": "aad55d2787316cfab2470beee5f2b51d977a9a73400d118bfcfbaf41b459d364",
+      "README.md": "f9150b316ff1c61e8355d2764adf1b56ea1b7ebf879639e088f2a296185c2906",
+      "index.html": "53c5f0c37f990884cdf3d473dc771e5623ead5b2529e053c6f6f72dc0d43e2dc",
+      "package.json": "6d6dd9062c84d0870f99884a7ba414046b4562e990f04178190050e8325b0751",
+      "tailwind.css": "cfa173d60296410cda49721bf60f983c0f73b8085a1d174bea994dfa93ea8b7a"
+    },
+    "tailwindDiag": 5,
+    "reactProject": {
+      "README.md": "a953a58af561093c1a7fb680984cd80a2256dd7da298f6c1409caba6bbf9ed4b",
+      "index.html": "57881a8773bc7c1b2b75e7c1f5c48ea205fe44ce34a1407b4239839c91e665fe",
+      "package.json": "6b396656140df43da3c5b0a480b61ed3b33aed1a24a1a3755a139ef16675af04",
+      "src/App.tsx": "3ea8dc29efb6a8654e59857529b0fa3653eccd6ca99194e204eed349d3511fde",
+      "src/components/Document.tsx": "8fb02c12b24ae8b7b6542bcd4bf0df2d26e16fb76a0ec6054a9495ec46ba3fd9",
+      "src/main.tsx": "a6bcae9c4f04d6ff36406b2966379834342b41b08b83ba7bd0334712d6cf87f0",
+      "src/styles.css": "13a0cc965e353d59d3aefc54c36f6e3dd85b91c50365553e365993ad8e583348",
+      "tsconfig.json": "56e15b8e6abbb93c611a6a71bcd909d8198338571628fbdf5557faffaafdfd90",
+      "vite.config.ts": "e3c0a62383df05561150c08cfad32a84262c0050d3acd483d66999a8a16fbfe0"
+    },
+    "reactProjectDiag": 1
+  },
+  "v4-baseline/components.json": {
+    "html": {
+      "index.html": "a459acfd141253ab8dc65bb4a34551c6cd7192371d7986c993580f3b911ede04",
+      "index.css": "b91937b6c28c51021c7e4a0e87396ab52c44c1aaa7d4af606414b0b3dc4bc13c"
+    },
+    "htmlDiag": 1,
+    "react": {
+      "Document-doc-components.tsx": "588f909a512738d31e6b3c7ebae029d21f66d7d00c5c73b9e7b50ec8a6792fa5",
+      "Document-doc-components.react.css": "9e21d54d0249a8a9b3230123d4700316bb47464f4aaad173b9a9f302fc95b431"
+    },
+    "reactDiag": 1,
+    "tailwind": {
+      "MAPPING.md": "bf1659c2f92a4f8d234db33b773d33946d5dd21cd3f55bbafad5157db893cf86",
+      "README.md": "e4b732a8f9f0a1afcc920725a1741e1e75e5fe9cc2661f58106de1dfaf7fac5d",
+      "index.html": "ccd2379ffca460c1e4e5f9920e3feed4449225bee634cc9a2f68f783c9bd7163",
+      "package.json": "6d6dd9062c84d0870f99884a7ba414046b4562e990f04178190050e8325b0751",
+      "tailwind.css": "3c07462baeda439fee94bee43b8b2047663764cef593bfb11ad2f02b9a6a220c"
+    },
+    "tailwindDiag": 5,
+    "reactProject": {
+      "README.md": "116a88ba7634eed98765601c3bcf2ccd97e4830d5492c962b91336d0b1cd0ef9",
+      "index.html": "5805864544d9e3feaf1f03420710f299ee4319c62dcdebd137fac2c12aa6399f",
+      "package.json": "4c0f120df842aa1e4253e0febc9ea98232094bbeb9bac512c6be9d05ca18c747",
+      "src/App.tsx": "793d40aa8a268f3c92f4f988d68eeeb1173f4c1dce3ab341b5d682026756082c",
+      "src/components/Document.tsx": "70fec60181d802f4d711e16d401f50ec2f548d987638e9606feb2713b56e9daa",
+      "src/main.tsx": "a6bcae9c4f04d6ff36406b2966379834342b41b08b83ba7bd0334712d6cf87f0",
+      "src/styles.css": "8e60410cd93aa2c05d0d552b215a4ce24a1b22dfe2c6ba552c55e6c166dbef49",
+      "tsconfig.json": "56e15b8e6abbb93c611a6a71bcd909d8198338571628fbdf5557faffaafdfd90",
+      "vite.config.ts": "e3c0a62383df05561150c08cfad32a84262c0050d3acd483d66999a8a16fbfe0"
+    },
+    "reactProjectDiag": 1
+  },
+  "v4-baseline/images.json": {
+    "html": {
+      "index.html": "d2946a99425d23fdce7057e9076f568c456e2c72ef72bfda00f471d7981e0b88",
+      "index.css": "2aacc8646601584a9178eacf57a59a471ca0a47a2f1eb405d2b51149f47c9859"
+    },
+    "htmlDiag": 6,
+    "react": {
+      "Document-doc-images.tsx": "6baa8e050b3a08052d1b3965baa37c2ef61efc81bd7c953f749a75d1db907f79"
+    },
+    "reactDiag": 6,
+    "tailwind": {
+      "MAPPING.md": "d02c822fb913a68cf238a3684ca43232af74c1ad9884a32dbe9f5ab16e19239f",
+      "README.md": "195e79a599d96ee0c23e5495b1a89df71d6041f69ca0d55af7cec6d376b78c6c",
+      "index.html": "63bdd5e481431c39a21900b97a4900740a297c074722fd22580d83a585dbda20",
+      "package.json": "6d6dd9062c84d0870f99884a7ba414046b4562e990f04178190050e8325b0751",
+      "tailwind.css": "4c7fcb6dfa7ef505722c5576e7325eec3a0a31413044f2744a63e24713894508"
+    },
+    "tailwindDiag": 15,
+    "reactProject": {
+      "README.md": "fb8327cb3691642bf8402bdc1d66c7c88bd54699ed76dfad3fb55bbb40c0e333",
+      "index.html": "c92d533277a56667591717e12ac91f4b10566190be94d8157ebfbd5932d43619",
+      "package.json": "c056998a98f8d8c9279ef5010f5943cd8b6831f5d306b6fb9fac83ec0ee8f802",
+      "src/App.tsx": "6032ccc6b2341757d9c500dab41dc354f34181a7550502a7435a11bc111b699d",
+      "src/components/Document.tsx": "6baa8e050b3a08052d1b3965baa37c2ef61efc81bd7c953f749a75d1db907f79",
+      "src/main.tsx": "a6bcae9c4f04d6ff36406b2966379834342b41b08b83ba7bd0334712d6cf87f0",
+      "src/styles.css": "97ec6a10beea3cc0e1f439e807c6f9331a20b0c6965871e22af818cbd2e0bbba",
+      "tsconfig.json": "56e15b8e6abbb93c611a6a71bcd909d8198338571628fbdf5557faffaafdfd90",
+      "vite.config.ts": "e3c0a62383df05561150c08cfad32a84262c0050d3acd483d66999a8a16fbfe0"
+    },
+    "reactProjectDiag": 6
+  },
+  "v4-baseline/layout.json": {
+    "html": {
+      "index.html": "ca68f520c805cb12f60bd9d6aac1535ad751498b89a3956db230f5bec4b6697c",
+      "index.css": "0ab9db2fd16d208e5e85ee113c72aab9e88da674faefd608be85ca14e8e00391"
+    },
+    "htmlDiag": 1,
+    "react": {
+      "Document-doc-layout.tsx": "3358d66e4b1f5030726157a454e6b81916bb7300e36489662d7c24f9afa4bfaf"
+    },
+    "reactDiag": 1,
+    "tailwind": {
+      "MAPPING.md": "a0b55d191ee8fd36896ba74f7c071e5868818882832ac2ca3f3774e8c1aa5aea",
+      "README.md": "f9150b316ff1c61e8355d2764adf1b56ea1b7ebf879639e088f2a296185c2906",
+      "index.html": "b8961b5bab0cfb30edb0dd9e7fc43971867e8cbb2019b8547ba37e7cc554162e",
+      "package.json": "6d6dd9062c84d0870f99884a7ba414046b4562e990f04178190050e8325b0751",
+      "tailwind.css": "246b731713db07fa510e283644a8e48c460f0477d399ef0da0c2543681a436be"
+    },
+    "tailwindDiag": 7,
+    "reactProject": {
+      "README.md": "1e6057a116d5c963707e67d38d8acf4b20fe4f9e205b7671d579bcb6a82ed41e",
+      "index.html": "330fe760ed4a43aa0ac8fef3683a0e046ce91e3b7882690203ec894d8c325eb6",
+      "package.json": "a5ee3cf4f4a2546aa49fed834ca3f0be226c1685888b28302266552adbc33fa4",
+      "src/App.tsx": "39c239eebbff01411f6e5494aa7c15835fe4d48ca911e45c4cc8507adbc508f4",
+      "src/components/Document.tsx": "3358d66e4b1f5030726157a454e6b81916bb7300e36489662d7c24f9afa4bfaf",
+      "src/main.tsx": "a6bcae9c4f04d6ff36406b2966379834342b41b08b83ba7bd0334712d6cf87f0",
+      "src/styles.css": "9f0dd50298d666bf5ba22d4cc4a09b30d0e21e450da2b1385b67fd052b5dbffa",
+      "tsconfig.json": "56e15b8e6abbb93c611a6a71bcd909d8198338571628fbdf5557faffaafdfd90",
+      "vite.config.ts": "e3c0a62383df05561150c08cfad32a84262c0050d3acd483d66999a8a16fbfe0"
+    },
+    "reactProjectDiag": 1
+  },
+  "v4-baseline/prototype.json": {
+    "html": {
+      "index.html": "cad4426d47d3935bdb1f343a0241aeb921f05ecca89bc612483ed17793ed1672",
+      "index.css": "8f2b7caad722edcd83ac0753180508395db1be5872f99685ddfd2bb56c1ba573"
+    },
+    "htmlDiag": 1,
+    "react": {
+      "Document-doc-prototype.tsx": "239da324cba98fb5758b3178f17de2095327b6c440157bc207f32aea1c238d52",
+      "Document-doc-prototype.react.css": "9e21d54d0249a8a9b3230123d4700316bb47464f4aaad173b9a9f302fc95b431"
+    },
+    "reactDiag": 1,
+    "tailwind": {
+      "MAPPING.md": "e9a3a30dec3cc4ca7298549752103278775a969f29296a8f6d1c3c849de92c94",
+      "README.md": "e4b732a8f9f0a1afcc920725a1741e1e75e5fe9cc2661f58106de1dfaf7fac5d",
+      "index.html": "623c3e1890b13c263072169f1936aa44cc43503200dadd01d277c4fe01af90bd",
+      "package.json": "6d6dd9062c84d0870f99884a7ba414046b4562e990f04178190050e8325b0751",
+      "tailwind.css": "4d8a9f2c910bf60fc432000b8fc053f606d65f6fbd48ecd909176399f6d070f9"
+    },
+    "tailwindDiag": 5,
+    "reactProject": {
+      "README.md": "1d5abc3355fdd62bd74e2121532c47cda12947df153477c4ccc4ee4a8a96702b",
+      "index.html": "cd1828887bc3c315f701dc9869fe8480779d85d2f07a2a1583cff70022bf2fcd",
+      "package.json": "f0985cea89e59df74b5afb798a8175d5b94b17a3f4fe0ac1f2512d6a1be10909",
+      "src/App.tsx": "d6f7ee5000173938031a7e2c4ce814c4fcff41163128579f966067a5a34f8912",
+      "src/components/Document.tsx": "dc6ef4190311ac19aefa6136200cd8d24cbce5b9c7cc17d0954b1d568fecb209",
+      "src/main.tsx": "a6bcae9c4f04d6ff36406b2966379834342b41b08b83ba7bd0334712d6cf87f0",
+      "src/styles.css": "c03c81777cefc7662b510d86d17c6fb4e4f94264ac7e78c28cdc3f0816c518fb",
+      "tsconfig.json": "56e15b8e6abbb93c611a6a71bcd909d8198338571628fbdf5557faffaafdfd90",
+      "vite.config.ts": "e3c0a62383df05561150c08cfad32a84262c0050d3acd483d66999a8a16fbfe0"
+    },
+    "reactProjectDiag": 1
+  },
+  "v4-baseline/reused-archive-v0.json": {
+    "html": {
+      "index.html": "40b1e007bbd748cba56c62f3bd7db51669b9fd093118e92c057a23edd06da423",
+      "index.css": "271347936659672fd04a6066601abf85f5dafba18dacc620ad76e83826fc3083"
+    },
+    "htmlDiag": 1,
+    "react": {
+      "Document-doc-rs08-fixture.tsx": "9f3a9260b7163628b2a30fbe56b7e190abc6e83689ca24d46710c9b4ce1ea6b9"
+    },
+    "reactDiag": 1,
+    "tailwind": {
+      "MAPPING.md": "95e0f2abe4d96e12654e15c84c9804f7e52a6fba73b9389501674da5e18ea33d",
+      "README.md": "deaaa75cb1da611478a9f5450d5f0f7b37f1fedf55e01c6d31d1496e8cae258d",
+      "index.html": "3f77c37379d7f4bf5ec275439b82665f2f4c1567c0348da1fa0def9bae5bf441",
+      "package.json": "6d6dd9062c84d0870f99884a7ba414046b4562e990f04178190050e8325b0751",
+      "tailwind.css": "056b44089e36d90f8e46fb27fe0d383d8dc5baef7770c027deba181912dc6642"
+    },
+    "tailwindDiag": 2,
+    "reactProject": {
+      "README.md": "19939d784fd0a7d35b7b1c85b42f2da0756e82f558989088512711641d7b4c89",
+      "index.html": "f6a8b541f1ec2453f8f045a6c047d3fd8e8c2040a71956a715a7b044eaf3aeb0",
+      "package.json": "e0b2cc9dbed324211ada24c70fafef88b25a8e60c2bb4070d40122051f48e503",
+      "src/App.tsx": "d80861e7647ed4d7ceedda1cf0f88b231612e3d894cc204efbd4646739fd78f3",
+      "src/components/Document.tsx": "9f3a9260b7163628b2a30fbe56b7e190abc6e83689ca24d46710c9b4ce1ea6b9",
+      "src/main.tsx": "a6bcae9c4f04d6ff36406b2966379834342b41b08b83ba7bd0334712d6cf87f0",
+      "src/styles.css": "b9395a679478bacdf406ae620fa1de4e4bc751cea0f99ee48edcd3782cc8a9c5",
+      "tsconfig.json": "56e15b8e6abbb93c611a6a71bcd909d8198338571628fbdf5557faffaafdfd90",
+      "vite.config.ts": "e3c0a62383df05561150c08cfad32a84262c0050d3acd483d66999a8a16fbfe0"
+    },
+    "reactProjectDiag": 1
+  },
+  "v4-baseline/reused-archive-v1.json": {
+    "html": {
+      "index.html": "40b1e007bbd748cba56c62f3bd7db51669b9fd093118e92c057a23edd06da423",
+      "index.css": "271347936659672fd04a6066601abf85f5dafba18dacc620ad76e83826fc3083"
+    },
+    "htmlDiag": 1,
+    "react": {
+      "Document-doc-rs08-fixture.tsx": "9f3a9260b7163628b2a30fbe56b7e190abc6e83689ca24d46710c9b4ce1ea6b9"
+    },
+    "reactDiag": 1,
+    "tailwind": {
+      "MAPPING.md": "95e0f2abe4d96e12654e15c84c9804f7e52a6fba73b9389501674da5e18ea33d",
+      "README.md": "deaaa75cb1da611478a9f5450d5f0f7b37f1fedf55e01c6d31d1496e8cae258d",
+      "index.html": "3f77c37379d7f4bf5ec275439b82665f2f4c1567c0348da1fa0def9bae5bf441",
+      "package.json": "6d6dd9062c84d0870f99884a7ba414046b4562e990f04178190050e8325b0751",
+      "tailwind.css": "056b44089e36d90f8e46fb27fe0d383d8dc5baef7770c027deba181912dc6642"
+    },
+    "tailwindDiag": 2,
+    "reactProject": {
+      "README.md": "19939d784fd0a7d35b7b1c85b42f2da0756e82f558989088512711641d7b4c89",
+      "index.html": "f6a8b541f1ec2453f8f045a6c047d3fd8e8c2040a71956a715a7b044eaf3aeb0",
+      "package.json": "e0b2cc9dbed324211ada24c70fafef88b25a8e60c2bb4070d40122051f48e503",
+      "src/App.tsx": "d80861e7647ed4d7ceedda1cf0f88b231612e3d894cc204efbd4646739fd78f3",
+      "src/components/Document.tsx": "9f3a9260b7163628b2a30fbe56b7e190abc6e83689ca24d46710c9b4ce1ea6b9",
+      "src/main.tsx": "a6bcae9c4f04d6ff36406b2966379834342b41b08b83ba7bd0334712d6cf87f0",
+      "src/styles.css": "b9395a679478bacdf406ae620fa1de4e4bc751cea0f99ee48edcd3782cc8a9c5",
+      "tsconfig.json": "56e15b8e6abbb93c611a6a71bcd909d8198338571628fbdf5557faffaafdfd90",
+      "vite.config.ts": "e3c0a62383df05561150c08cfad32a84262c0050d3acd483d66999a8a16fbfe0"
+    },
+    "reactProjectDiag": 1
+  },
+  "v4-baseline/reused-d21-brief.json": {
+    "html": {
+      "index.html": "d1116ed8210c75b3416ed7d1d7fe9054300e82ba6569edf3b27fec4f64724f77",
+      "index.css": "60b7ef935124df84efc11ec460b03ce10a72fd8f4817673284c7aef2f3939d8b"
+    },
+    "htmlDiag": 0,
+    "react": {
+      "Document-9b4b65d2-d424-4e7f-87ec-58f1034d7b5c.tsx": "a520f898ca5a685978de60e9c20cdbec8d81354287a747618fe03e8d32a8222e"
+    },
+    "reactDiag": 0,
+    "tailwind": {
+      "MAPPING.md": "7f68c55c2b4775a3f3f8386832e8fa09d3a6fc4b10f4d9a823ac48de2a0e1dfd",
+      "README.md": "b41b77fa5c0992a6bfc0777b6fb77cc29aa60efd086972679c5c777e393229f6",
+      "index.html": "e3077fab01ded9511d096434af2dc81378bbb7df86b43f90e5b9969410ad8880",
+      "package.json": "6d6dd9062c84d0870f99884a7ba414046b4562e990f04178190050e8325b0751",
+      "tailwind.css": "ad3a34c3af16a8a2e95275b3fb90ef2dd92719a051899c34bda4645b6824a3b6"
+    },
+    "tailwindDiag": 0,
+    "reactProject": {
+      "README.md": "799336c4671d13b9f9f5ee44ee050f8f235062c9e5d795c8b0df64e645d0dc47",
+      "index.html": "47bd266a3b8e3ac9761f0c543f7408089257049b455074ed9b9ab8f390a83dd9",
+      "package.json": "10115ae2e4d737e4a566f27e0a36ae66b48f6aba5f090a8926a6421d20e5e7f5",
+      "src/App.tsx": "f74607aeb3e1c7bf3a4b80794ca0f0fd38df4850609a3e312c1aa390b719f364",
+      "src/components/Document.tsx": "a520f898ca5a685978de60e9c20cdbec8d81354287a747618fe03e8d32a8222e",
+      "src/main.tsx": "a6bcae9c4f04d6ff36406b2966379834342b41b08b83ba7bd0334712d6cf87f0",
+      "src/styles.css": "4ad33608c21a7bda96c5139b50ec1952d49e5efd6a7a32a38f8afb272e85bce1",
+      "tsconfig.json": "56e15b8e6abbb93c611a6a71bcd909d8198338571628fbdf5557faffaafdfd90",
+      "vite.config.ts": "e3c0a62383df05561150c08cfad32a84262c0050d3acd483d66999a8a16fbfe0"
+    },
+    "reactProjectDiag": 0
+  },
+  "v4-baseline/reused-design-check.json": {
+    "html": {
+      "index.html": "a3fcf2ccb81536e194a7de7993d4d42a6fd4de48c22994bd9739ac52c11d73f7",
+      "index.css": "fa31a15863e8cd1422158265ba78066ad35fb47eb42f02956a46f9db916a919c"
+    },
+    "htmlDiag": 1,
+    "react": {
+      "Document-example-shop.tsx": "8242cf9971b654a38338ffe85ad8ab6646fc20581c14c1b1bc784c7e19f224e8",
+      "Document-example-shop.react.css": "9e21d54d0249a8a9b3230123d4700316bb47464f4aaad173b9a9f302fc95b431"
+    },
+    "reactDiag": 1,
+    "tailwind": {
+      "MAPPING.md": "40b4fde1f8f9656291f7c16ca226de4ee4148f31c32b2e921ddd7739372cd7ab",
+      "README.md": "b41b77fa5c0992a6bfc0777b6fb77cc29aa60efd086972679c5c777e393229f6",
+      "index.html": "f5a20be99bd53b073b42b6e5b5585d6d7a7e34efa5219f71ef5a243406b4cc90",
+      "package.json": "6d6dd9062c84d0870f99884a7ba414046b4562e990f04178190050e8325b0751",
+      "tailwind.css": "c5c6213ca682f5b0134fae2e3e90cca6293f8ac4a3998beb4db135ff3e3265e4"
+    },
+    "tailwindDiag": 5,
+    "reactProject": {
+      "README.md": "82ee0df685fbfa09ae24cf1dc880d339a45344c1ef0bac5c196318ce8c399126",
+      "index.html": "b50793be91d57f5e729ab7aebe3d5420bbbe622d7a19f9b9dd4d0c4290eafaa9",
+      "package.json": "48020a5df03bba0e7aa0daf98799e9d98754c432c7da231f78b6bf7dcef6120d",
+      "src/App.tsx": "3dc46709cd9f8be98ae8fa48c145ed487d336a0ffa0b51de715a60f4f1de076b",
+      "src/components/Document.tsx": "563bdf796dc7880e10ccc7e694e363044a1f9af976125cb782198c10defb6852",
+      "src/main.tsx": "a6bcae9c4f04d6ff36406b2966379834342b41b08b83ba7bd0334712d6cf87f0",
+      "src/styles.css": "7c146d023ca90feb3f89ec4adebf9a06417a12599a36eb0ab8d8f3b50c5f4c6e",
+      "tsconfig.json": "56e15b8e6abbb93c611a6a71bcd909d8198338571628fbdf5557faffaafdfd90",
+      "vite.config.ts": "e3c0a62383df05561150c08cfad32a84262c0050d3acd483d66999a8a16fbfe0"
+    },
+    "reactProjectDiag": 1
+  },
+  "v4-baseline/reused-p1-b-01.json": {
+    "html": {
+      "index.html": "d0e9ca4a3ec18e57c32e6143584ac676ef77b06a82fccb91ca6ce1996965ae74",
+      "index.css": "38d1a9536125a947f1eff7f3580c4d173df21cfad94c23f7def18a6ae8ac60a2"
+    },
+    "htmlDiag": 1,
+    "react": {
+      "Document-doc-inspect.tsx": "5cd2eab8242494e59b6aa019d74d8c0469d70f4262df1de87a77364d26a4373a",
+      "Document-doc-inspect.react.css": "9e21d54d0249a8a9b3230123d4700316bb47464f4aaad173b9a9f302fc95b431"
+    },
+    "reactDiag": 1,
+    "tailwind": {
+      "MAPPING.md": "a68cd6b458d8cd510d095786a6a3999a8d2077c5e9245cf55b574f24b2dc2657",
+      "README.md": "b41b77fa5c0992a6bfc0777b6fb77cc29aa60efd086972679c5c777e393229f6",
+      "index.html": "9c3b13445ad167d6692ea9f83b3caacd8d0fbd7a08d33faa931d66b9757c7db8",
+      "package.json": "6d6dd9062c84d0870f99884a7ba414046b4562e990f04178190050e8325b0751",
+      "tailwind.css": "6fb88d6b07db49f70d94b80b739cd8bec2b1167865998ae12eba2aab91a1097d"
+    },
+    "tailwindDiag": 6,
+    "reactProject": {
+      "README.md": "4be259b15fc001e3c696bc3e8289ee5837cfdd5331b43d7460ab16a312586896",
+      "index.html": "5f39edf2daa8584c1d1b93efec107988b95d0249f1101a111173e653aa4747aa",
+      "package.json": "ac6fdd69107e929e4227abc9ecc519cbdac1486d872b139d4fb42432f3496218",
+      "src/App.tsx": "a42f38294243763d10667d2aa6a4ab6a462b506e85d08ac3c757c24898305049",
+      "src/components/Document.tsx": "0b8c7d2dd153e071a1a6c401de1437742400803d2d13d2b7a4f34559c9728c08",
+      "src/main.tsx": "a6bcae9c4f04d6ff36406b2966379834342b41b08b83ba7bd0334712d6cf87f0",
+      "src/styles.css": "0906094532dd72ef48077cd7e5ff04b5f75dae2b9f11facfdd9d8b4ce17c2067",
+      "tsconfig.json": "56e15b8e6abbb93c611a6a71bcd909d8198338571628fbdf5557faffaafdfd90",
+      "vite.config.ts": "e3c0a62383df05561150c08cfad32a84262c0050d3acd483d66999a8a16fbfe0"
+    },
+    "reactProjectDiag": 1
+  },
+  "v4-baseline/reused-pf21-mobile.json": {
+    "html": {
+      "index.html": "b3074077b2c77f8897f6f841b96bdecd12956c3c80a3c166ba10c8d28203afc6",
+      "index.css": "8ac31412dea868033a414a47a738004f78bfa905d533ec365b96b1344edbe855"
+    },
+    "htmlDiag": 2,
+    "react": {
+      "Document-a13bfd84-d63f-40b6-8bd2-5ae21728826a.tsx": "522dd1dc75b281dff7a5065704e172c2fa20277008be4fe3d8df23884758d29a",
+      "Document-a13bfd84-d63f-40b6-8bd2-5ae21728826a.react.css": "9e21d54d0249a8a9b3230123d4700316bb47464f4aaad173b9a9f302fc95b431"
+    },
+    "reactDiag": 2,
+    "tailwind": {
+      "MAPPING.md": "8f83efa487efff0d69d9c0f3b0195229aceebaeea4ea9cb33d11d115804afdc0",
+      "README.md": "b41b77fa5c0992a6bfc0777b6fb77cc29aa60efd086972679c5c777e393229f6",
+      "index.html": "cd451c70484cb42dff00ca383260556b6db5591586b20981ff9f59ab0e609010",
+      "package.json": "6d6dd9062c84d0870f99884a7ba414046b4562e990f04178190050e8325b0751",
+      "tailwind.css": "c2a601557997347f3634564ba2a1c65455d941f8c2a52a315f573427c384c765"
+    },
+    "tailwindDiag": 13,
+    "reactProject": {
+      "README.md": "5cf6745a3c11ff9a042c7ba9c5b8f932df6f6ac4d23fe6c572646b721e409b84",
+      "index.html": "216e913de8cae2f9c6849617439b46a33167031ec842d43f9b8a263144c5b5f9",
+      "package.json": "89e673c4419fea5776bc3dec30507b48f67a6e0034e916e93c9410bb1c79b12b",
+      "src/App.tsx": "aafbb09dd21b36eaf8041ae7a6111c9ff440d610b8fcabfc13375afa3d9a3fb2",
+      "src/components/Document.tsx": "6778e5ef685622a7b7d98c69d005bd48b99dff12ea50d4f7b7f1bc9c696dcc46",
+      "src/main.tsx": "a6bcae9c4f04d6ff36406b2966379834342b41b08b83ba7bd0334712d6cf87f0",
+      "src/styles.css": "0cb9406ea0cc2b155c41658a083e7ec82be2481456ddebfd8c5648eb331e56eb",
+      "tsconfig.json": "56e15b8e6abbb93c611a6a71bcd909d8198338571628fbdf5557faffaafdfd90",
+      "vite.config.ts": "e3c0a62383df05561150c08cfad32a84262c0050d3acd483d66999a8a16fbfe0"
+    },
+    "reactProjectDiag": 2
+  },
+  "v4-baseline/surfaces.json": {
+    "html": {
+      "index.html": "7ac43ebcefa058bfc35d68dc6dba59adfa4b6cf87303b0b2006e1503ca60df8a",
+      "index.css": "e7d588e0aaecd73a36c1535b4ce3791554063f87439dde529ced9d421ba9b573"
+    },
+    "htmlDiag": 7,
+    "react": {
+      "Document-doc-surfaces.tsx": "3caa30847d0326e7f490df6e4153ef15a18b0f71e51998d7dfb7ab04e05101d5"
+    },
+    "reactDiag": 7,
+    "tailwind": {
+      "MAPPING.md": "e2a5b4655c41105e572edf8b2c66786126f819ed0c673c424e22327e6e6d7213",
+      "README.md": "ddf9098712464b4f365bdc216a9203a809501bf499cf0e8e7d6a236694abb5bb",
+      "index.html": "6fef6996cd622e410d2254b85b90e7faf0abbefbb479ce58c8e0d84f57a18eb8",
+      "package.json": "6d6dd9062c84d0870f99884a7ba414046b4562e990f04178190050e8325b0751",
+      "tailwind.css": "b737dfadc79f76aae57412e50af859d97b05ff5df2000f4480faa045746dc0d7"
+    },
+    "tailwindDiag": 15,
+    "reactProject": {
+      "README.md": "2f3024013316cf3023cb3822d2cbeaeac4d79faffab1716c41cb190745ff144d",
+      "index.html": "b9cec4a3916f86fae7273fe1aa265d46a525331f975a8ff86c082e46095463f6",
+      "package.json": "22883a92790f8fa086066026b1050fa630b79671b80a1bfb7db8464c86227619",
+      "src/App.tsx": "407b6621694c8531c55e2b662b924c1b02761d1d34c8dd3ef5ad939185625613",
+      "src/components/Document.tsx": "3caa30847d0326e7f490df6e4153ef15a18b0f71e51998d7dfb7ab04e05101d5",
+      "src/main.tsx": "a6bcae9c4f04d6ff36406b2966379834342b41b08b83ba7bd0334712d6cf87f0",
+      "src/styles.css": "85d50ec6b10a6ca6a591840dc84e02518243bff9915901b8ef6540ceb163287c",
+      "tsconfig.json": "56e15b8e6abbb93c611a6a71bcd909d8198338571628fbdf5557faffaafdfd90",
+      "vite.config.ts": "e3c0a62383df05561150c08cfad32a84262c0050d3acd483d66999a8a16fbfe0"
+    },
+    "reactProjectDiag": 7
+  },
+  "v4-baseline/text.json": {
+    "html": {
+      "index.html": "664905a53699a00fd1205c1fd49a61fa4461bd1104658cc20b7f556b34137d4f",
+      "index.css": "8759646ab2c5eaa5ca67f01fe10d3e7bcf0b3015ef568debd66ca306379b2f3b"
+    },
+    "htmlDiag": 1,
+    "react": {
+      "Document-doc-text.tsx": "4f045b1ad7c3f743a09f074c386a8c391f0a2aa6548bbce66d8a058b94408e27",
+      "Document-doc-text.react.css": "9e21d54d0249a8a9b3230123d4700316bb47464f4aaad173b9a9f302fc95b431"
+    },
+    "reactDiag": 1,
+    "tailwind": {
+      "MAPPING.md": "82f01d13af0bb4ac313f417d43db75e13a3ee88b7826e56921a661e6e3ae33db",
+      "README.md": "f9150b316ff1c61e8355d2764adf1b56ea1b7ebf879639e088f2a296185c2906",
+      "index.html": "363576a3b6cf1ddfbc2f57bba3164a30bb4c6a1a49b06b953d5eccaf299e63ac",
+      "package.json": "6d6dd9062c84d0870f99884a7ba414046b4562e990f04178190050e8325b0751",
+      "tailwind.css": "0fcee7d0594040ac8c7ea9d2483d707eb017f393ba7854676cf52bfe8c064000"
+    },
+    "tailwindDiag": 5,
+    "reactProject": {
+      "README.md": "42db02528ff2047f475b9c562bdce0d9d28ab5c093c75efed90bd4cb0475d16e",
+      "index.html": "8b6924134db62912ec23ecfda0a752332c32c1376cea2d7dc641113f7f23d1c2",
+      "package.json": "fc221820f5bcd218ee6bec76314cdf6269032d6508befaa7bdd5a4c0503ff0d6",
+      "src/App.tsx": "f16961824f2fa5175a061a5cec2f4a6949dc22a79f1137fc91f6f928f906b26f",
+      "src/components/Document.tsx": "3714bade281bed4bc615e6c43b5d21037ee5455a70f8ed6f6baf1187e204eef1",
+      "src/main.tsx": "a6bcae9c4f04d6ff36406b2966379834342b41b08b83ba7bd0334712d6cf87f0",
+      "src/styles.css": "8e60410cd93aa2c05d0d552b215a4ce24a1b22dfe2c6ba552c55e6c166dbef49",
+      "tsconfig.json": "56e15b8e6abbb93c611a6a71bcd909d8198338571628fbdf5557faffaafdfd90",
+      "vite.config.ts": "e3c0a62383df05561150c08cfad32a84262c0050d3acd483d66999a8a16fbfe0"
+    },
+    "reactProjectDiag": 1
+  },
+  "v4-baseline/tokens.json": {
+    "html": {
+      "index.html": "d12790c9f5529bc3dd92f3b26477a1c726d8afd5619b011dfd8c9d3bbfb57cd3",
+      "index.css": "610025af51736b2dd19bfb6e55312fb5ae12b527a2fa2b2586c5f1b3d0952860"
+    },
+    "htmlDiag": 1,
+    "react": {
+      "Document-doc-tokens.tsx": "ea6741209f22ce20fa5eddf52e60ea470926a1f8a690a628f44fcb88bfe47bf8",
+      "Document-doc-tokens.react.css": "9e21d54d0249a8a9b3230123d4700316bb47464f4aaad173b9a9f302fc95b431"
+    },
+    "reactDiag": 1,
+    "tailwind": {
+      "MAPPING.md": "cbb5b82afd9a7afa45d7c64cc47afc682dbe09a4ede17bea7b87284b36690e39",
+      "README.md": "f9150b316ff1c61e8355d2764adf1b56ea1b7ebf879639e088f2a296185c2906",
+      "index.html": "e6affd88979e160eb715b4e3d6f9ed62f6ac2ef21decaef226f7b35ae2d08c04",
+      "package.json": "6d6dd9062c84d0870f99884a7ba414046b4562e990f04178190050e8325b0751",
+      "tailwind.css": "63906b6611be5bcbd3c932303a8050ffd2f46df8798aa8fea0f04d460395ec4c"
+    },
+    "tailwindDiag": 6,
+    "reactProject": {
+      "README.md": "7d3d5bda1a87b7f3289f4ca3b3dc9f96e2e925c2d90408e0ac48623082f91f4a",
+      "index.html": "60a356e1d6ec683341dcf96211c26f591ea20edbaf2bc5ed9ab1964ea66e99b9",
+      "package.json": "4c552b2b528dfc5fdbb29e6997fa336e26fa2627f90454e31727582b379c47ea",
+      "src/App.tsx": "97e2c1fbc6dfcfcc5e210db5450547df4295d9af955f88ffbb0e46cc22b7ab97",
+      "src/components/Document.tsx": "a293dbe7d576be9c460af653890b289a1bbdaae6068ab57b9d4062f1b7cc3a86",
+      "src/main.tsx": "a6bcae9c4f04d6ff36406b2966379834342b41b08b83ba7bd0334712d6cf87f0",
+      "src/styles.css": "3b7c91fc3770daf81f1ae65b7e6f78fb668b381de645da0a22aba3d74ad06fec",
+      "tsconfig.json": "56e15b8e6abbb93c611a6a71bcd909d8198338571628fbdf5557faffaafdfd90",
+      "vite.config.ts": "e3c0a62383df05561150c08cfad32a84262c0050d3acd483d66999a8a16fbfe0"
+    },
+    "reactProjectDiag": 1
+  },
+  "v41-fonts/fonts.json": {
+    "html": {
+      "index.html": "375bff9146180f232f514c9b7be8dcbb0574602779c3023593852451b36db519",
+      "index.css": "b5688ddbc41771c18d21b47966c09715f028b2682476d4702e387768937b21cf"
+    },
+    "htmlDiag": 3,
+    "react": {
+      "Document-doc-fonts.tsx": "dc74c623105a2bd850b566369865716dd395a6dc1144f0af2fea2c35c3be030b",
+      "Document-doc-fonts.react.css": "9e21d54d0249a8a9b3230123d4700316bb47464f4aaad173b9a9f302fc95b431"
+    },
+    "reactDiag": 3,
+    "tailwind": {
+      "MAPPING.md": "a7f58df1f8eaee0a59c680577bffaa58aaacc7abb9999dfa9153b0e2ce9c8f27",
+      "README.md": "f9150b316ff1c61e8355d2764adf1b56ea1b7ebf879639e088f2a296185c2906",
+      "index.html": "96f7939ed15be43f190a8dfb6b2e80f4e04ae965515428aaf36906839dd5f745",
+      "package.json": "6d6dd9062c84d0870f99884a7ba414046b4562e990f04178190050e8325b0751",
+      "tailwind.css": "0b0d0d47f042c968fd41853f4fb18f37c03606bbd7ea8334a57214a8c9e712ee"
+    },
+    "tailwindDiag": 9,
+    "reactProject": {
+      "README.md": "64bdb5c55fb6507e236cde11b5b20a66a8564f6e09aadc2c03855443202e498d",
+      "index.html": "1e5ac87a75020038cd464bb71182a929b7445eb637a92aabcfbdd5baf1c53c8a",
+      "package.json": "53d433c724806082e460981e0526fd28f57a886ee995b843a9ef20f9ca265980",
+      "src/App.tsx": "c9e15e9160d32af84438b1f7a7059233e76dd98bd3e3e9ac268c817a6b4635b1",
+      "src/components/Document.tsx": "c11fc1bd0e4daa18c32cc7c4abd1f9b436530df09ed7d4793586963c47e1ca31",
+      "src/main.tsx": "a6bcae9c4f04d6ff36406b2966379834342b41b08b83ba7bd0334712d6cf87f0",
+      "src/styles.css": "055180da1bc928628092b342fd55bd20f0971bbfbdddf63b19c6c0d7302cabba",
+      "tsconfig.json": "56e15b8e6abbb93c611a6a71bcd909d8198338571628fbdf5557faffaafdfd90",
+      "vite.config.ts": "e3c0a62383df05561150c08cfad32a84262c0050d3acd483d66999a8a16fbfe0"
+    },
+    "reactProjectDiag": 3
+  },
+  "v41-icons/icons.json": {
+    "html": {
+      "index.html": "0289c2dd88bbdb317339056c8e4729071c038451e274282b5f62f75aeca73e91",
+      "index.css": "7c6352999cf55fb02a0be3b17fdac7bb82c0fb0c25282213b5251777973e5446",
+      "icons/LICENSE.txt": "e1e599903ae2e4d618bdf82a6ba4399d34fd28a2e7c21ffbe5ee246ff1428533"
+    },
+    "htmlDiag": 0,
+    "react": {
+      "Document-doc-icons.tsx": "6ffb7b674819ea89c796f2d4019a14cee49e01e68ee2cf39a93aaf6029d4f0ce",
+      "icons/LICENSE.txt": "e1e599903ae2e4d618bdf82a6ba4399d34fd28a2e7c21ffbe5ee246ff1428533"
+    },
+    "reactDiag": 0,
+    "tailwind": {
+      "MAPPING.md": "f57af5ddc6723e070f6d5518f632a861a1f8e08d9daf17807406a2299dcc299d",
+      "README.md": "1056cb8f70c06c39b9a4c6ddaf83157ce511de013e392cac4036f971c8adfc06",
+      "index.html": "186838fa8c76a0423e9da6dbb4d236a3215b91ea34340da1f305e52238b26a9d",
+      "package.json": "6d6dd9062c84d0870f99884a7ba414046b4562e990f04178190050e8325b0751",
+      "tailwind.css": "81dadd258cd1610b9609a6a68e3ea2c9367aa7ac03f6839b60265d45b533c870",
+      "icons/LICENSE.txt": "e1e599903ae2e4d618bdf82a6ba4399d34fd28a2e7c21ffbe5ee246ff1428533"
+    },
+    "tailwindDiag": 2,
+    "reactProject": {
+      "README.md": "9139a1ceec42f45d508551beb42e07fc4337f7ecf324af1abc76e9aedbd8eb64",
+      "icons/LICENSE.txt": "e1e599903ae2e4d618bdf82a6ba4399d34fd28a2e7c21ffbe5ee246ff1428533",
+      "index.html": "5ba9db626aeb91c692efe72c8b5aa0db2ba6986567804d5ef71f4f00306006c6",
+      "package.json": "50849080b582c334b72853a4ff8ca0e849cc94da9c920859ad83755b6759b8e9",
+      "src/App.tsx": "f6c90a5d1a9c16b01a8e0b0f9d3a702c604034e2839fecd250d7f138efee0914",
+      "src/components/Document.tsx": "6ffb7b674819ea89c796f2d4019a14cee49e01e68ee2cf39a93aaf6029d4f0ce",
+      "src/main.tsx": "a6bcae9c4f04d6ff36406b2966379834342b41b08b83ba7bd0334712d6cf87f0",
+      "src/styles.css": "9dcf951181a9d6e93e0888aaf02b5c07a24dadd305a1cd8853f8f001765cfc37",
+      "tsconfig.json": "56e15b8e6abbb93c611a6a71bcd909d8198338571628fbdf5557faffaafdfd90",
+      "vite.config.ts": "e3c0a62383df05561150c08cfad32a84262c0050d3acd483d66999a8a16fbfe0"
+    },
+    "reactProjectDiag": 0
+  },
+  "v41-layers/layer-opacity.json": {
+    "html": {
+      "index.html": "d5358a213122bb61939ec1a638162bb8076b73af278d42dfd80c666a8c1dd0dc",
+      "index.css": "e3facff06b3a52e8720c0a6e8315c11f641c8bf88991ef27cc63385e8e3d877f"
+    },
+    "htmlDiag": 1,
+    "react": {
+      "Document-doc-layer-opacity.tsx": "cbd1c369abad0e7a54de173d728ad84548381138c1e9cc45d5060512b6cb4851",
+      "Document-doc-layer-opacity.react.css": "9e21d54d0249a8a9b3230123d4700316bb47464f4aaad173b9a9f302fc95b431"
+    },
+    "reactDiag": 1,
+    "tailwind": {
+      "MAPPING.md": "dd47cb96bc99d4aee3893b62ac3558747ef4bfb5df08d32903b3b6278a96fcdb",
+      "README.md": "deaaa75cb1da611478a9f5450d5f0f7b37f1fedf55e01c6d31d1496e8cae258d",
+      "index.html": "3a429a7811b6bd113a536c7f550ac21aef5c7ee75cb5451cefb74a6921dbbcde",
+      "package.json": "6d6dd9062c84d0870f99884a7ba414046b4562e990f04178190050e8325b0751",
+      "tailwind.css": "423374cc4f640a8f41a4a23a85114330793e278da59e68bb4cf3507386ddd7a2"
+    },
+    "tailwindDiag": 6,
+    "reactProject": {
+      "README.md": "3150e019f7d09ed29048b3fcae3e4d972eb2fa45821da3ca0f8ef7c1ef3c6d1a",
+      "index.html": "9203174e70f7a74d8665ec771b42e9621eb919b13b39efd9213fd8bd8614ad4d",
+      "package.json": "65a3f3f7a623b4cab0ef898114e9092b339510e0bcc50c7c209f9d183c2bef95",
+      "src/App.tsx": "54429c7aa39a566a41eebe62cc2e8af93ccff855674c97c0050420e07aa7d982",
+      "src/components/Document.tsx": "511d72c4ccd587cd9819519610c00cbbe76c45c0df959fd5169fe3610355935a",
+      "src/main.tsx": "a6bcae9c4f04d6ff36406b2966379834342b41b08b83ba7bd0334712d6cf87f0",
+      "src/styles.css": "50586dad9b77d3bd41d1d3d29618e0a749a8a08ba98db7b53794239ac8b1840b",
+      "tsconfig.json": "56e15b8e6abbb93c611a6a71bcd909d8198338571628fbdf5557faffaafdfd90",
+      "vite.config.ts": "e3c0a62383df05561150c08cfad32a84262c0050d3acd483d66999a8a16fbfe0"
+    },
+    "reactProjectDiag": 1
+  },
+  "v41-layers/page-canvas.json": {
+    "html": {
+      "index.html": "daf02ee8b546ff286f1020e1f45d14c55c7e9cd889acd9582c4436827d203252",
+      "index.css": "d5f1a7e27869b75e1a35364635f705369fe4b77211d24297e4d2d24ebc50997a"
+    },
+    "htmlDiag": 0,
+    "react": {
+      "Document-doc-page-canvas.tsx": "6a732bc5de22ce4c15097ab23cb02546b9bde3a867c40d470d0554181609d2cd"
+    },
+    "reactDiag": 0,
+    "tailwind": {
+      "MAPPING.md": "88ebe3747eb2066fca0a620262c4f07af324c26ab182118b218ac7ae2b0a6c19",
+      "README.md": "deaaa75cb1da611478a9f5450d5f0f7b37f1fedf55e01c6d31d1496e8cae258d",
+      "index.html": "47eae9309057ffb26026133b58ec9abb2000dc3a66b98e5ca7470767461079c8",
+      "package.json": "6d6dd9062c84d0870f99884a7ba414046b4562e990f04178190050e8325b0751",
+      "tailwind.css": "fd9f8245d6ae92c5e37d95227d4412812896ba11790263ec3cf23789dbc80b5f"
+    },
+    "tailwindDiag": 1,
+    "reactProject": {
+      "README.md": "da2dbdcd263d23f58c9abdb850803e56b3203dbef5ac74976afe703c9838ad68",
+      "index.html": "2745bfc77501092f5856c34ad4a4f45d5f32a086463eb3576edfe16fa2a0fe39",
+      "package.json": "2290ff1ec2093d3759d4be176f0a879c91d33fcfb00e3197e5b5f77b8fc84e7e",
+      "src/App.tsx": "d2e1e0acc638493e7d08c647ba46ce39e9eaaa3d3f65bcf242ea7b68c2fd7a9a",
+      "src/components/Document.tsx": "6a732bc5de22ce4c15097ab23cb02546b9bde3a867c40d470d0554181609d2cd",
+      "src/main.tsx": "a6bcae9c4f04d6ff36406b2966379834342b41b08b83ba7bd0334712d6cf87f0",
+      "src/styles.css": "50586dad9b77d3bd41d1d3d29618e0a749a8a08ba98db7b53794239ac8b1840b",
+      "tsconfig.json": "56e15b8e6abbb93c611a6a71bcd909d8198338571628fbdf5557faffaafdfd90",
+      "vite.config.ts": "e3c0a62383df05561150c08cfad32a84262c0050d3acd483d66999a8a16fbfe0"
+    },
+    "reactProjectDiag": 0
+  },
+  "v41-layers/paint-blends.json": {
+    "html": {
+      "index.html": "6e0c9c0f254692242408e4d8eb10b2134a3632f22c59516c01382d924172d0fd",
+      "index.css": "b1e684e57ad2cee45b7526cfd99782c1dcbca23ed078b8c3af286ca18055c97f"
+    },
+    "htmlDiag": 0,
+    "react": {
+      "Document-doc-paint-blends.tsx": "53975e58594efd5776ec394ab0f5e7c5d8d1de881142fe158c05837b88baea49"
+    },
+    "reactDiag": 0,
+    "tailwind": {
+      "MAPPING.md": "56d0f464185d097df9a853e02100fbf550823b4d5967d6147606ae2fbc7efe71",
+      "README.md": "deaaa75cb1da611478a9f5450d5f0f7b37f1fedf55e01c6d31d1496e8cae258d",
+      "index.html": "e90eb052328a4ae1e8a0fe13ab8169baa29b3e69ffe6c829d91aebe25da5b294",
+      "package.json": "6d6dd9062c84d0870f99884a7ba414046b4562e990f04178190050e8325b0751",
+      "tailwind.css": "fd9f8245d6ae92c5e37d95227d4412812896ba11790263ec3cf23789dbc80b5f"
+    },
+    "tailwindDiag": 7,
+    "reactProject": {
+      "README.md": "b8d36702d9b26dba048758032b85ff1fa9027dc2a62a0d96df1e11667fd28dc9",
+      "index.html": "f5e3f8d0db4f77dad14e2eb922a9569b538c1a71ffb437e4131f258cab1e2596",
+      "package.json": "757dc6efa2e19a4ad5667707604dfcce07f77e220ff3dcc3dd1f696de04de4e8",
+      "src/App.tsx": "7485e1a815990d38049226bb68f115b9fab04a508b663ca1e585523d4ae6cfb4",
+      "src/components/Document.tsx": "53975e58594efd5776ec394ab0f5e7c5d8d1de881142fe158c05837b88baea49",
+      "src/main.tsx": "a6bcae9c4f04d6ff36406b2966379834342b41b08b83ba7bd0334712d6cf87f0",
+      "src/styles.css": "50586dad9b77d3bd41d1d3d29618e0a749a8a08ba98db7b53794239ac8b1840b",
+      "tsconfig.json": "56e15b8e6abbb93c611a6a71bcd909d8198338571628fbdf5557faffaafdfd90",
+      "vite.config.ts": "e3c0a62383df05561150c08cfad32a84262c0050d3acd483d66999a8a16fbfe0"
+    },
+    "reactProjectDiag": 0
+  },
+  "v41-layers/paint-clip.json": {
+    "html": {
+      "index.html": "c90ac0e842bb8e6358ff89d0d490d57529c924976d261253d70ad0ad6fdecd4f",
+      "index.css": "d84eaf83cfbc12f1e23795a06b0657e16d4468734e4acdef8761a1db3b3e88fc"
+    },
+    "htmlDiag": 0,
+    "react": {
+      "Document-doc-paint-clip.tsx": "5f78d96c24a133ba8eeb15733c2d2b21df4951a7425fd8b0b1e0a3a70df32768"
+    },
+    "reactDiag": 0,
+    "tailwind": {
+      "MAPPING.md": "96add9eabffe364dbac525f54f84d85f7e44befe310fda7af6d914fbd85a62a2",
+      "README.md": "deaaa75cb1da611478a9f5450d5f0f7b37f1fedf55e01c6d31d1496e8cae258d",
+      "index.html": "1035b6704d8bb44c0136532e6fee0bb0cd2e4bdcfc8838fb6cd37d1e4221bda8",
+      "package.json": "6d6dd9062c84d0870f99884a7ba414046b4562e990f04178190050e8325b0751",
+      "tailwind.css": "fd9f8245d6ae92c5e37d95227d4412812896ba11790263ec3cf23789dbc80b5f"
+    },
+    "tailwindDiag": 1,
+    "reactProject": {
+      "README.md": "37099f1f33241686f964e21a1e750d4956e5b76b69bdc02e832d128b93c8867d",
+      "index.html": "bed0a954ed6b6ec4b62db98d27c2f7887d2c9b7be8412dd5b692403b8f2255e1",
+      "package.json": "93631afe2c25da64b0d453bfa37062c6b8108d142a7f6dabbeb1fbec9a7efb61",
+      "src/App.tsx": "fad2aeb6e273c88ca07ef66bc9ec4c115c982d168035ade52981e90a6ff85b99",
+      "src/components/Document.tsx": "5f78d96c24a133ba8eeb15733c2d2b21df4951a7425fd8b0b1e0a3a70df32768",
+      "src/main.tsx": "a6bcae9c4f04d6ff36406b2966379834342b41b08b83ba7bd0334712d6cf87f0",
+      "src/styles.css": "50586dad9b77d3bd41d1d3d29618e0a749a8a08ba98db7b53794239ac8b1840b",
+      "tsconfig.json": "56e15b8e6abbb93c611a6a71bcd909d8198338571628fbdf5557faffaafdfd90",
+      "vite.config.ts": "e3c0a62383df05561150c08cfad32a84262c0050d3acd483d66999a8a16fbfe0"
+    },
+    "reactProjectDiag": 0
+  },
+  "v41-layers/paint-effects.json": {
+    "html": {
+      "index.html": "46e03eb51db9d02e5f13ddfedcfa1f9ab697a2dc1b3400bcfa01efb761ad8880",
+      "index.css": "9676f444a4d2987da7b5e2a3b4a3cd758cd9c19080dc6e112b4e13d9687695d7"
+    },
+    "htmlDiag": 3,
+    "react": {
+      "Document-doc-paint-effects.tsx": "4213e9c497323636e71b7461cec68d1d7d3608918deef437896e0aeb67cab918"
+    },
+    "reactDiag": 3,
+    "tailwind": {
+      "MAPPING.md": "1ddcdc23e4e13886702b72816a0a81ecfcf47da328316a5b740089722d3f9840",
+      "README.md": "deaaa75cb1da611478a9f5450d5f0f7b37f1fedf55e01c6d31d1496e8cae258d",
+      "index.html": "ed3e2cdada81d1b672cb40e650ec20ad30209bcd86a4f5c95e1fbb02363170ce",
+      "package.json": "6d6dd9062c84d0870f99884a7ba414046b4562e990f04178190050e8325b0751",
+      "tailwind.css": "dae491581b0be8f648e84a60fbeafe936589d16781c76313b4a757d42563ca6b"
+    },
+    "tailwindDiag": 12,
+    "reactProject": {
+      "README.md": "2eabdfac5d59e3b33cc46983a2cf4365b0fe3786e2996b551afd03b7fec6e078",
+      "index.html": "c3f08ee57d48117c95a57cc62eba8603f217606b1570ce99f14ddf39d08374b0",
+      "package.json": "d0f809d2908ddc794edf0233833db0d86936c8dba6d827af34f3a4d334abb399",
+      "src/App.tsx": "722c24d0a8a68763cbe519deee31f93d32194ea6b01c2b7451dce8d38aa9ffc2",
+      "src/components/Document.tsx": "4213e9c497323636e71b7461cec68d1d7d3608918deef437896e0aeb67cab918",
+      "src/main.tsx": "a6bcae9c4f04d6ff36406b2966379834342b41b08b83ba7bd0334712d6cf87f0",
+      "src/styles.css": "50586dad9b77d3bd41d1d3d29618e0a749a8a08ba98db7b53794239ac8b1840b",
+      "tsconfig.json": "56e15b8e6abbb93c611a6a71bcd909d8198338571628fbdf5557faffaafdfd90",
+      "vite.config.ts": "e3c0a62383df05561150c08cfad32a84262c0050d3acd483d66999a8a16fbfe0"
+    },
+    "reactProjectDiag": 3
+  },
+  "v41-layers/paint-letter-effects.json": {
+    "html": {
+      "index.html": "7c9bdf975aa96614c54731dc7ac6be74246c1fe5d63f84dd184f67a4d99b9d36",
+      "index.css": "3a1bab504e4ec347cce74af45ae04445b02a2c37caedd225ad9d73860d41f060"
+    },
+    "htmlDiag": 2,
+    "react": {
+      "Document-doc-paint-letter-effects.tsx": "08f3c4bc6e62ff757df82a3e32a3354088ec7a9c3ac1f00599338b56932a11d2",
+      "Document-doc-paint-letter-effects.react.css": "9e21d54d0249a8a9b3230123d4700316bb47464f4aaad173b9a9f302fc95b431"
+    },
+    "reactDiag": 2,
+    "tailwind": {
+      "MAPPING.md": "24fb01740bb62b96bb6bbd48bf0b07e7d0aeb82a193cced579a50cc212c3606b",
+      "README.md": "deaaa75cb1da611478a9f5450d5f0f7b37f1fedf55e01c6d31d1496e8cae258d",
+      "index.html": "b8e415348b5775bc6ccbf98021b976b78a556bd8be43306c0098946d22bec1c0",
+      "package.json": "6d6dd9062c84d0870f99884a7ba414046b4562e990f04178190050e8325b0751",
+      "tailwind.css": "e709b723292d4fe076aceed41391b6360b954f695bb71174623eebdee16c62c2"
+    },
+    "tailwindDiag": 7,
+    "reactProject": {
+      "README.md": "f88408693490ed51483731f93ca98e2459ae062a337b6ce0fd3e1ac388a9b64f",
+      "index.html": "539f9ff444cbf7d22ed6e1f3afceb642935e7f5a80e8190ff280505d44f70cf4",
+      "package.json": "e1a6852b7e4d48f724d2251e1fc1c00e97f7c6f342b36a5a09e0061c873a14b9",
+      "src/App.tsx": "a569ec8974d610e376b80b7c807b45627d86d9accfdbfe47bc56cb51164ddb7f",
+      "src/components/Document.tsx": "a5dd12bde623e6fbd94bf0394c731ddaa51a469ba6cb5628348973879b91fecf",
+      "src/main.tsx": "a6bcae9c4f04d6ff36406b2966379834342b41b08b83ba7bd0334712d6cf87f0",
+      "src/styles.css": "50586dad9b77d3bd41d1d3d29618e0a749a8a08ba98db7b53794239ac8b1840b",
+      "tsconfig.json": "56e15b8e6abbb93c611a6a71bcd909d8198338571628fbdf5557faffaafdfd90",
+      "vite.config.ts": "e3c0a62383df05561150c08cfad32a84262c0050d3acd483d66999a8a16fbfe0"
+    },
+    "reactProjectDiag": 2
+  },
+  "v41-layers/paint-on-content.json": {
+    "html": {
+      "index.html": "6071e95ddf5c55256dfce65a08fe5bd38bd712ac7f7836a576c5a632e20b4976",
+      "index.css": "059697a2e7220092f227ac3ecba89e1c28fcbb784254081f520338720ba361d4"
+    },
+    "htmlDiag": 2,
+    "react": {
+      "Document-doc-paint-on-content.tsx": "011f9161f4b48a5491390baf05c3eb74a15981d66ca60e3608da1e61099d254a",
+      "Document-doc-paint-on-content.react.css": "68b131b196be5c2557ce3bf2484c87cb855bd22de40b03840e6163b3fa119edc"
+    },
+    "reactDiag": 2,
+    "tailwind": {
+      "MAPPING.md": "856b4c4a32a7cbfdc15ffd7f60f7c7cc3e472f124dfb134ad6c82d9e30f4bfa5",
+      "README.md": "deaaa75cb1da611478a9f5450d5f0f7b37f1fedf55e01c6d31d1496e8cae258d",
+      "index.html": "cc8bf98658ce68cfa3b5da55a7f2d323431e4913d08a4c8ca52967f6e7784a3a",
+      "package.json": "6d6dd9062c84d0870f99884a7ba414046b4562e990f04178190050e8325b0751",
+      "tailwind.css": "cf2b252055a56ec7a4fa970aaad5e7da216f8109ae55fe70aff6bcd0234e4d13"
+    },
+    "tailwindDiag": 14,
+    "reactProject": {
+      "README.md": "16e79884035dd2f38c0b8b07aabdf996b12c8ceed5b056ad6c9431d05a4774e1",
+      "index.html": "8bfed177d38e27624e82cf7c9a6d3adae9213ae786c8a3555f8a2a17f749efda",
+      "package.json": "1c600a9ef2d4f7eb22b3aa12e31e756ab2e6a750fe6d6a2c97a9d7d2c7f80c9e",
+      "src/App.tsx": "28eb27ee70ea05afd383b5b6cedb36876e0d87138c320af5c635314db83909c8",
+      "src/components/Document.tsx": "f2b8d21dac8cf4adc776cd693f5ff8b815d8b11ced6656baf0e152dbf54c4fbd",
+      "src/main.tsx": "a6bcae9c4f04d6ff36406b2966379834342b41b08b83ba7bd0334712d6cf87f0",
+      "src/styles.css": "212a7cd851b4d306c46e7bfdca62d3380c7ffe844ce9137a3015fb646465dbbe",
+      "tsconfig.json": "56e15b8e6abbb93c611a6a71bcd909d8198338571628fbdf5557faffaafdfd90",
+      "vite.config.ts": "e3c0a62383df05561150c08cfad32a84262c0050d3acd483d66999a8a16fbfe0"
+    },
+    "reactProjectDiag": 2
+  },
+  "v41-layers/paint-strokes.json": {
+    "html": {
+      "index.html": "06d2e2ff2e979b4866c14d6ab2762dd051e90fd0ca726ec96c5acad98639615d",
+      "index.css": "d8ea680f30d0f857ff660038bcd7321f2d12eb1a159d3d4281cd4166a52d0a2d"
+    },
+    "htmlDiag": 1,
+    "react": {
+      "Document-doc-paint-strokes.tsx": "852919defc39142d83fd092aa435d866ee948b1bea1eeff8591cdeac67cd3706",
+      "Document-doc-paint-strokes.react.css": "affaeeeec200c9856522552fe80c78a649fe9fa4bdc996d31aa8aac93cad04c7"
+    },
+    "reactDiag": 1,
+    "tailwind": {
+      "MAPPING.md": "b67d4b3963a368d4dcb025e2d734c54f6325f61eb44174d3d4131e1d9aa6dc3e",
+      "README.md": "deaaa75cb1da611478a9f5450d5f0f7b37f1fedf55e01c6d31d1496e8cae258d",
+      "index.html": "48e9108cfddbdc2c48ad3ec3bdc9fa3a99ac46d9c9f176febb18ab7474af2c58",
+      "package.json": "6d6dd9062c84d0870f99884a7ba414046b4562e990f04178190050e8325b0751",
+      "tailwind.css": "71937af1ca573b0888208a20ceac8a49671c79c2b138871c93a9059e51cea6ad"
+    },
+    "tailwindDiag": 3,
+    "reactProject": {
+      "README.md": "5c9a37fd40ed3847061c8629d3bf50a2db80298303f1906c4012aa0a05231b0d",
+      "index.html": "bd18f5c0e45e526ded11b1856dc074def9abed66c00440a6ba5c1db4c2f8b6de",
+      "package.json": "872a73efd3445fee8608c1658a64f17bc619066bba9eee23cebe6dd21df25f3b",
+      "src/App.tsx": "abe89877bb63c0f9820e296da82a8a073aa90e486f008d3b0da65fc68e899363",
+      "src/components/Document.tsx": "37c7fd1db000919307ae741e78ea4b8e2cf89e5ddc5522fb796d558f84f69189",
+      "src/main.tsx": "a6bcae9c4f04d6ff36406b2966379834342b41b08b83ba7bd0334712d6cf87f0",
+      "src/styles.css": "346441496b55e2984d18d63649df4fb2f690c5096fd1a0b60356f31c81dec972",
+      "tsconfig.json": "56e15b8e6abbb93c611a6a71bcd909d8198338571628fbdf5557faffaafdfd90",
+      "vite.config.ts": "e3c0a62383df05561150c08cfad32a84262c0050d3acd483d66999a8a16fbfe0"
+    },
+    "reactProjectDiag": 1
+  },
+  "v41-layers/text-spacing.json": {
+    "html": {
+      "index.html": "febd83475e825b26c14ac2682761db9ea98fde9061bf2cf67ff162d9a40ecf3f",
+      "index.css": "15138a671ca1e64fc9ad69c4a7e79751c320de145ce2da94a6aede546f575703"
+    },
+    "htmlDiag": 1,
+    "react": {
+      "Document-doc-text-spacing.tsx": "0397bab3f5e76ec7d3a63f1da5cb471022d35b27ada0a7f89cd2f64bb82e8b50",
+      "Document-doc-text-spacing.react.css": "9e21d54d0249a8a9b3230123d4700316bb47464f4aaad173b9a9f302fc95b431"
+    },
+    "reactDiag": 1,
+    "tailwind": {
+      "MAPPING.md": "7e593a71d1891ed73c0fb70fda36adb19e90f183a4d8f03493dab2dad35feb3a",
+      "README.md": "deaaa75cb1da611478a9f5450d5f0f7b37f1fedf55e01c6d31d1496e8cae258d",
+      "index.html": "96571867bcfd06ce4ca775903d62350568685191c969e4ba111025a4c457c903",
+      "package.json": "6d6dd9062c84d0870f99884a7ba414046b4562e990f04178190050e8325b0751",
+      "tailwind.css": "423374cc4f640a8f41a4a23a85114330793e278da59e68bb4cf3507386ddd7a2"
+    },
+    "tailwindDiag": 6,
+    "reactProject": {
+      "README.md": "4997e9452f4545ad4b730de5fb0a2ce123be82772f7a06a14cd3b6e1de3abc3d",
+      "index.html": "2f2403e20251af6324642ffd0374ba7d65cf03ae836be654eb57a14b05e46963",
+      "package.json": "2f80d6b63fca01ac6e5614a1124a4b0674202fb43c2a689182416273c4b79b7c",
+      "src/App.tsx": "30dcb6af90cc7b9718505880a4158395cdc4bb4373348ed43407e0cb3fd9cd22",
+      "src/components/Document.tsx": "32f10989608b4802cd2c72094988580475d7ca64e88240616596613f4d6a6a24",
+      "src/main.tsx": "a6bcae9c4f04d6ff36406b2966379834342b41b08b83ba7bd0334712d6cf87f0",
+      "src/styles.css": "50586dad9b77d3bd41d1d3d29618e0a749a8a08ba98db7b53794239ac8b1840b",
+      "tsconfig.json": "56e15b8e6abbb93c611a6a71bcd909d8198338571628fbdf5557faffaafdfd90",
+      "vite.config.ts": "e3c0a62383df05561150c08cfad32a84262c0050d3acd483d66999a8a16fbfe0"
+    },
+    "reactProjectDiag": 1
+  },
+  "v41-lists/lists.json": {
+    "html": {
+      "index.html": "b40c766dcbeb55ed51f2ec9072f71f16ed768e61ed340a65446e62dda913af85",
+      "index.css": "4a56385e22794d0e83ae82b735dbe3ad9ca905a94e13efca9991294792365b46"
+    },
+    "htmlDiag": 1,
+    "react": {
+      "Document-doc-lists.tsx": "f19f4d75b613793cbc7d2f83b23360cf5bc7f719b8381c2bead472fd5b8cd867",
+      "Document-doc-lists.react.css": "b18e443097543ad299da4d3e8818b3db4a72ab3319063150bb57f246de0115e8"
+    },
+    "reactDiag": 1,
+    "tailwind": {
+      "MAPPING.md": "93886777ff11ddf677a07c737efaf25261dca98e44d96d4bcf630accddfac7d8",
+      "README.md": "f9150b316ff1c61e8355d2764adf1b56ea1b7ebf879639e088f2a296185c2906",
+      "index.html": "4739f0b74ca628fee218e25aae0ec2ff8db5bd51b8ce90287cd31dfeb6a1ba5e",
+      "package.json": "6d6dd9062c84d0870f99884a7ba414046b4562e990f04178190050e8325b0751",
+      "tailwind.css": "0c805d94e752d74be6dc468e92819bd93efda24dbcc7e33718d11adfcbd7f7f5"
+    },
+    "tailwindDiag": 7,
+    "reactProject": {
+      "README.md": "3f044d32c962d2d5d76149f517e35483cc1ef5d1aeb987014f9578d6680f0c1e",
+      "index.html": "7b89ccdd997689789c0d1643a9565a2f04b2278bbf203f4bcffbde0139f252f9",
+      "package.json": "b1295d6fb3141b47aaae2ac513817b63d34dcb348cb048ce5d37d4a5560ae419",
+      "src/App.tsx": "433f215b56e4b1482d3620693b34fd2ba010edadee6ba3551306c3ccfe806499",
+      "src/components/Document.tsx": "e1f0f0975ef0062bac3ccb94e700eeeacf567b2f8ca1a5187c76afd3ce2b147e",
+      "src/main.tsx": "a6bcae9c4f04d6ff36406b2966379834342b41b08b83ba7bd0334712d6cf87f0",
+      "src/styles.css": "ca58ee05d4ee26aad109311ebdc9e5837116229ba3ae6a1affb4a3a26dcdac91",
+      "tsconfig.json": "56e15b8e6abbb93c611a6a71bcd909d8198338571628fbdf5557faffaafdfd90",
+      "vite.config.ts": "e3c0a62383df05561150c08cfad32a84262c0050d3acd483d66999a8a16fbfe0"
+    },
+    "reactProjectDiag": 1
+  },
+  "v41-paragraphs/paragraphs.json": {
+    "html": {
+      "index.html": "b9aa6e8ead510bba61e6668ae589c691a59fe31af7ecfe3c3eea78a494bfdfe9",
+      "index.css": "d8babc90500750818f09ec6377fd3c8e65dcc0bd7b4b4c46f792c68ce5ac4dc5"
+    },
+    "htmlDiag": 1,
+    "react": {
+      "Document-doc-paragraphs.tsx": "03a052b3885a5d0e38ebdb9580edb4f85e9043deca3945ba507545333ac3522e",
+      "Document-doc-paragraphs.react.css": "9e21d54d0249a8a9b3230123d4700316bb47464f4aaad173b9a9f302fc95b431"
+    },
+    "reactDiag": 1,
+    "tailwind": {
+      "MAPPING.md": "73632f5f31528bb88849f0eaa3977012968a3ba6d88afd68f68c71567622f624",
+      "README.md": "deaaa75cb1da611478a9f5450d5f0f7b37f1fedf55e01c6d31d1496e8cae258d",
+      "index.html": "9b31152385a66fcc3d8328151ddfd21411ba5196fc047d0dd91c2f860db9a43c",
+      "package.json": "6d6dd9062c84d0870f99884a7ba414046b4562e990f04178190050e8325b0751",
+      "tailwind.css": "332e64f4bdc1c6a8ff2535525e9236e42e9e8bf66256dc7c18c39c5f9b11013b"
+    },
+    "tailwindDiag": 10,
+    "reactProject": {
+      "README.md": "20b2cd18d0da3be3df0d691f48788d8e8dd4e7eb2ff3bf9ff9a353a4fa534e4c",
+      "index.html": "beb31d3bfe15a7dfb68842e7a0e214743b1222393c5f07f67f506ec32ed67225",
+      "package.json": "f7422c4f025da9c6082c4a40e05eb75ff84439dd43430b6987c22a9bf512bc1c",
+      "src/App.tsx": "9766bdc9a3ffb782aa0f218f12f70de6c42681b517bf3906f82c2f9cca7af50d",
+      "src/components/Document.tsx": "e368776fe936b8a029841767cf3b3c0fa397b53ccbc26b65d4011b495fe9bd60",
+      "src/main.tsx": "a6bcae9c4f04d6ff36406b2966379834342b41b08b83ba7bd0334712d6cf87f0",
+      "src/styles.css": "f37ea23c8cad884beefb155f1f326c5f4fecf154b8d43a6e6a5d3dee219689a0",
+      "tsconfig.json": "56e15b8e6abbb93c611a6a71bcd909d8198338571628fbdf5557faffaafdfd90",
+      "vite.config.ts": "e3c0a62383df05561150c08cfad32a84262c0050d3acd483d66999a8a16fbfe0"
+    },
+    "reactProjectDiag": 1
+  },
+  "v41-reading/reading.json": {
+    "html": {
+      "index.html": "9d95cefb24d48e19c6fa10322a435055f23b62a21f7671ac64b9d73cedb75716",
+      "index.css": "2358ef522f0fec57b72784c17d79e902e5795c56a84a0ee5c17bd0f8f74697a0"
+    },
+    "htmlDiag": 1,
+    "react": {
+      "Document-doc-reading.tsx": "e589f1f0a258f8afee2bbf25b4ced8f15a54f11a32f5eaa28c9201d2a77b1e40",
+      "Document-doc-reading.react.css": "9e21d54d0249a8a9b3230123d4700316bb47464f4aaad173b9a9f302fc95b431"
+    },
+    "reactDiag": 1,
+    "tailwind": {
+      "MAPPING.md": "e9a3a30dec3cc4ca7298549752103278775a969f29296a8f6d1c3c849de92c94",
+      "README.md": "f9150b316ff1c61e8355d2764adf1b56ea1b7ebf879639e088f2a296185c2906",
+      "index.html": "655de21ea64bc914ad31ed87d8187ae105c4c202267798bb62346397ec0f5961",
+      "package.json": "6d6dd9062c84d0870f99884a7ba414046b4562e990f04178190050e8325b0751",
+      "tailwind.css": "3c07462baeda439fee94bee43b8b2047663764cef593bfb11ad2f02b9a6a220c"
+    },
+    "tailwindDiag": 5,
+    "reactProject": {
+      "README.md": "28eadb660d1004d43916be097578ef497f1a2794eecf01fd30dd40777ca1c80e",
+      "index.html": "350dea6d4fa475bc96f619946041dc21c68197e2e873481e23cdb1244cf54bb0",
+      "package.json": "bf9a58ced2519c32fa0f6fdf1e1abb5cd1f2cca7e343dd8b92320533392299dd",
+      "src/App.tsx": "b7142cc0043ed596f596366f5084466965ff2b50af4e5b650e4d2f273e5b8139",
+      "src/components/Document.tsx": "d0cb9be7e5d41e9d7f20d108c545a8a1ac3c96c53b4d2bf07086a158233fe6b4",
+      "src/main.tsx": "a6bcae9c4f04d6ff36406b2966379834342b41b08b83ba7bd0334712d6cf87f0",
+      "src/styles.css": "8e60410cd93aa2c05d0d552b215a4ce24a1b22dfe2c6ba552c55e6c166dbef49",
+      "tsconfig.json": "56e15b8e6abbb93c611a6a71bcd909d8198338571628fbdf5557faffaafdfd90",
+      "vite.config.ts": "e3c0a62383df05561150c08cfad32a84262c0050d3acd483d66999a8a16fbfe0"
+    },
+    "reactProjectDiag": 1
+  },
+  "v41-structure/structure.json": {
+    "html": {
+      "index.html": "8314b576911a2bd0d2fe98d918cd198d6f9802d35cfc482ee9e2531489fb4434",
+      "index.css": "6fe4c3623e33dac7f954bec1f906812df19c57f986b5d553e2cf38ce4d040436"
+    },
+    "htmlDiag": 2,
+    "react": {
+      "Document-doc-structure.tsx": "9e17df3e298ebfb2cf821898dd653a66334621af967f06f8c49c5a4d71068847",
+      "Document-doc-structure.react.css": "9e21d54d0249a8a9b3230123d4700316bb47464f4aaad173b9a9f302fc95b431"
+    },
+    "reactDiag": 2,
+    "tailwind": {
+      "MAPPING.md": "9200257e52cc0281372484f5b400bfb1ffe287fd5ec8fbf798e44a35b24c15dd",
+      "README.md": "f9150b316ff1c61e8355d2764adf1b56ea1b7ebf879639e088f2a296185c2906",
+      "index.html": "7b2532a203c4995ae6aa3d9cd6b6d777d4bed2d4292f0842fe19d90b6aebd983",
+      "package.json": "6d6dd9062c84d0870f99884a7ba414046b4562e990f04178190050e8325b0751",
+      "tailwind.css": "10a530d038b3c90954725cd0357f44063d39b0b57e48878d25a2f433201a3e25"
+    },
+    "tailwindDiag": 8,
+    "reactProject": {
+      "README.md": "054a11803002756f374a7f1d67c5015d501b9dd2eb763ebd8df49f5df5adb941",
+      "index.html": "d9ef215e6275a1f870671d7ebbfbad3c658c15831e4705e49f90366f1d4974f6",
+      "package.json": "a71a91734c508325c6ed821cb986d81381ed498bd78dac94875fbb2c9ba2e776",
+      "src/App.tsx": "8f58cf574933399e645433feb60bfbe1c37e577348b4cdbf2fea0a58fd83c1ed",
+      "src/components/Document.tsx": "7f7bbe788bdcb8d485c8b4ade57ef34c974db9b9613477b1adcb9cd511de3db4",
+      "src/main.tsx": "a6bcae9c4f04d6ff36406b2966379834342b41b08b83ba7bd0334712d6cf87f0",
+      "src/styles.css": "ed374e01fca6534bf8b99ee49063e07a1f236705984ad917f161f83671a75d33",
+      "tsconfig.json": "56e15b8e6abbb93c611a6a71bcd909d8198338571628fbdf5557faffaafdfd90",
+      "vite.config.ts": "e3c0a62383df05561150c08cfad32a84262c0050d3acd483d66999a8a16fbfe0"
+    },
+    "reactProjectDiag": 2
+  },
+  "v41-text-runs/text-runs.json": {
+    "html": {
+      "index.html": "f7124772e6bb5033b72ae633d02c1d5027461d82b505a0a65c109a6e2d71f9d1",
+      "index.css": "44a5ff81cbc0aa8fe4c7c2bd04705031abc41f3a2f305032ccf2e9529e49a577"
+    },
+    "htmlDiag": 1,
+    "react": {
+      "Document-doc-text-runs.tsx": "783526fdc176386c839640c36e6fda2062eac78201e88379bb70b94453354691",
+      "Document-doc-text-runs.react.css": "9e21d54d0249a8a9b3230123d4700316bb47464f4aaad173b9a9f302fc95b431"
+    },
+    "reactDiag": 1,
+    "tailwind": {
+      "MAPPING.md": "7e302186c1b4d13f1fe93b4502a7d45768e6a8823fb879e7f12f5d2352c55087",
+      "README.md": "f9150b316ff1c61e8355d2764adf1b56ea1b7ebf879639e088f2a296185c2906",
+      "index.html": "346b74401a598fe6da7531ceac6251305462b110213bc1a123d15f221d4c043b",
+      "package.json": "6d6dd9062c84d0870f99884a7ba414046b4562e990f04178190050e8325b0751",
+      "tailwind.css": "d1ada810945db9f7d61d79885cad6cafe08d8c4ba9023dacaf5b35945e916b27"
+    },
+    "tailwindDiag": 6,
+    "reactProject": {
+      "README.md": "4e732c314d5b56069092cfd50474182b892788a3d4c164c4b76bfb06b7f50a6c",
+      "index.html": "56d081d2d0374731490959f0cfd8dfcad43a32393f2aa1268ef1754b3d86a454",
+      "package.json": "848410cbcf3f7c6725b208b52a4076cb832327cc2449d89042d03beb40bab66a",
+      "src/App.tsx": "685df25e3b6299c4185a1278e291c7252edbb9d2763046be5f7cd20cfc9770fa",
+      "src/components/Document.tsx": "78a681c968259cd5ab69adcbbbca7dd3246c968119e4c43d37544d59d422afa4",
+      "src/main.tsx": "a6bcae9c4f04d6ff36406b2966379834342b41b08b83ba7bd0334712d6cf87f0",
+      "src/styles.css": "13a0cc965e353d59d3aefc54c36f6e3dd85b91c50365553e365993ad8e583348",
+      "tsconfig.json": "56e15b8e6abbb93c611a6a71bcd909d8198338571628fbdf5557faffaafdfd90",
+      "vite.config.ts": "e3c0a62383df05561150c08cfad32a84262c0050d3acd483d66999a8a16fbfe0"
+    },
+    "reactProjectDiag": 1
+  }
+}
