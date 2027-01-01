@@ -30,6 +30,8 @@ fn stroke(thickness: f32, align: StrokeAlign) -> StrokeLayer {
         color: rgb(255, 0, 0),
         sides: None,
         dash_fit: None,
+        start_head: None,
+        end_head: None,
         paint: None,
         color_token: None,
         color_opacity: None,

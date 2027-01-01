@@ -324,6 +324,18 @@ pub(crate) const ADDED_FEATURES: &[AddedFeature] = &[
         component: paint_fields::no_component_field,
         document: reading::document_uses_language,
     },
+    AddedFeature {
+        name: crate::shapes::SHAPES_FEATURE,
+        node: crate::shapes::node_uses_shapes,
+        component: crate::shapes::component_uses_shapes,
+        document: crate::shapes::document_uses_shapes,
+    },
+    AddedFeature {
+        name: crate::path_box::PATH_BOX_FEATURE,
+        node: crate::path_box::node_uses_path_box,
+        component: crate::path_box::component_uses_path_box,
+        document: |_| false,
+    },
 ];
 
 /// The components of a document, those of releases too.
@@ -506,5 +518,37 @@ mod tests {
             ),
             [""; 0]
         );
+    }
+
+    #[test]
+    fn heads_away_from_a_layer_s_own_strokes_need_shapes() {
+        let needs = |change: &dyn Fn(&mut Value)| {
+            let mut doc = minimal();
+            change(&mut doc);
+            let document: Document = serde_json::from_value(doc).unwrap();
+            features_of(&document, ADDED_FEATURES).contains(&"shapes.1")
+        };
+        let strokes = |head: bool| {
+            let mut stroke = json!({
+                "id": "k", "visible": true, "thickness": 2, "align": "center",
+                "cap": "butt", "join": "miter", "dash": [],
+                "color": {"r": 0, "g": 0, "b": 0, "a": 255}
+            });
+            if head {
+                stroke["end_head"] = json!("arrow");
+            }
+            json!([stroke])
+        };
+        for head in [true, false] {
+            let styled = needs(&|doc| {
+                doc["styles"] = json!([{"id": "s", "name": "S", "kind": "appearance", "strokes": strokes(head)}]);
+            });
+            assert_eq!(styled, head, "a saved style");
+            let overridden = needs(&|doc| {
+                doc["manifest"]["pages"][0]["nodes"][0]["overrides"] =
+                    json!({"layer.surface.strokes": strokes(head)});
+            });
+            assert_eq!(overridden, head, "an instance");
+        }
     }
 }

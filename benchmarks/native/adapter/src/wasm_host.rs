@@ -850,6 +850,95 @@ pub unsafe extern "C" fn lh_withhold(in_ptr: *const u8, in_len: u32) -> i32 {
     }
 }
 
+#[derive(Deserialize)]
+struct OutlineRequest {
+    document: Value,
+    /// The same document as a file holds it, for the layout.
+    #[serde(default)]
+    file: Option<Value>,
+    node_id: String,
+}
+
+#[derive(Deserialize)]
+struct FlattenRequest {
+    document: Value,
+    /// The same document as a file holds it, for the layout.
+    #[serde(default)]
+    file: Option<Value>,
+    layer_ids: Vec<String>,
+}
+
+/// Outline the first visible stroke of one layer of a document, as a plan of
+/// ordinary operations plus the list of what goes. Status `0` is the plan;
+/// status `1` is `{"ok":false,"code","error"}`. Needs no session.
+///
+/// # Safety
+/// Same as [`lh_bidi`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lh_outline_stroke(
+    in_ptr: *const u8,
+    in_len: u32,
+    out_ptr: *mut u32,
+    out_len: *mut u32,
+) -> i32 {
+    let parsed = if in_ptr.is_null() {
+        Err("empty request".to_string())
+    } else {
+        let bytes = unsafe { std::slice::from_raw_parts(in_ptr, in_len as usize) };
+        serde_json::from_slice::<OutlineRequest>(bytes).map_err(|err| err.to_string())
+    };
+    let (status, json) = match parsed {
+        Ok(request) => match crate::outline_commands::outline_stroke_plan(
+            &crate::outline_commands::with_file_form(request.document, request.file),
+            &request.node_id,
+        ) {
+            Ok(plan) => (0, plan.to_json().to_string()),
+            Err(err) => (
+                1,
+                serde_json::json!({ "ok": false, "code": err.code(), "error": err.to_string() })
+                    .to_string(),
+            ),
+        },
+        Err(message) => (1, error_json(&message)),
+    };
+    unsafe { write_out(out_ptr, out_len, &json) };
+    status
+}
+
+/// Flatten sibling layers of a document into the first, as a plan of
+/// ordinary operations plus the list of what goes. Status and shape as
+/// [`lh_outline_stroke`]. Needs no session.
+///
+/// # Safety
+/// Same as [`lh_bidi`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lh_flatten(
+    in_ptr: *const u8,
+    in_len: u32,
+    out_ptr: *mut u32,
+    out_len: *mut u32,
+) -> i32 {
+    let parsed = if in_ptr.is_null() {
+        Err("empty request".to_string())
+    } else {
+        let bytes = unsafe { std::slice::from_raw_parts(in_ptr, in_len as usize) };
+        serde_json::from_slice::<FlattenRequest>(bytes).map_err(|err| err.to_string())
+    };
+    let (status, json) = match parsed {
+        Ok(request) => {
+            let document = crate::outline_commands::with_file_form(request.document, request.file);
+            let ids: Vec<&str> = request.layer_ids.iter().map(String::as_str).collect();
+            match crate::outline_commands::flatten_plan(&document, &ids) {
+                Ok(plan) => (0, plan.to_json().to_string()),
+                Err(err) => (1, serde_json::json!({ "ok": false, "code": err.code(), "error": err.to_string() }).to_string()),
+            }
+        }
+        Err(message) => (1, error_json(&message)),
+    };
+    unsafe { write_out(out_ptr, out_len, &json) };
+    status
+}
+
 /// Drop the live session and its raster buffers.
 #[unsafe(no_mangle)]
 pub extern "C" fn lh_dispose() {

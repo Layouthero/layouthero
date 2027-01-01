@@ -5,9 +5,11 @@
 import { retargetLinks } from "./links";
 import { drawingBoxError, type DrawingBox } from "./icons";
 import { itemTokensError } from "./surfaceTokens";
+import { pathBoxError, type PathBoxSize } from "./pathBox";
 import type { Batch } from "./commands";
 import type { Document, Id, Node } from "./index";
 import { normalizedPaintFields } from "./paintFields";
+import { STROKE_HEADS, type StrokeHead } from "./shapes";
 import { moveVisualCaret, type BidiResolver } from "./bidiCaret";
 
 export interface Rgba {
@@ -138,6 +140,9 @@ export interface StrokeLayer extends ColorRef {
   dash_fit?: "corners";
   /** Painted in place of `color`, over the outer edge of the stroke (`paint.strokes.2`). */
   paint?: StrokePaint;
+  /** A head where an open run begins and ends, sized from the width (`shapes.1`). */
+  start_head?: StrokeHead;
+  end_head?: StrokeHead;
 }
 
 export interface ShadowEffect extends ColorRef {
@@ -260,6 +265,8 @@ export interface NodeSurface {
   on_content?: true | null;
   /** The grid the curves are written on; they are drawn to fit the layer's box (`icons.1`). */
   drawing_box?: DrawingBox | null;
+  /** The size the points of a path were written for; they are drawn times box/path_box (`paint.path-box.1`). */
+  path_box?: PathBoxSize | null;
   /** All closed outlines are filled together, so one inside another cuts a hole (`icons.1`). */
   fill_rule?: "nonzero" | null;
 }
@@ -499,7 +506,7 @@ export function validateSurfaceRaw(raw: unknown, context: string): string | null
   if (surface.path_open != null && typeof surface.path_open !== "boolean") {
     return `${context}.surface.path_open must be a boolean`;
   }
-  const grid = drawingBoxError(surface.drawing_box);
+  const grid = drawingBoxError(surface.drawing_box) ?? pathBoxError(surface);
   if (grid) return `${context}.surface.${grid}`;
   return itemTokensError(surface, context);
 }
@@ -556,6 +563,11 @@ function paintError(value: unknown, path: string): string | null {
 
 function strokeFieldsError(stroke: Record<string, unknown>, path: string): string | null {
   const { sides, dash_fit: fit, paint } = stroke;
+  for (const end of ["start_head", "end_head"] as const) {
+    if (stroke[end] !== undefined && !(STROKE_HEADS as readonly unknown[]).includes(stroke[end])) {
+      return `${path}.${end} must be arrow, triangle, circle, diamond or bar`;
+    }
+  }
   if (sides !== undefined) {
     // Each side once, in the order of STROKE_SIDES.
     const places = Array.isArray(sides) ? sides.map((side) => (STROKE_SIDES as readonly unknown[]).indexOf(side)) : [];
@@ -1501,6 +1513,7 @@ export function normalizedSurface(surface: NodeSurface | null | undefined): Node
   if (surface.on_content) out.on_content = true;
   // Kept as written: a value that was never valid has no effect (see icons.ts).
   if (surface.drawing_box != null) out.drawing_box = surface.drawing_box;
+  if (surface.path_box != null) out.path_box = surface.path_box;
   if (surface.fill_rule != null) out.fill_rule = surface.fill_rule;
   const written = normalizedPaintFields(out);
   return Object.keys(written).length > 0 ? written : undefined;

@@ -13,7 +13,7 @@ const INSET_PX = 14;
 
 /** A layer with four corners of its own; a drawn path has none. */
 export const hasCorners = (node: Node | undefined): node is Node =>
-  node !== undefined && (node.kind === "frame" || node.kind === "rect") && !node.surface?.curves?.length && !node.surface?.network;
+  node !== undefined && (node.kind === "frame" || node.kind === "rect") && !node.shape && !node.surface?.curves?.length && !node.surface?.network;
 
 /** The middles of the handles inside the box, in pixels of the screen; none on a small box. */
 export function roundingHandles(width: number, height: number, zoom: number, radii: CornerRadii["radii"]): Array<{ corner: Corner; x: number; y: number }> {

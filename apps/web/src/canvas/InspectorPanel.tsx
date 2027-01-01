@@ -77,6 +77,7 @@ import { bindNodeTokenCommand } from "./tokenCommand.ts";
 import { ComponentInstanceInspector } from "./ComponentInstanceInspector.tsx";
 import { SelectionValuesRequestContext, SelectionValuesSection } from "./SelectionValuesSection.tsx";
 import { IconSection } from "./IconSection.tsx";
+import { ShapeSection, hasShapeSection } from "./ShapeInspector.tsx";
 import { MultiSelectionInspector } from "./MultiSelectionInspector.tsx";
 import { ExportSection } from "../export/rows/ExportSection.tsx";
 import type { ExportFiles } from "../export/rows/useRowExport.ts";
@@ -284,7 +285,7 @@ function arrangeTools(
 type InspectorTab = "design" | "prototype" | "code";
 const TABS: readonly InspectorTab[] = ["design", "prototype", "code"];
 
-const InspectorBody: React.FC<InspectorPanelProps & Pick<WidthTargetProps, "rangeBoxes"> & { tab: InspectorTab; ranges?: React.ReactNode; rareRanges?: React.ReactNode }> = ({
+const InspectorBody: React.FC<InspectorPanelProps & Pick<WidthTargetProps, "rangeBoxes"> & { tab: InspectorTab; editsRange?: boolean; ranges?: React.ReactNode; rareRanges?: React.ReactNode }> = ({
   tab,
   document,
   pageId,
@@ -311,6 +312,7 @@ const InspectorBody: React.FC<InspectorPanelProps & Pick<WidthTargetProps, "rang
   guide,
   onGuideChange,
   exportFiles,
+  editsRange = false,
   ranges,
   rareRanges,
 }) => {
@@ -1363,7 +1365,7 @@ const InspectorBody: React.FC<InspectorPanelProps & Pick<WidthTargetProps, "rang
     <p className="lh-inspector-selection lh-sr-only">{t("inspector.selected", { name: node.name, kind: layerKindText(t, node.kind) })}</p>
   );
   // V5-F09: an icon is a drawing, which has no corners to round.
-  const hasCorners = (node.kind === "frame" || node.kind === "rect") && !node.surface?.drawing_box;
+  const hasCorners = (node.kind === "frame" || node.kind === "rect") && !node.surface?.drawing_box && !node.shape;
   // A token gives the corners it is drawn with; a number typed here replaces the token.
   const corners = resolveNodeCorners(document, node, artworkTheme) ?? node.surface?.corners ?? DEFAULT_CORNERS;
   const oneRadius = corners.radii.every((radius) => radius === corners.radii[0]) ? corners.radii[0] : null;
@@ -1885,6 +1887,9 @@ const InspectorBody: React.FC<InspectorPanelProps & Pick<WidthTargetProps, "rang
       <LayoutItemInspector document={document} nodes={[node]} disabled={disabled} apply={apply} onInvalid={reportError} onInfo={reportInfo} />
       <SelectionValuesSection document={document} pageId={pageId} selection={selection} sceneNodes={sizeNodes} onCommand={onCommand} onPreview={onPreview} onStatus={onStatus} onSelectionChange={onSelectionChange} />
       <IconSection document={document} nodes={[node]} disabled={disabled} apply={(batch) => apply({ ok: true, batch })} onError={reportError} onInfo={reportInfo} withColor={false} />
+      {hasShapeSection(node) ? (
+        <ShapeSection document={document} node={node} size={shown} editsRange={editsRange} disabled={disabled} apply={(batch) => apply({ ok: true, batch })} onError={reportError} />
+      ) : null}
       <InspectorSection id="appearance" title={t("inspector.heading.appearance")} open>
         <OpacityField document={document} pageId={pageId} sceneNodes={sizeNodes} nodes={[node]} disabled={disabled} apply={apply} onError={reportError} />
         {node.kind === "frame" ? <ClipContentField document={document} frames={[node]} disabled={disabled} apply={apply} /> : null}
@@ -2880,6 +2885,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps & WidthTargetProps> = 
           <InspectorBody
             {...props}
             tab={tab}
+            editsRange={rangeId !== null}
             rangeBoxes={rangeId ? props.rangeBoxes : null}
             ranges={hasRanges && selected ? ranges("target") : null}
             rareRanges={selected ? ranges("manage") : null}

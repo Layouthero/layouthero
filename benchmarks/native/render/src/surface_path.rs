@@ -19,6 +19,8 @@ use crate::surface_paint::{
 use lh_core::Geometry;
 use lh_core::Paint;
 use lh_core::icons::{drawing_box_of, fills_nonzero, fit_drawing};
+use lh_core::path_box::stretched_surface;
+use lh_core::shapes::{HeadMark, has_heads, head_geometry};
 use lh_core::surface::{
     CubicCurve, FillPaint, NodeSurface, Rgba, StrokeAlign, StrokeLayer, StrokeSide, Vec2,
     VectorNetwork, VectorRegion, cubic_at,
@@ -143,6 +145,16 @@ impl Run {
 /// The edges of the regions that no other region lies along, and whether each is a whole loop.
 type Rim = Vec<(Vec<(f32, f32)>, bool)>;
 
+/// Whether a curve is a line with its handles at the thirds, as a computed outline writes it.
+fn is_straight(curve: &CubicCurve) -> bool {
+    let at = |handle: Vec2, part: f32| {
+        let x = curve.p0.x + (curve.p1.x - curve.p0.x) * part;
+        let y = curve.p0.y + (curve.p1.y - curve.p0.y) * part;
+        (handle.x - x).abs() <= 0.002 && (handle.y - y).abs() <= 0.002
+    };
+    at(curve.c1, 1.0 / 3.0) && at(curve.c2, 2.0 / 3.0)
+}
+
 /// The runs of the curves and network of a surface: curves, then edges outside every region, then
 /// the loops of the regions. Beside them the rim of the network.
 ///
@@ -185,9 +197,15 @@ fn path_runs_and_rim(surface: &NodeSurface) -> (Vec<Run>, Rim) {
                 };
                 (run, start)
             });
-            run.steps.push(RunStep::Cubic([
-                curve.c1.x, curve.c1.y, curve.c2.x, curve.c2.y, curve.p1.x, curve.p1.y,
-            ]));
+            // The sides of a computed outline are lines, however long (`shapes.1`).
+            run.steps
+                .push(if surface.computed_outline && is_straight(curve) {
+                    RunStep::Line(curve.p1.x, curve.p1.y)
+                } else {
+                    RunStep::Cubic([
+                        curve.c1.x, curve.c1.y, curve.c2.x, curve.c2.y, curve.p1.x, curve.p1.y,
+                    ])
+                });
             *end = (curve.p1.x, curve.p1.y);
         }
         flush(&mut open, &mut runs);
@@ -421,7 +439,7 @@ fn unit(a: (f32, f32), b: (f32, f32)) -> Option<(f32, f32)> {
 }
 
 /// Shapes whose union is the stroke of one run (half width `half`).
-fn stroke_shapes(
+pub(crate) fn stroke_shapes(
     points: &[(f32, f32)],
     closed: bool,
     half: f32,
@@ -653,11 +671,80 @@ fn gradient_has_ink(gradient: &lh_core::surface::Gradient) -> bool {
     }
 }
 
+/// The line and the heads of one stroke with heads (`shapes.1`), in node px.
+pub(crate) struct Headed {
+    /// The runs the line is stroked along: each open end stops inside its head.
+    pub(crate) runs: Vec<Subpath>,
+    /// Convex pieces of the heads that are polygons.
+    pub(crate) polys: Vec<Vec<(f32, f32)>>,
+    /// The circle heads: centre and radius.
+    pub(crate) discs: Vec<((f32, f32), f32)>,
+}
+
+/// `None` for a stroke without heads.
+pub(crate) fn headed(surface: &NodeSurface, stroke: &StrokeLayer) -> Option<Headed> {
+    if !has_heads(stroke) {
+        return None;
+    }
+    let line = head_geometry(
+        surface,
+        stroke.thickness,
+        stroke.start_head.as_deref(),
+        stroke.end_head.as_deref(),
+    );
+    let trimmed = NodeSurface {
+        curves: line.curves,
+        network: line.network,
+        path_open: surface.path_open,
+        ..NodeSurface::default()
+    };
+    let mut polys = Vec::new();
+    let mut discs = Vec::new();
+    for mark in line.marks {
+        match mark {
+            HeadMark::Circle { center, radius } => discs.push(((center.x, center.y), radius)),
+            HeadMark::Polygon(points) => {
+                let points: Vec<(f32, f32)> = points.iter().map(|p| (p.x, p.y)).collect();
+                // Pieces are convex: a head with a notch is two triangles from its tip.
+                if let [tip, left, notch, right] = points[..]
+                    && !is_convex(&points)
+                {
+                    polys.push(vec![tip, left, notch]);
+                    polys.push(vec![tip, notch, right]);
+                } else {
+                    polys.push(points);
+                }
+            }
+        }
+    }
+    Some(Headed {
+        runs: path_geometry(&trimmed).subpaths,
+        polys,
+        discs,
+    })
+}
+
+fn is_convex(points: &[(f32, f32)]) -> bool {
+    let count = points.len();
+    let (mut left, mut right) = (false, false);
+    for i in 0..count {
+        let (a, b, c) = (points[i], points[(i + 1) % count], points[(i + 2) % count]);
+        let turn = (b.0 - a.0) * (c.1 - b.1) - (b.1 - a.1) * (c.0 - b.0);
+        left |= turn > 0.0;
+        right |= turn < 0.0;
+    }
+    !(left && right)
+}
+
 /// Hit shape of a path node placed by `placement`; `None` without path
 /// geometry or with a degenerate matrix. `paint` is the node paint: a closed
 /// region is only a hit area when [`has_visible_fill`].
 #[must_use]
 pub fn hit_shape(surface: &NodeSurface, paint: &Paint, placement: &Placement) -> Option<HitShape> {
+    if let Some(stretched) = stretched_surface(surface, placement.rect.width, placement.rect.height)
+    {
+        return hit_shape(&stretched, paint, placement);
+    }
     let scale = placement.length_scale();
     if !has_path_geometry(surface) || scale <= 0.0 || !scale.is_finite() {
         return None;
@@ -670,11 +757,14 @@ pub fn hit_shape(surface: &NodeSurface, paint: &Paint, placement: &Placement) ->
     let map = |points: &[(f32, f32)]| -> Vec<(f32, f32)> {
         points.iter().copied().map(|p| placement.map(p)).collect()
     };
-    let regions = if has_visible_fill(paint, surface) {
+    let mut regions: Vec<Points> = if has_visible_fill(paint, surface) {
         geometry.regions.iter().map(|r| map(r)).collect()
     } else {
         Vec::new()
     };
+    if fills_nonzero(surface) && regions.len() > 1 {
+        regions = vec![joined(&regions)];
+    }
     let mut polys = Vec::new();
     let mut discs = Vec::new();
     for stroke in surface.strokes.iter().flatten() {
@@ -682,7 +772,18 @@ pub fn hit_shape(surface: &NodeSurface, paint: &Paint, placement: &Placement) ->
             continue;
         }
         let (cap, join) = (parse_cap(&stroke.cap), parse_join(&stroke.join));
-        for sub in &geometry.subpaths {
+        let heads = headed(surface, stroke);
+        for poly in heads.iter().flat_map(|heads| &heads.polys) {
+            polys.push(map(poly));
+        }
+        for (center, radius) in heads.iter().flat_map(|heads| &heads.discs) {
+            let (x, y) = placement.map(*center);
+            discs.push((x, y, radius * scale));
+        }
+        for sub in heads
+            .as_ref()
+            .map_or(&geometry.subpaths, |heads| &heads.runs)
+        {
             let one_sided =
                 sub.aligned && matches!(stroke.align, StrokeAlign::Inner | StrokeAlign::Outer);
             let half = if one_sided {
@@ -761,6 +862,32 @@ fn inside_of(rings: &[Points], together: bool, area: PixelArea) -> Mask {
     }
 }
 
+/// A circle head as a ring, for its grown shadow.
+pub(crate) fn circle_ring((cx, cy): (f32, f32), radius: f32) -> Points {
+    (0..64_u8)
+        .map(|i| {
+            let angle = f32::from(i) / 64.0 * std::f32::consts::TAU;
+            (cx + radius * angle.cos(), cy + radius * angle.sin())
+        })
+        .collect()
+}
+
+/// Rings that are filled together as one ring, so that a hole is one to a point test too. Each
+/// goes round from its start back to it; the ways between the starts are walked twice, once in each
+/// direction, and count for nothing.
+fn joined(rings: &[Points]) -> Points {
+    let mut out: Points = rings
+        .iter()
+        .flat_map(|ring| ring.iter().chain(ring.first()).copied())
+        .collect();
+    let starts: Vec<(f32, f32)> = rings
+        .iter()
+        .filter_map(|ring| ring.first().copied())
+        .collect();
+    out.extend(starts.iter().rev().skip(1));
+    out
+}
+
 /// Pixels of the closed rings grown by `spread` px (shrunk when negative).
 fn spread_rings(rings: &[Points], together: bool, spread: f32, area: PixelArea) -> Mask {
     let mask = inside_of(rings, together, area);
@@ -804,6 +931,8 @@ pub fn whole_ink(surface: &NodeSurface) -> (Paint, NodeSurface) {
         curves: surface.curves.clone(),
         network: surface.network.clone(),
         path_open: surface.path_open,
+        path_box: surface.path_box.clone(),
+        computed_outline: surface.computed_outline,
         drawing_box: surface.drawing_box.clone(),
         fill_rule: surface.fill_rule.clone(),
         strokes,
@@ -958,6 +1087,13 @@ pub fn paint_path_placed(
         );
         return;
     }
+    // Points written for another size are drawn times box/path_box (`paint.path-box.1`).
+    if let Some(stretched) = stretched_surface(surface, local.width, local.height) {
+        paint_path_placed(
+            buf, width, height, fill_box, placement, paint, &stretched, clip,
+        );
+        return;
+    }
     let (x, y, w, h) = fill_box;
     let scale = placement.length_scale();
     if scale <= 0.0 || !scale.is_finite() {
@@ -977,12 +1113,36 @@ pub fn paint_path_placed(
     };
     let regions =
         |laid: Laid| -> Vec<Points> { geometry.regions.iter().map(|r| place(r, laid)).collect() };
-    let subpaths = |laid: Laid| -> Vec<Subpath> {
-        let moved = geometry.subpaths.iter().map(|s| Subpath {
+    let placed_runs = |runs: &[Subpath], laid: Laid| -> Vec<Subpath> {
+        let moved = runs.iter().map(|s| Subpath {
             points: place(&s.points, laid),
             ..*s
         });
         moved.collect()
+    };
+    let subpaths = |laid: Laid| placed_runs(&geometry.subpaths, laid);
+    // The pieces of the heads of a stroke, placed.
+    let head_pieces = |heads: &Headed, laid: Laid| -> Vec<Piece> {
+        let discs = heads.discs.iter().map(|(center, radius)| {
+            let (x, y) = place(&[*center], laid)[0];
+            Piece::Disc((x, y), radius * scale / laid.step)
+        });
+        let polys = heads.polys.iter();
+        polys
+            .map(|poly| Piece::Poly(place(poly, laid)))
+            .chain(discs)
+            .collect()
+    };
+    // The heads of a stroke as an area of their own, grown by `spread` px of the grid.
+    let head_shape = |heads: &Headed, spread: f32, laid: Laid, area: PixelArea| -> Mask {
+        let rings: Vec<Points> = heads
+            .polys
+            .iter()
+            .cloned()
+            .chain(heads.discs.iter().map(|(c, r)| circle_ring(*c, *r)))
+            .map(|ring| place(&ring, laid))
+            .collect();
+        spread_rings(&rings, false, spread, area)
     };
     let strokes: Vec<&StrokeLayer> = surface
         .strokes
@@ -1025,7 +1185,7 @@ pub fn paint_path_placed(
         };
         let lines = |runs: &[Subpath], stroke: &StrokeLayer| {
             if stroke.thickness > 0.0 && !runs.is_empty() {
-                stroke_masks(runs, together, stroke, scale, area)
+                stroke_masks(runs, together, stroke, scale, area, Vec::new())
             } else {
                 Vec::new()
             }
@@ -1043,10 +1203,20 @@ pub fn paint_path_placed(
             } else {
                 Mask::of_rings(&[], area)
             };
-            return strokes
-                .iter()
-                .flat_map(|stroke| lines(&runs, &grown(stroke, stroke.thickness + 2.0 * spread)))
-                .fold(body, |shape, line| over(shape, &line));
+            return strokes.iter().fold(body, |mut shape, stroke| {
+                // Heads keep the size of the stroke that has them; `spread` grows their edge.
+                let heads = headed(surface, stroke);
+                if let Some(heads) = &heads {
+                    let marks = head_shape(heads, spread * scale, laid, area);
+                    shape = shape.combine(&marks, u8::max);
+                }
+                let wider = grown(stroke, stroke.thickness + 2.0 * spread);
+                let lines = match &heads {
+                    Some(heads) => lines(&placed_runs(&heads.runs, laid), &wider),
+                    None => lines(&runs, &wider),
+                };
+                lines.iter().fold(shape, over)
+            });
         }
         // Narrower: a fill and the lines around it are one shape, which gives way at its outer edge.
         let rim: Vec<(Points, bool)> = geometry
@@ -1076,7 +1246,17 @@ pub fn paint_path_placed(
             shape = lines(&closed, &around).iter().fold(shape, over);
         }
         for stroke in &strokes {
-            let loose = lines(&open, &grown(stroke, stroke.thickness + 2.0 * spread));
+            let wider = grown(stroke, stroke.thickness + 2.0 * spread);
+            let loose = match headed(surface, stroke) {
+                Some(heads) => {
+                    let marks = head_shape(&heads, spread * scale, laid, area);
+                    shape = shape.combine(&marks, u8::max);
+                    let mut runs = placed_runs(&heads.runs, laid);
+                    runs.retain(|run| !run.closed);
+                    lines(&runs, &wider)
+                }
+                None => lines(&open, &wider),
+            };
             shape = loose.iter().fold(shape, over);
             if stroke.dash.is_empty() || beyond(stroke) <= 0.0 {
                 continue;
@@ -1166,13 +1346,18 @@ pub fn paint_path_placed(
         .filter_map(|stroke| {
             // Like the fills of a path, the paint of its stroke is laid over its box on the canvas.
             let color = StrokeColor::of(stroke, surface, fill_box, scale, &clip)?;
-            let masks = stroke_masks(
-                &runs,
-                together,
-                stroke,
-                scale,
-                around(reach(widest), (0.0, 0.0)),
-            );
+            let area = around(reach(widest), (0.0, 0.0));
+            let masks = match headed(surface, stroke) {
+                Some(heads) => stroke_masks(
+                    &placed_runs(&heads.runs, still),
+                    together,
+                    stroke,
+                    scale,
+                    area,
+                    head_pieces(&heads, still),
+                ),
+                None => stroke_masks(&runs, together, stroke, scale, area, Vec::new()),
+            };
             Some((color, masks))
         })
         .flat_map(|(color, masks)| {
@@ -1311,11 +1496,14 @@ fn stroke_masks(
     stroke: &StrokeLayer,
     scale: f32,
     area: PixelArea,
+    heads: Vec<Piece>,
 ) -> Vec<(StrokeAlign, Mask)> {
     let StrokePieces {
-        centred,
+        mut centred,
         cut: loops,
     } = stroke_pieces(subpaths, together, stroke, scale);
+    // The heads are one coverage with the line, so a transparent colour is not doubled.
+    centred.extend(heads);
     let mut masks = Vec::new();
     if !centred.is_empty() {
         masks.push((StrokeAlign::Center, Mask::of_pieces(&centred, area)));
@@ -1725,7 +1913,7 @@ pub(crate) fn box_dashes(
         stroke.thickness * scale * (MITER_LIMIT + 1.0),
         (width, height),
     ));
-    let masks = stroke_masks(&[run], false, stroke, scale, area);
+    let masks = stroke_masks(&[run], false, stroke, scale, area, Vec::new());
     Some(
         masks
             .into_iter()
@@ -1741,6 +1929,115 @@ mod tests {
         FillLayer, FillPaint, ShadowEffect, StrokeAlign, StrokeLayer, VectorEdge, VectorVertex,
     };
 
+    #[test]
+    fn ring_regions_flatten_with_opposite_winding() {
+        let corners = lh_core::surface::CornerRadii {
+            radii: [10.0, 10.0, 10.0, 10.0],
+            smooth: 0.0,
+            proportion_lock: false,
+        };
+        let mut stroke = red_stroke(true);
+        stroke.thickness = 6.0;
+        let surface = NodeSurface {
+            corners: Some(corners.clone()),
+            curves: Some(crate::surface_outline::box_curves(
+                Some(&corners),
+                80.0,
+                80.0,
+            )),
+            strokes: Some(vec![stroke]),
+            ..Default::default()
+        };
+        let result = crate::surface_outline::outline_stroke(&surface, 80.0, 80.0).unwrap();
+        let filled = NodeSurface {
+            curves: Some(
+                result
+                    .curves
+                    .into_iter()
+                    .map(|mut curve| {
+                        for point in [&mut curve.p0, &mut curve.c1, &mut curve.c2, &mut curve.p1] {
+                            point.x += 10.0;
+                            point.y += 10.0;
+                        }
+                        curve
+                    })
+                    .collect(),
+            ),
+            fill_rule: Some(serde_json::Value::String("nonzero".into())),
+            fills: Some(vec![FillLayer {
+                id: "f".into(),
+                visible: true,
+                opacity: 1.0,
+                blend: "normal".into(),
+                paint: FillPaint::Solid {
+                    color: Rgba {
+                        r: 255,
+                        g: 0,
+                        b: 0,
+                        a: 255,
+                    },
+                    color_token: None,
+                    color_opacity: None,
+                },
+            }]),
+            ..Default::default()
+        };
+        let geometry = path_geometry(&filled);
+        assert_eq!(
+            geometry.regions.len(),
+            2,
+            "regions: {:?}",
+            geometry.regions.len()
+        );
+        let area = |region: &Vec<(f32, f32)>| {
+            region
+                .iter()
+                .zip(region.iter().cycle().skip(1))
+                .map(|(a, b)| a.0 * b.1 - b.0 * a.1)
+                .sum::<f32>()
+        };
+        let (outer, inner) = (&geometry.regions[0], &geometry.regions[1]);
+        println!(
+            "outer area {:.1} ({} pts), inner area {:.1} ({} pts)",
+            area(outer),
+            outer.len(),
+            area(inner),
+            inner.len()
+        );
+        assert!(area(outer).signum() != area(inner).signum());
+        let separate = crate::coverage::Mask::of_contours(&geometry.regions, (0, 0, 100, 100));
+
+        let separate_sum: f32 = (0..100u32)
+            .flat_map(|y| (0..100u32).map(move |x| (x, y)))
+            .map(|(x, y)| separate.at(x, y))
+            .sum();
+        println!("separate contours mask: coverage sum {separate_sum:.1}");
+        let separate_covered = (0..100u32)
+            .flat_map(|y| (0..100u32).map(move |x| (x, y)))
+            .filter(|(x, y)| separate.at(*x, *y) > 0.5)
+            .count();
+        println!("separate contours mask: {separate_covered} covered, sum {separate_sum:.1}");
+        assert!(
+            (1750.0..=1900.0).contains(&separate_sum),
+            "ring coverage sum {separate_sum}"
+        );
+        let joined_ring = joined(&geometry.regions);
+        let mask = crate::coverage::Mask::of_outlines(&[joined_ring], (0, 0, 100, 100));
+        let covered = (0..100u32)
+            .flat_map(|y| (0..100u32).map(move |x| (x, y)))
+            .filter(|(x, y)| mask.at(*x, *y) > 0.5)
+            .count();
+        let total = (0..100u32)
+            .flat_map(|y| (0..100u32).map(move |x| (x, y)))
+            .filter(|(x, y)| mask.at(*x, *y) > 0.0)
+            .count();
+        println!("joined mask: {covered} fully covered, {total} touched");
+        assert!(
+            (1750.0..=1900.0).contains(&(covered as f32)),
+            "joined mask covers {covered}"
+        );
+    }
+
     fn px(buf: &[u8], width: u32, x: u32, y: u32) -> [u8; 4] {
         let i = ((y * width + x) * 4) as usize;
         [buf[i], buf[i + 1], buf[i + 2], buf[i + 3]]
@@ -1748,6 +2045,8 @@ mod tests {
 
     fn red_stroke(visible: bool) -> StrokeLayer {
         StrokeLayer {
+            start_head: None,
+            end_head: None,
             id: "s".into(),
             visible,
             thickness: 2.0,
@@ -2917,5 +3216,19 @@ mod tests {
     fn an_icon_is_not_picked_by_its_lines() {
         let paint = Paint::None;
         assert!(hit_shape(&drawing(Some(1.0), false), &paint, &hit_placement(0.0)).is_none());
+    }
+
+    #[test]
+    fn the_ink_of_a_path_written_for_another_size_is_still_written_for_it() {
+        // A background blur takes its shape from this (`paint.path-box.1`).
+        let surface = NodeSurface {
+            curves: drawing(Some(1.0), false).curves,
+            path_box: Some(serde_json::json!({ "width": 40, "height": 40 })),
+            computed_outline: true,
+            ..NodeSurface::default()
+        };
+        let (_, look) = whole_ink(&surface);
+        assert_eq!(look.path_box, surface.path_box);
+        assert!(look.computed_outline, "the sides of a shape stay lines");
     }
 }

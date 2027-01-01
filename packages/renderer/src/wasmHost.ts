@@ -1,4 +1,6 @@
+import { toJson, type Document } from "@layouthero/core";
 import type { ShapeScene } from "./vector.ts";
+import { withPlainNumbers } from "./plannedNumbers.ts";
 import type { ProjectedNode, RendererDiagnostic, RendererGrid } from "./session.ts";
 
 export interface RustWasmPayload {
@@ -123,6 +125,10 @@ export interface RustWasmHost {
   hitTest(x: number, y: number): RustHitResult;
   /** Bidi embedding levels from the Rust text engine, one per UTF-16 unit (ED35 caret movement). */
   bidiLevels?(text: string, direction: "auto" | "ltr" | "rtl"): RustBidiLevels;
+  /** Outline the first visible stroke of a layer, as operations plus what goes (F07P-03). */
+  outlineStroke?(document: Document, nodeId: string): RustOutlinePlan;
+  /** Flatten sibling layers into the first, as operations plus what goes (F07P-04). */
+  flatten?(document: Document, layerIds: string[]): RustOutlinePlan;
   /** Bundled faces accepted as `text_composition.fallback_font_id` (the engine's registry). */
   fallbackFonts?(): RustFallbackFonts;
   /** A copy of the file of a bundled face (0 is the primary one), or `null` when there is no such face. */
@@ -143,6 +149,14 @@ export interface RustBidiLevels {
   levels: number[];
 }
 
+export interface RustOutlinePlan {
+  ok: boolean;
+  operations?: unknown[];
+  losses?: { kind: string; name: string; what: string }[];
+  code?: string;
+  error?: string;
+}
+
 interface RawWasmExports {
   memory: WebAssembly.Memory;
   lh_alloc: (len: number) => number;
@@ -156,6 +170,8 @@ interface RawWasmExports {
   lh_vector?: (inPtr: number, inLen: number, outPtr: number, outLen: number) => number;
   lh_hit: (xBits: number, yBits: number, outPtr: number, outLen: number) => number;
   lh_bidi?: (inPtr: number, inLen: number, outPtr: number, outLen: number) => number;
+  lh_outline_stroke?: (inPtr: number, inLen: number, outPtr: number, outLen: number) => number;
+  lh_flatten?: (inPtr: number, inLen: number, outPtr: number, outLen: number) => number;
   lh_fallback_fonts?: (outPtr: number, outLen: number) => number;
   lh_font_bytes?: (index: number, outPtr: number, outLen: number) => number;
   lh_dispose: () => void;
@@ -290,6 +306,12 @@ function readExports(instance: WebAssembly.Instance): RawWasmExports {
       : {}),
     ...(typeof raw.lh_vector === "function" ? { lh_vector: raw.lh_vector as NonNullable<RawWasmExports["lh_vector"]> } : {}),
     ...(typeof raw.lh_bidi === "function" ? { lh_bidi: raw.lh_bidi as NonNullable<RawWasmExports["lh_bidi"]> } : {}),
+    ...(typeof raw.lh_outline_stroke === "function"
+      ? { lh_outline_stroke: raw.lh_outline_stroke as NonNullable<RawWasmExports["lh_outline_stroke"]> }
+      : {}),
+    ...(typeof raw.lh_flatten === "function"
+      ? { lh_flatten: raw.lh_flatten as NonNullable<RawWasmExports["lh_flatten"]> }
+      : {}),
     ...(typeof raw.lh_fallback_fonts === "function"
       ? { lh_fallback_fonts: raw.lh_fallback_fonts as NonNullable<RawWasmExports["lh_fallback_fonts"]> }
       : {}),
@@ -354,9 +376,11 @@ function callJson<T extends { ok: boolean; error?: string }>(
     throw error;
   }
   const json = readOut(exports, scratch);
-  const parsed = JSON.parse(json) as T;
+  const parsed = JSON.parse(json) as T & { code?: unknown };
   if (code !== 0 || parsed.ok === false) {
-    throw new Error(parsed.error || "renderer call failed");
+    const failure = new Error(parsed.error || "renderer call failed");
+    // A refusal that names its reason keeps the name, so that the interface can say it in the person's language.
+    throw typeof parsed.code === "string" ? Object.assign(failure, { code: parsed.code }) : failure;
   }
   return parsed;
 }
@@ -598,6 +622,21 @@ export async function instantiateRustWasmHost(wasmBytes: Uint8Array): Promise<Ru
       ensureLive();
       const [xBits, yBits] = floatPairToBits(x, y);
       return callJson<RustHitResult>(exports, exports.lh_hit, [xBits, yBits]);
+    },
+    // The document goes in twice: the plan answers in the interface's form, the layout reads only the file's.
+    outlineStroke(document: Document, nodeId: string): RustOutlinePlan {
+      ensureLive();
+      if (!exports.lh_outline_stroke) {
+        throw new Error("renderer WASM artifact predates outlining strokes (lh_outline_stroke)");
+      }
+      return withPlainNumbers(callWithInput<RustOutlinePlan>(exports.lh_outline_stroke, `{"document":${JSON.stringify(document)},"file":${toJson(document)},"node_id":${JSON.stringify(nodeId)}}`));
+    },
+    flatten(document: Document, layerIds: string[]): RustOutlinePlan {
+      ensureLive();
+      if (!exports.lh_flatten) {
+        throw new Error("renderer WASM artifact predates flattening (lh_flatten)");
+      }
+      return withPlainNumbers(callWithInput<RustOutlinePlan>(exports.lh_flatten, `{"document":${JSON.stringify(document)},"file":${toJson(document)},"layer_ids":${JSON.stringify(layerIds)}}`));
     },
     bidiLevels(text: string, direction: "auto" | "ltr" | "rtl"): RustBidiLevels {
       ensureLive();

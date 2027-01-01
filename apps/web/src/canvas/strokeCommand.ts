@@ -8,7 +8,7 @@ const WITH_STROKE: ReadonlySet<string> = new Set(["frame", "rect", "ellipse", "t
 /** Has sides a stroke can be limited to (`paint.strokes.2`). */
 export function hasSides(node: Node): boolean {
   if (node.kind !== "frame" && node.kind !== "rect" && node.kind !== "image") return false;
-  return !node.surface?.network && (node.surface?.curves?.length ?? 0) === 0;
+  return !node.shape && !node.surface?.network && (node.surface?.curves?.length ?? 0) === 0;
 }
 
 /** The one stroke of a layer; null without a stroke, undefined when it has more of them or cannot have any. */

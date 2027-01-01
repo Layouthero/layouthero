@@ -7,6 +7,8 @@ import { Button } from "../components/Button.tsx";
 import { ariaShortcut, buildEditorCommands, formatShortcut, type EditorCommand, type EditorCommandContext } from "./commands.ts";
 import { createKeyDispatcher, type KeyDispatcher } from "./keyDispatch.ts";
 import { useKeymap } from "../preferences.ts";
+import { JoinPathsDialog } from "../canvas/JoinPathsDialog.tsx";
+import { OutlineAskDialog } from "../canvas/OutlineAskDialog.tsx";
 import { CanvasMenu, type OpenCanvasMenu } from "./CanvasMenu.tsx";
 import { CommandPalette } from "./CommandPalette.tsx";
 import { HistoryDialog } from "./HistoryDialog.tsx";
@@ -207,6 +209,7 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
     },
     {
       setTool: onTool,
+      insertShape: (kind) => canvasActions.current?.insertShape(kind),
       undo: () => editor?.undo(),
       redo: () => editor?.redo(),
       save: () => editor?.save(),
@@ -401,6 +404,8 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
       {editor?.notice && !paletteOpen && !historyOpen ? (
         <Notice key={`${editor.noticeLevel}:${editor.notice}`} level={editor.noticeLevel} onClose={editor.dismissNotice} action={editor.noticeAction}>{editor.notice}</Notice>
       ) : null}
+      {surfaceActions?.asked ? <JoinPathsDialog losses={surfaceActions.asked.losses} onClose={surfaceActions.asked.cancel} onConfirm={surfaceActions.asked.confirm} /> : null}
+      {surfaceActions?.askedOutline ? <OutlineAskDialog kind={surfaceActions.askedOutline.kind} lines={surfaceActions.askedOutline.lines} extra={surfaceActions.askedOutline.extra} privateCount={surfaceActions.askedOutline.privateCount} onClose={surfaceActions.askedOutline.cancel} onConfirm={surfaceActions.askedOutline.confirm} /> : null}
       {canvasMenu ? <CanvasMenu opener={canvasMenu} commands={allCommands} selected={selectionCount} selectionMenu={smartSelection?.menu} replaceLabel={clipboard?.replaceLabel} detach={detach} focusCanvas={() => canvasActions.current?.focus()} /> : null}
       <CommandPalette open={paletteOpen} commands={allCommands} selected={selectionCount} findComponents={findComponents} onClose={() => setPaletteOpen(false)} />
       {editor ? (

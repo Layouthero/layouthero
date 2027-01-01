@@ -21,7 +21,7 @@ export function blurOf(node: Node): BlurEffect | null | undefined {
 /** Whether the shadow of this layer can also lie behind it: a box's drop shadow. */
 export function canLieBehind(node: Node, shadow: ShadowEffect): boolean {
   const surface = shownSurface(node);
-  const path = Boolean(surface.network) || (surface.curves?.length ?? 0) > 0;
+  const path = Boolean(node.shape) || Boolean(surface.network) || (surface.curves?.length ?? 0) > 0;
   return shadow.kind === "outer" && node.kind !== "text" && (node.kind === "image" || !path);
 }
 

@@ -21,7 +21,7 @@ const GROUPS: ReadonlyArray<readonly string[]> = [
   ["copy-style", "paste-style", "swap-paint"],
   ["select-all", "select-menu", "fit-selection", "show-only", "fit-page"],
   ["stack-front", "stack-forward", "stack-backward", "stack-back"],
-  ["group", "ungroup", "frame-selection", "auto-layout", "create-component", "update-component", "edit-component", "mask-make", "mask-release"],
+  ["group", "ungroup", "frame-selection", "auto-layout", "path-join", "outline-stroke", "flatten", "create-component", "update-component", "edit-component", "mask-make", "mask-release"],
   ["bool-union", "bool-subtract", "bool-intersect", "bool-xor", "bool-release"],
   ["batch-rename", "move-to-page", "toggle-visible", "toggle-locked"],
   ["delete"],
@@ -40,19 +40,31 @@ const NOT_FOR_LAYERS = new Set(["fit-page", "select-all", "paste-in-place"]);
  * share a row under their short names.
  */
 const SPANS: Readonly<Record<string, 1 | 2>> = Object.fromEntries([
-  ...["cut", "copy", "paste", "duplicate", "copy-png", "copy-svg", "copy-style", "paste-style", "select-menu", "fit-selection", "stack-front", "stack-forward", "stack-backward", "stack-back", "bool-union", "bool-subtract", "bool-intersect", "bool-xor", "group", "ungroup", "frame-selection", "auto-layout", "create-component", "mask-make", "batch-rename", "move-to-page", "toggle-visible", "toggle-locked"].map((id) => [id, 1]),
+  ...["cut", "copy", "paste", "duplicate", "copy-png", "copy-svg", "copy-style", "paste-style", "select-menu", "fit-selection", "stack-front", "stack-forward", "stack-backward", "stack-back", "bool-union", "bool-subtract", "bool-intersect", "bool-xor", "group", "ungroup", "frame-selection", "auto-layout", "path-join", "outline-stroke", "flatten", "create-component", "mask-make", "batch-rename", "move-to-page", "toggle-visible", "toggle-locked"].map((id) => [id, 1]),
   ...["paste-replace", "paste-style-parts", "export-picture", "swap-paint", "show-only", "update-component", "edit-component"].map((id) => [id, 2]),
 ]);
 
 /** What is under the sign where the whole name is too long for a quarter of the row. */
 const SHORT: Readonly<Record<string, MessageKey>> = {
   duplicate: "surface.short.duplicate",
+  "copy-png": "menu.short.copyPng",
+  "copy-svg": "menu.short.copySvg",
+  "fit-selection": "menu.short.fitSelection",
+  "stack-front": "menu.short.front",
+  "stack-back": "menu.short.back",
+  group: "menu.short.group",
+  "frame-selection": "menu.short.frame",
+  "auto-layout": "menu.short.autoLayout",
+  "create-component": "menu.short.component",
   "batch-rename": "surface.short.rename",
   "mask-make": "surface.short.mask",
   "bool-union": "surface.short.union",
   "bool-subtract": "surface.short.subtract",
   "bool-intersect": "surface.short.intersect",
   "bool-xor": "surface.short.exclude",
+  "path-join": "surface.short.pathJoin",
+  "outline-stroke": "surface.short.outlineStroke",
+  flatten: "surface.short.flatten",
 };
 
 export function canvasMenuItems(commands: readonly EditorCommand[], selected: number, replaceLabel?: () => string | null): MenuItem[] {

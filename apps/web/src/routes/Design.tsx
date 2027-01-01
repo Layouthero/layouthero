@@ -10,7 +10,7 @@ import { assetDataUrl } from "../canvas/assetLayers.ts";
 import { primeProjectFontMetrics } from "../canvas/textParagraphCommand.ts";
 import { layerKindText } from "../i18n/layerKind.ts";
 import { createPortal } from "react-dom";
-import { Circle, Columns3, Command, Crop, Ellipsis, Eye, Frame, Hand, Layers, LibraryBig, Monitor, MonitorSmartphone, MousePointer2, PanelLeftOpen, PanelRightOpen, PenTool, SlidersHorizontal, Slash, Smartphone, Sparkles, Square, SquarePlus, Type, ZoomIn } from "lucide-react";
+import { ArrowUpRight, Circle, Columns3, Command, Crop, Ellipsis, Eye, Frame, Hand, Layers, LibraryBig, Monitor, MonitorSmartphone, MousePointer2, PanelLeftOpen, PanelRightOpen, PenTool, Pentagon, Pencil, SlidersHorizontal, Slash, Smartphone, Sparkles, Square, SquarePlus, Star, Type, ZoomIn } from "lucide-react";
 import { getLocaleSnapshot, translateCount, translateNow, useI18n } from "../i18n/index.ts";
 import { linksRemovedBy } from "../canvas/removedLinks.ts";
 import { commandErrorText, localizeCommandResult } from "../i18n/commandErrors.ts";
@@ -172,16 +172,27 @@ const PHONE_BAR_QUERY = "(max-width: 700px)";
 /** Under this width the header has no room for the file's line without taking the project's name. */
 const FILE_LINE_QUERY = "(max-width: 1279px)";
 const TOUCH_PHONE_QUERY = "(max-width: 600px) and (pointer: coarse)";
-/** Where the widths of the page and the zoom do not fit beside each other as rows of buttons. */
+/** Where the canvas is narrow: the widths of the page and the zoom do not fit beside each other as rows of buttons,
+ * and the tools for boxes share one button. */
 const NARROW_CANVAS_QUERY = "(max-width: 600px), (min-width: 1000px) and (max-width: 1100px) and (pointer: coarse)";
-const TOUCH_TABLET_QUERY = "(min-width: 1000px) and (max-width: 1100px) and (pointer: coarse)";
-type ToolKey = "command.select" | "command.frame" | "command.rect" | "command.ellipse" | "command.line" | "command.text" | "command.hand" | "command.pen" | "insert.title" | "command.slice" | "command.zoomTool";
+const SMALL_DESKTOP_QUERY = "(min-width: 1000px) and (max-width: 1100px)";
+type ToolKey = "command.select" | "command.frame" | "command.rect" | "command.ellipse" | "command.line" | "command.text" | "command.hand" | "command.pen" | "command.pencil" | "insert.title" | "command.slice" | "command.zoomTool";
 /** The tools that draw one thing each; where the row is short they share one button. */
-const DRAWING_TOOLS = [
+const BOX_TOOLS = [
   { id: "rect", key: "command.rect", Icon: Square },
   { id: "ellipse", key: "command.ellipse", Icon: Circle },
   { id: "line", key: "command.line", Icon: Slash },
+] as const;
+/** V5-F07: these share one button everywhere. */
+const SHAPE_TOOLS = [
+  { id: "arrow", key: "command.arrow", Icon: ArrowUpRight },
+  { id: "polygon", key: "command.polygon", Icon: Pentagon },
+  { id: "star", key: "command.star", Icon: Star },
+] as const;
+/** Buttons of their own wherever there is room; on a phone they are in the shared one. */
+const LINE_TOOLS = [
   { id: "pen", key: "command.pen", Icon: PenTool },
+  { id: "pencil", key: "command.pencil", Icon: Pencil },
   { id: "slice", key: "command.slice", Icon: Crop },
 ] as const;
 /** Height of the canvas that the assistant of a narrow window leaves free, also under a notice: a layer with room around it. */
@@ -909,7 +920,6 @@ export const Design: React.FC<DesignProps> = ({
   const panelNames = usePanelNames();
   const fileLine = useMediaQuery(FILE_LINE_QUERY, false);
   const touchPhone = useMediaQuery(TOUCH_PHONE_QUERY, false);
-  const touchTablet = useMediaQuery(TOUCH_TABLET_QUERY, false);
   const narrowCanvas = useMediaQuery(NARROW_CANVAS_QUERY, false);
   /** The shape drawn last stays on the shared button. */
   const [lastShape, setLastShape] = React.useState<CanvasTool>("rect");
@@ -1431,6 +1441,10 @@ export const Design: React.FC<DesignProps> = ({
       pageId={pageId}
       selection={listed?.selection ?? selection}
       onSelectionChange={setSelection}
+      onOutlineStroke={(ids) => surfaceActions.runFor(ids, "outline-stroke")}
+      onFlatten={(ids) => surfaceActions.runFor(ids, "flatten")}
+      outlineReason={surfaceActions.unavailable["outline-stroke"] ?? null}
+      flattenReason={surfaceActions.unavailable.flatten ?? null}
       onCommand={onCommand}
       onPreview={onPreview}
       sceneNodes={projectedNodes}
@@ -1554,8 +1568,12 @@ export const Design: React.FC<DesignProps> = ({
   }, [desktop, dockOpen, sheetOpen, shownAbove, drawerId]);
   React.useEffect(() => (sheetOpen ? () => canvasActions.current?.leaveSheet() : undefined), [sheetOpen]);
 
-  // In a short row the shapes share one button; on a phone the pen is one of them.
-  const sharedTools = DRAWING_TOOLS.slice(0, touchPhone ? 5 : 3);
+  // In a short row (a narrow window, a small tablet, or a small desktop window beside the assistant) the drawing tools
+  // share one button; on a phone the pen, the pencil and the slice are among them. In a long one only the tools of V5-F07
+  // do, so the others stay where they were.
+  const smallDesktop = useMediaQuery(SMALL_DESKTOP_QUERY, false);
+  const sharedBoxes = narrowCanvas || (smallDesktop && dockOpen);
+  const sharedTools = touchPhone ? [...BOX_TOOLS, ...SHAPE_TOOLS, ...LINE_TOOLS] : sharedBoxes ? [...BOX_TOOLS, ...SHAPE_TOOLS] : [...SHAPE_TOOLS];
   const shownShape = sharedTools.find((item) => item.id === tool) ?? sharedTools.find((item) => item.id === lastShape) ?? sharedTools[0]!;
   const shapeMenu = (
     <Menu
@@ -1564,6 +1582,7 @@ export const Design: React.FC<DesignProps> = ({
       triggerClassName={`lh-button lh-button--ghost lh-button--compact lh-tool lh-tool-shapes${shownShape.id === tool ? " lh-tool--on" : ""}`}
       triggerContent={<shownShape.Icon size={16} aria-hidden="true" />}
       disabled={!canEdit}
+      overWindow="above"
       items={sharedTools.map(({ id, key, Icon }) => ({
         id,
         label: labelWithBinding(t(key), null),
@@ -1576,16 +1595,16 @@ export const Design: React.FC<DesignProps> = ({
     />
   );
 
-  /** A narrow row, or one of finger-sized buttons, has no room for one more: there the tool is in the menu of the zoom. */
-  const shortRow = narrowCanvas || touchPhone || touchTablet;
+  /** A narrow row, or one of finger-sized buttons, has no room for one more: there the tool is in the menu of the zoom.
+   * So has the row beside the assistant of a small desktop window, with the shapes of V5-F07 as one button more. */
+  const shortRow = narrowCanvas || touchPhone || (smallDesktop && dockOpen);
   const toolPill = (
     <div ref={toolsRef} className="lh-tool-pill" role="group" aria-label={t("design.tools.aria")}>
       {toolButton("select", "select", "command.select", MousePointer2)}
       {toolButton("frame", "frame", "command.frame", Frame)}
-      {touchPhone || touchTablet ? shapeMenu : null}
-      {touchPhone || touchTablet
-        ? DRAWING_TOOLS.slice(sharedTools.length).map(({ id, key, Icon }) => toolButton(id, id, key, Icon))
-        : DRAWING_TOOLS.map(({ id, key, Icon }) => toolButton(id, id, key, Icon))}
+      {sharedBoxes ? null : BOX_TOOLS.map(({ id, key, Icon }) => toolButton(id, id, key, Icon))}
+      {shapeMenu}
+      {touchPhone ? null : LINE_TOOLS.map(({ id, key, Icon }) => toolButton(id, id, key, Icon))}
       {toolButton("text", "text", "command.text", Type)}
       {/* While the zoom tool is on, a short row shows it where the hand was: seen, and put away with one press. */}
       {shortRow && tool === "zoom" ? toolButton("zoom", "zoom-tool", "command.zoomTool", ZoomIn, "select") : toolButton("hand", "hand", "command.hand", Hand)}
@@ -2241,7 +2260,7 @@ export const Design: React.FC<DesignProps> = ({
                 overlaySaysLoading={showEmptyCard}
                 overlay={
                   <>
-                    {phoneBar && !dockOpen && tool !== "slice" ? (
+                    {phoneBar && !dockOpen && tool !== "slice" && tool !== "pencil" ? (
                       <SelectedLayerBar page={page} selection={selection} projectedNodes={projectedNodes} onOpen={() => setActivePanel("inspector")} />
                     ) : null}
                     {toolPill}
@@ -2420,6 +2439,10 @@ export const Design: React.FC<DesignProps> = ({
                 pageId={pageId!}
                 selection={selection}
                 onSelectionChange={setSelection}
+                onOutlineStroke={(ids) => surfaceActions.runFor(ids, "outline-stroke")}
+                onFlatten={(ids) => surfaceActions.runFor(ids, "flatten")}
+                outlineReason={surfaceActions.unavailable["outline-stroke"] ?? null}
+                flattenReason={surfaceActions.unavailable.flatten ?? null}
                 onCommand={onCommand}
                 onPreview={onPreview}
                 sceneNodes={projectedNodes}

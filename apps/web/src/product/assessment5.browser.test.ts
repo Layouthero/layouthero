@@ -158,8 +158,8 @@ describe("the assistant", () => {
     });
   }, 120_000);
 
-  it("leaves the tools and the zoom of a 1024 px window in one row each", async () => {
-    await withStub({ viewport: { width: 1024, height: 768 } }, async (page, id) => {
+  it.each([1000, 1024, 1100])("leaves the tools and the zoom of a %i px window in one row each", async (width) => {
+    await withStub({ viewport: { width, height: 768 } }, async (page, id) => {
       await page.goto(`${app.base}/p/${id}/design`);
       await canvas(page).waitFor();
       await openAssistant(page);

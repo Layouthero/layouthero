@@ -402,3 +402,17 @@ describe("AI02 — a variable that only the appearance of a private layer has st
     expect(preview.tokens.map((item) => (item.token as { name: string }).name)).toEqual(["open-fill", "unused"]);
   });
 });
+
+describe("V5-F07 the assistant is told that a layer is a shape", () => {
+  it("lists `shape` for a layer that has one, and nothing for the others", async () => {
+    const doc = makeDocument();
+    const nodes = doc.manifest.pages[0]!.nodes;
+    nodes.find((node) => node.id.value === "hero-frame")!.children.push(parseId("star"));
+    nodes.push({
+      ...makeNode("star", { kind: "rect", name: "Star", parent_id: parseId("hero-frame"), geometry: { x: 0, y: 0, width: 40, height: 40, rotation: 0 } }),
+      shape: { kind: "star", points: 5, ratio: 0.5 },
+    });
+    const preview = await buildContextPreview({ document: doc, selection: { frameIds: ["layer-public"], tokenIds: [] } });
+    expect(preview.fields.filter((item) => item.field === "shape").map((item) => [item.node_id, item.value])).toEqual([["star", { kind: "star", points: 5, ratio: 0.5 }]]);
+  });
+});

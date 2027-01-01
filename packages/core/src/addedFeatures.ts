@@ -39,6 +39,8 @@ import {
 } from "./textParagraph";
 import { componentUsesTextRuns, nodeUsesTextRuns } from "./textRuns";
 
+import { nodeUsesShapes, strokesUseHeads } from "./shapes";
+import { nodeUsesPathBox } from "./pathBox";
 import { PROJECT_FONTS_FEATURE, componentNamesProjectFace, nodeNamesProjectFace } from "./projectFonts";
 import {
   TOKEN_BINDINGS_FEATURE,
@@ -143,6 +145,12 @@ export const ADDED_FEATURES: readonly AddedFeature[] = [
   { name: SITE_SEARCH_FEATURE, document: (document) => documentUsesSiteSearch(document) },
   { name: SITE_FILES_FEATURE, document: (document) => documentUsesSiteFiles(document) },
   { name: EXPORT_READING_FEATURE, node: (node) => nodeUsesAccessibility(node), document: (document) => documentUsesLanguage(document) },
+  {
+    name: "shapes.1",
+    node: (node) => nodeUsesShapes(node),
+    document: (document) => Array.isArray(document.styles) && document.styles.some((style) => isRecord(style) && strokesUseHeads(style.strokes)),
+  },
+  { name: "paint.path-box.1", node: (node) => nodeUsesPathBox(node) },
 ];
 
 const NEW_LOOK_SUFFIXES = new Set(["surface.fills", "surface.strokes", "surface.shadows", "surface.blur", "surface.more_blur", "asset_ref", "style", "effect_style"]);

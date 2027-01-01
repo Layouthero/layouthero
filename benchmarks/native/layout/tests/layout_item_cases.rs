@@ -11,6 +11,7 @@ const FILE: &str =
 
 fn node(id: &str) -> Node {
     Node {
+        shape: None,
         own_size: None,
         variant_tokens: BTreeMap::new(),
         effect_style: None,

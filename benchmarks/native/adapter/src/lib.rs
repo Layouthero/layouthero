@@ -8,9 +8,13 @@
 
 #[cfg(test)]
 mod image_layer_tests;
+pub mod outline_commands;
 #[cfg(test)]
+mod outline_picture_tests;
 mod picture_tests;
 mod projection;
+#[cfg(test)]
+mod shapes_tests;
 mod vector;
 #[cfg(test)]
 mod vector_tests;
@@ -498,6 +502,7 @@ mod tests {
                 slot: None,
                 guides: Vec::new(),
                 export_settings: None,
+                shape: None,
             });
         }
 
@@ -646,6 +651,7 @@ mod tests {
                     slot: None,
                     guides: Vec::new(),
                     export_settings: None,
+                    shape: None,
                 }
             };
 

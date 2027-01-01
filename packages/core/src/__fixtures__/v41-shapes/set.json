@@ -1,0 +1,19 @@
+{
+  "files": [
+    {
+      "name": "shapes",
+      "file": "packages/core/src/__fixtures__/v41-shapes/shapes.lhproj",
+      "origin": "scripts/v5-f07/make-shapes-set.ts",
+      "stored": "shapes.json",
+      "pictures": [
+        "shapes.png"
+      ],
+      "features": [
+        "document.format.1",
+        "paint.curves",
+        "paint.strokes",
+        "shapes.1"
+      ]
+    }
+  ]
+}

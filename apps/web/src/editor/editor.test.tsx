@@ -87,7 +87,7 @@ describe("editor command search and history plans", () => {
     expect(redo?.available).toBe(false);
     expect(redo?.unavailableReason).toBe("Nie ma nic do ponowienia.");
     // Every tool that makes a layer is found by what the person wants to do.
-    expect(searchCommands(commands, "dodaj").map((command) => command.id)).toEqual(["frame", "rect", "ellipse", "line", "text", "pen"]);
+    expect(searchCommands(commands, "dodaj").map((command) => command.id)).toEqual(["frame", "rect", "ellipse", "line", "arrow", "polygon", "star", "text", "pen", "pencil"]);
     const pen = searchCommands(commands, "pióro")[0];
     expect(pen?.available).toBe(true); // D64: the pen tool exists, bound to P
     expect(pen?.shortcut).toBe("P");

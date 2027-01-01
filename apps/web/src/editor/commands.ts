@@ -70,6 +70,8 @@ export interface EditorCommandContext {
 
 export interface EditorCommandActions {
   setTool: (tool: CanvasTool) => void;
+  /** V5-F07: a new arrow, polygon or star in the middle of the view. Omit to hide those commands. */
+  insertShape?: (kind: "arrow" | "polygon" | "star") => void;
   undo: () => void;
   redo: () => void;
   save: () => void;
@@ -187,6 +189,9 @@ const SURFACE_COMMANDS: ReadonlyArray<{ id: SelectionSurfaceActionId; label: Mes
   { id: "bool-intersect", label: "surface.cmd.boolIntersect", keywords: "boolean intersect część wspólna przecięcie" },
   { id: "bool-xor", label: "surface.cmd.boolXor", keywords: "boolean xor wykluczenie" },
   { id: "bool-release", label: "surface.cmd.boolRelease", keywords: "boolean release zwolnij operację" },
+  { id: "path-join", label: "surface.cmd.pathJoin", keywords: "join paths połącz ścieżki ścieżka path" },
+  { id: "outline-stroke", label: "surface.cmd.outlineStroke", keywords: "outline stroke zamień obrys kształt" },
+  { id: "flatten", label: "surface.cmd.flatten", keywords: "flatten spłaszcz" },
 ];
 
 interface CommandSeed {
@@ -292,6 +297,57 @@ const SEEDS: readonly CommandSeed[] = [
     run: (actions) => actions.setTool("line"),
   },
   {
+    id: "arrow",
+    label: "command.arrow",
+    shortcut: null,
+    keywords: "strzałka grot arrow kształt shape dodaj wstaw add insert",
+    unavailable: (ctx) => (ctx.canEdit ? null : EDITING),
+    run: (actions) => actions.setTool("arrow"),
+  },
+  {
+    id: "polygon",
+    label: "command.polygon",
+    shortcut: null,
+    keywords: "wielokąt trójkąt polygon triangle kształt shape dodaj wstaw add insert",
+    unavailable: (ctx) => (ctx.canEdit ? null : EDITING),
+    run: (actions) => actions.setTool("polygon"),
+  },
+  {
+    id: "star",
+    label: "command.star",
+    shortcut: null,
+    keywords: "gwiazda star kształt shape dodaj wstaw add insert",
+    unavailable: (ctx) => (ctx.canEdit ? null : EDITING),
+    run: (actions) => actions.setTool("star"),
+  },
+  {
+    id: "insert-arrow",
+    label: "command.insert.arrow",
+    shortcut: null,
+    keywords: "strzałka arrow wstaw środek insert centre",
+    requires: "insertShape",
+    unavailable: (ctx) => (ctx.canEdit ? null : EDITING),
+    run: (actions) => actions.insertShape?.("arrow"),
+  },
+  {
+    id: "insert-polygon",
+    label: "command.insert.polygon",
+    shortcut: null,
+    keywords: "wielokąt polygon wstaw środek insert centre",
+    requires: "insertShape",
+    unavailable: (ctx) => (ctx.canEdit ? null : EDITING),
+    run: (actions) => actions.insertShape?.("polygon"),
+  },
+  {
+    id: "insert-star",
+    label: "command.insert.star",
+    shortcut: null,
+    keywords: "gwiazda star wstaw środek insert centre",
+    requires: "insertShape",
+    unavailable: (ctx) => (ctx.canEdit ? null : EDITING),
+    run: (actions) => actions.insertShape?.("star"),
+  },
+  {
     id: "text",
     label: "command.text",
     shortcut: "T",
@@ -331,6 +387,15 @@ const SEEDS: readonly CommandSeed[] = [
     unavailable: (ctx) => (ctx.canvasReady ? null : CANVAS),
     run: (actions) => actions.setTool("zoom"),
     requires: "zoomTo",
+  },
+  {
+    // Shift+P is the pixel snap, so the pencil takes no key: the toolbar button or the palette.
+    id: "pencil",
+    label: "command.pencil",
+    shortcut: null,
+    keywords: "pencil ołówek rysuj freehand draw wolna ręka ścieżka path dodaj wstaw add insert",
+    unavailable: (ctx) => (ctx.canEdit ? null : EDITING),
+    run: (actions) => actions.setTool("pencil"),
   },
   {
     id: "undo",
@@ -988,7 +1053,7 @@ export type CommandGroupId = "tools" | "edit" | "project" | "view" | "panels";
 /** Display order of palette groups. */
 export const COMMAND_GROUP_ORDER: readonly CommandGroupId[] = ["tools", "edit", "project", "view", "panels"];
 
-const TOOL_IDS = new Set(["select", "frame", "rect", "ellipse", "line", "text", "hand", "pen", "slice", "zoom-tool"]);
+const TOOL_IDS = new Set(["select", "frame", "rect", "ellipse", "line", "arrow", "polygon", "star", "insert-arrow", "insert-polygon", "insert-star", "text", "hand", "pen", "pencil", "slice", "zoom-tool"]);
 const PROJECT_IDS = new Set(["save", "history", "search-projects", "open-file", "save-as", "import", "assets", "icons", "rename-project", "batch-rename", "find-replace", "export-project", "export-picture", "replace-color", "design-system", "duplicate-page", "delete-pages"]);
 const VIEW_IDS = new Set(["zoom-100", "outline", "pixel-snap", "toggle-grids", "toggle-guides", "zoom-in", "zoom-out", "fit-page", "fit-selection", "zoom-50", "zoom-200", "zoom-value", "next-frame", "previous-frame"]);
 

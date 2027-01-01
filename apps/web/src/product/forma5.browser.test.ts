@@ -187,6 +187,48 @@ describe("Forma stage 5 Design workspace (browser)", () => {
     }
   });
 
+  it("keeps every tool whole or reachable by a scroll that starts at the first tool", async (ctx) => {
+    for (const width of [320, 360, 390]) {
+      await withPage({ viewport: { width, height: 844 }, hasTouch: true, isMobile: true }, ctx, async (page) => {
+        await createProject(page, `Narzędzia ${width}`, "blank");
+        const pill = page.locator(".lh-tool-pill");
+        await pill.waitFor();
+        const measured = await pill.evaluate((el) => {
+          const pillRect = el.getBoundingClientRect();
+          const tools = [...el.querySelectorAll<HTMLElement>(".lh-tool")];
+          const first = tools[0]!.getBoundingClientRect();
+          const last = tools[tools.length - 1]!.getBoundingClientRect();
+          return {
+            pillLeft: pillRect.left,
+            pillRight: pillRect.right,
+            scrollLeft: el.scrollLeft,
+            scrollWidth: el.scrollWidth,
+            clientWidth: el.clientWidth,
+            firstLeft: first.left,
+            firstRight: first.right,
+            lastLeft: last.left,
+            lastRight: last.right,
+          };
+        });
+        expect(measured.pillLeft, `pill left @${width}`).toBeGreaterThanOrEqual(0);
+        expect(measured.pillRight, `pill right @${width}`).toBeLessThanOrEqual(width + 1);
+        expect(measured.scrollLeft, `scroll starts at the first tool @${width}`).toBe(0);
+        expect(measured.firstLeft, `first tool whole @${width}`).toBeGreaterThanOrEqual(measured.pillLeft - 1);
+        expect(measured.firstRight, `first tool whole @${width}`).toBeLessThanOrEqual(measured.pillRight + 1);
+        if (measured.scrollWidth > measured.clientWidth) {
+          await pill.evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+          const end = await pill.evaluate((el) => {
+            const last = [...el.querySelectorAll<HTMLElement>(".lh-tool")].at(-1)!.getBoundingClientRect();
+            const pillRect = el.getBoundingClientRect();
+            return { lastLeft: last.left, lastRight: last.right, pillLeft: pillRect.left, pillRight: pillRect.right };
+          });
+          expect(end.lastLeft, `last tool reachable @${width}`).toBeGreaterThanOrEqual(end.pillLeft - 1);
+          expect(end.lastRight, `last tool reachable @${width}`).toBeLessThanOrEqual(end.pillRight + 1);
+        }
+      });
+    }
+  });
+
   it("shows side panels (no drawer triggers needed) at 1000px", async (ctx) => {
     await withPage({ viewport: { width: 1000, height: 800 } }, ctx, async (page) => {
       await createProject(page, "Granica", "kit-saas");

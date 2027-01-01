@@ -39,8 +39,9 @@ export interface MenuProps {
   /**
    * Place the list against the window, not inside its row: for a trigger in a box that scrolls on its own and would
    * cut the list off. The list then closes when the box scrolls, instead of scrolling the box under the trigger.
+   * "above": the box is also moved by a transform, so the list stands outside of it, over its button and never under.
    */
-  overWindow?: boolean;
+  overWindow?: boolean | "above";
 }
 
 /**
@@ -78,6 +79,13 @@ export const Menu: React.FC<MenuProps> = ({
     if (!open || !pop || !trigger) {
       setAt(null);
       return setAbove(false);
+    }
+    if (overWindow === "above") {
+      const x = getComputedStyle(triggerRef.current!).direction === "rtl" ? trigger.right - pop.width : trigger.left;
+      return setAt({
+        x: Math.max(4, Math.min(x, window.innerWidth - pop.width - 4)),
+        y: Math.max(4, trigger.top - 10 - pop.height),
+      });
     }
     if (overWindow) {
       // The list ends where its button ends (begins there from right to left), below it or else above it.
@@ -146,6 +154,33 @@ export const Menu: React.FC<MenuProps> = ({
   const onMenuKeyDown = (event: React.KeyboardEvent) =>
     handleMenuKeyDown(event, popRef.current, typeahead.current, () => close(true), () => setOpen(false));
 
+  const list = open ? (
+    <div ref={popRef} id={menuId} className={overWindow === "above" ? "lh-menu-pop lh-menu-pop--over" : at ? "lh-menu-pop lh-menu-pop--context" : above ? "lh-menu-pop lh-menu-pop--above" : "lh-menu-pop"} style={at ? ({ "--menu-x": `${at.x}px`, "--menu-y": `${at.y}px` } as React.CSSProperties) : undefined} role="menu" aria-label={label} tabIndex={-1} onFocus={rememberItem} onKeyDown={onMenuKeyDown}>
+      {items.map((item) => (
+        <React.Fragment key={item.id}>
+          {item.separatorBefore ? <div className="lh-menu-sep" role="separator" /> : null}
+          <button
+            type="button"
+            role="menuitem"
+            tabIndex={-1}
+            className={`lh-menu-item${item.danger ? " lh-menu-item--danger" : ""}`}
+            data-testid={item.testId}
+            disabled={item.disabled}
+            onClick={() => {
+              close(true);
+              item.onSelect();
+            }}
+          >
+            <MenuItemIcon icon={item.icon} />
+            <span>{item.label}</span>
+            {item.hint ? <small className="lh-menu-hint">{item.hint}</small> : null}
+            {item.shortcut ? <kbd className="lh-keycap">{item.shortcut}</kbd> : null}
+          </button>
+        </React.Fragment>
+      ))}
+    </div>
+  ) : null;
+
   return (
     <span className="lh-menu">
       <button
@@ -166,32 +201,7 @@ export const Menu: React.FC<MenuProps> = ({
       >
         {triggerContent ?? <span aria-hidden="true">⋯</span>}
       </button>
-      {open ? (
-        <div ref={popRef} id={menuId} className={at ? "lh-menu-pop lh-menu-pop--context" : above ? "lh-menu-pop lh-menu-pop--above" : "lh-menu-pop"} style={at ? ({ "--menu-x": `${at.x}px`, "--menu-y": `${at.y}px` } as React.CSSProperties) : undefined} role="menu" aria-label={label} tabIndex={-1} onFocus={rememberItem} onKeyDown={onMenuKeyDown}>
-          {items.map((item) => (
-            <React.Fragment key={item.id}>
-              {item.separatorBefore ? <div className="lh-menu-sep" role="separator" /> : null}
-              <button
-                type="button"
-                role="menuitem"
-                tabIndex={-1}
-                className={`lh-menu-item${item.danger ? " lh-menu-item--danger" : ""}`}
-                data-testid={item.testId}
-                disabled={item.disabled}
-                onClick={() => {
-                  close(true);
-                  item.onSelect();
-                }}
-              >
-                <MenuItemIcon icon={item.icon} />
-                <span>{item.label}</span>
-                {item.hint ? <small className="lh-menu-hint">{item.hint}</small> : null}
-                {item.shortcut ? <kbd className="lh-keycap">{item.shortcut}</kbd> : null}
-              </button>
-            </React.Fragment>
-          ))}
-        </div>
-      ) : null}
+      {list && overWindow === "above" ? createPortal(list, document.body) : list}
     </span>
   );
 };

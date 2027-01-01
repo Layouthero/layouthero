@@ -85,7 +85,14 @@ export type PenBuild =
  */
 export function buildPenPath(anchors: readonly PenAnchor[], closed: boolean): PenBuild {
   if (anchors.length < 2 || (closed && anchors.length < 3)) return { ok: false, reason: "tooFewPoints" };
-  const world = anchorSegments(anchors, closed);
+  return boxedPath(anchorSegments(anchors, closed), closed);
+}
+
+/**
+ * The box and the surface of a new path from its curves in world coordinates, for the pen, the line and the pencil.
+ * `path_box` says the curves are written for this box, so the layer stretches them when it is resized.
+ */
+export function boxedPath(world: readonly CubicCurve[], closed: boolean): Extract<PenBuild, { ok: true }> {
   const xs: number[] = [];
   const ys: number[] = [];
   for (const curve of world) {
@@ -95,10 +102,13 @@ export function buildPenPath(anchors: readonly PenAnchor[], closed: boolean): Pe
     }
   }
   const pad = PEN_STROKE_THICKNESS;
-  const x0 = Math.floor(Math.min(...xs) - pad);
-  const y0 = Math.floor(Math.min(...ys) - pad);
-  const x1 = Math.ceil(Math.max(...xs) + pad);
-  const y1 = Math.ceil(Math.max(...ys) + pad);
+  // A loop, not a spread: a long pencil stroke has more points than a call takes arguments.
+  const least = (values: number[]) => values.reduce((low, value) => Math.min(low, value), Infinity);
+  const most = (values: number[]) => values.reduce((high, value) => Math.max(high, value), -Infinity);
+  const x0 = Math.floor(least(xs) - pad);
+  const y0 = Math.floor(least(ys) - pad);
+  const width = Math.max(1, Math.ceil(most(xs) + pad) - x0);
+  const height = Math.max(1, Math.ceil(most(ys) + pad) - y0);
   const local = (p: Vec2): Vec2 => ({ x: round(p.x - x0), y: round(p.y - y0) });
   const curves = world.map((curve) => ({
     id: curve.id,
@@ -110,103 +120,6 @@ export function buildPenPath(anchors: readonly PenAnchor[], closed: boolean): Pe
   const stroke = { ...newStroke([]), thickness: PEN_STROKE_THICKNESS };
   const surface: NodeSurface = closed ? { curves, fills: [newSolidFill([])], strokes: [stroke] } : { curves, strokes: [stroke] };
   if (!closed) surface.path_open = true;
-  return {
-    ok: true,
-    closed,
-    geometry: { x: x0, y: y0, width: Math.max(1, x1 - x0), height: Math.max(1, y1 - y0) },
-    surface,
-  };
-}
-
-/** What the Line tool draws: one open segment without a bend. */
-export function isStraightLine(surface: NodeSurface | null | undefined): boolean {
-  const [curve, more] = surface?.curves ?? [];
-  // The curves of an icon are on its grid: it is not a line of the line tool.
-  return !surface?.drawing_box && Boolean(surface?.path_open && curve && !more && same(curve.p0, curve.c1) && same(curve.p1, curve.c2));
-}
-
-// ---- edits of stored curves (Vector inspector) ----
-
-function same(a: Vec2, b: Vec2): boolean {
-  return Math.abs(a.x - b.x) <= JOIN_EPSILON && Math.abs(a.y - b.y) <= JOIN_EPSILON;
-}
-
-/** True when every curve starts where the previous one ended: a single run. */
-export function isSingleRun(curves: readonly CubicCurve[]): boolean {
-  return curves.length > 0 && curves.every((curve, i) => i === 0 || same(curves[i - 1]!.p1, curve.p0));
-}
-
-/** A single run whose end meets its start. */
-export function isClosedRun(curves: readonly CubicCurve[]): boolean {
-  return curves.length >= 2 && isSingleRun(curves) && same(curves[curves.length - 1]!.p1, curves[0]!.p0);
-}
-
-/** A single run with two free ends (not closed): "Join ends" can join them. */
-export function canJoinEnds(curves: readonly CubicCurve[]): boolean {
-  return isSingleRun(curves) && !same(curves[curves.length - 1]!.p1, curves[0]!.p0);
-}
-
-/**
- * Join the two open ends of one run with a straight cubic. Returns `null` when there are no two
- * open ends. The caller must also drop `path_open`, otherwise the renderer keeps the run open.
- */
-export function joinEnds(curves: readonly CubicCurve[]): CubicCurve[] | null {
-  if (!canJoinEnds(curves)) return null;
-  const last = curves[curves.length - 1]!;
-  const first = curves[0]!;
-  const used = new Set(curves.map((curve) => curve.id));
-  let n = curves.length + 1;
-  while (used.has(`curve-${n}`)) n += 1;
-  const a = { ...last.p1 };
-  const b = { ...first.p0 };
-  return [
-    ...curves.map((curve) => structuredClone(curve)),
-    {
-      id: `curve-${n}`,
-      p0: a,
-      c1: { x: round(a.x + (b.x - a.x) / 3), y: round(a.y + (b.y - a.y) / 3) },
-      c2: { x: round(a.x + ((b.x - a.x) * 2) / 3), y: round(a.y + ((b.y - a.y) * 2) / 3) },
-      p1: b,
-    },
-  ];
-}
-
-/** Anchor points of a single run, in order (a closed run lists the shared start once). */
-export function runPoints(curves: readonly CubicCurve[]): Vec2[] {
-  if (!isSingleRun(curves)) return [];
-  const points = [curves[0]!.p0, ...curves.map((curve) => curve.p1)];
-  if (isClosedRun(curves)) points.pop();
-  return points.map((p) => ({ x: p.x, y: p.y }));
-}
-
-/**
- * Delete the anchor at `index` of a single run; the neighbouring cubics merge into one that keeps
- * the outer handles. Returns `null` when the run cannot lose a point (a path needs two anchors,
- * a closed path three).
- */
-export function deletePoint(curves: readonly CubicCurve[], index: number): CubicCurve[] | null {
-  if (!isSingleRun(curves)) return null;
-  const closed = isClosedRun(curves);
-  const count = closed ? curves.length : curves.length + 1;
-  if (index < 0 || index >= count) return null;
-  if (closed ? count < 4 : count < 3) {
-    return null;
-  }
-  const copy = curves.map((curve) => structuredClone(curve));
-  const merge = (a: CubicCurve, b: CubicCurve): CubicCurve => ({
-    id: a.id,
-    p0: a.p0,
-    c1: a.c1,
-    c2: b.c2,
-    p1: b.p1,
-  });
-  if (!closed) {
-    if (index === 0) return copy.slice(1);
-    if (index === count - 1) return copy.slice(0, -1);
-    return [...copy.slice(0, index - 1), merge(copy[index - 1]!, copy[index]!), ...copy.slice(index + 1)];
-  }
-  if (index === 0) {
-    return [...copy.slice(1, -1), merge(copy[copy.length - 1]!, copy[0]!)];
-  }
-  return [...copy.slice(0, index - 1), merge(copy[index - 1]!, copy[index]!), ...copy.slice(index + 1)];
+  surface.path_box = { width, height };
+  return { ok: true, closed, geometry: { x: x0, y: y0, width, height }, surface };
 }

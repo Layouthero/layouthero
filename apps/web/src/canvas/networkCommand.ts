@@ -3,6 +3,7 @@
 
 import type { CubicCurve, Document, Node, NodeSurface, Page, Vec2, VectorNetwork } from "@layouthero/core";
 import { hasNetwork, hitTarget, networkFromCurves, shiftNetwork, surfaceAsNetwork, type NetworkTarget } from "./networkEdit.ts";
+import { boxAfter } from "./drawnPath.ts";
 import { hitSegment, refitBox } from "./pathEdit.ts";
 import { selectionBlock, worldToLocalRect } from "./selection.ts";
 import { buildSurfaceCommand, cloneSurface, type SurfaceBuild } from "./surfaceEdit.ts";
@@ -42,7 +43,9 @@ export function buildNetworkCommand(
   world: VectorNetwork,
 ): SurfaceBuild {
   const origin = worldOrigin(node, sceneNodes);
-  const oldBox: Rect = { x: origin.x, y: origin.y, width: node.geometry.width, height: node.geometry.height };
+  // A surface with a `path_box` came in the px of that box (see `drawnPath`).
+  const drawn = surface.path_box ?? null;
+  const oldBox: Rect = { x: origin.x, y: origin.y, width: drawn?.width ?? node.geometry.width, height: drawn?.height ?? node.geometry.height };
   const dots: CubicCurve[] = world.vertices.map((v) => ({ id: v.id, p0: v, c1: v, c2: v, p1: v }));
   const box = refitBox(dots, oldBox);
   const next: NodeSurface = { ...surface, network: shiftNetwork(world, -box.x, -box.y) };
@@ -52,6 +55,7 @@ export function buildNetworkCommand(
     const move = (p: Vec2): Vec2 => ({ x: p.x + dx, y: p.y + dy });
     next.curves = next.curves.map((c) => ({ id: c.id, p0: move(c.p0), c1: move(c.c1), c2: move(c.c2), p1: move(c.p1) }));
   }
+  if (drawn) next.path_box = boxAfter(node, drawn, box);
   const built = buildSurfaceCommand(document, node.id.value, next);
   if (!built.ok) return built;
   if (dx === 0 && dy === 0 && box.width === oldBox.width && box.height === oldBox.height) return built;

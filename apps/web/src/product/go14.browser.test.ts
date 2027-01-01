@@ -1054,17 +1054,20 @@ const scenarios: Record<string, Scenario> = {
   // 23 Vector & shape: rect via tool + Enter and resize; curve split and undo.
   "23": async ({ page, width, theme }) => {
     await openDesignFor(page, "doc-vector", makeVectorDocument());
-    const focus = await tabTo(page, page.getByRole("button", { name: "Prostokąt (R)", exact: true }));
+    // In a narrow window the box tools and the shapes share one button (V5-F07).
+    const narrow = width <= 600;
+    const focus = await tabTo(page, page.getByRole("button", { name: narrow ? "Kształty" : "Prostokąt (R)", exact: true }));
     await page.keyboard.press("Enter");
+    if (narrow) await page.getByRole("menuitem", { name: "Prostokąt", exact: true }).press("Enter");
     await canvasOf(page).focus();
     await page.keyboard.press("Enter");
     await openPanel(page, "Layers");
-    const rect = treeItems(page).filter({ hasText: "Prostokąt 2" }).first();
+    const rect = treeItems(page).filter({ hasText: "Prostokąt 1" }).first();
     await rect.waitFor();
     await rect.click();
     await closePanel(page);
     await openPanel(page, "Inspector");
-    await expectText(page.getByRole("main"), "Zaznaczono Prostokąt 2 (prostokąt).");
+    await expectText(page.getByRole("main"), "Zaznaczono Prostokąt 1 (prostokąt).");
     await inspectorOf(page).getByLabel("Szerokość", { exact: true }).fill("210");
     await inspectorOf(page).getByLabel("Szerokość", { exact: true }).press("Enter");
     await poll(() => inspectorOf(page).getByLabel("Szerokość", { exact: true }).inputValue()).toBe("210");
@@ -1088,7 +1091,7 @@ const scenarios: Record<string, Scenario> = {
     await page.reload();
     await canvasOf(page).waitFor();
     await openPanel(page, "Layers");
-    const reloaded = treeItems(page).filter({ hasText: "Prostokąt 2" }).first();
+    const reloaded = treeItems(page).filter({ hasText: "Prostokąt 1" }).first();
     await reloaded.waitFor();
     await reloaded.click();
     await closePanel(page);
@@ -1098,9 +1101,9 @@ const scenarios: Record<string, Scenario> = {
     return {
       focus,
       observed: [
-        'Prostokąt (R) button (Tab + Enter) + Enter on canvas creates "Prostokąt 2"; Szerokość set to 210',
+        `${narrow ? "Kształty → Prostokąt" : "Prostokąt (R) button"} (Tab + Enter) + Enter on canvas creates "Prostokąt 1"; Szerokość set to 210`,
         `curve c1 split: "Krzywa 1: podziel" buttons 1 → 2, revision ${revBefore} → ${revBefore + 1}; Cofnij restores 1 button`,
-        'after reload "Prostokąt 2" is still there with width 210 (IndexedDB)',
+        'after reload "Prostokąt 1" is still there with width 210 (IndexedDB)',
       ],
       screenshot,
     };

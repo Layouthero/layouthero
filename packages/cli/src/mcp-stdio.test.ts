@@ -12,7 +12,7 @@ import { buildMcpServeServer, cmdMcpConnect } from "./index";
 import { assertSafeSpec, nodeStdioLauncher, safeChildEnv } from "./stdioLauncher";
 
 const pkgDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const REAL_TOOLS = ["apply", "audit", "change_color", "check_site", "colors", "delete_site_file", "export_all", "export_assets", "export_picture", "icons", "inspect", "list_site_files", "missing_fonts", "propose", "read", "read_site_file", "reject", "reload", "rename_layers", "replace_fonts", "set_site_file", "undo", "values"];
+const REAL_TOOLS = ["apply", "audit", "change_color", "check_site", "colors", "delete_site_file", "export_all", "export_assets", "export_picture", "icons", "inspect", "list_site_files", "missing_fonts", "outline", "propose", "read", "read_site_file", "reject", "reload", "rename_layers", "replace_fonts", "set_site_file", "shapes", "undo", "values"];
 
 const rect = (id: string) => ({
   id: parseId(id), kind: "rect", name: id, parent_id: null, children: [], visible: true, locked: false,
@@ -39,6 +39,10 @@ let built: string;
 let docFile: string;
 
 beforeAll(() => {
+  // The bundled child cannot find the engine by its own location, so point
+  // it at the built artifact the way a user would.
+  const engine = path.resolve(pkgDir, "../../target/wasm32-unknown-unknown/release/lh_adapter.wasm");
+  if (fs.existsSync(engine)) process.env.LAYOUTHERO_ENGINE_WASM = engine;
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "lh-mcpstdio-"));
   built = path.join(tmp, "layouthero.mjs");
   execFileSync(path.join(pkgDir, "node_modules", ".bin", "rolldown"), ["-c", "rolldown.config.mjs", "--file", built], { cwd: pkgDir, stdio: "pipe" });

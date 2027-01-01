@@ -80,3 +80,19 @@ describe("own look on an instance (components.overrides.2)", () => {
     expect(needs(page({ overrides: {} }))).toEqual([]);
   });
 });
+
+describe("heads away from a layer's own strokes", () => {
+  const needs = (document: unknown) => addedFeaturesOf(document).filter((name) => name === "shapes.1");
+  const strokes = [{ id: "k", end_head: "arrow" }];
+  const onPage = (node: object) => ({ manifest: { pages: [{ nodes: [node] }] } });
+
+  it("needs shapes.1 for a saved style that holds them", () => {
+    expect(needs({ styles: [{ id: "s", strokes }] })).toEqual(["shapes.1"]);
+    expect(needs({ styles: [{ id: "s", strokes: [{ id: "k" }] }] })).toEqual([]);
+  });
+
+  it("needs shapes.1 for strokes an instance changes", () => {
+    expect(needs(onPage({ overrides: { "layer.surface.strokes": strokes } }))).toEqual(["shapes.1"]);
+    expect(needs(onPage({ overrides: { "layer.surface.strokes": [{ id: "k" }] } }))).toEqual([]);
+  });
+});

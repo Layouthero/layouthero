@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.5.5, pre-alpha, 2027-01-01
+
+- **Shapes**: draw arrows, polygons and stars. The number of sides or points, the depth of a star and the rounding can be changed later, by a number or by dragging a handle on the canvas.
+- **Arcs and rings**: an ellipse can be opened into a sector or an arc and given a hole, and closed again.
+- **Line ends**: an arrow, a triangle, a circle, a diamond or a bar on each end of an open line.
+- **Pencil**: draw by hand with a mouse, a finger or a stylus. The line becomes one smooth path, with low, medium or high smoothing, and an end near the start closes it.
+- **Outline stroke**: turn a stroke into a filled shape.
+- **Flatten**: join several layers into one path. Outline stroke and Flatten first say what would be lost, such as a shadow or a link.
+- **Convert to path**: a shape can become an ordinary path when its points have to be moved.
+- **Command line and agents**: insert and change shapes and lines with `layouthero shapes` or the MCP tool `shapes`.
+- **Edit any path**: move, add and delete points on every path, also one with several parts, a hole or a turn. Make a point a corner or smooth, and bend a segment by dragging it.
+- **Join, break, open and close**: connect two ends, cut a path at a point, or join two path layers into one.
+- **Many points at once**: choose them with a box or a lasso, then move, delete or change them together.
+- **Paths that stretch**: a path drawn with the pen, the pencil, the line or the arrow stretches with its box when the box is resized.
+- **Fixed names**: the first rectangle, path or line drawn after another kind of drawn layer is called number 1. It was called number 2.
+
+A shape, like any path, draws a shadow with a hard edge and has no inner shadow. It has no rounded box corners, only its own rounding, and no stroke on single sides. The export of a shape that fills or hugs its space keeps the outline of the box it has at export. The arrow, polygon, star and pencil tools have no keyboard shortcuts of their own. The points of a path with more than 2,000 of them cannot be edited, and points of a turned layer do not snap.
+
+Projects without the new things open as before. A project that uses a shape, a line end, or a path drawn or converted in this version needs 0.5.5 or later: older versions refuse to open it and leave the file as it is.
+
 ## 0.5.4, pre-alpha, 2026-12-31
 
 - **Links**: a layer, or a stretch of text, can lead to a page of the site, to a place on a page, or to an address. The inspector has a Link section with a list you can search, and the bar over a text has the same field.

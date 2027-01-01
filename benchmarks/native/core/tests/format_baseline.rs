@@ -9,7 +9,7 @@ const MIGRATIONS: &str = include_str!("../../../../packages/core/src/migrations.
 const PLANNED: &str = include_str!("../../../../packages/core/src/plannedFeatures.ts");
 
 /// The set of the last build before V4.1, and one later set beside it for each feature added since.
-const SETS: [&str; 34] = [
+const SETS: [&str; 36] = [
     "v4-baseline",
     "v41-layers",
     "v41-fonts",
@@ -41,6 +41,8 @@ const SETS: [&str; 34] = [
     "v5-width-variant",
     "v41-structure",
     "v41-reading",
+    "v41-shapes",
+    "v41-path-box",
     "v54-links",
     "v54-search",
     "v54-files",

@@ -16,6 +16,7 @@ import { instanceSizeMode } from "./ownSize";
 import { instanceSurface } from "./paintFields";
 import { detachedStylePatch, styledNode, type StyleField, type StyleKind } from "./styles";
 import { dropItemTokens, itemTokenIds, itemTokenUses } from "./surfaceTokens";
+import { hasHeads } from "./shapes";
 import { normalizedSurface, type BlurEffect, type CornerRadii, type FillLayer, type NodeSurface, type ShadowEffect, type StrokeLayer } from "./surface";
 import { scopeAllows } from "./tokenLibrary";
 import { effectiveArtworkTheme, bindingAccepts, resolveNodeCorners, resolveNodeLayout, resolveNodePaint, resolveNodeTypography, TEXT_BINDING_PROPERTIES, type TokenBindingProperty, type TokenBindings } from "./tokens";
@@ -1003,6 +1004,11 @@ function applySurface(
         delete stroke.sides;
         delete stroke.dash_fit;
         skip("surface.strokes.sides");
+      }
+      if (!path && hasHeads(stroke)) {
+        delete stroke.start_head;
+        delete stroke.end_head;
+        skip("surface.strokes.heads");
       }
       if (text && stroke.dash.length > 0) {
         stroke.dash = [];

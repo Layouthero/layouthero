@@ -27,6 +27,24 @@ const COMMAND_ERROR_KEYS: Record<string, MessageKey> = {
   OVERRIDE_LOCKED: "cmdErr.OVERRIDE_LOCKED",
   FONT_IN_USE: "cmdErr.FONT_IN_USE",
   PUSH_CONFIRM: "cmdErr.PUSH_CONFIRM",
+  // Outline and flatten refusals from the engine (F07P-03, F07P-04).
+  "no-stroke": "cmdErr.outline.noStroke",
+  "inner-stroke": "cmdErr.outline.innerStroke",
+  "outer-stroke": "cmdErr.outline.outerStroke",
+  "zero-width": "cmdErr.outline.zeroWidth",
+  "invalid-stroke": "cmdErr.outline.invalidStroke",
+  "no-geometry": "cmdErr.outline.noGeometry",
+  "too-many-curves": "cmdErr.outline.tooManyCurves",
+  "text-layer": "cmdErr.flatten.textLayer",
+  "image-layer": "cmdErr.flatten.imageLayer",
+  "instance-layer": "cmdErr.flatten.instanceLayer",
+  "boolean-operation": "cmdErr.flatten.booleanOperation",
+  "hidden-layer": "cmdErr.flatten.hiddenLayer",
+  "visible-stroke": "cmdErr.flatten.visibleStroke",
+  "too-many-layers": "cmdErr.flatten.tooManyLayers",
+  "not-siblings": "cmdErr.flatten.notSiblings",
+  locked: "cmdErr.LOCKED",
+  "not-found": "cmdErr.NODE_NOT_FOUND",
 };
 
 /** Why layers do not go into a slot, with their names and what to do. A hidden layer is counted, not named. */

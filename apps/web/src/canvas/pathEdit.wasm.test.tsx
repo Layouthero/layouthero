@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { DocumentStore, parseId, type CubicCurve, type Document, type Node } from "@layouthero/core";
 import { CanvasViewport } from "./CanvasViewport.tsx";
 import { applyCanvasCommand, previewCanvasCommand } from "./connectCanvas.ts";
-import { cubicPoint } from "./pathEdit.ts";
+import { PATH_EDIT_LIMIT, cubicPoint } from "./pathEdit.ts";
 import { buildSurfaceCommand, newStroke } from "./surfaceEdit.ts";
 import { openCanvasRenderer } from "./wasmArtifact.ts";
 import type { CanvasTool } from "./types.ts";
@@ -647,7 +647,69 @@ withWasm("D64b snapping while editing and drawing", () => {
   }, 120_000);
 });
 
-withWasm("a path that changes while the pointer is down", () => {
+withWasm("V5-F07 point editing with a finger", () => {
+  const touch = (type: "pointerDown" | "pointerUp", p: { x: number; y: number }) =>
+    fireEvent[type](view(), { button: 0, buttons: type === "pointerUp" ? 0 : 1, clientX: p.x, clientY: p.y, pointerId: 90, pointerType: "touch" });
+
+  it("takes a point from 20 px away, where a mouse starts a box", async () => {
+    mockCanvas();
+    const store = new DocumentStore({ document: makeDocument() });
+    await enterAndCalibrate(store);
+    const a = anchorScreen(0);
+    const beside = { x: a.x - 14, y: a.y - 14 };
+    touch("pointerDown", beside);
+    touch("pointerUp", beside);
+    expect(anchorEl(0).getAttribute("data-selected")).toBe("true");
+  }, 120_000);
+
+  it("a drag that is cancelled leaves the path as it was", async () => {
+    mockCanvas();
+    const store = new DocumentStore({ document: makeDocument() });
+    await enterAndCalibrate(store);
+    const revision = store.getRevision();
+    const a = anchorScreen(0);
+    press(a);
+    moveTo({ x: a.x + 30, y: a.y + 30 });
+    fireEvent.pointerCancel(view(), { pointerId });
+    expect(anchorScreen(0)).toEqual(a);
+    release({ x: a.x + 30, y: a.y + 30 });
+    expect(store.getRevision()).toBe(revision);
+  }, 120_000);
+});
+
+/** A closed ring of `count` straight curves, the first two points where the other tests have A and B. */
+function ringDocument(count: number): Document {
+  const document = makeDocument();
+  const node = document.manifest.pages[0]!.nodes.find((item) => item.id.value === "path")!;
+  const at = (i: number) => {
+    const angle = (i / count) * Math.PI * 2;
+    return i === 0 ? { x: 20, y: 20 } : i === 1 ? { x: 220, y: 20 } : { x: 120 + 90 * Math.cos(angle), y: 100 + 70 * Math.sin(angle) };
+  };
+  node.surface!.curves = Array.from({ length: count }, (_, i) => {
+    const [p0, p1] = [at(i), at((i + 1) % count)];
+    return { id: `r${i}`, p0, c1: { ...p0 }, c2: { ...p1 }, p1 };
+  });
+  delete node.surface!.path_open;
+  node.surface!.strokes![0]!.align = "center";
+  return document;
+}
+
+withWasm("V5-F07 the limit of 2,000 points", () => {
+  it("opens no full path any further: the break is refused and the path stays whole", async () => {
+    mockCanvas();
+    const store = new DocumentStore({ document: ringDocument(PATH_EDIT_LIMIT) });
+    await enterAndCalibrate(store);
+    const revision = store.getRevision();
+    const original = structuredClone(pathOf(store));
+    click(anchorScreen(0));
+    fireEvent.click(screen.getByRole("button", { name: "Przerwij" }));
+    expect(store.getRevision()).toBe(revision);
+    expect(pathOf(store)).toEqual(original);
+    expect(screen.getByText(/ma już 2000 punktów/)).toBeInTheDocument();
+  }, 240_000);
+});
+
+withWasm("V5-F07 a path that changes while the pointer is down", () => {
   /** What an assistant or another person writes: the last point moved, past the hand that holds the pointer. */
   const outside = (store: DocumentStore) => {
     const surface = structuredClone(pathOf(store).surface!);
@@ -675,11 +737,17 @@ withWasm("a path that changes while the pointer is down", () => {
     expect(screen.getByText(/przeciągnięcie nie zostało zastosowane/)).toBeInTheDocument();
   }, 120_000);
 
-  it("keeps a nudge made with a key during a drag", async () => {
+  it("keeps it on a click on a segment too, and keeps a nudge made with a key during a drag", async () => {
     mockCanvas();
     const store = new DocumentStore({ document: makeDocument() });
     await enterAndCalibrate(store);
+    const onSegment = toScreen(200, 100);
+    press(onSegment);
+    outside(store);
     const revision = store.getRevision();
+    release(onSegment);
+    expect(store.getRevision()).toBe(revision);
+
     const from = toScreen(300, 100);
     const to = toScreen(320, 130);
     press(from);
@@ -693,33 +761,32 @@ withWasm("a path that changes while the pointer is down", () => {
   }, 120_000);
 });
 
-withWasm("point editing with a finger", () => {
-  const touch = (type: "pointerDown" | "pointerUp", p: { x: number; y: number }) =>
-    fireEvent[type](view(), { button: 0, buttons: type === "pointerUp" ? 0 : 1, clientX: p.x, clientY: p.y, pointerId: 90, pointerType: "touch" });
+withWasm("V5-F07 the point bar worked with the keyboard", () => {
+  const button = (name: string) => screen.getByRole("button", { name });
+  /** A key press on a focused button is a click on it. */
+  const activate = (name: string) => {
+    button(name).focus();
+    fireEvent.click(button(name));
+  };
 
-  it("takes a point from 20 px away, where a mouse starts a box", async () => {
+  // A button that disables or goes takes the focus to the page body, where Delete takes the whole layer.
+  it("keeps the focus where the keys of point editing work when the button used is disabled or gone", async () => {
     mockCanvas();
     const store = new DocumentStore({ document: makeDocument() });
     await enterAndCalibrate(store);
-    const a = anchorScreen(0);
-    const beside = { x: a.x - 14, y: a.y - 14 };
-    touch("pointerDown", beside);
-    touch("pointerUp", beside);
-    expect(anchorEl(0).getAttribute("data-selected")).toBe("true");
-  }, 120_000);
+    key("]");
+    key("]");
+    activate("Przerwij");
+    expect(store.getRevision()).toBe(2);
+    expect(document.activeElement).toBe(view());
 
-  it("a drag that is cancelled leaves the path as it was", async () => {
-    mockCanvas();
-    const store = new DocumentStore({ document: makeDocument() });
-    await enterAndCalibrate(store);
-    const revision = store.getRevision();
-    const a = anchorScreen(0);
-    press(a);
-    moveTo({ x: a.x + 30, y: a.y + 30 });
-    fireEvent.pointerCancel(view(), { pointerId });
-    expect(anchorScreen(0)).toEqual(a);
-    release({ x: a.x + 30, y: a.y + 30 });
-    expect(store.getRevision()).toBe(revision);
+    // "Close" gives its place to "Open": the same button, so the focus stays on it.
+    activate("Zamknij");
+    expect(document.activeElement).toBe(button("Otwórz"));
+
+    activate("Gotowe");
+    expect(overlay()).toBeNull();
+    expect(document.activeElement).toBe(view());
   }, 120_000);
 });
 

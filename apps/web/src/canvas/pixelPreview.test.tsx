@@ -83,6 +83,16 @@ function mockViewRect(view: HTMLElement, width: number, height: number) {
 }
 
 describe("ED14 pixel preview", () => {
+  it("grows the box a path was written for with its points, so the stretch stays (`paint.path-box.1`)", () => {
+    const doc = makeLineDocument();
+    const node = doc.manifest.pages[0]!.nodes[0]!;
+    node.surface = { curves: [{ id: "c", p0: { x: 0, y: 0 }, c1: { x: 1, y: 0 }, c2: { x: 2, y: 0 }, p1: { x: 12, y: 0 } }], path_box: { width: 12, height: 0 } };
+    const scaled = buildPixelPreviewDocument(doc, 2).manifest.pages[0]!.nodes[0]!;
+    expect(scaled.surface?.path_box).toEqual({ width: 24, height: 0 });
+    expect(scaled.surface?.curves?.[0]?.p1).toEqual({ x: 24, y: 0 });
+    expect(scaled.geometry.width).toBe(48);
+  });
+
   it("scales 2x derived preview document without mutating canonical coordinates, builds zoom>=4 pixel grid, and rejects stale scale state", () => {
     const doc = makeLineDocument();
     const scaled2 = buildPixelPreviewDocument(doc, 2);

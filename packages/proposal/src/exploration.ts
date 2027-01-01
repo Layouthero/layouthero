@@ -593,8 +593,8 @@ function fieldValue(doc: Document, targetId: string, field: string): string | nu
     const node = target as Node;
     return canonicalJson({ icon: node.icon ?? null, drawing_box: node.surface?.drawing_box ?? null });
   }
-  // `placement`, `grid_span`, `own_size`, `grid_cell` and the settings of an item are omitted when unused, so their absence is a value, not the whole layer.
-  if (["placement", "grid_span", "own_size", "grid_cell", "align_self", "margin", "keeps_space", "size_rel", "text", "token_bindings", "variant"].includes(field)) return canonicalJson(record[field] ?? null);
+  // `placement`, `grid_span`, `own_size`, `grid_cell` and the settings of an item, `shape` too, are omitted when unused, so their absence is a value, not the whole layer.
+  if (["placement", "grid_span", "own_size", "grid_cell", "align_self", "margin", "keeps_space", "size_rel", "shape", "text", "token_bindings", "variant"].includes(field)) return canonicalJson(record[field] ?? null);
   if (field.startsWith("width:")) {
     const overrides = target as { width_overrides?: WidthOverride[] | null };
     const last = field.lastIndexOf(":");

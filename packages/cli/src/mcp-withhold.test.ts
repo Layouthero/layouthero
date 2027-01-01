@@ -138,7 +138,7 @@ describe("mcp serve leaves withheld layers out", () => {
     // "icons" searches the built-in sets and otherwise proposes; it has its own case below.
     // `export_picture` reads too, but answers with a picture: mcp-picture-withheld.test.ts covers what it shows.
     // `export_all` and `export_assets` answer with files: exportAllSvg.test.ts and exportAssets.test.ts compare them.
-    expect(listed).toEqual([...reading, "apply", "change_color", "delete_site_file", "export_all", "export_assets", "export_picture", "icons", "missing_fonts", "propose", "read_site_file", "reject", "rename_layers", "replace_fonts", "set_site_file", "undo", "values"].sort());
+    expect(listed).toEqual([...reading, "apply", "change_color", "delete_site_file", "export_all", "export_assets", "export_picture", "icons", "missing_fonts", "outline", "propose", "read_site_file", "reject", "rename_layers", "replace_fonts", "set_site_file", "shapes", "undo", "values"].sort());
     for (const name of ["export_all", "export_assets"]) {
       const answer = await served.server.handleRequest(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: { list_only: true } } }));
       toldNone(answer!, [...SECRETS_OF_HIDDEN, ...SECRETS_OF_PRIVATE]);
@@ -298,6 +298,23 @@ describe("mcp serve leaves withheld layers out", () => {
     const missing = await call(served, "propose", { operations: [recolour("no-such-layer")] });
     expect(withheld.error).toBe(missing.error!.replaceAll("no-such-layer", "title"));
     expect((await call(served, "propose", { operations: [recolour("zz-hidden")] })).error).toBeUndefined();
+  });
+
+  it("puts and changes no shape in a withheld layer, and answers as for a missing one", async () => {
+    const served = await serve();
+    for (const id of ["zz-hidden", "zz-hidden-group", "zz-private", "zz-part-private"]) {
+      for (const args of [
+        (target: string) => ({ action: "insert", kind: "star", parent_id: target }),
+        (target: string) => ({ action: "set", layer_ids: [target], kind: "star" }),
+        (target: string) => ({ action: "set", layer_ids: [target], end_head: "arrow" }),
+      ]) {
+        const withheld = await call(served, "shapes", args(id));
+        const missing = await call(served, "shapes", args("no-such-layer"));
+        expect(withheld.error, id).toBeDefined();
+        expect(withheld.error, id).toBe(missing.error!.replaceAll("no-such-layer", id));
+      }
+    }
+    expect(served.store.getRevision()).toBe(1);
   });
 
   it("puts and swaps no icon in a withheld layer, and answers as for a missing one", async () => {

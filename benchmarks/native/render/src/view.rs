@@ -280,4 +280,6 @@ fn scale_surface(surface: &mut NodeSurface, scale: f32) {
             vertex.y *= scale;
         }
     }
+    // The size the points were written for grows with them.
+    lh_core::path_box::scale_path_box(surface, scale);
 }

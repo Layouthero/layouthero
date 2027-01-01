@@ -5,10 +5,21 @@ import { Trash2 } from "lucide-react";
 import { formatLocaleNumber } from "../i18n/format.ts";
 import { LocaleNumberInput, numberDraft } from "../components/LocaleNumberInput.tsx";
 import {
+  deletePoints,
+  joinEnds,
   moveNetworkVertex,
+  pointCount,
+  pointIndex,
+  pointType,
+  readRuns,
   splitCubic,
+  withHandle,
+  withPointType,
   type Document,
+  type HandleSide,
   type Node,
+  type PathPoint,
+  type PathRun,
 } from "@layouthero/core";
 import { networkSvgFile } from "@layouthero/export/src/networkSvg.ts";
 import { imageFillUrl } from "@layouthero/export/src/surface.ts";
@@ -17,7 +28,9 @@ import { useI18n } from "../i18n/index.ts";
 import { isFlagOn } from "../rollout/flags.ts";
 import { Cell, NumberField, Tool } from "./SurfaceInspector.tsx";
 import { buildSurfaceCommand, cloneSurface, type SurfaceBuild } from "./surfaceEdit.ts";
-import { canJoinEnds, deletePoint, joinEnds, runPoints } from "./penPath.ts";
+import { surfaceWithRuns, type PathChange } from "./pathDoc.ts";
+import { PATH_EDIT_LIMIT } from "./pathEdit.ts";
+import { drawnPath } from "./drawnPath.ts";
 import {
   addBranch,
   fillFace,
@@ -31,7 +44,6 @@ import {
   vertexById,
 } from "./networkEdit.ts";
 import { setNetworkPart, useNetworkPart, type NetworkPart } from "./networkSelection.ts";
-import { isSmoothAnchor, pathModel, toggleSmoothInCurves } from "./pathEdit.ts";
 
 export interface VectorInspectorProps {
   document: Document;
@@ -63,7 +75,10 @@ const Parts: React.FC<{ title: string; count: number; children: React.ReactNode 
  * (penTool.tsx); here a stored path gets its ends joined and its points added (split) or deleted.
  * One command per edit, so one undo step each.
  */
-export const VectorInspector: React.FC<VectorInspectorProps> = ({ document, node, disabled, apply, onError }) => {
+export const VectorInspector: React.FC<VectorInspectorProps> = ({ document, node: stored, disabled, apply, onError }) => {
+  // A layer of fixed size is listed as it is drawn. One the layout sizes is listed in the px of its `path_box`:
+  // splitting and joining come out the same there.
+  const node = stored.size_mode.every((mode) => mode === "fixed") ? drawnPath(stored, stored.geometry) : stored;
   const { t, locale } = useI18n();
   const curves = node.surface?.curves ?? [];
   const network = node.surface?.network ?? null;
@@ -73,6 +88,8 @@ export const VectorInspector: React.FC<VectorInspectorProps> = ({ document, node
   const [connectTo, setConnectTo] = React.useState("");
   const [svgNotes, setSvgNotes] = React.useState<{ nodeId: string; lines: string[] } | null>(null);
   const [splitDrafts, setSplitDrafts] = React.useState<Record<string, string>>({});
+  /** The point whose handle numbers are shown: the fields are made for one point at a time. */
+  const [handlesOf, setHandlesOf] = React.useState<number | null>(null);
 
   const split = (curveId: string) => {
     const parsed = numberDraft(splitDrafts[curveId] ?? formatLocaleNumber(0.5, locale), locale);
@@ -82,6 +99,11 @@ export const VectorInspector: React.FC<VectorInspectorProps> = ({ document, node
     }
     if (parsed <= 0 || parsed >= 1) {
       onError(t("surface.vector.splitRange"));
+      return;
+    }
+    // A cut adds a point, and a path grows no further than what is edited one by one.
+    if (pointCount(readRuns(curves)) >= PATH_EDIT_LIMIT) {
+      onError(t("pathEdit.report.full", { limit: PATH_EDIT_LIMIT }));
       return;
     }
     const surface = cloneSurface(node.surface);
@@ -100,44 +122,54 @@ export const VectorInspector: React.FC<VectorInspectorProps> = ({ document, node
     apply(buildSurfaceCommand(document, node.id.value, surface));
   };
 
+  const runs = readRuns(curves);
+  // Numbers stay as they are typed: the list does not move the box, as the canvas does when a point is dragged out.
+  const change = (next: PathChange) => apply(buildSurfaceCommand(document, node.id.value, surfaceWithRuns(node.surface, next)));
+
+  // "Join ends" closes the one open part there is; which of several to join is chosen on the canvas.
+  const open = runs.flatMap((run, index) => (run.closed ? [] : [index]));
+  const joinable =
+    open.length === 1
+      ? joinEnds(runs, pointIndex(runs, open[0]!, 0), pointIndex(runs, open[0]!, runs[open[0]!]!.points.length - 1))
+      : null;
   const join = () => {
-    const surface = cloneSurface(node.surface);
-    const joined = joinEnds(surface.curves ?? []);
-    if (!joined) {
+    if (!joinable) {
       onError(t("surface.vector.joinNone"));
       return;
     }
-    surface.curves = joined;
-    delete surface.path_open; // a closed path strokes with alignment and fills
-    apply(buildSurfaceCommand(document, node.id.value, surface));
+    change({ runs: joinable.runs, closed: joinable.run });
   };
 
   const removePoint = (index: number) => {
-    const surface = cloneSurface(node.surface);
-    const next = deletePoint(surface.curves ?? [], index);
+    const next = deletePoints(runs, new Set([index]));
     if (!next) {
       onError(t("surface.vector.deletePointMin"));
       return;
     }
-    surface.curves = next;
-    apply(buildSurfaceCommand(document, node.id.value, surface));
+    change({ runs: next });
   };
 
   // Corner <-> smooth, same math as the canvas edit mode (C / Alt+double-click): one command, one undo step.
-  const toggleSmooth = (index: number) => {
-    const surface = cloneSurface(node.surface);
-    const next = toggleSmoothInCurves(surface.curves ?? [], index);
+  const toggleSmooth = (index: number, point: PathPoint) => {
+    const next = withPointType(runs, index, pointType(point) === "corner" ? "smooth" : "corner");
     if (!next) {
       onError(t("surface.vector.toggleImpossible"));
       return;
     }
-    surface.curves = next;
-    apply(buildSurfaceCommand(document, node.id.value, surface));
+    change({ runs: next });
   };
 
-  const points = runPoints(curves);
-  const smoothFlags = pathModel(curves)?.anchors.map(isSmoothAnchor) ?? [];
-  const joinable = canJoinEnds(curves);
+  // A handle typed in numbers, which is how a segment is bent with the keyboard. The other one follows as the
+  // point's type says.
+  const setHandle = (run: number, at: number, side: HandleSide, axis: "x" | "y", value: number) => {
+    const point = runs[run]!.points[at]!;
+    const next: PathRun[] = runs.map((item) => ({ ...item, points: [...item.points] }));
+    next[run]!.points[at] = withHandle(point, side, { ...(point[side] ?? point), [axis]: value }, pointType(point));
+    return change({ runs: next });
+  };
+
+  const points = runs.flatMap((run, r) => run.points.map((point, at) => ({ point, run: r, at, index: pointIndex(runs, r, at) })));
+  const shown = (value: number) => formatLocaleNumber(Math.round(value * 100) / 100, locale);
 
   const editNetwork = (
     change: (current: NonNullable<typeof network>) => NonNullable<typeof network> | null,
@@ -196,6 +228,10 @@ export const VectorInspector: React.FC<VectorInspectorProps> = ({ document, node
       {curves.length > 0 ? (
         <Fieldset className="lh-surface-group" disabled={disabled}>
           <legend>{t("surface.vector.curves")}</legend>
+          {/* A longer path is kept whole and not listed: point by point is for paths up to the limit. */}
+          {pointCount(runs) > PATH_EDIT_LIMIT ? (
+            <p className="lh-inspector-hint">{t("pathEdit.report.tooMany", { n: pointCount(runs), limit: PATH_EDIT_LIMIT })}</p>
+          ) : (
           <Parts title={t("surface.vector.curves")} count={curves.length}>
             {curves.map((curve, index) => (
               <li key={curve.id} className="lh-surface-row">
@@ -219,6 +255,7 @@ export const VectorInspector: React.FC<VectorInspectorProps> = ({ document, node
               </li>
             ))}
           </Parts>
+          )}
           <button
             type="button"
             className="lh-inspector-button"
@@ -228,26 +265,60 @@ export const VectorInspector: React.FC<VectorInspectorProps> = ({ document, node
             {t("surface.vector.joinEnds")}
           </button>
           <p className="lh-inspector-hint">{joinable ? t("surface.vector.joinOpen") : t("surface.vector.joinNone")}</p>
-          {points.length > 0 ? (
-            <Parts title={t("surface.vector.points")} count={points.length}>
-              {points.map((point, index) => (
-                <li key={index} className="lh-surface-row" data-point-index={index}>
-                  <span className="lh-surface-index">
-                    {t("surface.vector.point", { n: index + 1 })}: {Math.round(point.x * 100) / 100}, {Math.round(point.y * 100) / 100}
-                  </span>
-                  <button
-                    type="button"
-                    className="lh-inspector-button"
-                    aria-label={t(smoothFlags[index] ? "surface.vector.makeCorner" : "surface.vector.makeSmooth", { n: index + 1 })}
-                    aria-pressed={smoothFlags[index] === true}
-                    data-testid={`point-toggle-smooth-${index}`}
-                    onClick={() => toggleSmooth(index)}
-                  >
-                    {t(smoothFlags[index] ? "surface.vector.smoothShort" : "surface.vector.cornerShort")}
-                  </button>
-                  <Tool label={t("surface.vector.deletePoint", { n: index + 1 })} icon={Trash2} disabled={disabled} onClick={() => removePoint(index)} />
-                </li>
-              ))}
+          {points.length > 0 && points.length <= PATH_EDIT_LIMIT ? (
+            <Parts title={t("surface.vector.points")} count={pointCount(runs)}>
+              {points.map(({ point, run, at, index }) => {
+                const n = index + 1;
+                const smooth = pointType(point) !== "corner";
+                const sides: HandleSide[] = [
+                  ...(runs[run]!.closed || at > 0 ? ["hin" as const] : []),
+                  ...(runs[run]!.closed || at < runs[run]!.points.length - 1 ? ["hout" as const] : []),
+                ];
+                return (
+                  <li key={index} className="lh-surface-row" data-point-index={index}>
+                    <span className="lh-surface-index">
+                      {t("surface.vector.point", { n })}: {shown(point.x)}, {shown(point.y)}
+                      {runs.length > 1 ? ` · ${t("surface.vector.part", { n: run + 1 })}` : ""}
+                    </span>
+                    <button
+                      type="button"
+                      className="lh-inspector-button"
+                      aria-label={t(smooth ? "surface.vector.makeCorner" : "surface.vector.makeSmooth", { n })}
+                      aria-pressed={smooth}
+                      data-testid={`point-toggle-smooth-${index}`}
+                      onClick={() => toggleSmooth(index, point)}
+                    >
+                      {t(smooth ? "surface.vector.smoothShort" : "surface.vector.cornerShort")}
+                    </button>
+                    <Tool label={t("surface.vector.deletePoint", { n })} icon={Trash2} disabled={disabled} onClick={() => removePoint(index)} />
+                    <button
+                      type="button"
+                      className="lh-inspector-button"
+                      aria-expanded={handlesOf === index}
+                      onClick={() => setHandlesOf(handlesOf === index ? null : index)}
+                    >
+                      {t("surface.vector.handles", { n })}
+                    </button>
+                    {handlesOf === index ? (
+                    <div className="lh-point-handles">
+                      {sides.map((side) =>
+                        (["x", "y"] as const).map((axis) => (
+                          <Cell key={`${side}-${axis}`} short={`${t(side === "hin" ? "surface.vector.handleIn" : "surface.vector.handleOut")} ${axis.toUpperCase()}`}>
+                            <NumberField
+                              label={t(side === "hin" ? "surface.vector.handleInAxis" : "surface.vector.handleOutAxis", { n, axis: axis.toUpperCase() })}
+                              value={Math.round((point[side] ?? point)[axis] * 100) / 100}
+                              disabled={disabled}
+                              onInvalid={() => onError(t("surface.error.number"))}
+                              onCommit={(value) => setHandle(run, at, side, axis, value)}
+                            />
+                          </Cell>
+                        )),
+                      )}
+                    </div>
+                    ) : null}
+                  </li>
+                );
+              })}
             </Parts>
           ) : null}
           {convertible ? (

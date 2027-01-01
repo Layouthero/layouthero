@@ -12,7 +12,7 @@ const FORM = /\{(\w+)\|([^{}|]*)\|([^{}|]*)\}/g;
 const NEVER_ONE = new Set([
   "inspector.guides.full", "audit.truncated", "review.context.summary", "review.local.cap.tokens", "product.technical", "handOver.tooMany", "handOver.tooLarge", "exportAll.tooMany",
   "exportAll.tooLarge", "deliver.code.capped", "tasks.reserve", "tasks.fitsAll", "tasks.fitsPart", "exportDiag.modeCombinations", "exportDiag.strokeLimit", "exportDiag.textOutlines", "complib.msg.keywordsLimit",
-  "complib.msg.descriptionLimit",
+  "complib.msg.descriptionLimit", "pathEdit.report.tooMany",
 ]);
 
 describe("counts in English", () => {

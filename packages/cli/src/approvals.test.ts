@@ -182,7 +182,7 @@ describe("changes across the file wait for the same approval (A175, C100)", () =
 describe("an agent cannot approve itself", () => {
   it("has no approving tool, and invented ids, scopes or identities do not help", async () => {
     const tools = JSON.parse((await agent.server.handleRequest(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" })))!);
-    expect(tools.result.tools.map((tool: { name: string }) => tool.name).sort()).toEqual(["apply", "audit", "change_color", "check_site", "colors", "delete_site_file", "export_all", "export_assets", "export_picture", "icons", "inspect", "list_site_files", "missing_fonts", "propose", "read", "read_site_file", "reject", "reload", "rename_layers", "replace_fonts", "set_site_file", "undo", "values"]);
+    expect(tools.result.tools.map((tool: { name: string }) => tool.name).sort()).toEqual(["apply", "audit", "change_color", "check_site", "colors", "delete_site_file", "export_all", "export_assets", "export_picture", "icons", "inspect", "list_site_files", "missing_fonts", "outline", "propose", "read", "read_site_file", "reject", "reload", "rename_layers", "replace_fonts", "set_site_file", "shapes", "undo", "values"]);
     const id = await propose();
     for (const extra of [{ approval_id: id }, { approval_id: "id-1" }, { approved: true, actor_id: "owner-1", scope: "owner" }]) {
       expect((await apply(id, extra)).error).toMatch(/APPROVAL_(REQUIRED|DENIED)/);

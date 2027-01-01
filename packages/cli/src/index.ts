@@ -16,6 +16,8 @@ import { safeText } from "./changePreview";
 import { readDesign, readValidDesign } from "./designFile";
 import { DocumentFile } from "./documentFile";
 import { cmdIcons, ICON_USAGE, loadIconSets } from "./icons";
+import { cmdShapes, SHAPE_USAGE } from "./shapes";
+import { cmdFlatten, cmdOutline, OUTLINE_USAGE } from "./outline";
 import { cmdSiteFiles, SITE_FILES_USAGE } from "./siteFiles";
 
 const EXIT_SUCCESS = 0;
@@ -76,6 +78,8 @@ function printUsage(): void {
     "                          Write every file of the export rows kept on layers and export areas\n" +
     "  export-assets <design> --out <folder|file.zip> [--only <name|id>]... [--include-private] [--engine <wasm>]\n" +
     "                          Write those files, the icons and the pictures, with manifest.json\n" +
+    SHAPE_USAGE +
+    OUTLINE_USAGE +
     "  mcp serve --file <file> Start MCP server (stdio JSON-RPC 2.0) on a .lhproj or .json\n" +
     "                          Private, confidential and hidden layers are withheld from the agent;\n" +
     "                          --include-hidden lets it see the hidden ones\n" +
@@ -101,7 +105,7 @@ function enginePath(explicit: string | undefined): string {
  * The engine. `--engine` or LAYOUTHERO_ENGINE_WASM names lh_adapter.wasm (an unreadable one is an error);
  * without either the built artifact of this checkout is used, and null means there is none.
  */
-async function engineBytes(explicit: string | undefined): Promise<Uint8Array | null> {
+export async function engineBytes(explicit: string | undefined): Promise<Uint8Array | null> {
   const named = explicit ?? process.env.LAYOUTHERO_ENGINE_WASM;
   const file = enginePath(explicit);
   try {
@@ -716,8 +720,19 @@ const runBounded = <T>(step: () => T): T => {
  */
 async function buildMcpServeServer(path: string, channel?: ApprovalChannel, remote = false, includeHidden = false) {
   const { ProposalEngine } = await import("@layouthero/proposal");
-  const { createMcpServer, buildDefaultTools, buildDocumentWideTools, buildInspectTool, buildValuesTool, buildIconTool, buildFontTools, buildSiteFileTools, withholding, mayTell } = await import("@layouthero/mcp");
+  const { createMcpServer, buildDefaultTools, buildDocumentWideTools, buildInspectTool, buildValuesTool, buildIconTool, buildShapeTool, buildOutlineTool, buildFontTools, buildSiteFileTools, withholding, mayTell } = await import("@layouthero/mcp");
   const { letterSource } = await import("./fonts");
+  // The outline tool needs the engine; without one it is simply not offered.
+  let outlineEngine: Awaited<ReturnType<typeof instantiateRustWasmHost>> | null = null;
+  const { instantiateRustWasmHost } = await import("@layouthero/renderer");
+  const engineBytesForMcp = await engineBytes(undefined);
+  if (engineBytesForMcp) {
+    try {
+      outlineEngine = await instantiateRustWasmHost(engineBytesForMcp);
+    } catch {
+      outlineEngine = null;
+    }
+  }
   const { createPermissionManager } = await import("@layouthero/permissions");
   const { generateHandoffReport } = await import("@layouthero/handoff");
   const { connectApprovals } = await import("./approvals");
@@ -742,7 +757,8 @@ async function buildMcpServeServer(path: string, channel?: ApprovalChannel, remo
   const seen = (document: Document): Document => {
     const withheld = withholding(document, { includeHidden });
     const pages = document.manifest.pages.map((page) => ({ ...page, nodes: page.nodes.filter((node) => !withheld.has(node.id.value)) }));
-    return { ...document, manifest: { ...document.manifest, pages } };
+    const components = document.components.map((component) => ({ ...component, nodes: component.nodes.filter((node) => !withheld.has(node.id.value)) }));
+    return { ...document, manifest: { ...document.manifest, pages }, components };
   };
 
   /** Everything that belongs to one reading of the file. Proposals made for an earlier one do not survive it. */
@@ -775,8 +791,15 @@ async function buildMcpServeServer(path: string, channel?: ApprovalChannel, remo
     );
     for (const tool of registered) {
       server.registerTool(tool);
-      // An icon that is inserted or swapped is a proposal like any other.
-      if (tool.name === "propose") server.registerTool(buildIconTool(() => seen(store.getDocument()), loadIconSets, tool));
+      // An icon or a shape that is inserted or changed is a proposal like any other.
+      if (tool.name === "propose") {
+        server.registerTool(buildIconTool(() => seen(store.getDocument()), loadIconSets, tool));
+        server.registerTool(buildShapeTool(() => seen(store.getDocument()), tool));
+        if (outlineEngine?.outlineStroke && outlineEngine.flatten) {
+          const engine = { outlineStroke: outlineEngine.outlineStroke, flatten: outlineEngine.flatten };
+          server.registerTool(buildOutlineTool(() => store.getDocument(), tool, engine, { includeHidden }));
+        }
+      }
     }
     server.registerTool(buildInspectTool(store, { includeHidden, assets: file.assets() }));
     server.registerTool(buildValuesTool(store, { includeHidden }));
@@ -1169,6 +1192,9 @@ const COMMANDS: Record<string, (args: string[]) => Promise<number>> = {
   "check-site": cmdCheckSite,
   code: cmdCode,
   icons: cmdIcons,
+  shapes: cmdShapes,
+  outline: cmdOutline,
+  flatten: cmdFlatten,
   "site-files": cmdSiteFiles,
   mcp: async (args: string[]) => {
     if (args[0] === "serve") return cmdMcpServe(args.slice(1));

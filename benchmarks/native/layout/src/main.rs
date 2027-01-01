@@ -86,6 +86,7 @@ fn main() {
         slot: None,
         guides: Vec::new(),
         export_settings: None,
+        shape: None,
     };
     engine.add_node(&root, None);
 
@@ -161,6 +162,7 @@ fn main() {
             slot: None,
             guides: Vec::new(),
             export_settings: None,
+            shape: None,
         };
         engine.add_node(&frame, Some(root_id.clone()));
         // add to root children
@@ -233,6 +235,7 @@ fn main() {
                 slot: None,
                 guides: Vec::new(),
                 export_settings: None,
+                shape: None,
             };
             engine.add_node(&leaf, Some(frame_id.clone()));
             if let Some(n) = engine.nodes.get_mut(&frame_id) {

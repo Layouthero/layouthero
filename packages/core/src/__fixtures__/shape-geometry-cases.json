@@ -1,0 +1,334 @@
+{
+  "about": "shapes.1. Both cores compute these the same way: packages/core/src/shapes.ts and benchmarks/native/core/src/shapes.rs. A curve is [p0x,p0y,c1x,c1y,c2x,c2y,p1x,p1y] in px of the layer box. A case with `vertices` is a closed outline of straight sides with handles at the thirds.",
+  "outlines": [
+    {
+      "name": "four sides in a square",
+      "shape": { "kind": "polygon", "sides": 4 },
+      "width": 100,
+      "height": 100,
+      "curves": [
+        [50, 0, 66.667, 16.667, 83.333, 33.333, 100, 50],
+        [100, 50, 83.333, 66.667, 66.667, 83.333, 50, 100],
+        [50, 100, 33.333, 83.333, 16.667, 66.667, 0, 50],
+        [0, 50, 16.667, 33.333, 33.333, 16.667, 50, 0]
+      ]
+    },
+    {
+      "name": "three sides stretched",
+      "shape": { "kind": "polygon", "sides": 3 },
+      "width": 200,
+      "height": 100,
+      "curves": [
+        [100, 0, 128.868, 25, 157.735, 50, 186.603, 75],
+        [186.603, 75, 128.868, 75, 71.132, 75, 13.397, 75],
+        [13.397, 75, 42.265, 50, 71.132, 25, 100, 0]
+      ]
+    },
+    {
+      "name": "a star of four points",
+      "shape": { "kind": "star", "points": 4, "ratio": 0.5 },
+      "width": 100,
+      "height": 100,
+      "vertices": [[50, 0], [67.678, 32.322], [100, 50], [67.678, 67.678], [50, 100], [32.322, 67.678], [0, 50], [32.322, 32.322]]
+    },
+    {
+      "name": "rounded corners",
+      "shape": { "kind": "polygon", "sides": 4, "radius": 10 },
+      "width": 100,
+      "height": 100,
+      "count": 8,
+      "first": [
+        [42.929, 7.071, 46.834, 3.166, 53.166, 3.166, 57.071, 7.071],
+        [57.071, 7.071, 69.024, 19.024, 80.976, 30.976, 92.929, 42.929]
+      ]
+    },
+    {
+      "name": "a radius too large for the sides is held to half of them",
+      "shape": { "kind": "polygon", "sides": 4, "radius": 1000 },
+      "width": 100,
+      "height": 100,
+      "count": 4,
+      "first": [[25, 25, 38.807, 11.193, 61.193, 11.193, 75, 25]]
+    },
+    {
+      "name": "a pie slice",
+      "shape": { "kind": "arc", "start": 0, "sweep": 90, "inner": 0 },
+      "width": 100,
+      "height": 100,
+      "curves": [
+        [50, 50, 66.667, 50, 83.333, 50, 100, 50],
+        [100, 50, 100, 77.614, 77.614, 100, 50, 100],
+        [50, 100, 50, 83.333, 50, 66.667, 50, 50]
+      ]
+    },
+    {
+      "name": "a ring: the hole runs the other way",
+      "shape": { "kind": "arc", "start": 0, "sweep": 360, "inner": 0.5 },
+      "width": 100,
+      "height": 100,
+      "curves": [
+        [100, 50, 100, 77.614, 77.614, 100, 50, 100],
+        [50, 100, 22.386, 100, 0, 77.614, 0, 50],
+        [0, 50, 0, 22.386, 22.386, 0, 50, 0],
+        [50, 0, 77.614, 0, 100, 22.386, 100, 50],
+        [75, 50, 75, 36.193, 63.807, 25, 50, 25],
+        [50, 25, 36.193, 25, 25, 36.193, 25, 50],
+        [25, 50, 25, 63.807, 36.193, 75, 50, 75],
+        [50, 75, 63.807, 75, 75, 63.807, 75, 50]
+      ]
+    },
+    {
+      "name": "half a ring from nine o'clock",
+      "shape": { "kind": "arc", "start": 180, "sweep": 180, "inner": 0.5 },
+      "width": 100,
+      "height": 100,
+      "curves": [
+        [0, 50, 0, 22.386, 22.386, 0, 50, 0],
+        [50, 0, 77.614, 0, 100, 22.386, 100, 50],
+        [100, 50, 91.667, 50, 83.333, 50, 75, 50],
+        [75, 50, 75, 36.193, 63.807, 25, 50, 25],
+        [50, 25, 36.193, 25, 25, 36.193, 25, 50],
+        [25, 50, 16.667, 50, 8.333, 50, 0, 50]
+      ]
+    },
+    {
+      "name": "a whole ellipse, stretched",
+      "shape": { "kind": "arc", "start": 0, "sweep": 360, "inner": 0 },
+      "width": 200,
+      "height": 100,
+      "count": 4,
+      "first": [[200, 50, 200, 77.614, 155.228, 100, 100, 100]]
+    },
+    {
+      "name": "no width, no outline",
+      "shape": { "kind": "star", "points": 5, "ratio": 0.4 },
+      "width": 0,
+      "height": 100,
+      "curves": []
+    }
+  ],
+  "lines": {
+    "level": [[0, 0, 33.333, 0, 66.667, 0, 100, 0]],
+    "short": [[0, 0, 1.667, 0, 3.333, 0, 5, 0]],
+    "square": [
+      [0, 0, 33.333, 0, 66.667, 0, 100, 0],
+      [100, 0, 100, 33.333, 100, 66.667, 100, 100],
+      [100, 100, 66.667, 100, 33.333, 100, 0, 100],
+      [0, 100, 0, 66.667, 0, 33.333, 0, 0]
+    ],
+    "two": [
+      [0, 0, 33.333, 0, 66.667, 0, 100, 0],
+      [0, 50, 0, 66.667, 0, 83.333, 0, 100]
+    ],
+    "bent": [[0, 0, 0, 0, 50, 50, 100, 50]]
+  },
+  "heads": [
+    {
+      "name": "an arrow at the end",
+      "line": "level",
+      "thickness": 2,
+      "end": "arrow",
+      "curves": [[0, 0, 31.5, 0, 63, 0, 94.5, 0]],
+      "marks": [{ "polygon": [[100, 0], [92, 4], [94, 0], [92, -4]] }]
+    },
+    {
+      "name": "a triangle at the start",
+      "line": "level",
+      "thickness": 2,
+      "start": "triangle",
+      "curves": [[6, 0, 37.333, 0, 68.667, 0, 100, 0]],
+      "marks": [{ "polygon": [[0, 0], [8, -4], [8, 4]] }]
+    },
+    {
+      "name": "circles at both ends",
+      "line": "level",
+      "thickness": 2,
+      "start": "circle",
+      "end": "circle",
+      "curves": [[3.5, 0, 34.5, 0, 65.5, 0, 96.5, 0]],
+      "marks": [{ "circle": [3.5, 0, 3.5] }, { "circle": [96.5, 0, 3.5] }]
+    },
+    {
+      "name": "a diamond",
+      "line": "level",
+      "thickness": 2,
+      "end": "diamond",
+      "curves": [[0, 0, 32, 0, 64, 0, 96, 0]],
+      "marks": [{ "polygon": [[100, 0], [96, 4], [92, 0], [96, -4]] }]
+    },
+    {
+      "name": "a bar lies across the end and the line keeps its length",
+      "line": "level",
+      "thickness": 2,
+      "end": "bar",
+      "curves": [[0, 0, 33.333, 0, 66.667, 0, 100, 0]],
+      "marks": [{ "polygon": [[101, 4], [99, 4], [99, -4], [101, -4]] }]
+    },
+    {
+      "name": "a line shorter than its heads is left out",
+      "line": "short",
+      "thickness": 2,
+      "start": "arrow",
+      "end": "arrow",
+      "curves": [],
+      "marks": [
+        { "polygon": [[0, 0], [8, -4], [6, 0], [8, 4]] },
+        { "polygon": [[5, 0], [-3, 4], [-1, 0], [-3, -4]] }
+      ]
+    },
+    {
+      "name": "a closed run has no heads",
+      "line": "square",
+      "thickness": 2,
+      "start": "arrow",
+      "end": "arrow",
+      "curves": "same",
+      "marks": []
+    },
+    {
+      "name": "every open run has its heads",
+      "line": "two",
+      "thickness": 1,
+      "end": "triangle",
+      "curves": [
+        [0, 0, 32.333, 0, 64.667, 0, 97, 0],
+        [0, 50, 0, 65.667, 0, 81.333, 0, 97]
+      ],
+      "marks": [
+        { "polygon": [[100, 0], [96, 2], [96, -2]] },
+        { "polygon": [[0, 100], [-2, 96], [2, 96]] }
+      ]
+    },
+    {
+      "name": "a head points along the handle when the end has none",
+      "line": "bent",
+      "thickness": 2,
+      "start": "circle",
+      "marks": [{ "circle": [2.475, 2.475, 3.5] }]
+    }
+  ],
+  "networks": [
+    {
+      "name": "heads only at the free ends of a network",
+      "network": {
+        "vertices": [{ "id": "a", "x": 0, "y": 0 }, { "id": "b", "x": 100, "y": 0 }, { "id": "c", "x": 100, "y": 100 }],
+        "edges": [{ "id": "ab", "a": "a", "b": "b" }, { "id": "bc", "a": "b", "b": "c" }],
+        "regions": []
+      },
+      "thickness": 2,
+      "start": "arrow",
+      "end": "arrow",
+      "vertices": { "a": [5.5, 0], "b": [100, 0], "c": [100, 94.5] },
+      "marks": 2
+    }
+  ],
+  "reach": [
+    { "name": "no stroke", "line": "level", "strokes": [], "reach": 0 },
+    { "name": "a centred line", "line": "level", "strokes": [{ "thickness": 2, "align": "center" }], "reach": 1 },
+    { "name": "an outer stroke", "line": "square", "strokes": [{ "thickness": 4, "align": "outer" }], "reach": 4 },
+    { "name": "an inner stroke", "line": "square", "strokes": [{ "thickness": 4, "align": "inner" }], "reach": 0 },
+    { "name": "an arrow", "line": "level", "strokes": [{ "thickness": 2, "align": "center", "end_head": "arrow" }], "reach": 4 },
+    { "name": "a circle", "line": "level", "strokes": [{ "thickness": 2, "align": "center", "start_head": "circle" }], "reach": 3.5 },
+    { "name": "no head on a closed run", "line": "square", "strokes": [{ "thickness": 2, "align": "center", "end_head": "arrow" }], "reach": 1 },
+    { "name": "a hidden stroke", "line": "level", "strokes": [{ "thickness": 2, "align": "center", "end_head": "bar", "visible": false }], "reach": 0 }
+  ],
+  "layers": [
+    { "name": "a polygon on a rectangle", "kind": "rect", "shape": { "kind": "polygon", "sides": 5 } },
+    { "name": "a rounded star", "kind": "rect", "shape": { "kind": "star", "points": 60, "ratio": 0.01, "radius": 10000 } },
+    { "name": "an arc on an ellipse", "kind": "ellipse", "shape": { "kind": "arc", "start": -90, "sweep": 0.5, "inner": 0.99 } },
+    { "name": "a polygon on an ellipse", "kind": "ellipse", "shape": { "kind": "polygon", "sides": 5 }, "error": "only for a rect" },
+    { "name": "an arc on a rectangle", "kind": "rect", "shape": { "kind": "arc", "start": 0, "sweep": 90, "inner": 0 }, "error": "only for an ellipse" },
+    { "name": "a star on a frame", "kind": "frame", "shape": { "kind": "star", "points": 5, "ratio": 0.4 }, "error": "only for a rect" },
+    { "name": "two sides", "kind": "rect", "shape": { "kind": "polygon", "sides": 2 }, "error": "shape.sides" },
+    { "name": "61 sides", "kind": "rect", "shape": { "kind": "polygon", "sides": 61 }, "error": "shape.sides" },
+    { "name": "half a side", "kind": "rect", "shape": { "kind": "polygon", "sides": 4.5 }, "error": "shape.sides" },
+    { "name": "61 points", "kind": "rect", "shape": { "kind": "star", "points": 61, "ratio": 0.4 }, "error": "shape.points" },
+    { "name": "a ratio of nothing", "kind": "rect", "shape": { "kind": "star", "points": 5, "ratio": 0 }, "error": "shape.ratio" },
+    { "name": "a ratio above one", "kind": "rect", "shape": { "kind": "star", "points": 5, "ratio": 1.01 }, "error": "shape.ratio" },
+    { "name": "a radius below zero", "kind": "rect", "shape": { "kind": "polygon", "sides": 4, "radius": -1 }, "error": "shape.radius" },
+    { "name": "a radius too large", "kind": "rect", "shape": { "kind": "polygon", "sides": 4, "radius": 10001 }, "error": "shape.radius" },
+    { "name": "no sweep", "kind": "ellipse", "shape": { "kind": "arc", "start": 0, "sweep": 0, "inner": 0 }, "error": "shape.sweep" },
+    { "name": "more than a turn", "kind": "ellipse", "shape": { "kind": "arc", "start": 0, "sweep": 361, "inner": 0 }, "error": "shape.sweep" },
+    { "name": "a hole as large as the shape", "kind": "ellipse", "shape": { "kind": "arc", "start": 0, "sweep": 90, "inner": 1 }, "error": "shape.inner" },
+    { "name": "a start outside a turn", "kind": "ellipse", "shape": { "kind": "arc", "start": 361, "sweep": 90, "inner": 0 }, "error": "shape.start" },
+    { "name": "a field of another shape", "kind": "rect", "shape": { "kind": "polygon", "sides": 4, "ratio": 0.5 }, "error": "unknown field" },
+    { "name": "an unknown kind", "kind": "rect", "shape": { "kind": "heart" }, "error": "shape.kind" },
+    { "name": "a shape that is a word", "kind": "rect", "shape": "star", "error": "shape must be" },
+    { "name": "a shape with curves", "kind": "rect", "shape": { "kind": "polygon", "sides": 4 }, "surface": { "curves": [{ "id": "c", "p0": { "x": 0, "y": 0 }, "c1": { "x": 0, "y": 0 }, "c2": { "x": 9, "y": 9 }, "p1": { "x": 9, "y": 9 } }] }, "error": "curves or a network" },
+    { "name": "a shape with a network", "kind": "rect", "shape": { "kind": "polygon", "sides": 4 }, "surface": { "network": { "vertices": [], "edges": [], "regions": [] } }, "error": "curves or a network" },
+    { "name": "heads on a stroke", "kind": "rect", "surface": { "strokes": [{ "id": "s", "visible": true, "thickness": 2, "align": "center", "cap": "butt", "join": "miter", "dash": [], "color": { "r": 0, "g": 0, "b": 0, "a": 255 }, "start_head": "bar", "end_head": "diamond" }] } },
+    { "name": "a head that does not exist", "kind": "rect", "surface": { "strokes": [{ "id": "s", "visible": true, "thickness": 2, "align": "center", "cap": "butt", "join": "miter", "dash": [], "color": { "r": 0, "g": 0, "b": 0, "a": 255 }, "end_head": "heart" }] }, "error": "end_head" }
+  ],
+  "commands": {
+    "about": "Each step runs on the document left by the one before. `update` is the patch of one layer, `create` a new layer on the page. `shape` is what the layer then stores (null: no field), `error` a part of the refusal, which changes nothing.",
+    "layers": [
+      { "id": "box", "kind": "rect" },
+      { "id": "round", "kind": "ellipse" }
+    ],
+    "steps": [
+      { "update": "box", "patch": { "shape": { "kind": "polygon", "sides": 6, "radius": 0 } }, "shape": { "kind": "polygon", "sides": 6 }, "features": ["shapes.1"] },
+      { "update": "box", "patch": { "shape": { "kind": "star", "points": 5, "ratio": 0.4, "radius": 4 } }, "shape": { "kind": "star", "points": 5, "ratio": 0.4, "radius": 4 } },
+      { "update": "box", "patch": { "shape": { "kind": "polygon", "sides": 2 } }, "error": "shape.sides" },
+      { "update": "box", "patch": { "shape": null }, "shape": null, "features": [] },
+      { "update": "round", "patch": { "shape": { "kind": "arc", "start": 45, "sweep": 360, "inner": 0 } }, "shape": null, "features": [] },
+      { "update": "round", "patch": { "shape": { "kind": "arc", "start": 45, "sweep": 270, "inner": 0.5 } }, "shape": { "kind": "arc", "start": 45, "sweep": 270, "inner": 0.5 }, "features": ["shapes.1"] },
+      { "update": "round", "patch": { "shape": { "kind": "polygon", "sides": 3 } }, "error": "only for a rect" },
+      { "create": { "id": "new-star", "kind": "rect", "shape": { "kind": "star", "points": 7, "ratio": 0.5, "radius": 0 } }, "shape": { "kind": "star", "points": 7, "ratio": 0.5 } },
+      { "create": { "id": "bad", "kind": "rect", "shape": { "kind": "arc", "start": 0, "sweep": 90, "inner": 0 } }, "error": "only for an ellipse" }
+    ]
+  },
+  "pathBox": {
+    "about": "paint.path-box.1. `stretch`: points written for `pathBox` as they are drawn in a box of `width` by `height`. `refusals`: what a `path_box` may not be. `commands`: each step runs on the document left by the one before; `pathBox` is what the layer then stores (null: no field) and `feature` whether the document then names it. Every layer is 100 by 100 at the start.",
+    "stretch": [
+      {"name": "twice as wide", "pathBox": {"width": 100, "height": 100}, "width": 200, "height": 100, "curves": [[0, 0, 25, 50, 75, 50, 100, 100]], "want": [[0, 0, 50, 50, 150, 50, 200, 100]]},
+      {"name": "narrower and taller", "pathBox": {"width": 100, "height": 50}, "width": 50, "height": 150, "curves": [[10, 5, 20, 10, 30, 15, 40, 50]], "want": [[5, 15, 10, 30, 15, 45, 20, 150]]},
+      {"name": "the box it was written for", "pathBox": {"width": 80, "height": 40}, "width": 80, "height": 40, "curves": [[1, 2, 3, 4, 5, 6, 7, 8]], "want": [[1, 2, 3, 4, 5, 6, 7, 8]]},
+      {"name": "a level line has no height to stretch", "pathBox": {"width": 100, "height": 0}, "width": 50, "height": 10, "curves": [[0, 3, 20, 3, 40, 3, 100, 3]], "want": [[0, 3, 10, 3, 20, 3, 50, 3]]},
+      {"name": "an upright line has no width to stretch", "pathBox": {"width": 0, "height": 100}, "width": 30, "height": 200, "curves": [[2, 0, 2, 30, 2, 60, 2, 100]], "want": [[2, 0, 2, 60, 2, 120, 2, 200]]},
+      {"name": "a box pressed flat", "pathBox": {"width": 100, "height": 100}, "width": 0, "height": 100, "curves": [[10, 0, 20, 30, 30, 60, 40, 90]], "want": [[0, 0, 0, 30, 0, 60, 0, 90]]},
+      {"name": "points outside the box move with it", "pathBox": {"width": 10, "height": 10}, "width": 30, "height": 20, "curves": [[-10, -5, 0, 0, 10, 10, 20, 15]], "want": [[-30, -10, 0, 0, 30, 20, 60, 30]]},
+      {"name": "the corners of a network", "pathBox": {"width": 100, "height": 100}, "width": 300, "height": 50, "vertices": [[0, 0], [100, 40], [50, 100]], "want": [[0, 0], [300, 20], [150, 50]]}
+    ],
+    "refusals": [
+      {"name": "a width below nothing", "surface": {"path_box": {"width": -1, "height": 10}}, "error": "path_box"},
+      {"name": "no height", "surface": {"path_box": {"width": 10}}, "error": "path_box"},
+      {"name": "words for numbers", "surface": {"path_box": {"width": "10", "height": 10}}, "error": "path_box"},
+      {"name": "past the largest coordinate", "surface": {"path_box": {"width": 10000000000, "height": 10}}, "error": "path_box"},
+      {"name": "a field it does not have", "surface": {"path_box": {"width": 10, "height": 10, "depth": 1}}, "error": "path_box"},
+      {"name": "beside an icon grid", "surface": {"path_box": {"width": 10, "height": 10}, "drawing_box": {"width": 24, "height": 24}}, "error": "path_box"}
+    ],
+    "commands": {
+      "breakpoint": {"id": "phone", "name": "Phone", "min_width": 0, "max_width": 599},
+      "layers": [
+        {"id": "plain", "surface": {"curves": [{"id": "a", "p0": {"x": 0, "y": 0}, "c1": {"x": 25, "y": 0}, "c2": {"x": 75, "y": 100}, "p1": {"x": 100, "y": 100}}]}},
+        {"id": "sized", "surface": {"curves": [{"id": "a", "p0": {"x": 0, "y": 0}, "c1": {"x": 25, "y": 0}, "c2": {"x": 75, "y": 100}, "p1": {"x": 100, "y": 100}}]}},
+        {"id": "redrawn", "surface": {"curves": [{"id": "a", "p0": {"x": 0, "y": 0}, "c1": {"x": 25, "y": 0}, "c2": {"x": 75, "y": 100}, "p1": {"x": 100, "y": 100}}]}},
+        {"id": "restyled", "surface": {"curves": [{"id": "a", "p0": {"x": 0, "y": 0}, "c1": {"x": 25, "y": 0}, "c2": {"x": 75, "y": 100}, "p1": {"x": 100, "y": 100}}]}},
+        {"id": "pinned", "surface": {"curves": [{"id": "a", "p0": {"x": 0, "y": 0}, "c1": {"x": 25, "y": 0}, "c2": {"x": 75, "y": 100}, "p1": {"x": 100, "y": 100}}]}},
+        {"id": "narrow", "surface": {"curves": [{"id": "a", "p0": {"x": 0, "y": 0}, "c1": {"x": 25, "y": 0}, "c2": {"x": 75, "y": 100}, "p1": {"x": 100, "y": 100}}]}},
+        {"id": "moved", "surface": {"curves": [{"id": "a", "p0": {"x": 0, "y": 0}, "c1": {"x": 25, "y": 0}, "c2": {"x": 75, "y": 100}, "p1": {"x": 100, "y": 100}}]}},
+        {"id": "bare", "surface": {}},
+        {"id": "icon", "surface": {"curves": [{"id": "a", "p0": {"x": 0, "y": 0}, "c1": {"x": 25, "y": 0}, "c2": {"x": 75, "y": 24}, "p1": {"x": 24, "y": 24}}], "drawing_box": {"width": 24, "height": 24}}},
+        {"id": "net", "surface": {"network": {"vertices": [{"id": "a", "x": 0, "y": 0}, {"id": "b", "x": 100, "y": 100}], "edges": [{"id": "ab", "a": "a", "b": "b"}], "regions": []}}},
+        {"id": "new", "surface": {}}
+      ],
+      "steps": [
+        {"update": "moved", "patch": {"geometry": {"x": 40, "y": 10, "width": 100, "height": 100, "rotation": 0}}, "pathBox": null, "feature": false},
+        {"update": "bare", "patch": {"geometry": {"x": 0, "y": 0, "width": 300, "height": 100, "rotation": 0}}, "pathBox": null, "feature": false},
+        {"update": "icon", "patch": {"geometry": {"x": 0, "y": 0, "width": 300, "height": 100, "rotation": 0}}, "pathBox": null, "feature": false},
+        {"update": "plain", "patch": {"geometry": {"x": 0, "y": 0, "width": 200, "height": 100, "rotation": 0}}, "pathBox": {"width": 100, "height": 100}, "feature": true},
+        {"update": "plain", "patch": {"geometry": {"x": 0, "y": 0, "width": 300, "height": 50, "rotation": 0}}, "pathBox": {"width": 100, "height": 100}, "feature": true},
+        {"update": "sized", "patch": {"size_mode": ["fill", "fixed"]}, "pathBox": {"width": 100, "height": 100}, "feature": true},
+        {"update": "redrawn", "patch": {"geometry": {"x": 0, "y": 0, "width": 400, "height": 100, "rotation": 0}, "surface": {"curves": [{"id": "a", "p0": {"x": 0, "y": 0}, "c1": {"x": 25, "y": 0}, "c2": {"x": 75, "y": 400}, "p1": {"x": 400, "y": 400}}]}}, "pathBox": null, "feature": true},
+        {"update": "restyled", "patch": {"geometry": {"x": 0, "y": 0, "width": 100, "height": 60, "rotation": 0}, "surface": {"curves": [{"id": "a", "p0": {"x": 0, "y": 0}, "c1": {"x": 25, "y": 0}, "c2": {"x": 75, "y": 100}, "p1": {"x": 100, "y": 100}}], "strokes": [{"id": "s", "visible": true, "thickness": 4, "align": "center", "cap": "round", "join": "round", "dash": [], "color": {"r": 0, "g": 0, "b": 0, "a": 255}}]}}, "pathBox": {"width": 100, "height": 100}, "feature": true},
+        {"update": "net", "patch": {"geometry": {"x": 0, "y": 0, "width": 50, "height": 100, "rotation": 0}}, "pathBox": {"width": 100, "height": 100}, "feature": true},
+        {"place": "pinned", "placement": {"x": {"kind": "stretch", "start": 0, "end": 0}, "y": {"kind": "start", "offset": 0}}, "pathBox": {"width": 100, "height": 100}, "feature": true},
+        {"place": "moved", "placement": null, "pathBox": null, "feature": true},
+        {"override": "narrow", "set": {"visible": false}, "pathBox": null, "feature": true},
+        {"override": "narrow", "set": {"size": {"width": 50}}, "pathBox": {"width": 100, "height": 100}, "feature": true},
+        {"update": "new", "patch": {"surface": {"curves": [{"id": "a", "p0": {"x": 0, "y": 0}, "c1": {"x": 25, "y": 0}, "c2": {"x": 75, "y": 100}, "p1": {"x": 100, "y": 100}}], "path_box": {"width": 100, "height": 100}}}, "pathBox": {"width": 100, "height": 100}, "feature": true},
+        {"update": "new", "patch": {"surface": {"curves": [{"id": "a", "p0": {"x": 0, "y": 0}, "c1": {"x": 25, "y": 0}, "c2": {"x": 75, "y": 100}, "p1": {"x": 100, "y": 100}}], "path_box": {"width": -1, "height": 100}}}, "error": "path_box", "pathBox": {"width": 100, "height": 100}, "feature": true}
+      ]
+    }
+  }
+}

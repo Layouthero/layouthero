@@ -95,6 +95,7 @@ mod tests {
                         slot: None,
                         guides: Vec::new(),
                         export_settings: None,
+                        shape: None,
                     }],
                     export_areas: Vec::new(),
                     prototype: None,

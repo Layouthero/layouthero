@@ -18,6 +18,9 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 
+[dev-dependencies]
+image = { workspace = true }
+
 [features]
 # PF25 test-only: repeats the real rasterizer so the regression gate can be proven on the real
 # renderer. Never enabled by default or in release artifacts.

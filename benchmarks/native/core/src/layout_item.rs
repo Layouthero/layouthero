@@ -224,6 +224,7 @@ mod tests {
         Node {
             grid_cell: None,
             stack_order: None,
+            shape: None,
             own_size: None,
             variant_tokens: Default::default(),
             effect_style: None,

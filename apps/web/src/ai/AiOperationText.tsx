@@ -51,6 +51,7 @@ const FIELDS = {
   parent_id: "ai.field.parent_id",
   placement: "ai.field.placement",
   semantic_role: "ai.field.semantic_role",
+  shape: "ai.field.shape",
   size: "ai.field.size",
   size_mode: "ai.field.size_mode",
   size_rel: "ai.field.size_rel",

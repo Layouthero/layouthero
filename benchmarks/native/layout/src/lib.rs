@@ -2761,6 +2761,7 @@ mod tests {
             slot: None,
             guides: Vec::new(),
             export_settings: None,
+            shape: None,
         }
     }
 
@@ -4834,6 +4835,7 @@ mod tests {
             slot: None,
             guides: Vec::new(),
             export_settings: None,
+            shape: None,
         };
         let mut engine1 = LayoutEngine::new(390.0, 400.0);
         engine1.add_node(&text_node, None);

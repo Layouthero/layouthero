@@ -28,6 +28,9 @@ import {
 import { getNetworkPart, setNetworkPart, useNetworkPart, type NetworkPart } from "./networkSelection.ts";
 import { EDIT_HIT_RADIUS_PX, EDIT_SEGMENT_TOLERANCE_PX } from "./pathEdit.ts";
 import type { PathEditOptions, PathEditTool } from "./pathEditTool.tsx";
+
+/** A network keeps its own editor: it has no point bar, and a press elsewhere falls through to the canvas. */
+type NetworkEditOptions = Omit<PathEditOptions, "onClickOutside">;
 import { PEN_DRAG_THRESHOLD_PX } from "./penPath.ts";
 import type { SnapGuide } from "./snap.ts";
 import { cloneSurface } from "./surfaceEdit.ts";
@@ -36,7 +39,7 @@ import { getNudgeSnapshot } from "../preferences.ts";
 type PointerLike = Parameters<PathEditTool["onPointerDown"]>[0];
 type PartKind = NetworkPart["kind"];
 
-export interface NetworkEditTool extends PathEditTool {
+export interface NetworkEditTool extends Omit<PathEditTool, "bar"> {
   /** Double-click while editing: a new vertex on the edge under the pointer. True when consumed. */
   onDoubleClick: (event: PointerLike) => boolean;
 }
@@ -61,7 +64,7 @@ function partsOf(network: VectorNetwork, kind: PartKind): string[] {
   return list.map((item) => item.id);
 }
 
-export function useNetworkEdit(options: PathEditOptions): NetworkEditTool {
+export function useNetworkEdit(options: NetworkEditOptions): NetworkEditTool {
   const { t } = useI18n();
   const [editingId, setEditingId] = React.useState<string | null>(null);
   const [draft, setDraftState] = React.useState<VectorNetwork | null>(null);
@@ -80,11 +83,11 @@ export function useNetworkEdit(options: PathEditOptions): NetworkEditTool {
     setDraftState(next);
   };
 
-  const editableIn = (o: PathEditOptions, node: Node): boolean =>
+  const editableIn = (o: NetworkEditOptions, node: Node): boolean =>
     // A layer that also holds curves is edited by the path tool, as before.
     o.page !== null && hasNetwork(node) && (node.surface?.curves?.length ?? 0) === 0 && isPlain(shownPage(o.document, o.page, o.sceneNodes), node) && isFlagOn("paint.network");
 
-  const modelOf = (o: PathEditOptions, id: string | null): { node: Node; world: VectorNetwork } | null => {
+  const modelOf = (o: NetworkEditOptions, id: string | null): { node: Node; world: VectorNetwork } | null => {
     const node = id ? o.page?.nodes.find((item) => item.id.value === id) : undefined;
     if (!node || !hasNetwork(node)) return null;
     const origin = worldOrigin(node, o.sceneNodes);

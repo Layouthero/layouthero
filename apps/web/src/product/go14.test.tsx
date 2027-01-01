@@ -1342,13 +1342,13 @@ probes.set("vectorShape", async () => {
     const canvas = screen.getByRole("application", { name: "Płótno projektu" });
     fireEvent.click(screen.getByRole("button", { name: "Prostokąt (R)", exact: true }));
     fireEvent.keyDown(canvas, { key: "Enter" });
-    const rectItem = await screen.findByRole("treeitem", { name: /Prostokąt 2, prostokąt/i });
+    const rectItem = await screen.findByRole("treeitem", { name: /Prostokąt 1, prostokąt/i });
     fireEvent.click(rectItem);
-    await waitFor(() => expectOk(screen.getByText("Zaznaczono Prostokąt 2 (prostokąt)."), "created rect selected"));
+    await waitFor(() => expectOk(screen.getByText("Zaznaczono Prostokąt 1 (prostokąt)."), "created rect selected"));
     fireEvent.change(screen.getByLabelText("Szerokość"), { target: { value: "210" } });
     fireEvent.keyDown(screen.getByLabelText("Szerokość"), { key: "Enter" });
     await waitFor(() => {
-      const rect = harness.commands.getDocument().manifest.pages[0]!.nodes.find((item) => item.name === "Prostokąt 2");
+      const rect = harness.commands.getDocument().manifest.pages[0]!.nodes.find((item) => item.name === "Prostokąt 1");
       expectOk(rect?.geometry.width === 210, "rect width updated to 210");
     });
     fireEvent.click(await screen.findByRole("treeitem", { name: /Vector Path, prostokąt/i }));
@@ -1369,8 +1369,8 @@ probes.set("vectorShape", async () => {
     harness.changed();
     return {
       entry,
-      change: "Prostokąt 2 created via Prostokąt (R) and resized to width 210; curve c1 split into c1-a/c1-b and undone",
-      output: "treeitem Prostokąt 2 (width 210) and curve split/undo observed in document",
+      change: "Prostokąt 1 created via Prostokąt (R) and resized to width 210; curve c1 split into c1-a/c1-b and undone",
+      output: "treeitem Prostokąt 1 (width 210) and curve split/undo observed in document",
     };
   } finally {
     await harness.close();

@@ -1,7 +1,7 @@
 {
   "schema": "layouthero.go14-route-matrix.v2",
-  "revision": "0.5.4",
-  "sources": "c3bc16a2af13e64c670abdf31c4db2647b40ec5ab7c5b0dde06ec8ec7905ebfb",
+  "revision": "0.5.5",
+  "sources": "e8145b496ce2c1ecc7daa585ad7b182a88c319498806d31887cecfce9c8cabda",
   "routes": {
     "summary": {
       "total": 65,
@@ -149,7 +149,7 @@
           "observation": {
             "entry": "heading Projekty at /projects",
             "change": "none: listing of repository content (seeded one project)",
-            "output": "card \"GO14 Alfa\" links to /p/df42d521-92c5-4eed-896b-55f405b52fc9",
+            "output": "card \"GO14 Alfa\" links to /p/1a729f81-bdb5-4064-8c9b-d7d50550f047",
             "effects": []
           },
           "status": "partial",
@@ -519,7 +519,7 @@
         "implementation": "probed",
         "entry": "/p/:id/design/:pageId shape tool + vector inspector",
         "dataChange": "rect created via Prostokąt (R) + Enter and resized; seeded Bezier curve split via VectorInspector and undone",
-        "output": "Prostokąt 2 geometry updated in document; curve c1 splits into c1-a/c1-b and undo restores c1",
+        "output": "Prostokąt 1 geometry updated in document; curve c1 splits into c1-a/c1-b and undo restores c1",
         "gaps": [
           "pen, snapping and other shapes are tested in drawing.real.browser.test.ts, not here",
           "fill/stroke and geometry round-trip across export not probed"
@@ -529,8 +529,8 @@
           "id": "23",
           "observation": {
             "entry": "Shape tool and VectorInspector at /p/:id/design/:pageId",
-            "change": "Prostokąt 2 created via Prostokąt (R) and resized to width 210; curve c1 split into c1-a/c1-b and undone",
-            "output": "treeitem Prostokąt 2 (width 210) and curve split/undo observed in document",
+            "change": "Prostokąt 1 created via Prostokąt (R) and resized to width 210; curve c1 split into c1-a/c1-b and undone",
+            "output": "treeitem Prostokąt 1 (width 210) and curve split/undo observed in document",
             "effects": [
               "document"
             ]
@@ -1651,7 +1651,7 @@
           "observation": {
             "entry": "recovery command on project card",
             "change": "file with the project and its document downloaded",
-            "output": "layouthero-recovery-22d51731-f049-4e86-85d8-7bcf50aa6060.json",
+            "output": "layouthero-recovery-50a59eee-3c42-4d40-8005-c2b460113ae8.json",
             "effects": [
               "file"
             ]

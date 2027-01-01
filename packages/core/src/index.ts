@@ -51,6 +51,7 @@ import {
 } from "./widthOverrides";
 import { normalizedSurface, surfaceGraphError, validateSurfaceRaw, type NodeSurface, type Rgba } from "./surface";
 import { fillFactorError } from "./surfaceTokens";
+import { shapeError, type LayerShape } from "./shapes";
 import { canvasColorError, paintFieldsError } from "./paintFields";
 import { MAX_SQUARE_GRID_SIZE, MIN_SQUARE_GRID_SIZE, guidesError, guidesToWire, type Guide } from "./guides";
 import {
@@ -417,6 +418,8 @@ export interface Node {
   link?: LayerLink | null;
   /** What a screen reader hears of this layer (`export.reading.1`). */
   accessibility?: AccessibilitySettings | null;
+  /** A polygon or star on a rect, or an arc on an ellipse (`shapes.1`): the outline is computed from the box. */
+  shape?: LayerShape | null;
 }
 
 export interface TokenKindColor {
@@ -1018,6 +1021,8 @@ function validateNodeStructure(raw: unknown, context: string): ValidationError |
     const rowsErr = exportRowsError(raw.export_settings, `${context}.export_settings`);
     if (rowsErr) return fail("INVALID_FORMAT", rowsErr, { context });
   }
+  const shapeErr = shapeError(raw.shape, raw.kind as string, raw.surface);
+  if (shapeErr) return fail("INVALID_FORMAT", `${context}.${shapeErr}`, { context });
   const placementErr = placementError(raw, context);
   if (placementErr) {
     return fail("INVALID_FORMAT", placementErr, { context });
@@ -1961,6 +1966,10 @@ function validateGeometry(node: Node): ValidationError | null {
     const rowsErr = exportRowsError(node.export_settings, `node ${node.id.value}.export_settings`);
     if (rowsErr) return fail("INVALID_FORMAT", rowsErr, { nodeId: node.id.value });
   }
+  const shapeErr = shapeError(node.shape, node.kind, node.surface);
+  if (shapeErr) {
+    return fail("INVALID_FORMAT", `node ${node.id.value}: ${shapeErr}`, { nodeId: node.id.value });
+  }
   const placementErr = placementError(node, `node ${node.id.value}`);
   if (placementErr) {
     return fail("INVALID_FORMAT", placementErr, { nodeId: node.id.value });
@@ -2623,6 +2632,7 @@ export function nodeToRustWire(node: DeepReadonly<Node>): Record<string, unknown
   if (node.clip_content === false) wire.clip_content = false;
   if (node.icon != null) wire.icon = node.icon;
   if (node.export_settings?.length) wire.export_settings = normalizedExportRows(node.export_settings as ExportRow[]);
+  if (node.shape != null) wire.shape = node.shape;
   return wire;
 }
 
@@ -3356,6 +3366,8 @@ function readRustNode(raw: unknown, context: string): ValidationResult<Node> {
   }
   const iconErr = iconRecordError(raw.icon);
   if (iconErr) return err(fail("INVALID_FORMAT", `${context}.${iconErr}`, { context }));
+  const shapeErr = shapeError(raw.shape, raw.kind as string, raw.surface);
+  if (shapeErr) return err(fail("INVALID_FORMAT", `${context}.${shapeErr}`, { context }));
   const placementErr = placementError(raw, context);
   if (placementErr) return err(fail("INVALID_FORMAT", placementErr, { context }));
   const placement = normalizedPlacement(raw.placement as Placement | null | undefined);
@@ -3442,6 +3454,7 @@ function readRustNode(raw: unknown, context: string): ValidationResult<Node> {
     ...(element !== undefined ? { element } : {}),
     ...(link !== undefined ? { link } : {}),
     ...(accessibility !== undefined ? { accessibility } : {}),
+    ...(raw.shape !== undefined && raw.shape !== null ? { shape: raw.shape as LayerShape } : {}),
   });
 }
 
@@ -4861,6 +4874,9 @@ export * from "./exportName";
 export * from "./exportSettings";
 export * from "./exportPlan";
 export * from "./surface";
+export * from "./shapes";
+export * from "./pathBox";
+export * from "./shapeLayer";
 export * from "./placement";
 export * from "./percentOfHug";
 export * from "./percentOfNothing";
@@ -4953,6 +4969,7 @@ export * from "./tokenMerge";
 export * from "./layout";
 export * from "./selectionValues";
 export * from "./turnedBox";
+export * from "./pathRuns";
 
 // M2-02: Assets and safe import/export archive.
 export type {
@@ -5148,3 +5165,4 @@ export * from "./projectFonts";
 export * from "./fontUses";
 export * from "./scriptFonts";
 export * from "./animatedPictures";
+

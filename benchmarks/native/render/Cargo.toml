@@ -6,6 +6,7 @@ edition = "2024"
 
 [dev-dependencies]
 gif = "=0.14.2"
+serde_json = { workspace = true }
 
 [dependencies]
 lh-core = { path = "../core" }
@@ -13,6 +14,7 @@ lh-layout = { path = "../layout" }
 lh-text = { path = "../text" }
 image = { workspace = true }
 thiserror = { workspace = true }
+kurbo = "0.13"
 serde_json = { workspace = true }
 
 [[bin]]

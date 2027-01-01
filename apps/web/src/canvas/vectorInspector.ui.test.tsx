@@ -7,6 +7,7 @@ import { InspectorPanel } from "./InspectorPanel.tsx";
 import { applyCanvasCommand, previewCanvasCommand } from "./connectCanvas.ts";
 import { resetLocaleCacheForTests } from "../i18n/index.ts";
 import { getNetworkPart, setNetworkPart } from "./networkSelection.ts";
+import { PATH_EDIT_LIMIT } from "./pathEdit.ts";
 import { makeSurfaceDocument, makeSurfaceNode } from "./surfaceFixture.ts";
 
 function Harness({ store }: { store: DocumentStore }) {
@@ -324,4 +325,63 @@ describe("Corner <-> smooth toggle in the Points list", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("nie można zamienić");
     expect(JSON.stringify(store.getDocument())).toBe(before);
   });
+});
+
+describe("V5-F07 the Open path box", () => {
+  it("unticked, closes a path whose two ends lie on one spot", () => {
+    const loop = [SEG("curve-1", 0, 0, 100, 0), SEG("curve-2", 100, 0, 100, 100), SEG("curve-3", 100, 100, 0, 0.02)];
+    const store = setup({ curves: loop, path_open: true });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Ścieżka otwarta" }));
+    const surface = surfaceOf(store)!;
+    expect(surface.path_open).toBeUndefined();
+    expect(surface.curves).toHaveLength(3);
+    expect(surface.curves![2]!.p1).toEqual(surface.curves![0]!.p0);
+  });
+
+  it("unticked, leaves the ends of a plain line apart", () => {
+    const store = setup({ curves: OPEN_PATH, path_open: true });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Ścieżka otwarta" }));
+    expect(surfaceOf(store)!.curves).toEqual(OPEN_PATH);
+  });
+});
+
+describe("V5-F07 handle numbers: bending without a pointer", () => {
+  it("bends a straight segment by typing its handle, in one undo step", () => {
+    const store = setup({ curves: OPEN_PATH, path_open: true });
+    const revision = store.getRevision();
+    expect(screen.queryByLabelText("Punkt 1: uchwyt wyjściowy Y")).toBeNull(); // made only when asked for
+    fireEvent.click(screen.getByRole("button", { name: "Uchwyty punktu 1" }));
+    commit("Punkt 1: uchwyt wyjściowy Y", "-40");
+    expect(surfaceOf(store)!.curves![0]!.c1).toEqual({ x: 0, y: -40 });
+    expect(store.getRevision()).toBe(revision + 1);
+    expect(screen.queryByLabelText("Punkt 1: uchwyt wejściowy Y")).toBeNull(); // the first point of an open path
+    expect(store.undo().ok).toBe(true);
+    expect(surfaceOf(store)!.curves![0]!.c1).toEqual({ x: 0, y: 0 });
+  });
+});
+
+describe("V5-F07 a path with more points than are edited one by one", () => {
+  it("says why instead of listing them, and keeps every curve", () => {
+    const curves = Array.from({ length: PATH_EDIT_LIMIT + 1 }, (_, i) => {
+      const [p0, p1] = [{ x: i, y: i % 2 }, { x: i + 1, y: (i + 1) % 2 }];
+      return { id: `c${i}`, p0, c1: { ...p0 }, c2: { ...p1 }, p1 };
+    });
+    const store = setup({ curves, path_open: true });
+    expect(screen.getByText(/ma 2002 punktów/)).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Punkty" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Krzywe" })).toBeNull();
+    expect(surfaceOf(store)!.curves).toHaveLength(PATH_EDIT_LIMIT + 1);
+  }, 60_000);
+
+  it("does not split a full path past the points that are edited one by one", () => {
+    const curves = Array.from({ length: PATH_EDIT_LIMIT - 1 }, (_, i) => {
+      const [p0, p1] = [{ x: i, y: i % 2 }, { x: i + 1, y: (i + 1) % 2 }];
+      return { id: `c${i}`, p0, c1: { ...p0 }, c2: { ...p1 }, p1 };
+    });
+    const store = setup({ curves, path_open: true });
+    // Looked up straight in the page: a search by role through thousands of rows takes minutes.
+    fireEvent.click(document.querySelector('[aria-label="Krzywa 1: podziel"]')!);
+    expect(surfaceOf(store)!.curves).toHaveLength(PATH_EDIT_LIMIT - 1);
+    expect(document.querySelector('[role="alert"]')).toHaveTextContent("ma już 2000 punktów");
+  }, 60_000);
 });

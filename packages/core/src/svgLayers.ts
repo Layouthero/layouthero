@@ -532,7 +532,9 @@ export function svgToLayers(svg: string, names: SvgLayerNames, makeId: () => Id 
       }));
       curveCount += curves.length;
       if (curveCount > MAX_CURVES) throw new Refused("many", `more than ${MAX_CURVES} curves`);
-      return layerOf("rect", names.path, at, color, { curves, ...(ring ? { strokes: [ring] } : {}), ...(open ? { path_open: true } : {}) });
+      // The size the points are written for is the size the layer gets.
+      const path_box = { width: round(at.width), height: round(at.height) };
+      return layerOf("rect", names.path, at, color, { curves, path_box, ...(ring ? { strokes: [ring] } : {}), ...(open ? { path_open: true } : {}) });
     };
     const closed = placed.filter((path) => path.closed);
     const open = placed.filter((path) => !path.closed);

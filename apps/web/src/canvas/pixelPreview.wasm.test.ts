@@ -206,3 +206,23 @@ describe("ED14 WASM pixel preview vs exported PNG slice parity", () => {
     }
   });
 });
+
+describe("V5-F07 a rounded shape at 2x and 3x (real renderer)", () => {
+  // The rounding is a length and is scaled with the rest; the largest one a layer may hold stays
+  // legal in the scaled copy, so the page still renders.
+  it.each([2, 3] as const)("renders a polygon with the largest rounding at %ix", async (factor) => {
+    const renderer = await openCanvasRenderer(new Uint8Array(fs.readFileSync(wasmPath)));
+    try {
+      const doc = makeHairlineDoc();
+      const node = doc.manifest.pages[0]!.nodes[0]!;
+      node.shape = { kind: "polygon", sides: 4, radius: 10_000 };
+      const scene = renderer.projectShapes(buildPixelPreviewDocument(doc, factor), 48 * factor, 32 * factor);
+      // The middle of the rounded diamond is white, the corner of its box is not painted.
+      const at = (x: number, y: number) => Array.from(extractRgbaSlice(scene.rgba, scene.width, { x: x * factor, y: y * factor, width: 1, height: 1 }));
+      expect(at(24, 8)).toEqual([255, 255, 255, 255]);
+      expect(at(1, 1)[3]).toBe(0);
+    } finally {
+      renderer.dispose();
+    }
+  });
+});

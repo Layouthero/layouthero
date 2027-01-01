@@ -236,6 +236,8 @@ pub fn fit_drawing(
             color: Rgba { r, g, b, a },
             sides: None,
             dash_fit: None,
+            start_head: None,
+            end_head: None,
             paint: None,
             color_token: None,
             color_opacity: None,

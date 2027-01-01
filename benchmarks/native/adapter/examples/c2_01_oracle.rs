@@ -80,6 +80,7 @@ fn make_node(
         slot: None,
         guides: Vec::new(),
         export_settings: None,
+        shape: None,
     }
 }
 

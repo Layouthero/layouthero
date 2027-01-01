@@ -3,6 +3,9 @@ import { ArrowDown, ArrowUp, Copy, Eye, EyeOff, Minus, SquareRoundCorner } from 
 import type { StylePiece } from "@layouthero/core";
 import { CopyLookContext } from "./copyLook.ts";
 import {
+  STROKE_HEADS,
+  hasOpenRun,
+  type StrokeHead,
   IMAGE_SCALE_MODES,
   MAX_TILE_SCALE,
   MIN_TILE_SCALE,
@@ -29,6 +32,9 @@ import {
   type ShadowEffect,
   type StrokeLayer,
   type Document,
+  closeGaps,
+  readRuns,
+  writeRuns,
 } from "@layouthero/core";
 import { angularGradientExport } from "@layouthero/export";
 import { InspectorSection } from "./InspectorSection.tsx";
@@ -209,9 +215,12 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
   const fills = surface.fills ?? [];
   const strokes = surface.strokes ?? [];
   const shadows = surface.shadows ?? [];
-  const hasPath = (surface.curves?.length ?? 0) > 0 || Boolean(surface.network);
+  // A polygon, star or arc is drawn as a path, so what only a box has is not offered for it either.
+  const hasPath = (surface.curves?.length ?? 0) > 0 || Boolean(surface.network) || Boolean(node.shape);
+  /** V5-F07: a line end has something to stand on. */
+  const openRun = !node.shape && hasOpenRun(surface);
   // An icon is drawn from its curves, so a corner radius would change nothing on it.
-  const supportsCorners = (node.kind === "frame" || node.kind === "rect") && !surface.drawing_box;
+  const supportsCorners = (node.kind === "frame" || node.kind === "rect") && !surface.drawing_box && !node.shape;
   // Fills and strokes of a text are drawn on its letters, of a picture over it (`paint.on-content.1`).
   const isText = node.kind === "text";
   const isPicture = node.kind === "image";
@@ -912,6 +921,34 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
               n,
             )
           : null}
+        {openRun ? (
+          <div className="lh-surface-row lh-stroke-heads">
+            {(["start_head", "end_head"] as const).map((end) => (
+              <Cell key={end} short={t(end === "start_head" ? "surface.stroke.startShort" : "surface.stroke.endShort")}>
+                <select
+                  className="lh-inspector-input"
+                  aria-label={t(end === "start_head" ? "surface.stroke.startHead" : "surface.stroke.endHead", { n })}
+                  value={stroke[end] ?? ""}
+                  disabled={disabled}
+                  onChange={(event) => {
+                    const head = event.currentTarget.value as StrokeHead | "";
+                    patchStroke(stroke.id, (item) => {
+                      if (head) item[end] = head;
+                      else delete item[end];
+                    });
+                  }}
+                >
+                  <option value="">{t("surface.stroke.head.none")}</option>
+                  {STROKE_HEADS.map((head) => (
+                    <option key={head} value={head}>
+                      {t(`surface.stroke.head.${head}` as MessageKey)}
+                    </option>
+                  ))}
+                </select>
+              </Cell>
+            ))}
+          </div>
+        ) : null}
         {boxed ? (
           <StrokeSides
             label={t("surface.stroke.sides", { n })}
@@ -1339,7 +1376,11 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
                   const open = event.currentTarget.checked;
                   edit((s) => {
                     if (open) s.path_open = true;
-                    else delete s.path_open;
+                    else {
+                      delete s.path_open;
+                      // A path that was broken has its two ends on one spot: no longer open means closed again.
+                      if (s.curves) s.curves = writeRuns(closeGaps(readRuns(s.curves)));
+                    }
                   });
                 }}
               />
